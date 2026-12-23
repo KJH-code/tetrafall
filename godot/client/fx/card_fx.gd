@@ -72,7 +72,13 @@ func on_event(e: Dictionary) -> bool:
 			var t: Dictionary = host._pl(e.get("who"))
 			if t.is_empty() or int(e.get("n", 0)) > 0:
 				return false
-			fx.star(host._at(t, 1.5), FXC.CARD.pop[0], FXC.CARD.pop[1])
+			var P: Array = FXC.CARD.pop
+			var p: Vector3 = host._at(t, 1.5)
+			fx.star(p, P[0], P[1])
+			for i in FXC.POP_COLORS.size(): # 찢어진 풍선 조각: 먹 + 풍선 색
+				fx.bits("chip", p, null, _n(P[2]), P[3], P[4], FXC.POP_COLORS[i])
+			fx.lines(p, Vector3.ZERO, _n(P[5]), P[6], P[7], 1.0, 0.5)
+			_pop("pop", p + Vector3(0, 0, 0.5), "big" if me else "small", me)
 		"cardUse":
 			card(e, me)
 		"land": # 기다리던 화분이 떨어짐

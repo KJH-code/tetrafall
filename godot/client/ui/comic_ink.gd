@@ -8,6 +8,7 @@ const Table := preload("res://core/cards.gd")
 const P := preload("res://ui/paper_config.gd")
 const Box := preload("res://ui/paper_box.gd")
 const Portrait := preload("res://ui/portrait.gd")
+const M := preload("res://ui/match_config.gd")
 const FONT := preload("res://assets/fonts/ui_font.tres")
 const BODY := preload("res://assets/fonts/body_font.tres")
 
@@ -72,6 +73,30 @@ static func shout(ci: CanvasItem, text: String, at: Vector2, fs: float, col: Col
 	if white:
 		ci.draw_string_outline(FONT, o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, n, roundi(fs * 0.07), Color.WHITE)
 	ci.draw_string(FONT, o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, n, col)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+# 소리 글자 (카드 그림 속 '퍽!'): 판의 타격 글자 (fx/comic_text.gd) 와 같은 말투 — 종이 테 → 굵은 먹 테 → 먹 그림자 → 속은 한 색. 테는 글자 바깥에만. 글자마다 조금씩 기움
+static func sfx(ci: CanvasItem, text: String, at: Vector2, fs: float, col: Color, tilt := 0.0) -> void:
+	var W: Dictionary = M.WORD
+	var n := maxi(8, roundi(fs))
+	var ws := PackedFloat32Array()
+	var w := 0.0
+	for c in text:
+		ws.append(FONT.get_string_size(c, HORIZONTAL_ALIGNMENT_LEFT, -1, n).x + float(W.gap) * fs)
+		w += ws[-1]
+	for pas in 4:
+		var x := -w * 0.5
+		for i in text.length():
+			var t := tilt + (Box.rnd(i, text.length()) - 0.5) * float(W.wild)
+			var c := at + Vector2(x + ws[i] * 0.5, 0).rotated(tilt)
+			var o := Vector2(-ws[i] * 0.5 + float(W.gap) * fs * 0.5, fs * 0.36)
+			ci.draw_set_transform(c + (Vector2(W.drop[0], W.drop[1]) * fs if pas == 2 else Vector2.ZERO), t)
+			if pas < 3:
+				ci.draw_string_outline(FONT, o, text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, n, roundi(fs * float(W.rim if pas == 0 else W.ink)), P.PAPER if pas == 0 else P.INK)
+			else:
+				ci.draw_string(FONT, o, text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, n, col)
+			x += ws[i]
 	ci.draw_set_transform(Vector2.ZERO)
 
 

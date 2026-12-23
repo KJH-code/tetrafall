@@ -993,6 +993,8 @@ func pose(p: Dictionary, now_ms: float) -> void:
 	if dummy:
 		_dummy_pose(p, now_ms)
 		return
+	while not _others.is_empty() and Motion_.now_ms() >= float(_others[0].at):
+		on_event(_others.pop_front().e)
 	if not _parent_shown():
 		# 몸 자리가 숨음 (죽음·마스터): 자세 계산을 쉼. 다시 보이면 처음처럼 (몸 자체만 숨긴 1인칭 내 몸은 1인칭 팔이 관절을 베끼니 계속)
 		_ragdoll(p)
@@ -2099,6 +2101,11 @@ func on_event(e: Dictionary) -> void:
 	var target = e.get("target")
 	var hit_me: bool = target != null and int(target) == pid
 	var ty: String = str(e.get("type", ""))
+	if cast and not e.get("others_late", false) and others_hit(e, pid):
+		var late := e.duplicate()
+		late.others_late = true
+		_others.append({"at": Motion_.now_ms() + float(FXC.OTHERS_MS), "e": late})
+		return
 	if mine:
 		_fx_event(ty, e)
 	if cast:
@@ -2201,6 +2208,19 @@ func on_event(e: Dictionary) -> void:
 						act.struck = now
 				elif not s[1]:
 					_skill_move(s[0], 0.0, now)
+
+
+# 남끼리 맞은 것: 별·글자 (fx/fx.gd) 와 화면 보간처럼 FXC.OTHERS_MS 늦게 (pose 가 꺼내 다시 부름)
+var _others := [] # 기다리는 [{at 시각 (ms), e}]
+
+
+# 이 몸 (id) 이 낀 타격인데 나 (이 화면의 사람) 는 안 낀 것인가
+static func others_hit(e: Dictionary, id: int) -> bool:
+	if not str(e.get("type", "")) in ["hit", "launch"]:
+		return false
+	var in_it := [e.get("who"), e.get("target"), e.get("by")].filter(func(v): return v != null).map(func(v): return int(v))
+	var store = _store()
+	return id in in_it and store != null and store.my_id != null and not int(store.my_id) in in_it
 
 
 # 때린 사람 → 나 방향 (게임, 단위). 모르면 null
@@ -2766,7 +2786,16 @@ func _card_motion(dt: float) -> void:
 				n.visible = cq[o + 2] > -9.0
 			"bal0", "bal1", "bal2":
 				var i := int(e.tag.right(1))
-				n.rotation = Vector3(0.12 * sin(ct * 1.7 + i * 2.1), -0.42 * cwob.x + 0.1 * sin(ct * 1.3 + i) + sw * 0.5, 0)
+				n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), -0.42 * cwob.x + 0.1 * sin(ct * 1.3 + i) + sw * 0.5, 0)) # 몸이 엎어져도 풍선은 위로
+
+
+# 부모 노드가 기운 만큼 되돌리는 회전 (몸 앞·위 기준). 트리 밖에서도 되게 손으로 올라감
+func _upright(n: Node) -> Basis:
+	var b := Basis.IDENTITY
+	while n != null and n != frame:
+		b = (n as Node3D).basis.orthonormalized() * b
+		n = n.get_parent()
+	return b.inverse()
 
 
 func _cast_scale() -> Vector3:
@@ -2811,6 +2840,9 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 		CM.walk(char_id, q, cph, hs, dv.normalized() if dv.length() > 0.05 else Vector2(1, 0))
 	elif air and not stunned:
 		CM.air(char_id, q, vz, ct)
+	cfloat = move_toward(cfloat, 1.0 if air and cbal > 0 and not stunned else 0.0, dt * FLOAT.blend)
+	if cfloat > 0.0:
+		CM.mix(q, _float_pose(), CM.ease01(cfloat))
 	elif not stunned:
 		CM.idle(char_id, q, ct, st.idle)
 	cwalk = move_toward(cwalk, 1.0 if walking else 0.0, dt * CK.WALK_BLEND)
@@ -2855,6 +2887,10 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 				cv[24 + i] *= 1.0 - cwalk
 				cq[i] = lerpf(cq[i], body[i], cwalk) # 골반·가슴의 통통·뒤뚱은 한 걸음이 0.15초라 스프링이 못 따라가 죽음
 				cv[i] *= 1.0 - cwalk
+		if cfloat > 0.0: # 휘젓는 손발이 스프링에 눌려 작아지지 않게
+			for i in 24:
+				cq[12 + i] = lerpf(cq[12 + i], q[12 + i], cfloat)
+				cv[12 + i] *= 1.0 - cfloat
 		if flip >= 0.0:
 			cq[37] = q[37]
 			cv[37] = 0.0
@@ -2875,7 +2911,7 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 		expr = "fly" if cfly.mode == "fly" else "hit"
 	elif stunned or (st.hit != null and st.hit.age < 0.35):
 		expr = "hit"
-	elif pos.z < -0.5:
+	elif pos.z < -0.5 or cfloat > 0.5 and st.act == null:
 		expr = "scared"
 	elif expr == "idle" and _cast_danger(p):
 		expr = "scared"
@@ -2886,6 +2922,28 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	set_cards(p.get("cards", []) if p.get("cards") is Array else [])
 	set_balloons(int(p.get("bal", 0)) if p.get("bal") != null else 0)
 	_card_motion(dt)
+
+
+# 풍선이 달려 뜬 동안: 허리가 매달린 채 앞으로 엎어져 두 팔은 헤엄치듯 휘젓고 다리는 헛발질
+const FLOAT := {"blend": 6.0, "pelvis": 0.62, "chest": 0.9, "head": 0.15, "arm": 13.0, "leg": 16.0, "swing": 2.4, "sway": 0.2}
+var cfloat := 0.0 # 섞인 정도 0~1
+
+
+func _float_pose() -> PackedFloat32Array:
+	var q := cq.duplicate()
+	var hands := []
+	var feet := []
+	for i in 2:
+		var s := 1.0 if i else -1.0
+		var a := ct * FLOAT.arm + i * PI
+		var b := ct * FLOAT.leg + i * PI
+		hands.append(Vector3(cos(a) * 0.32 + 0.14, s * 0.36, sin(a) * 0.36 + 0.16))
+		feet.append(Vector3(cos(b) * 0.26, s * 0.15, -0.44 + sin(b) * 0.13))
+	Launch._lay(char_id, q, 1.0, 0.0, FLOAT.pelvis, FLOAT.chest, FLOAT.head, 0.1, hands, feet)
+	q[36] = sin(ct * FLOAT.swing) * FLOAT.sway # 매달려 흔들흔들
+	q[37] = sin(ct * FLOAT.swing * 0.7 + 1.0) * FLOAT.sway * 0.6
+	q[38] = 0.0
+	return q
 
 
 # 머리 위에 블록이 떨어지는 중인가 (표정만)

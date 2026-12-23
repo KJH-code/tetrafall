@@ -77,7 +77,8 @@ const KO := {"final": [1200.0, 0.25], "star_ms": 1100.0, "star": [4.6, 420.0], "
 # 난간·붕괴·볼링·카드
 const RAIL := {"bricks": [7, 6.0, 0.2], "wires": [5, 5.0, 0.4], "puffs": [5, 0.7], "crack_ms": 260.0, "near": 7.0}
 const CRUMBLE := {"every": 1.3, "size": 1.5, "ms": 700.0, "z": 0.5} # 무너진 줄을 따라 이 간격 (칸) 으로 먼지, z 높이
-const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [9, 6.0, 0.17], "swap": [6, 0.7], "pop": [0.7, 130.0]}
+const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [9, 6.0, 0.17], "swap": [6, 0.7], "pop": [1.1, 150.0, 3, 5.5, 0.34, 8, 0.8, 170.0]} # pop = [별 크기, ms, 색마다 조각 수, 빠르기, 크기, 튀는 줄 수, 길이, ms]
+const POP_COLORS := [0x0e0a1a, 0xe5402f, 0xffd400, 0x3fae5a] # 풍선 조각: 먹 + 풍선 색 (chars/card_props.gd balloons)
 
 # 화질별 그림 수 배율 (글자·별은 그대로)
 const LEVELS := {"high": {"mult": 1.0}, "medium": {"mult": 0.8}, "low": {"mult": 0.5}}

@@ -12,6 +12,14 @@ const WC := preload("res://world/world_config.gd")
 const CK := preload("res://chars/cast_config.gd")
 
 const HALF_PI := PI / 2
+# 맞아 날거나 경직이거나 풍선에 떠 있는 동안의 1인칭 두 손: 3인칭 자세를 그대로 베끼면 팔이 렌즈 앞을 지나가 화면을 덮으므로 (최대 100%) 화면 아래 두 구석에서만 휘저음
+const HURT := {
+	"at": {"ninja": [0.34, 0.4, -0.06], "tank": [0.4, 0.42, -0.02]}, # 가슴에서 [앞, 옆, 위]
+	"wave": [0.07, 0.05, 0.12], # 휘젓는 폭 [앞, 옆, 위]
+	"hz": 17.0, # 빠르기 (라디안/초)
+	"out": 9.0, # 끝난 뒤 제 자세로 돌아가는 빠르기 (1/초). 들어갈 땐 바로
+}
+var hurt := 0.0 # 그 자세로 섞인 정도
 
 var view: SubViewport
 var cam: Camera3D
@@ -551,6 +559,11 @@ func _follow_cast(dt: float) -> void:
 	var v: Dictionary = CK.VM[char_id]
 	var q: PackedFloat32Array = src.cq.duplicate()
 	_rest = move_toward(_rest, 0.0 if src.cur_act != null or src.cfly != null or int(src.emote_now()) >= 0 else 1.0, dt * CK.VM_REST_BLEND)
+	hurt = 1.0 if src.cfly != null or src.cstun_t > 0.0 or src.cfloat > 0.0 else move_toward(hurt, 0.0, dt * HURT.out)
+	if hurt > 0.0 and src.cur_act == null:
+		var h := hurt_pose(char_id, src.ct)
+		for j in q.size():
+			q[j] = lerpf(q[j], h[j], hurt)
 	for i in 2:
 		for j in 3:
 			q[(15 if i else 12) + j] += float(v.rest[i][j]) * _rest
@@ -584,3 +597,17 @@ func _follow_cast(dt: float) -> void:
 	var fxn = src.get("fx_node")
 	if fxn != null and is_instance_valid(fxn) and fxn.has_method("vm_offset"):
 		anchor.position += fxn.vm_offset()
+
+
+# 맞는 동안의 자세 칸: 서 있는 몸에 손만 두 구석에서 허우적
+static func hurt_pose(ch: String, t: float) -> PackedFloat32Array:
+	var q := preload("res://chars/cast_moves.gd").base(ch).duplicate()
+	var at: Array = HURT.at[ch]
+	for i in 2:
+		var s := 1.0 if i else -1.0
+		var a := t * float(HURT.hz) + i * 2.2
+		var o := 15 if i else 12
+		q[o] = at[0] + cos(a) * HURT.wave[0]
+		q[o + 1] = s * (at[1] + sin(a * 0.7) * HURT.wave[1])
+		q[o + 2] = at[2] + sin(a) * HURT.wave[2]
+	return q

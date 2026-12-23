@@ -7,6 +7,8 @@ const C := preload("res://core/config.gd")
 # 매치 (만화 판) 의 판 끝 카메라 — 단계는 서버 스냅샷 match.stage 를 따름
 const MATCH := {
 	"slow_grace_ms": 300.0, # 승자 클로즈업이 이만큼 이어졌으면 슬로모션으로 안 돌아감 (판 끝 첫 프레임엔 슬로모션 신호가 한 박자 늦음)
+	# 마지막 KO 느린 화면 (내가 죽었으면): 승자 앞 이만큼, 바라볼 점은 발에서 look, 카메라를 드는 각 lift
+	"slow": {"dist": 5.0, "look": 1.0, "lift": 0.3},
 	# 카드 고르기·공개: 판 전체를 천천히 돎
 	"pick": {"yaw": 0.7, "turn": 0.1, "pitch": -0.5, "dist": 1.05, "min": 9.0, "look_z": 0.6}, # turn 라디안/초, dist = 판 긴 변의 배, min 칸
 	# 표지: 우승자 앞을 천천히 좌우로

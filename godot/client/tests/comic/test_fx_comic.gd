@@ -263,10 +263,16 @@ func test_rail_and_cards() -> void:
 	fx.on_event({"type": "land", "cells": [[4, 4, 0]]})
 	check(_words() == ["쨍그랑!"] and fx.cards.pots.is_empty(), "화분이 떨어진 칸에서 쨍그랑 %s" % [_words()])
 	fx.clear()
-	for e in [{"type": "railCrack", "x": 0, "y": 3}, {"type": "crumble", "ring": 0}, {"type": "echo", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "yaw": 0.0, "n": 1, "air": false}, {"type": "balloon", "who": 2, "n": 0}]:
+	for e in [{"type": "railCrack", "x": 0, "y": 3}, {"type": "crumble", "ring": 0}, {"type": "echo", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "yaw": 0.0, "n": 1, "air": false}]:
 		var n: int = fx.effects.made
 		fx.on_event(e)
 		check(fx.effects.made > n and fx.text.alive() == 0, "%s: 그림만" % e.type)
+	fx.on_event({"type": "balloon", "who": 2, "n": 2})
+	check(fx.text.alive() == 0, "풍선이 붙을 땐 글자 없음")
+	var made: int = fx.effects.made
+	fx.on_event({"type": "balloon", "who": 2, "n": 0})
+	check(_words() == ["펑!"] and fx.effects.made >= made + 8, "풍선이 터지면 펑! + 조각 %s %d" % [_words(), fx.effects.made - made])
+	fx.clear()
 	check(fx.effects.live.size() <= FXC.MAX_STAMPS, "그림 상한")
 	_close()
 
