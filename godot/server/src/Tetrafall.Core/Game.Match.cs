@@ -49,6 +49,7 @@ public sealed partial class Game
         foreach (var p in Players())
         {
             p.wins = 0;
+            p.teamPicked = false; // 매치를 시작했으니 다음부터는 다시 자동으로 맞춤
             ClearCards(p);
         }
         teamWins["red"] = teamWins["blue"] = 0;
@@ -74,6 +75,7 @@ public sealed partial class Game
         bool ok = StartRound();
         matchStep = false;
         if (!ok) AbortMatch();
+        else foreach (var p in Players()) p.newcomer = false; // 첫 판이 열렸으니 캐릭터·색이 잠김
     }
 
     // EndRound 끝에서: 우승이면 표지로 갈 것을 적어 두고 show
@@ -242,6 +244,7 @@ public sealed partial class Game
     // 매치 중에 들어온 사람: 승 0 + 참가자 중 가장 적은 장수만큼 무작위 카드 (다음 판부터 뜀)
     void JoinMatch(Player p)
     {
+        p.newcomer = true;
         int n = Participants().Where(o => o != p).Select(o => o.cards.Sum(c => c.lv)).DefaultIfEmpty(0).Min();
         for (int i = 0; i < n; i++)
         {
@@ -285,15 +288,38 @@ public sealed partial class Game
     }
 
     // ---------- 봇 자동 채우기 ----------
-    // 사람 1명이면 AUTO_BOTS 명, 한 명 늘 때마다 하나 빠짐. 매치 중에는 그대로 두고 끝나면 맞춤
-    public void SyncAutoBots()
+    // 사람 1명이면 AUTO_BOTS 명, 한 명 늘 때마다 하나 빠짐 (사람이 많은 팀의 봇부터). 매치 중에는 그대로 두고 끝나면 맞춤.
+    // moved = 사람이 드나듦. 드나든 사람도 바뀐 봇도 없으면 팀은 안 건드림
+    public void SyncAutoBots(bool moved = false)
     {
         if (!autoBots || !comic || mode == "practice" || InRound()) return;
         int humans = HumanCount();
         if (humans == 0) return;
         int want = Math.Max(0, (int)C.AUTO_BOTS - (humans - 1));
-        while (bots.Count > want && RemoveBot()) { }
-        while (bots.Count < want && AddBot() != null) { }
+        for (; bots.Count > want; moved = true)
+        {
+            int gap = TeamGap();
+            var big = bots.Keys.Where(id => gap == 0 || players[id].team == (gap > 0 ? "red" : "blue")).ToList();
+            RemovePlayer(big.Count > 0 ? big.Min() : bots.Keys.Min()); // 음수라 가장 작은 게 가장 최근
+        }
+        while (bots.Count < want && AddBot() != null) moved = true;
+        if (moved && teamMode) BalanceTeams();
+    }
+
+    // 빨강이 파랑보다 몇 명 많은지 (관전자 빼고)
+    int TeamGap() => Participants().Sum(p => p.team == "red" ? 1 : -1);
+
+    // 두 팀이 두 명 넘게 차이 나면 많은 쪽에서 옮김: 가장 최근 봇부터, 봇이 없으면 가장 늦게 온 사람. 방장이 직접 정한 사람은 안 옮김
+    void BalanceTeams()
+    {
+        for (int gap = TeamGap(); Math.Abs(gap) >= 2; gap = TeamGap())
+        {
+            string big = gap > 0 ? "red" : "blue";
+            var free = Participants().Where(p => p.team == big && !p.teamPicked).ToList();
+            if ((free.LastOrDefault(p => p.isBot) ?? free.LastOrDefault()) is not { } p) return;
+            p.team = big == "red" ? "blue" : "red";
+            Log($"[팀] {p.name} {TEAM_KO[p.team]}팀으로 (인원 맞춤)");
+        }
     }
 
     // 만화 판 봇 이름: 방에서 안 쓰는 첫 이름

@@ -40,12 +40,19 @@ public sealed partial class Game
     partial void CxHitAfter(Player t, Player? by, Src? src, double power, bool launch)
     {
         FlightReset(t);
+        LateHit(t);
         CardHitAfter(t, by, src, launch);
     }
 
     partial void CxBasic(Player p, Atk atk, bool landed) => EchoBasic(p, atk);
     partial void CxDash(Player p) => FartDash(p);
-    partial void CxLand(Player p, double fallSpeed) => SpringLand(p, fallSpeed);
+
+    partial void CxLand(Player p, double fallSpeed)
+    {
+        p.hitAir = false;
+        SpringLand(p, fallSpeed);
+    }
+
     partial void CxWall(Player p, int axis, List<int[]> hits, double speed, ref bool pass) => RailHit(p, axis, hits, speed, ref pass);
 
     // 둘 다 있으면 바꿔치기 먼저

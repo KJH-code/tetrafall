@@ -34,7 +34,7 @@ public sealed class MatchSummary
     public sealed class Row
     {
         public int matches, timeouts, rounds, draws, railBreaks, trailers, comebacks;
-        public double medianRounds, minRounds, maxRounds, medianMatchMs, medianRoundMs, p90RoundMs;
+        public double medianRounds, minRounds, maxRounds, medianMatchMs, medianRoundMs, p90RoundMs, maxRoundMs;
         public SortedDictionary<string, int> causes = new(StringComparer.Ordinal);
         public SortedDictionary<string, Tally> chars = new(StringComparer.Ordinal); // 판 승률
         public SortedDictionary<string, Tally> charMatches = new(StringComparer.Ordinal); // 매치 우승률
@@ -171,6 +171,7 @@ public static class MatchSim
             var lens = rounds.Select(x => x.x.lenMs).OrderBy(x => x).ToList();
             row.medianRoundMs = BotSim.Median(lens);
             row.p90RoundMs = lens.Count > 0 ? lens[(int)(lens.Count * 0.9)] : 0;
+            row.maxRoundMs = lens.Count > 0 ? lens[^1] : 0;
             row.trailers = full.Sum(r => r.trailed.Count);
             row.comebacks = full.Count(r => r.trailed.Contains(r.winSeat));
             foreach (var r in full) for (int i = 0; i < n; i++) Of(row.charMatches, r.job.chars[i]).Add(r.winSeat == i, n);
@@ -200,10 +201,10 @@ public static class MatchSim
         o.Add($"매치 {s.byN.Values.Sum(r => r.matches)} · 판 {s.byN.Values.Sum(r => r.rounds)} · 시간 초과 {s.Timeouts} (한 판이 {BotSim.SIM_ROUND_CAP_MS / 60000}분을 넘어 그만둔 매치)");
         o.Add("");
         o.Add("== 인원별 (역전 = 선두에 두 승 넘게 뒤진 적 있는 사람 중 우승한 비율) ==");
-        o.Add(BotSim.Table(new List<string> { "인원", "매치", "매치당 판", "적게~많게", "매치 길이", "판 길이", "90%", "무승부", "난간 파손/판", "뒤진 사람", "역전", "시간 초과" }, s.byN.Select(kv =>
+        o.Add(BotSim.Table(new List<string> { "인원", "매치", "매치당 판", "적게~많게", "매치 길이", "판 길이", "90%", "가장 긴", "무승부", "난간 파손/판", "뒤진 사람", "역전", "시간 초과" }, s.byN.Select(kv =>
         {
             var r = kv.Value;
-            return new List<string> { $"{kv.Key}인", N(r.matches), N(r.medianRounds), $"{N(r.minRounds)}~{N(r.maxRounds)}", Min(r.medianMatchMs), BotSim.Sec(r.medianRoundMs), BotSim.Sec(r.p90RoundMs), N(r.draws), JsNumber.ToFixed(r.rounds > 0 ? (double)r.railBreaks / r.rounds : 0, 2), N(r.trailers), BotSim.Pct(r.comebacks, r.trailers), N(r.timeouts) };
+            return new List<string> { $"{kv.Key}인", N(r.matches), N(r.medianRounds), $"{N(r.minRounds)}~{N(r.maxRounds)}", Min(r.medianMatchMs), BotSim.Sec(r.medianRoundMs), BotSim.Sec(r.p90RoundMs), BotSim.Sec(r.maxRoundMs), N(r.draws), JsNumber.ToFixed(r.rounds > 0 ? (double)r.railBreaks / r.rounds : 0, 2), N(r.trailers), BotSim.Pct(r.comebacks, r.trailers), N(r.timeouts) };
         }).ToList()));
         o.Add("");
         o.Add("== 사망 원인 ==");
@@ -251,7 +252,7 @@ public static class MatchSim
         foreach (var (n, r) in s.byN)
         {
             j.Key(n.ToString()).Obj().P("matches", r.matches).P("timeouts", r.timeouts).P("rounds", r.rounds).P("draws", r.draws).P("railBreaks", r.railBreaks);
-            j.P("medianRounds", r.medianRounds).P("minRounds", r.minRounds).P("maxRounds", r.maxRounds).P("medianMatchMs", r.medianMatchMs).P("medianRoundMs", r.medianRoundMs).P("p90RoundMs", r.p90RoundMs);
+            j.P("medianRounds", r.medianRounds).P("minRounds", r.minRounds).P("maxRounds", r.maxRounds).P("medianMatchMs", r.medianMatchMs).P("medianRoundMs", r.medianRoundMs).P("p90RoundMs", r.p90RoundMs).P("maxRoundMs", r.maxRoundMs);
             j.P("trailers", r.trailers).P("comebacks", r.comebacks).Key("causes").Obj();
             foreach (var (k, v) in r.causes) j.P(k, v);
             j.EndObj();

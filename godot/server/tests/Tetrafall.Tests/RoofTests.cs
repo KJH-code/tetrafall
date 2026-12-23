@@ -201,12 +201,13 @@ public class RoofTests
     }
 
     // ---------- 붕괴 ----------
+    // 4×4 · 5×5 까지는 5초마다, 그 뒤로는 25초에 한 줄 (5×5 → 3×3, 4×4 는 그대로)
     [Theory]
-    [InlineData(2, 25000, 4)]
-    [InlineData(4, 22000, 4)]
-    [InlineData(6, 20000, 5)]
-    [InlineData(8, 20000, 5)]
-    public void Crumble_timetable(int n, double start, int left)
+    [InlineData(2, 25000, 4, 4)]
+    [InlineData(4, 22000, 4, 4)]
+    [InlineData(6, 20000, 5, 3)]
+    [InlineData(8, 20000, 5, 3)]
+    public void Crumble_timetable(int n, double start, int left, int last)
     {
         var g = Roof(n);
         foreach (var p in g.Players()) Place(p, g.W / 2.0, g.D / 2.0);
@@ -230,10 +231,45 @@ public class RoofTests
             foreach (var q in g.props) Assert.True(g.InXY(q.x, q.y) && g.InXY(q.x + q.w - 1, q.y + q.d - 1)); // 걸친 소품은 통째로
             Run(g, C.CRUMBLE_EVERY_MS - C.CRUMBLE_WARN_MS - 4 * TICK);
         }
-        Run(g, 20000);
+        double next = start + (max - 1) * C.CRUMBLE_EVERY_MS + C.CRUMBLE_LATE_EVERY_MS;
+        g.DrainEvents();
+        while (g.Elapsed() < next - C.CRUMBLE_WARN_MS - 2 * TICK) g.Tick(TICK);
         Assert.Equal((max, left), (g.edge, g.W - 2 * g.edge));
         Assert.Equal(JsonValueKind.Null, Snap(g).GetProperty("warn").ValueKind);
+        Run(g, 4 * TICK);
+        Assert.Equal(last < left, Events(g).Has("crumbleWarn", e => e.Num("ring") == max));
+        Run(g, C.CRUMBLE_WARN_MS);
+        Assert.Equal(last, g.W - 2 * g.edge);
+        Run(g, 60000);
+        Assert.Equal((last, JsonValueKind.Null), (g.W - 2 * g.edge, Snap(g).GetProperty("warn").ValueKind));
         Assert.Equal("playing", g.phase);
+    }
+
+    // 더 무너질 줄이 없으면 다음 줄이 무너질 차례였던 때부터 넉백이 천천히 커짐 (연타 중간 타는 그대로)
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void Knockback_grows_once_nothing_is_left_to_crumble(int n)
+    {
+        var g = Roof(n);
+        double Hit(bool fixed_ = false)
+        {
+            foreach (var q in g.Players()) Place(q, g.W / 2.0, g.D / 2.0);
+            var t = g.players[2];
+            (t.damage, t.comboHits, t.iframeUntil) = (0, 0, 0);
+            Assert.True(g.ApplyKnockback(t, 1, 0, 4, 2, 100, 5, new Src(1, "charge"), false, new KbOpts(fixed_, false, fixed_)));
+            double v = t.kbx;
+            Place(t, g.W / 2.0, g.D / 2.0);
+            return v;
+        }
+        double plain = Hit(), mid = Hit(true);
+        double from = g.CrumbleAt(g.CrumbleMax());
+        Assert.Equal(g.CrumbleAt(g.CrumbleMax() - 1) + C.CRUMBLE_LATE_EVERY_MS, from);
+        while (g.Elapsed() < from - TICK) g.Tick(TICK);
+        Assert.Equal(plain, Hit(), 9);
+        while (g.Elapsed() < from + 20000) g.Tick(TICK);
+        Assert.InRange(Hit() / plain, 1 + 20 * C.LATE_KB_PER_SEC - 1e-9, 1 + 20.1 * C.LATE_KB_PER_SEC);
+        Assert.Equal(mid, Hit(true), 9);
     }
 
     [Fact]
@@ -266,6 +302,42 @@ public class RoofTests
         Assert.Equal((2, 1, 5), (g.edge, g.ColumnTop(2, 3), (int)g.GridAt(2, 3, 0)));
     }
 
+    // 탱크 R 로 솟은 땅이 걸친 소품 위에 있을 때 그 줄이 무너져도, 가라앉을 때 다 없어짐
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void Raised_ground_on_a_fallen_prop_still_sinks_back(int n)
+    {
+        var g = Roof(n);
+        foreach (var p in g.Players()) Place(p, g.W / 2.0, g.D / 2.0);
+        (int x, int y)? stay = null; // 무너지는 줄에 걸친 소품의 안쪽 칸 (위 칸만 내려앉는 자리)
+        for (int ring = 0; ring < g.CrumbleMax() && stay == null; ring++)
+        {
+            var q = g.props.FirstOrDefault(q => q.w * q.d > 1 && Enumerable.Range(q.x, q.w).Any(x => x == ring || x == g.W - 1 - ring) != Enumerable.Range(q.x, q.w).All(x => x == ring || x == g.W - 1 - ring) && q.y > ring && q.y + q.d <= g.D - 1 - ring);
+            double at = C.CRUMBLE_START_BY_COUNT[n >= 6 ? "6" : n >= 4 ? "4" : "2"] + ring * C.CRUMBLE_EVERY_MS;
+            if (q == null)
+            {
+                Run(g, at + 100 - g.Elapsed());
+                continue;
+            }
+            stay = (q.x <= ring ? q.x + 1 : q.x, q.y);
+            Run(g, at - 500 - g.Elapsed());
+            var tank = g.players[1];
+            Place(tank, stay.Value.x + 0.5 + (q.x <= ring ? 1 : -1) * (C.TANK_SLAM_RANGE + C.TANK_RING_WIDTH / 2), q.y + 0.5);
+            g.TankRing(tank);
+            Assert.Equal(Pieces.CELL.BUILD, g.GridAt(stay.Value.x, stay.Value.y, q.h));
+            Run(g, 700);
+            Assert.DoesNotContain(q, g.props);
+            Assert.Equal(Pieces.CELL.BUILD, g.GridAt(stay.Value.x, stay.Value.y, 0)); // 같이 내려앉음
+        }
+        Assert.NotNull(stay);
+        Run(g, C.TANK_RING_MS);
+        Assert.Empty(g.quakes);
+        Assert.Equal(0, g.grid.Count(c => c == Pieces.CELL.BUILD));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(6)]
@@ -273,7 +345,7 @@ public class RoofTests
     {
         var g = Roof(n, blocks: true);
         int born = 0;
-        for (int i = 0; i < 1800; i++)
+        for (int i = 0; i < 2400; i++)
         {
             foreach (var p in g.Players()) // 아무도 안 죽게
             {
@@ -306,6 +378,28 @@ public class RoofTests
         Assert.Equal(9, g.ColumnTop(3, 6));
         Run(g, 25100);
         Assert.Equal((1, C.ROOF_SINK_H - 1), (g.edge, g.ColumnTop(3, 6)));
+    }
+
+    // 다 무너지고도 오래 가면 (넉백이 커지는 때부터) 남은 기둥을 한 층씩 천천히 더 낮춤 — 벽 사이에 갇혀 서로 못 때리지 않게
+    [Fact]
+    public void Leftover_columns_keep_sinking_when_the_round_drags_on()
+    {
+        var g = Roof(2);
+        for (int z = 0; z < 5; z++) g.grid[g.Idx(3, 6, z)] = 4;
+        g.GridChanged();
+        double from = g.CrumbleAt(g.CrumbleMax());
+        while (g.Elapsed() < from - TICK)
+        {
+            foreach (var p in g.Players()) Place(p, 5, 5);
+            g.Tick(TICK);
+        }
+        Assert.Equal((4, 5), (g.W - 2 * g.edge, g.ColumnTop(3, 6)));
+        Run(g, 3 * TICK);
+        Assert.Equal(4, g.ColumnTop(3, 6));
+        Run(g, C.ROOF_SINK_LATE_MS);
+        Assert.Equal(3, g.ColumnTop(3, 6));
+        Run(g, 10000);
+        Assert.Equal(C.ROOF_SINK_LATE_H - 1, g.ColumnTop(3, 6));
     }
 
     // 층 지우기: 소품 칸도 한 층으로 세어 내려앉고, 스냅샷 표가 격자를 따라감. 난간은 그대로

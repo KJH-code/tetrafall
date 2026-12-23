@@ -273,18 +273,24 @@ function fakeHome() {
   fs.mkdirSync(data, { recursive: true });
   const bin = path.join(base, 'bin');
   fs.mkdirSync(bin);
-  for (const t of ['head', 'sed', 'id', 'hostname', 'mktemp', 'cat', 'rm', 'sh']) {
+  for (const t of ['head', 'sed', 'id', 'hostname', 'mktemp', 'cat', 'sh']) {
     const w = spawnSync('sh', ['-c', `command -v ${t}`], { encoding: 'utf8' }).stdout.trim();
     if (w) fs.symlinkSync(w, path.join(bin, t));
   }
-  return { base, home, data, bin };
+  // rm 은 받은 인자만 적는 가짜: 이 컴퓨터의 rm 이 PATH 에서 다음 rm 을 찾는 감싼 스크립트면 여기 PATH 로는 'command not found' 로 죽음.
+  // 스크립트가 제 임시 파일만 지우라고 하는지도 봄 (임시 파일은 base 안에 생겨 끝에 같이 치움)
+  const tmp = path.join(base, 'tmp');
+  fs.mkdirSync(tmp);
+  fs.writeFileSync(path.join(bin, 'rm'), `#!/bin/sh\necho "$@" >> "${path.join(base, 'rm.txt')}"\n`, { mode: 0o755 });
+  return { base, home, data, bin, tmp };
 }
-function runReport({ home, bin }, withClip) {
+function runReport({ base, home, bin, tmp }, withClip) {
   const script = path.join(home, 'report.sh');
   fs.writeFileSync(script, reportSh(), { mode: 0o755 });
   const clip = path.join(home, 'clip.txt');
   if (withClip) fs.writeFileSync(path.join(bin, 'xclip'), `#!/bin/sh\ncat > "${clip}"\n`, { mode: 0o755 });
-  const r = spawnSync('sh', [script], { encoding: 'utf8', env: { PATH: bin, HOME: home } });
+  const r = spawnSync('sh', [script], { encoding: 'utf8', env: { PATH: bin, HOME: home, TMPDIR: tmp } });
+  assert.deepEqual(fs.readFileSync(path.join(base, 'rm.txt'), 'utf8').trim().split('\n'), fs.readdirSync(tmp).map((n) => `-f ${path.join(tmp, n)}`), '제 임시 파일 하나만 지움');
   return { r, clip: fs.existsSync(clip) ? fs.readFileSync(clip, 'utf8') : null };
 }
 

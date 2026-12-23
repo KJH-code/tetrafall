@@ -33,7 +33,7 @@ var rooms = new Rooms(
     openLog: code => new FileRoomLog(runDir, code),
     serverLog: m => Console.WriteLine($"[{Stamp()}] {m}"),
     countdownMs: C.ROUND_COUNTDOWN_MS,
-    tune: ServerBalance.FromEnv(Environment.GetEnvironmentVariable("TF_BALANCE"), Console.WriteLine),
+    tune: ServerBalance.FromEnv(Environment.GetEnvironmentVariable("TF_BALANCE"), m => Console.WriteLine(comic ? $"{m} — 튜토리얼 방만 (만화 판 대전·연습은 안 씀)" : m)),
     comic: comic);
 
 var builder = WebApplication.CreateSlimBuilder(args);

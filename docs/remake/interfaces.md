@@ -37,6 +37,7 @@ partial void CxSnapshotPlayer(JsonOut o, Player p);                  // bal
 - `{"type":"input","seq":n,"fwd":f,"strafe":f,"jump":b,"yaw":f,"pitch":f,"acts":["jump"|"dash"|"push"|"fire"|"skill"|"ult",…],"vt":ms}` — seq 는 1부터 1씩. `vt` = 화면에 그리던 상대의 서버 시각(`Store.view_time - INTERP_DELAY_MS`). seq 가 없으면 예전 처리. comic 방에서 seq 를 쓰는 클라는 위 여섯 행동을 `action` 으로 따로 안 보냄(이모트·유령 투하는 예전 그대로).
 - `{"type":"cardPick","i":0|1|2}` · `{"type":"cardHover","i":-1|0|1|2}` · `{"type":"practiceCard","id":"fist","lv":0|1|2}` (연습 방만, 0 = 뗌).
 - `{"type":"start"}` 는 `cover` 때도 받아 새 매치.
+- 매치 중에도 받는 것: `setName` (누구나), `setChar`·`setColor` (매치 중에 들어와 아직 한 판도 안 뛴 사람만), 방장의 `{"type":"kick","target":id}` (사람만).
 - 잘못된 값은 조용히 무시(방을 닫지 않음).
 
 ## 3. 스냅샷 (comic 일 때만 실음)
@@ -59,7 +60,7 @@ players[]: "pr":{"q":seq,"vz":f,"kx":f,"ky":f,"g":b,"st":ms,"fz":ms,"aj":n,"ad":
 
 ## 5. 상수
 - 서버 `ConfigComic.cs` (S1, `partial class C`): COMIC_KB_PER_PERCENT 0.014 · LAUNCH_UP_BASE 3.5 · LAUNCH_UP_K 0.55 · LAUNCH_UP_MAX 11 · LAUNCH_STUN_K 0.9 · LAUNCH_STUN_MAX_MS 1400 · COMIC_STOP_MS {light 60, single 100, launch 150} · COMIC_STOP_MULT 1.5 · COMIC_STOP_MAX_MS 240 · MATCH_WINS_BY_COUNT {"2":5,"6":3} · MATCH_SHOW_MS 2600 · MATCH_PICK_MS 12000 · MATCH_REVEAL_MS 900 · MATCH_COUNTDOWN_MS 1600 · MATCH_COVER_MS 9000 · MATCH_BOT_PICK_MS [1200, 2800] · MATCH_BOT_PICK_FAST_MS 400 · CARD_KINDS_MAX 5 · CARD_LV_MAX 2 · CMD_QUEUE_MAX 3 · CMD_HOLD_MS 200 · REWIND_MAX_MS 150 · COMIC_GHOST_CD_MS 3500 · COMIC_CHARS {"ninja","tank"} · AUTO_BOTS 3 · BOT_NAMES {"두부","만두","김치","순대","어묵","단무지","호떡"} (이름은 "봇 두부").
-- 서버 `ConfigRoof.cs` (S2): RAIL_CRACK_SPEED 3 · RAIL_BREAK_SPEED 5 · RAIL_KEEP 0.7 · RAIL_H 2 · CRUMBLE_START_BY_COUNT {"2":25000,"4":22000,"6":20000} · CRUMBLE_EVERY_MS 5000 · CRUMBLE_WARN_MS 3000 · CRUMBLE_MIN 4 · BOWL_MIN_SPEED 4.5 · BOWL_RADIUS 0.75 · BOWL_K 0.6 · BOWL_UP 4 · BOWL_DMG 6 · BOWL_SKIP_BY_MS 300.
+- 서버 `ConfigRoof.cs` (S2): RAIL_CRACK_SPEED 3 · RAIL_BREAK_SPEED 5 · RAIL_KEEP 0.7 · RAIL_H 2 · CRUMBLE_START_BY_COUNT {"2":25000,"4":22000,"6":20000} · CRUMBLE_EVERY_MS 5000 · CRUMBLE_WARN_MS 3000 · CRUMBLE_MIN 4 · CRUMBLE_LATE_EVERY_MS 25000 · CRUMBLE_LATE_MIN 3 · LATE_KB_PER_SEC 0.05 · BOWL_MIN_SPEED 4.5 · BOWL_RADIUS 0.75 · BOWL_K 0.6 · BOWL_UP 4 · BOWL_DMG 6 · BOWL_SKIP_BY_MS 300.
 - 클라 `core/print_config.gd` (P1) 와 `ui/paper_config.gd` (U1) 의 색은 글자까지 같게: INK 0e0a1a · PAPER fffdf5 · MINE fff3b0 · RED e5402f · ORANGE f28a1e · YELLOW ffd400 · GREEN 3fae5a · SKY 27b3d6 · BLUE 2f5fd0 · PINK d6336c · SHADE 3b2f7a · SKIN f0b48a. 조각 색: I 하늘 · O 노랑 f6c21c · T 분홍 · S 초록 · Z 빨강 · L 주황 · J 파랑.
 
 ## 6. 클라 함수·신호

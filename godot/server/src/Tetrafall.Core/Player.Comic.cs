@@ -8,6 +8,8 @@ public sealed partial class Player
     public double gravMult = 1, airMult = 1; // 중력·공중 넉백 감쇠 배율 (기본 1, CxGravity 와 곱해짐 — 예측 자료·시험)
     public bool hitLaunch, hitFixed; // 마지막으로 맞은 타: 날리기였는지·연타 중간 타 (고정 넉백) 였는지 — 멈칫 길이용
     public CmdState? cmd; // 입력 줄 (번호 붙은 입력을 보낸 사람만 — Game.Cmd.cs)
+    public bool newcomer; // 매치 중에 들어와 아직 한 판도 안 뜀 → 캐릭터·색을 고를 수 있음 (첫 판이 열리면 잠김)
+    public bool teamPicked; // 방장이 직접 정한 팀 → 매치를 시작할 때까지 자동 맞추기가 안 옮김
     public double viewLag; // 이 사람 화면의 상대가 서버보다 늦은 만큼 (되감기, 0 = 안 씀)
     public readonly PosTrack track = new(); // 지난 자리 (되감기)
 }
