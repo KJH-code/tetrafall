@@ -4,7 +4,7 @@
 
 경로 `$G`·`$D` 는 `design.md` 의 약어.
 
-순서: S1·P1·U1·A1 → S2·B1·W1·N1 → F1·U2 → Z1
+순서: S1·P1·U1·A1 → S2·B1·W1·N1 → F1·U2·V1 → Z1
 
 ## S1 서버 토대: 매치 흐름·날아가기·입력 줄·연결점 (L)
 
@@ -281,10 +281,12 @@ toon_common 의 빛 함수를 인쇄 식으로 바꾸고 px 먹선, 망점 하�
 - `godot/client/assets/fx/comic.png (새)`
 - `godot/client/tests/test_fx.gd`
 - `godot/client/tests/comic/test_fx_comic.gd (새)`
+- `godot/client/chars/body.gd` · `godot/client/world/bodies.gd` (누른 프레임에 내 몸 준비 자세를 시작하는 길만)
 
 완료 기준
 - tools/fx_sheet.gd: 잔타·날리기·치명·난간 파괴·낙사·깔림 6장, 날리기의 0·50·150·250·400ms 연속 사진
 - 날리기 사진을 docs/remake/look-fight.jpg 와 montage 로 나란히: 별판·'퍽!'·집중선이 같은 말투
+- 공격 키를 누른 프레임에 내 몸이 준비 자세를 시작하고 (서버 attack 이벤트를 안 기다림), 뒤늦게 온 attack 이벤트가 동작을 처음부터 다시 틀지 않음. 서버가 거절한 공격은 200ms 안에 풀림 (테스트)
 - 테스트: 잔타엔 글자 없음, 글자 동시 3개 이하, View.time_scale 은 마지막 KO 말고 늘 1, 남의 타격에 내 카메라가 안 움직임, 남끼리의 타격은 50ms 늦게
 - 8명 난투 사진에서 사람 8명이 다 보임
 - 아무도 안 때리는 판 화면에 가산 혼합 재질 0개(테스트가 보이는 노드를 훑음)
@@ -315,6 +317,32 @@ toon_common 의 빛 함수를 인쇄 식으로 바꾸고 px 먹선, 망점 하�
 - 연습 방 표에서 왕주먹을 누르면 다음 스냅샷에서 손이 커짐(자동 조종 --cards 로 사진)
 - 봇 3명 매치에서 판 끝 → 다음 카운트다운이 사람이 바로 고르면 7초 이하
 - 960×540 에서 글자 안 잘림, run_tests.gd 전체 실패 0
+
+## V1 판 화면 읽힘: 역광 그늘·도시·3인칭 가림 (M)
+
+둘째 묶음을 합쳐 실제 서버에서 찍어 보니, 해를 마주 보는 쪽에서는 도시·소품·블록의 보이는 면이 전부 그늘이라 화면의 절반이 어두운 보라 망점이 되고 사람이 그 안에 묻힌다. 기준 그림 look-fight.jpg 는 도시가 거의 평평한 보라라서 사람과 블록만 눈에 띈다. 어느 쪽을 보든 기준 그림처럼 읽히게 한다.
+
+기다릴 단위: P1, B1, W1, N1
+
+파일
+- `godot/client/core/print_config.gd`
+- `godot/client/shaders/` (toon_common.gdshaderinc · print_dots.gdshaderinc · piece_common.gdshaderinc · floor.gdshader · terrain.gdshader · basic_common.gdshaderinc)
+- `godot/client/world/roof_city.gd`
+- `godot/client/world/roof_view.gd`
+- `godot/client/world/world.gd`
+- `godot/client/world/world_config.gd`
+- `godot/client/world/cam_math.gd`
+- `godot/client/world/cam_rig.gd`
+- `godot/client/tools/read_shot.gd (새)`
+- `godot/client/tests/comic/test_read.gd (새)`
+
+완료 기준
+- tools/read_shot.gd 가 같은 장면(4명·8명)을 네 방향(해를 등짐·해를 마주 봄·왼쪽·오른쪽) × 실제 3인칭 카메라로 찍어 한 장으로 붙임. 고치기 전·뒤 두 장
+- 네 방향 모두 도시는 점이 거의 없는 평평한 2단 색(그늘 면도 한 톤만 어둡게)이고, 사람·블록·난간이 도시보다 또렷함
+- 테스트: 사진에서 사람 둘레와 배경의 밝기(휘도) 차가 네 방향 모두 기준값 이상, 도시 자리의 점 대비가 판 안 물건의 절반 이하
+- 역광에서 사람 몸의 가장 어두운 큰 면도 플레이어 색을 알아볼 수 있음 (8색 사진)
+- 3인칭에서 내 몸이 바로 앞 1.5칸의 상대를 절반 넘게 가리지 않음 (테스트: 화면 사각형 겹침), 내 키는 화면의 22~30%, 난간·소품 옆 200자리 시험 그대로 통과
+- 소프트웨어 렌더 프레임이 바꾸기 전의 110% 이하, run_tests.gd 전체 실패 0
 
 ## Z1 합치기·성능·시험판 (M)
 
