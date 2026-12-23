@@ -90,7 +90,8 @@ func update(state: Dictionary, dt: float, ear_z) -> void:
 	var at = SM.ambient_theme(state, View.menu_theme) if sfx.comic.music.ambient else null
 	_ambient(at, now)
 	if not state.is_empty():
-		fetch.prefetch(sfx.manifest.get("music", {}), state) # 웹: 방에 들어가면 곡 미리 받기
+		var songs: Dictionary = sfx.manifest.get("music", {})
+		fetch.prefetch(comic_songs(songs, sfx.comic) if state.get("comic", false) else songs, state) # 웹: 방에 들어가면 곡 미리 받기
 	if at != null:
 		if song_a.playing:
 			song_paused_at = _pos_ratio(song_a)
@@ -99,6 +100,18 @@ func update(state: Dictionary, dt: float, ear_z) -> void:
 	_song(SM.comic_song(sfx.comic, state))
 	if not state.get("comic", false): # 만화판 방엔 차오르는 액체가 없음
 		_hazard(state, dt, ear_z)
+
+
+# 만화판 방에서 나올 수 있는 곡만 (대기실 + 맵마다 보통·긴장) — 웹이 안 트는 옛 맵 곡 12개 (3MB) 를 미리 받지 않게 (Z1)
+static func comic_songs(music: Dictionary, comic: Dictionary) -> Dictionary:
+	var keep := [comic.music.calm]
+	for m in comic.music.map.values():
+		keep.append_array([m, m + ".tense"])
+	var out := {}
+	for k in music:
+		if k in keep:
+			out[k] = music[k]
+	return out
 
 
 func _pos_ratio(p: AudioStreamPlayer) -> float:
