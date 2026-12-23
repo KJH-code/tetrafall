@@ -159,6 +159,21 @@ func test_unused_keys_hidden_in_comic_rooms() -> void:
 	_clean()
 
 
+# 숨긴 F6 (모션 새↔옛) 은 만화 판에서 눌러도 아무 일 없음, 예전 판 방이면 바뀜
+func test_motion_key_does_nothing_in_comic_rooms() -> void:
+	var ui = preload("res://ui/ui.gd").new()
+	var was = View.settings.get("motionFlags")
+	Store.state = _st("playing")
+	ui._on_action("motionToggle", true)
+	check(View.settings.get("motionFlags") == was, "만화 판: %s" % str(View.settings.get("motionFlags")))
+	Store.state.erase("comic")
+	ui._on_action("motionToggle", true)
+	check(View.settings.get("motionFlags") != was, "예전 판: %s" % str(View.settings.get("motionFlags")))
+	View.set_setting("motionFlags", was)
+	ui.free()
+	_clean()
+
+
 # 방장 혼자 + 손님 일곱이어도 설정 창이 작은 화면 안
 func test_kick_list_fits_small_screen() -> void:
 	var s = Settings.new()

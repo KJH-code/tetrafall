@@ -228,7 +228,7 @@ export function readme(t, { cloudflared = true } = {}) {
   const pc = path.basename(t.client[0]);
   const report = win ? '보고서-복사.bat' : 'report.sh';
   return [
-    `버그·렉·모션 어색함 보고:  결과 화면의 [성능 보고 복사] 버튼 (또는 F4) → 채팅에 붙여넣기. 게임을 껐으면 ${report} (더블클릭·실행)`,
+    `버그·렉·모션 어색함 보고:  F4 (판 중·카드 고르기·표지 어디서나) 또는 대기실 [조작법] 종이 안 [성능 보고 복사] → 채팅에 붙여넣기. 게임을 껐으면 ${report} (더블클릭·실행)`,
     `                    ${report} 는 게임을 껐어도 마지막 판 보고서 (last_report.txt) + 끊김 기록 (hitches.txt 앞 30줄) + 모션 기록 (motion_qa.txt) 을 합쳐 복사해 줌. 보고서에는 사용자 이름·경로 (C:\\Users\\이름) 가 안 들어감`,
     `                    저장 폴더: ${win ? '%APPDATA%\\Godot\\app_userdata\\Tetrafall\\' : '~/.local/share/godot/app_userdata/Tetrafall/'}`,
     '',
