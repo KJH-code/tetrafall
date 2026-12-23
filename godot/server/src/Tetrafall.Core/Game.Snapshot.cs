@@ -73,6 +73,13 @@ public sealed partial class Game
                 o.EndObj();
             }
         }
+        if (comic)
+        {
+            // 만화 판 (켰을 때만 — 끄면 스냅샷이 예전과 같게)
+            o.P("comic", true);
+            if (mode != "practice") WriteMatch(o);
+            CxSnapshot(o); // roof
+        }
         o.Key("teamWins").Obj().P("red", teamWins["red"]).P("blue", teamWins["blue"]).EndObj();
         o.P("mode", mode);
         o.Key("teamScores").Obj().P("red", teamScores["red"]).P("blue", teamScores["blue"]).EndObj();
@@ -192,6 +199,7 @@ public sealed partial class Game
         o.EndArr();
         o.P("respawnIn", !p.alive && p.respawnAt != 0 ? Math.Max(0, p.respawnAt - time) : null);
         o.P("shieldLeft", Math.Max(0, p.shieldUntil - time)).P("score", scores.TryGetValue(p.id, out var sc) ? sc : 0);
+        if (comic) WriteComicPlayer(o, p);
         o.EndObj();
     }
 }

@@ -84,7 +84,8 @@ public sealed partial class Game
         if (p == null) return null;
         var by = GetPlayer(byId);
         double yaw = by != null ? by.yaw : 0;
-        static double Clamp(double v, double n) => Math.Max(0.5, Math.Min(n - 0.5, v));
+        double pad = PlayMargin() + 0.5; // 만화 판은 난간 줄 안쪽에
+        double Clamp(double v, double n) => Math.Max(pad, Math.Min(n - pad, v));
         double x = Clamp((by != null ? by.x : W / 2.0) + JsMath.Cos(yaw) * C.PRACTICE_DUMMY_DIST, W);
         double y = Clamp((by != null ? by.y : D / 2.0) + JsMath.Sin(yaw) * C.PRACTICE_DUMMY_DIST, D);
         p.name = $"허수아비{dummyCounter}";
@@ -122,6 +123,26 @@ public sealed partial class Game
             if (d.combo == null || !d.combo.active) d.damage = d.prevDamage = v.Value; // 설정으로 바뀐 건 맞은 걸로 안 셈
         }
         return list.Count > 0;
+    }
+
+    // 만화 판 연습: 카드를 바로 붙였다 뗌 (lv 0 = 뗌). 종류 수 제한 없음. 잘못된 값은 무시
+    public bool PracticeCard(int id, string? cardId, double? lv)
+    {
+        var p = GetPlayer(id);
+        if (!comic || mode != "practice" || p == null || p.dummy || Cards.Get(cardId) == null || lv is not double v || v != Math.Floor(v) || v < 0 || v > C.CARD_LV_MAX) return false;
+        var own = p.cards.FirstOrDefault(c => c.id == cardId);
+        if (v == 0)
+        {
+            if (own != null) p.cards.Remove(own);
+        }
+        else
+        {
+            if (own == null) p.cards.Add(own = new CardOwn { id = cardId! });
+            own.lv = (int)v;
+        }
+        if (p.cards.Count == 0) p.mods = null;
+        CxCardsChanged(p);
+        return true;
     }
 
     // 허수아비들: id 오름차순을 뒤집음 (= 놓은 순서, id 가 -1001, -1002 …)

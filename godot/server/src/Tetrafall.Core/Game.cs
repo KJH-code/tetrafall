@@ -159,6 +159,8 @@ public sealed partial class Game
         FlushLogs();
         time += dtMs;
         if (phase == "countdown" && time >= countdownEndsAt) BeginPlay();
+        if (comic) UseCmds(); // 만화 판: 사람마다 입력 하나
+        if (match != null && phase == "over") UpdateMatch(); // 만화 판: 판 사이 (보여주기·카드 고르기·표지)
         if (phase != "playing") return;
         prof?.Begin();
         double dt = dtMs / 1000;

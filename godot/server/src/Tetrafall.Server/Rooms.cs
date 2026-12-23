@@ -95,6 +95,7 @@ public sealed class Rooms
     readonly Func<double> now;
     readonly Func<string> newToken;
     readonly Tune? tune; // 방 밸런스 표 (ConfigBalance.cs). null 이면 표 없음 — 판마다 Clone 해서 넘김
+    readonly bool comic; // 만화 판 방 (매치 + 카드 + 날아가기). 튜토리얼 방은 늘 예전 판
     readonly OrderedMap<string, Room> rooms = new(); // code → room
     public readonly List<Conn> conns = new(); // JS Set (넣은 순서)
     int nextId = 1; // 플레이어 id 는 방이 달라도 겹치지 않게 서버 전체에서 셈
@@ -112,8 +113,9 @@ public sealed class Rooms
 
     // openLog(code) → 방마다 로그 (서버는 파일, 테스트는 목록), serverLog: 방 밖 일, now(): 메시지 빈도 제한용 시계 (ms),
     // newToken(): 자리 토큰 (기본 RECONNECT_TOKEN_BYTES 바이트 난수의 16진수, 테스트는 정해진 값),
-    // tune: 방 밸런스 표 (서버는 C.BalanceTune(), 안 주면 표 없는 예전 판 — 테스트·LoadBench)
-    public Rooms(Func<string, IRoomLog>? openLog = null, Action<string>? serverLog = null, Func<double>? rng = null, double countdownMs = 0, Func<double>? now = null, Func<string>? newToken = null, Func<int, int>? codePick = null, Tune? tune = null)
+    // tune: 방 밸런스 표 (서버는 C.BalanceTune(), 안 주면 표 없는 예전 판 — 테스트·LoadBench). 만화 판 방은 안 씀 (ConfigComic.cs COMIC_KB_*),
+    // comic: 만화 판 (서버는 켬, TF_CLASSIC=1 이면 끔 — 테스트·LoadBench 기본은 끔)
+    public Rooms(Func<string, IRoomLog>? openLog = null, Action<string>? serverLog = null, Func<double>? rng = null, double countdownMs = 0, Func<double>? now = null, Func<string>? newToken = null, Func<int, int>? codePick = null, Tune? tune = null, bool comic = false)
     {
         CodePick = codePick ?? CryptoPick;
         this.openLog = openLog ?? (_ => new NullLog());
@@ -124,6 +126,7 @@ public sealed class Rooms
         this.now = now ?? (() => sw.Elapsed.TotalMilliseconds);
         this.newToken = newToken ?? (() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes((int)C.RECONNECT_TOKEN_BYTES)).ToLowerInvariant());
         this.tune = tune;
+        this.comic = comic;
     }
 
     sealed class NullLog : IRoomLog
@@ -292,6 +295,7 @@ public sealed class Rooms
         seat.conn = conn;
         seat.awayAt = null;
         room.game.SetAway(id, false);
+        room.game.ResetCmds(id); // 다른 창이 이어받아도 번호가 1부터
         if (old == null) room.game.Log($"  (복귀까지 {JsNumber.ToFixed(awayMs / 1000, 1)}초)"); // npm run stats 가 셈
         var player = room.game.players[id];
         Send(conn.ws, o => o.P("type", "welcome").P("id", id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", seat.token).P("rejoined", true));
@@ -409,7 +413,7 @@ public sealed class Rooms
         var name = CleanText(rawName, C.ROOM_NAME_MAX_LEN);
         if (name == "") name = nick != "" ? $"{nick}의 방" : $"방 {code}";
         var @out = openLog(code);
-        var game = new Game(m => @out.Log(m), characters: true, skyStairs: C.SKY_STAIRS_DEFAULT, countdownMs: countdownMs, tune: tune?.Clone());
+        var game = new Game(m => @out.Log(m), characters: true, skyStairs: C.SKY_STAIRS_DEFAULT, countdownMs: countdownMs, tune: comic ? null : tune?.Clone(), comic: comic) { autoBots = comic };
         game.SetMap(C.MAP_DEFAULT);
         var room = new Room { code = code, name = name, game = game, @out = @out };
         rooms.Set(code, room);
@@ -427,7 +431,7 @@ public sealed class Rooms
         var code = NewCode();
         var nick = CleanText(rawNick, C.NAME_MAX_LEN);
         var kind = tutorial ? "튜토리얼" : "연습";
-        var game = new Game(_ => { }, characters: true, skyStairs: false, countdownMs: 0, tune: tune?.Clone()); // 연습 판은 로그·stats 에서 뺌
+        var game = new Game(_ => { }, characters: true, skyStairs: false, countdownMs: 0, tune: comic && !tutorial ? null : tune?.Clone(), comic: comic && !tutorial); // 연습 판은 로그·stats 에서 뺌
         var room = new Room { code = code, name = nick != "" ? $"{nick}의 {kind}" : $"{kind} {code}", practice = true, tutorial = tutorial, game = game, @out = new NullLog() };
         rooms.Set(code, room);
         serverLog($"방 {code} 만듦: {kind} (방 {rooms.Count}개)");
@@ -518,7 +522,9 @@ public sealed class Rooms
         switch (type)
         {
             case "input":
-                game.HandleInput(id, InputOf(msg));
+                // 만화 판: 번호 (seq) 가 있으면 입력 줄에 (틱마다 하나). 없으면 예전처럼 바로
+                if (game.comic && AsNumber(F("seq")) is { } seq) game.QueueCmd(id, CmdOf(msg, seq));
+                else game.HandleInput(id, InputOf(msg));
                 break;
             case "action":
                 game.HandleAction(id, ActionOf(msg));
@@ -534,10 +540,12 @@ public sealed class Rooms
                 }
                 break;
             case "addBot":
-                if (host && game.AddBot() == null) room.@out.Log("봇 추가 거부: 방이 꽉 찼거나 판 진행 중");
+                if (!host) break;
+                if (game.AddBot() == null) room.@out.Log("봇 추가 거부: 방이 꽉 찼거나 판 진행 중");
+                else game.autoBots = false; // 방장이 봇을 직접 만지면 자동 채우기를 멈춤
                 break;
             case "removeBot":
-                if (host) game.RemoveBot();
+                if (host && game.RemoveBot()) game.autoBots = false;
                 break;
             case "spectate": // 호스트: 관전 ↔ 참가 (판 사이에만)
                 if (host) game.SetSpectator(Target(), Truthy(F("on")));
@@ -548,6 +556,7 @@ public sealed class Rooms
                 int target = Target();
                 if (!host || target == id || !game.players.ContainsKey(target) || game.InRound()) break;
                 room.@out.Log($"[호스트] {game.players[target].name} 내보냄");
+                if (game.players[target].isBot) game.autoBots = false;
                 var tconn = room.conns.Get(target);
                 if (tconn != null) Leave(tconn, "호스트가 방에서 내보냈습니다");
                 else
@@ -591,10 +600,10 @@ public sealed class Rooms
                 if (host) game.SetHpMode(Truthy(F("on")));
                 break;
             case "roundEvents": // 돌발 이벤트 (대기실 옵션, 고도 판 전용)
-                if (host) game.SetRoundEvents(Truthy(F("on")));
+                if (host && !game.comic) game.SetRoundEvents(Truthy(F("on")));
                 break;
             case "fieldItems": // 필드 아이템 (대기실 옵션, 고도 판 전용)
-                if (host) game.SetFieldItems(Truthy(F("on")));
+                if (host && !game.comic) game.SetFieldItems(Truthy(F("on")));
                 break;
             case "ghostDrop": // 유령 투하: 죽은 사람이 고른 칸에 1칸 블록 (생존 모드)
                 game.GhostDrop(id, F("x"), F("y"));
@@ -614,8 +623,17 @@ public sealed class Rooms
             case "dummySet":
                 if (room.practice) game.SetDummyDamage(F("id") == null ? null : ToNumber(F("id")), F("damage"));
                 break;
-            case "start":
-                if (host && !game.StartRound())
+            case "cardPick": // 만화 판: 카드 고르기 (0~2). 잘못된 값은 무시
+                game.CardPick(id, AsNumber(F("i")));
+                break;
+            case "cardHover":
+                game.CardHover(id, AsNumber(F("i")));
+                break;
+            case "practiceCard": // 만화 판 연습: 카드 붙이기·떼기
+                if (room.practice) game.PracticeCard(id, AsString(F("id")), AsNumber(F("lv")));
+                break;
+            case "start": // 만화 판은 새 매치 (우승 표지 중에도)
+                if (host && !(game.comic && !room.practice ? game.StartMatch() : game.StartRound()))
                     room.@out.Log($"시작 거부: 참가자 {game.Participants().Count}명 (최소 {JsNumber.ToJs(C.MIN_PLAYERS)}명, 관전자 제외)");
                 break;
             default:
@@ -632,6 +650,21 @@ public sealed class Rooms
         pitch = AsNumber(Field(msg, "pitch")),
         jump = Truthy(Field(msg, "jump")),
     };
+
+    // 번호 붙은 입력: acts 는 아는 행동 글자만, CMD_ACTS_MAX 개까지
+    static CmdMsg CmdOf(JsonElement msg, double seq)
+    {
+        var m = new CmdMsg { seq = seq, input = InputOf(msg), vt = AsNumber(Field(msg, "vt")) };
+        if (Field(msg, "acts") is { ValueKind: JsonValueKind.Array } acts)
+        {
+            foreach (var a in acts.EnumerateArray())
+            {
+                if (m.acts.Count >= C.CMD_ACTS_MAX) break;
+                if (AsString(a) is { } name && Game.CMD_ACTS.Contains(name)) m.acts.Add(name);
+            }
+        }
+        return m;
+    }
 
     // 받은 행동 메시지 → ActionMsg (name 은 글자일 때만 맞음, n 은 숫자만 — Number.isInteger, dx·dy·dir 는 JS 처럼 Number() — `| 0`·`> 0`)
     static ActionMsg ActionOf(JsonElement msg) => new()

@@ -27,11 +27,14 @@ var runDir = Path.Combine(Environment.GetEnvironmentVariable("TF_LOG_DIR") is { 
 static string Stamp() => FileRoomLog.Stamp(DateTime.Now);
 
 var inbox = new ConcurrentQueue<Action>();
+bool comic = Environment.GetEnvironmentVariable("TF_CLASSIC") != "1"; // 만화 판 (매치 + 카드 + 날아가기). TF_CLASSIC=1 이면 예전 방
+Console.WriteLine(comic ? "만화 판: 매치 + 카드 (TF_CLASSIC=1 이면 예전 판)" : "예전 판 (TF_CLASSIC=1)");
 var rooms = new Rooms(
     openLog: code => new FileRoomLog(runDir, code),
     serverLog: m => Console.WriteLine($"[{Stamp()}] {m}"),
     countdownMs: C.ROUND_COUNTDOWN_MS,
-    tune: ServerBalance.FromEnv(Environment.GetEnvironmentVariable("TF_BALANCE"), Console.WriteLine));
+    tune: ServerBalance.FromEnv(Environment.GetEnvironmentVariable("TF_BALANCE"), Console.WriteLine),
+    comic: comic);
 
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");

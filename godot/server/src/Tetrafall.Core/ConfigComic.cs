@@ -40,6 +40,7 @@ public static partial class C
     public const double CMD_QUEUE_MAX = 3; // 입력 줄이 이보다 길면 오래된 것은 행동만 처리하고 줄임
     public const double CMD_HOLD_MS = 200; // 줄이 비면 마지막 입력을 이만큼 되풀이, 그 뒤엔 멈춤
     public const double CMD_ACTS_MAX = 6; // 메시지 하나에 실을 수 있는 행동 수
+    public const double CMD_SEQ_MAX = 9007199254740991; // 번호 상한 (JS 안전 정수)
     public const double REWIND_MAX_MS = 150; // 때린 순간 되감기 상한 (사람만)
 
     // ---------- 방 ----------

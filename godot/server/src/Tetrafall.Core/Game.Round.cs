@@ -9,7 +9,7 @@ public sealed partial class Game
     // ---------- 판 흐름 ----------
     public bool StartRound()
     {
-        if (!CanStart()) return false;
+        if (!(matchStep ? CanPlay() : match == null && CanStart())) return false; // 매치 중에는 매치만 다음 판을 엶
         if (comic)
         {
             roundEvents = fieldItems = false; // 만화 판은 돌발 이벤트·필드 아이템 없음 (켜는 길이 있어도 여기서 끔)
@@ -129,7 +129,7 @@ public sealed partial class Game
         if (countdownMs > 0)
         {
             phase = "countdown";
-            countdownEndsAt = time + countdownMs;
+            countdownEndsAt = time + (matchStep && match!.n > 1 ? C.MATCH_COUNTDOWN_MS : countdownMs);
         }
         else BeginPlay();
         return true;
@@ -314,6 +314,7 @@ public sealed partial class Game
             foreach (var (k, v) in totalsByCount)
                 Log($"    {k} 판 {JsNumber.ToJs(v["rounds"])}판: 압사 {JsNumber.ToJs(v["crush"])} / 낙사 {JsNumber.ToJs(v["fall"])} / 용암 {JsNumber.ToJs(v["lava"])} → {ShareText(v["crush"], v["fall"], v["lava"])}");
         }
+        if (match != null) MatchRoundEnd();
     }
 
     double ScoreOf(int id) => scores.TryGetValue(id, out var v) ? v : 0;

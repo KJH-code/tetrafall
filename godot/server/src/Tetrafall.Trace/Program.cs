@@ -10,6 +10,8 @@ using Tetrafall.Trace;
 //   dotnet run --project src/Tetrafall.Trace -- hash [--verbose]                             → node tools/game-hash.js 와 같은 해시면 34판 동등
 //   dotnet run --project src/Tetrafall.Trace -- cshash [--verbose] [--write <경로>]          → 고도 판 전용 CS 판 해시 (C# 자체 기준선, fixtures/cs-hash.json)
 //   dotnet run --project src/Tetrafall.Trace -- cards [--gd <경로>] [--check]                → 카드 12장 이름·설명 (Cards.cs) 을 클라 표 godot/client/core/cards.gd 로. --check 는 다르면 종료 코드 1
+//   dotnet run --project src/Tetrafall.Trace -- predict [--write <경로>] [--check]           → 이동 예측 정답 자료 godot/client/tests/fixtures/predict.json (C# 이동 규칙 9장면, 틱마다)
+//   dotnet run --project src/Tetrafall.Trace -- predict [--write <경로>] [--check]           → 이동 예측 정답 자료 godot/client/tests/fixtures/predict.json (C# 이동 규칙 9장면, 틱마다)
 var a = args.ToList();
 if (a.Count == 0 || a[0] == "--list")
 {
@@ -153,7 +155,22 @@ if (a[0] == "cards")
     Console.WriteLine($"카드 {Tetrafall.Core.Cards.ALL.Length}장 → {path}");
     return 0;
 }
-Console.Error.WriteLine("명령: --list | trace <번호|c번호> <출력> [--ticks N] | hash [--verbose] | cshash [--verbose] [--write <경로>] | cards [--gd <경로>] [--check]");
+if (a[0] == "predict")
+{
+    int wi = a.IndexOf("--write");
+    string path = wi >= 0 && wi + 1 < a.Count && !a[wi + 1].StartsWith("--") ? a[wi + 1] : ClientPath("tests/fixtures/predict.json");
+    string text = PredictScenes.Json();
+    if (a.Contains("--check"))
+    {
+        bool same = File.Exists(path) && File.ReadAllText(path) == text;
+        Console.WriteLine(same ? $"예측 자료 같음: {path}" : $"예측 자료가 다름: {path} — predict 로 다시 만들 것");
+        return same ? 0 : 1;
+    }
+    File.WriteAllText(path, text, new UTF8Encoding(false));
+    Console.WriteLine($"예측 장면 {PredictScenes.ALL.Length}개 ({new FileInfo(path).Length / 1024}KB) → {path}");
+    return 0;
+}
+Console.Error.WriteLine("명령: --list | trace <번호|c번호> <출력> [--ticks N] | hash [--verbose] | cshash [--verbose] [--write <경로>] | cards [--gd <경로>] [--check] | predict [--write <경로>] [--check]");
 return 1;
 
 static string CardsGd()
@@ -176,4 +193,97 @@ static string ClientPath(string rel)
         for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
             if (Directory.Exists(Path.Combine(d.FullName, "godot", "client", "core"))) return Path.Combine(d.FullName, "godot", "client", rel);
     throw new DirectoryNotFoundException("godot/client 를 못 찾음 — --gd <경로> 로 줄 것");
+}
+
+namespace Tetrafall.Trace
+{
+    using Tetrafall.Core;
+    using Tetrafall.Core.Js;
+
+    // 이동 예측 정답 자료: 클라 (core/sim_move.gd) 가 pr + 입력만으로 같은 자리를 내는지 보는 장면.
+    // 장면마다 { id, name, w, d, h, edge, cells: [[x,y,z], …](단단한 칸), start: {x,y,z,pr}, steps: [{ in: {fwd,strafe,jump,yaw,acts}, x, y, z, pr }] }.
+    // steps[i].in 을 넣고 한 틱 (tick ms) 돌린 뒤가 steps[i] 의 x·y·z·pr. pr 은 스냅샷 players[].pr 과 같은 모양
+    public static class PredictScenes
+    {
+        public sealed record In(double fwd = 0, double strafe = 0, bool jump = false, double yaw = 0, string? act = null);
+        public sealed record Scene(string id, string name, int ticks, (int x, int y, int h)[] cols, (double x, double y, double z) start, Func<int, In> input, Action<Game, Player>? setup = null);
+
+        const double SIZE = 19; // 장면이 판 밖으로 안 나가게 가장 큰 판에서
+        static readonly (int, int, int)[] FLAT = Array.Empty<(int, int, int)>();
+
+        public static readonly Scene[] ALL =
+        {
+            new("walk", "걷기", 60, FLAT, (3.5, 3.5, 0), i => i < 20 ? new(1, 0, false, 0.4) : i < 40 ? new(1, -1, false, 1.2) : i < 50 ? new(-0.5, 0.5, false, 2) : new()),
+            new("jump", "점프", 60, FLAT, (2.5, 5, 0), i => new(1, 0, i is >= 5 and < 8 or >= 40, 0.1, i == 5 ? "jump" : null)),
+            new("jump2", "2단 점프", 60, FLAT, (2.5, 5, 0), i => new(1, i > 20 ? 1 : 0, i is >= 3 and < 6, 0.2, i is 3 or 14 or 20 ? "jump" : null)),
+            new("dash", "대시", 80, FLAT, (2, 2, 0), i => new(i < 30 ? 1 : i < 50 ? 0 : -1, 0, false, 0.7, i switch { 5 or 12 or 57 => "dash", 54 => "jump", _ => null })),
+            new("wall", "벽", 60, new[] { (6, 4, 2), (6, 5, 2), (6, 6, 2), (7, 6, 1) }, (4.5, 4.6, 0), i => new(1, i > 30 ? 0.6 : 0, false, 0.5, i is 10 or 35 ? "dash" : null)),
+            new("block", "블록 위", 90, new[] { (5, 5, 1), (6, 5, 2), (7, 5, 2) }, (3.6, 5.5, 0), i => new(1, 0, i is >= 6 and < 12 or >= 26 and < 32, 0, i is 6 or 26 ? "jump" : null)),
+            new("knock", "넉백 중 조작", 80, new[] { (7, 5, 3), (7, 4, 3) }, (3.5, 5.2, 0), i => new(1, i > 45 ? 1 : 0, false, 2.6, i is 30 ? "jump" : i is 50 ? "dash" : null), (g, p) =>
+            {
+                // 맞은 직후: 멈칫 → 벽에 박혀 위로 튕김 → 경직이 풀리면 조작
+                (p.kbx, p.kby, p.vz, p.grounded, p.kbHit, p.wallBounced) = (9, 0.8, 7, false, true, false);
+                p.stunUntil = g.time + 640;
+                p.freezeUntil = g.time + 150;
+            }),
+            new("jumpmult", "점프 배율", 70, new[] { (6, 5, 2) }, (3.2, 5.4, 0), i => new(1, 0, false, 0, i is 4 or 16 ? "jump" : i is 40 ? "dash" : null), (_, p) => p.mods = new Mods { jump = 10 / C.JUMP_SPEED, walk = 0.88, dash = 1.2, dashCd = 0.5, airDashes = 2 }),
+            new("gravity", "중력 배율", 80, FLAT, (12, 5, 0), i => new(i > 25 ? 1 : 0, 0, false, 3, i is 3 ? "jump" : null), (_, p) =>
+            {
+                (p.gravMult, p.airMult) = (0.42, 0.6);
+                (p.kbx, p.kby, p.vz, p.grounded, p.kbHit) = (3, -1, 3, false, true);
+            }),
+        };
+
+        public static string Json()
+        {
+            var o = new JsonOut(1 << 16);
+            o.Obj().P("tick", 1000 / C.TICK_RATE).Key("scenes").Arr();
+            foreach (var s in ALL) Write(o, s);
+            o.EndArr().EndObj();
+            // 소수 6자리까지 (자료 크기), 장면·틱마다 한 줄
+            string t = System.Text.RegularExpressions.Regex.Replace(o.ToString(), @"-?\d+\.\d{7,}(e-?\d+)?|-?\d+(\.\d+)?e-\d+", m => JsNumber.ToJs(Math.Round(double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture), 6) + 0.0));
+            return t.Replace("{\"id\":", "\n{\"id\":").Replace("{\"in\":", "\n{\"in\":") + "\n";
+        }
+
+        static void Write(JsonOut o, Scene s)
+        {
+            var g = new Game(null, characters: true, comic: true);
+            g.AddPlayer(1);
+            g.SetChar(1, "ninja");
+            g.StartPractice();
+            g.SetFieldSize(SIZE);
+            var cells = new List<(int, int, int, byte)>();
+            foreach (var (x, y, h) in s.cols) for (int z = 0; z < h; z++) cells.Add((x, y, z, Pieces.CELL.TERRAIN));
+            g.ResetArena(C.COMIC_MAP, cells); // 난간·소품 없이 장면에 적은 칸만
+            var p = g.players[1];
+            (p.x, p.y, p.z, p.vz, p.grounded) = (s.start.x, s.start.y, s.start.z, 0, true);
+            s.setup?.Invoke(g, p);
+            o.Obj().P("id", s.id).P("name", s.name).P("w", g.W).P("d", g.D).P("h", g.H).P("edge", g.edge).Key("cells").Arr();
+            foreach (var (x, y, z, _) in cells) o.Arr().Num(x).Num(y).Num(z).EndArr();
+            o.EndArr().Key("start").Obj();
+            State(o, g, p);
+            o.EndObj().Key("steps").Arr();
+            for (int i = 0; i < s.ticks; i++)
+            {
+                var n = s.input(i);
+                var m = new CmdMsg { seq = i + 1, input = new InputMsg { fwd = n.fwd, strafe = n.strafe, jump = n.jump, yaw = n.yaw, pitch = 0 } };
+                if (n.act != null) m.acts.Add(n.act);
+                if (!g.QueueCmd(1, m)) throw new InvalidOperationException($"{s.id} {i}: 입력이 안 들어감");
+                g.Tick(1000 / C.TICK_RATE);
+                if (p.z < 0 || p.x < 0 || p.y < 0 || p.x > g.W || p.y > g.D) throw new InvalidOperationException($"{s.id} {i}: 판 밖으로 나감 ({p.x:F2}, {p.y:F2}, {p.z:F2}) — 장면을 고칠 것"); // 연습 판은 떨어지면 제자리로 옮겨서 예측 자료가 안 됨
+                o.Obj().Key("in").Obj().P("fwd", n.fwd).P("strafe", n.strafe).P("jump", n.jump).P("yaw", n.yaw).Key("acts").Arr();
+                if (n.act != null) o.Str(n.act);
+                o.EndArr().EndObj();
+                State(o, g, p);
+                o.EndObj();
+            }
+            o.EndArr().EndObj();
+        }
+
+        static void State(JsonOut o, Game g, Player p)
+        {
+            o.P("x", p.x).P("y", p.y).P("z", p.z);
+            g.WritePr(o, p);
+        }
+    }
 }
