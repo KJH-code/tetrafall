@@ -1,0 +1,959 @@
+{
+	"about": "인쇄 만화판 소리 표. sfx·sources 는 tools/prep-comic-sfx.mjs 가 구울 때 채움 (손대지 않음), 나머지 칸은 손으로 고침. 시간 ms",
+	"object": {
+		"tank": "can",
+		"ninja": "slip"
+	},
+	"objectDefault": "fist",
+	"tier": {
+		"light": "light",
+		"medium": "mid",
+		"heavy": "heavy",
+		"crit": "crit"
+	},
+	"comboPitch": [
+		1.0,
+		1.06,
+		1.12
+	],
+	"events": {
+		"launch": "tail",
+		"cardPicked": "card.other",
+		"cardUse": "card.pot",
+		"stomp": "stomp",
+		"fart": "fart",
+		"echo": "echo",
+		"balloon": "balloon",
+		"railCrack": "rail.crack",
+		"railBreak": "rail.break",
+		"bowl": "bowl",
+		"crumbleWarn": "crumble.warn",
+		"crumble": "crumble",
+		"matchStart": "match.start",
+		"matchEnd": "match.end"
+	},
+	"cards": {
+		"duck": "card.duck",
+		"pot": "card.pot",
+		"swap": "card.swap",
+		"plant": "card.plant"
+	},
+	"cues": {
+		"stamp": "stamp",
+		"cardFlip": "card.flip",
+		"cardPick": "card.pick",
+		"cover": "cover",
+		"paper": "paper"
+	},
+	"balloonPitch": 0.14,
+	"plantWaitMs": 2500,
+	"starMs": 1100,
+	"bowlVoiceMs": 60,
+	"stop": {
+		"light": 60,
+		"single": 100,
+		"launch": 150,
+		"mult": 1.5,
+		"max": 240
+	},
+	"voice": {
+		"max": 3,
+		"dir": "user://voice/",
+		"kinds": [
+			"hit",
+			"fall"
+		],
+		"detune": 0.05,
+		"cutMs": 60,
+		"char": {
+			"tank": 0.9,
+			"ninja": 1.05
+		},
+		"card": {
+			"bean": [
+				1.3,
+				1.45
+			],
+			"weight": [
+				0.88,
+				0.8
+			]
+		}
+	},
+	"hitCard": {
+		"fist": [
+			0.9,
+			0.82
+		]
+	},
+	"music": {
+		"calm": "lobby",
+		"map": {
+			"roof": "mushroom"
+		},
+		"ambient": false
+	},
+	"sfx": {
+		"hit.fist.light": [
+			{
+				"file": "hit_fist_light_0.wav",
+				"gain": 0.5,
+				"src": [
+					"thwack",
+					"punch",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_fist_light_1.wav",
+				"gain": 0.5,
+				"src": [
+					"rd100",
+					"qimpact",
+					"impact"
+				]
+			}
+		],
+		"hit.fist.mid": [
+			{
+				"file": "hit_fist_mid_0.wav",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"qimpact",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_fist_mid_1.wav",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"punch",
+					"impact"
+				]
+			}
+		],
+		"hit.fist.heavy": [
+			{
+				"file": "hit_fist_heavy_0.wav",
+				"gain": 0.95,
+				"src": [
+					"thwack",
+					"punch",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_fist_heavy_1.wav",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"qimpact",
+					"impact"
+				]
+			}
+		],
+		"hit.fist.crit": [
+			{
+				"file": "hit_fist_crit_0.wav",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"qimpact",
+					"impact"
+				]
+			}
+		],
+		"hit.can.light": [
+			{
+				"file": "hit_can_light_0.wav",
+				"gain": 0.5,
+				"src": [
+					"thwack",
+					"metal27",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_can_light_1.wav",
+				"gain": 0.5,
+				"src": [
+					"rd100",
+					"metal27",
+					"impact"
+				]
+			}
+		],
+		"hit.can.mid": [
+			{
+				"file": "hit_can_mid_0.wav",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"metal27",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_can_mid_1.wav",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.can.heavy": [
+			{
+				"file": "hit_can_heavy_0.wav",
+				"gain": 0.95,
+				"src": [
+					"thwack",
+					"rd100",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_can_heavy_1.wav",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.can.crit": [
+			{
+				"file": "hit_can_crit_0.wav",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.slip.light": [
+			{
+				"file": "hit_slip_light_0.wav",
+				"gain": 0.5,
+				"src": [
+					"thwack",
+					"qimpact",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_slip_light_1.wav",
+				"gain": 0.5,
+				"src": [
+					"rd100",
+					"thwack",
+					"impact"
+				]
+			}
+		],
+		"hit.slip.mid": [
+			{
+				"file": "hit_slip_mid_0.wav",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"thwack",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_slip_mid_1.wav",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"qimpact",
+					"impact"
+				]
+			}
+		],
+		"hit.slip.heavy": [
+			{
+				"file": "hit_slip_heavy_0.wav",
+				"gain": 0.95,
+				"src": [
+					"thwack",
+					"qimpact",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_slip_heavy_1.wav",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"thwack",
+					"impact"
+				]
+			}
+		],
+		"hit.slip.crit": [
+			{
+				"file": "hit_slip_crit_0.wav",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"thwack",
+					"impact"
+				]
+			}
+		],
+		"tail": [
+			{
+				"file": "tail_0.ogg",
+				"gain": 0.8,
+				"src": [
+					"hits37",
+					"impact",
+					"swish"
+				]
+			},
+			{
+				"file": "tail_1.ogg",
+				"gain": 0.8,
+				"src": [
+					"hits37",
+					"impact",
+					"swish"
+				]
+			}
+		],
+		"tail.crit": [
+			{
+				"file": "tail_crit_0.ogg",
+				"gain": 0.95,
+				"src": [
+					"distant",
+					"hits37",
+					"impact",
+					"swish"
+				]
+			}
+		],
+		"swing.can": [
+			{
+				"file": "swing_can_0.wav",
+				"gain": 0.5,
+				"src": [
+					"swish"
+				]
+			},
+			{
+				"file": "swing_can_1.wav",
+				"gain": 0.5,
+				"src": [
+					"swish"
+				]
+			}
+		],
+		"swing.slip": [
+			{
+				"file": "swing_slip_0.wav",
+				"gain": 0.45,
+				"src": [
+					"swish",
+					"rd100b"
+				]
+			},
+			{
+				"file": "swing_slip_1.wav",
+				"gain": 0.45,
+				"src": [
+					"swish",
+					"rd100b"
+				]
+			}
+		],
+		"swing.fist": [
+			{
+				"file": "swing_fist_0.wav",
+				"gain": 0.45,
+				"src": [
+					"swish"
+				]
+			},
+			{
+				"file": "swing_fist_1.wav",
+				"gain": 0.45,
+				"src": [
+					"swish"
+				]
+			}
+		],
+		"voice.hit": [
+			{
+				"file": "voice_hit_0.wav",
+				"gain": 0.62,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_hit_1.wav",
+				"gain": 0.62,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_hit_2.wav",
+				"gain": 0.62,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_hit_3.wav",
+				"gain": 0.62,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_hit_4.wav",
+				"gain": 0.62,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_hit_5.wav",
+				"gain": 0.62,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_hit_6.wav",
+				"gain": 0.62,
+				"src": [
+					"preben"
+				]
+			},
+			{
+				"file": "voice_hit_7.wav",
+				"gain": 0.62,
+				"src": [
+					"strain"
+				]
+			}
+		],
+		"voice.fall": [
+			{
+				"file": "voice_fall_0.ogg",
+				"gain": 0.6,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_fall_1.ogg",
+				"gain": 0.6,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_fall_2.ogg",
+				"gain": 0.6,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_fall_3.ogg",
+				"gain": 0.6,
+				"src": [
+					"yell"
+				]
+			},
+			{
+				"file": "voice_fall_4.ogg",
+				"gain": 0.6,
+				"src": [
+					"yell"
+				]
+			}
+		],
+		"ko.star": [
+			{
+				"file": "ko_star_0.ogg",
+				"gain": 0.3,
+				"src": [
+					"rd100",
+					"rd100b"
+				]
+			}
+		],
+		"rail.crack": [
+			{
+				"file": "rail_crack_0.wav",
+				"gain": 0.6,
+				"src": [
+					"rd75",
+					"impact"
+				]
+			},
+			{
+				"file": "rail_crack_1.wav",
+				"gain": 0.6,
+				"src": [
+					"rd75",
+					"impact"
+				]
+			}
+		],
+		"rail.break": [
+			{
+				"file": "rail_break_0.ogg",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"impact",
+					"rd75",
+					"wood35"
+				]
+			},
+			{
+				"file": "rail_break_1.ogg",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"impact",
+					"rd75",
+					"wood35"
+				]
+			}
+		],
+		"bowl": [
+			{
+				"file": "bowl_0.wav",
+				"gain": 0.8,
+				"src": [
+					"rd100",
+					"impact",
+					"rd75"
+				]
+			},
+			{
+				"file": "bowl_1.wav",
+				"gain": 0.8,
+				"src": [
+					"rd100",
+					"impact",
+					"rd75"
+				]
+			}
+		],
+		"crumble.warn": [
+			{
+				"file": "crumble_warn_0.ogg",
+				"gain": 0.6,
+				"src": [
+					"distant",
+					"wood35",
+					"rd100b"
+				]
+			}
+		],
+		"crumble": [
+			{
+				"file": "crumble_0.ogg",
+				"gain": 0.9,
+				"src": [
+					"rd100",
+					"wood35",
+					"rd75",
+					"distant"
+				]
+			}
+		],
+		"card.duck": [
+			{
+				"file": "card_duck_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"squeak"
+				]
+			}
+		],
+		"card.pot": [
+			{
+				"file": "card_pot_0.ogg",
+				"gain": 0.9,
+				"src": [
+					"rd100",
+					"metal27",
+					"impact"
+				]
+			}
+		],
+		"card.swap": [
+			{
+				"file": "card_swap_0.wav",
+				"gain": 0.75,
+				"src": [
+					"rd100",
+					"swish"
+				]
+			}
+		],
+		"card.plant": [
+			{
+				"file": "card_plant_0.wav",
+				"gain": 0.35,
+				"src": [
+					"rd100b",
+					"swish"
+				]
+			}
+		],
+		"plant.crash": [
+			{
+				"file": "plant_crash_0.ogg",
+				"gain": 0.8,
+				"src": [
+					"rd100",
+					"rd75",
+					"impact"
+				]
+			}
+		],
+		"stomp": [
+			{
+				"file": "stomp_0.ogg",
+				"gain": 0.9,
+				"src": [
+					"thwack",
+					"impact",
+					"spring",
+					"rd100"
+				]
+			}
+		],
+		"fart": [
+			{
+				"file": "fart_0.ogg",
+				"gain": 0.75,
+				"src": [
+					"gastric"
+				]
+			},
+			{
+				"file": "fart_1.ogg",
+				"gain": 0.75,
+				"src": [
+					"gastric"
+				]
+			},
+			{
+				"file": "fart_2.ogg",
+				"gain": 0.75,
+				"src": [
+					"gastric"
+				]
+			}
+		],
+		"echo": [
+			{
+				"file": "echo_0.wav",
+				"gain": 0.5,
+				"src": [
+					"swish",
+					"impact"
+				]
+			}
+		],
+		"balloon": [
+			{
+				"file": "balloon_0.wav",
+				"gain": 0.45,
+				"src": [
+					"balloon",
+					"rd100"
+				]
+			}
+		],
+		"balloon.pop": [
+			{
+				"file": "balloon_pop_0.wav",
+				"gain": 0.7,
+				"src": [
+					"balloon"
+				]
+			}
+		],
+		"stamp": [
+			{
+				"file": "stamp_0.wav",
+				"gain": 0.8,
+				"src": [
+					"rd100",
+					"impact",
+					"paper",
+					"rd100b"
+				]
+			}
+		],
+		"card.flip": [
+			{
+				"file": "card_flip_0.wav",
+				"gain": 0.5,
+				"src": [
+					"book"
+				]
+			},
+			{
+				"file": "card_flip_1.wav",
+				"gain": 0.5,
+				"src": [
+					"book"
+				]
+			}
+		],
+		"card.pick": [
+			{
+				"file": "card_pick_0.wav",
+				"gain": 0.7,
+				"src": [
+					"book",
+					"thwack",
+					"impact",
+					"drums"
+				]
+			}
+		],
+		"card.other": [
+			{
+				"file": "card_other_0.wav",
+				"gain": 0.45,
+				"src": [
+					"book",
+					"impact"
+				]
+			}
+		],
+		"paper": [
+			{
+				"file": "paper_0.wav",
+				"gain": 0.35,
+				"src": [
+					"paper"
+				]
+			},
+			{
+				"file": "paper_1.wav",
+				"gain": 0.35,
+				"src": [
+					"rd100"
+				]
+			}
+		],
+		"cover": [
+			{
+				"file": "cover_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"book",
+					"impact",
+					"rd100",
+					"jingle",
+					"drums"
+				]
+			}
+		],
+		"match.start": [
+			{
+				"file": "match_start_0.ogg",
+				"gain": 0.75,
+				"src": [
+					"rd100",
+					"drums"
+				]
+			}
+		],
+		"match.end": [
+			{
+				"file": "match_end_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"jingle",
+					"drums",
+					"applause"
+				]
+			}
+		],
+		"count": [
+			{
+				"file": "count_0.wav",
+				"gain": 0.5,
+				"src": [
+					"drums",
+					"impact"
+				]
+			}
+		],
+		"go": [
+			{
+				"file": "go_0.wav",
+				"gain": 0.65,
+				"src": [
+					"thwack",
+					"drums"
+				]
+			}
+		]
+	},
+	"sources": {
+		"applause": {
+			"by": "eXpl0it3r",
+			"url": "https://opengameart.org/content/applause-in-a-large-hall-or-church",
+			"license": "CC0 1.0",
+			"file": "applause-clapping-church-crowd-immersive.wav"
+		},
+		"balloon": {
+			"by": "AntumDeluge (불기 d.n.audio.uk · 터짐 Gniffelbaf)",
+			"url": "https://opengameart.org/content/balloon-sounds",
+			"license": "CC0 1.0",
+			"file": "balloon_inflate.flac, balloon_pop.flac"
+		},
+		"book": {
+			"by": "Voltiment555",
+			"url": "https://opengameart.org/content/book-flip-sounds",
+			"license": "CC0 1.0",
+			"file": "BookFlip_SFX.zip"
+		},
+		"distant": {
+			"by": "NenadSimic",
+			"url": "https://opengameart.org/content/muffled-distant-explosion",
+			"license": "CC0 1.0",
+			"file": "NenadSimic - Muffled Distant Explosion.wav"
+		},
+		"drums": {
+			"by": "fvcalderan",
+			"url": "https://opengameart.org/content/52-cc0-drums-and-synths",
+			"license": "CC0 1.0",
+			"file": "52_cc0_drums_and_synths_.zip"
+		},
+		"gastric": {
+			"by": "LFA",
+			"url": "https://opengameart.org/content/gastric-distress",
+			"license": "CC0 1.0",
+			"file": "gastricdistress_bylfa_0.wav"
+		},
+		"hits37": {
+			"by": "Independent.nu (올린이 qubodup)",
+			"url": "https://opengameart.org/content/37-hitspunches",
+			"license": "CC0 1.0",
+			"file": "independent_nu_ljudbank-hits_and_punches.7z"
+		},
+		"impact": {
+			"by": "Kenney",
+			"url": "https://kenney.nl/assets/impact-sounds",
+			"license": "CC0 1.0",
+			"file": "레포 client/assets/sfx/impact*"
+		},
+		"jingle": {
+			"by": "Kenney",
+			"url": "https://kenney.nl/assets/music-jingles",
+			"license": "CC0 1.0",
+			"file": "레포 client/assets/sfx/jingles_*"
+		},
+		"metal27": {
+			"by": "blacklodgegames",
+			"url": "https://opengameart.org/content/27-metal-audio-samples-sfx",
+			"license": "CC0 1.0",
+			"file": "27-Metal-Audio-Samples-blacklodgegames.com_.zip"
+		},
+		"paper": {
+			"by": "Luckius",
+			"url": "https://opengameart.org/content/various-paper-sound-effects",
+			"license": "CC0 1.0",
+			"file": "sounds_6.zip"
+		},
+		"preben": {
+			"by": "EmoPreben",
+			"url": "https://opengameart.org/content/pain-sounds-by-emopreben",
+			"license": "CC0 1.0",
+			"file": "painsounds.zip"
+		},
+		"punch": {
+			"by": "qubodup",
+			"url": "https://opengameart.org/content/punch",
+			"license": "CC0 1.0",
+			"file": "qubodupPunch.7z"
+		},
+		"qimpact": {
+			"by": "qubodup",
+			"url": "https://opengameart.org/content/impact",
+			"license": "CC0 1.0",
+			"file": "qubodupImpact.7z"
+		},
+		"rd100": {
+			"by": "rubberduck",
+			"url": "https://opengameart.org/content/100-cc0-sfx",
+			"license": "CC0 1.0",
+			"file": "100-CC0-SFX_0.zip"
+		},
+		"rd100b": {
+			"by": "rubberduck",
+			"url": "https://opengameart.org/content/100-cc0-sfx-2",
+			"license": "CC0 1.0",
+			"file": "sfx_100_v2.zip"
+		},
+		"rd75": {
+			"by": "rubberduck",
+			"url": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+			"license": "CC0 1.0",
+			"file": "sfx_breaking_and_falling.zip"
+		},
+		"spring": {
+			"by": "bart",
+			"url": "https://opengameart.org/content/spring-sounds",
+			"license": "CC0 1.0",
+			"file": "door_springs.7z"
+		},
+		"squeak": {
+			"by": "bart",
+			"url": "https://opengameart.org/content/squeak-toy-sounds",
+			"license": "CC0 1.0",
+			"file": "squeak_toy.zip"
+		},
+		"strain": {
+			"by": "qubodup",
+			"url": "https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds",
+			"license": "CC0 1.0",
+			"file": "slightscreams.7z"
+		},
+		"swish": {
+			"by": "artisticdude",
+			"url": "https://opengameart.org/content/swishes-sound-pack",
+			"license": "CC0 1.0",
+			"file": "swishes.zip"
+		},
+		"thwack": {
+			"by": "AntumDeluge",
+			"url": "https://opengameart.org/content/thwack-sounds",
+			"license": "CC0 1.0",
+			"file": "thwack-1.0.zip"
+		},
+		"wood35": {
+			"by": "Independent.nu (올린이 qubodup)",
+			"url": "https://opengameart.org/content/35-wooden-crackshitsdestructions",
+			"license": "CC0 1.0",
+			"file": "independent_nu_ljudbank-wood_crack_hit_destruction.7z"
+		},
+		"yell": {
+			"by": "HaelDB",
+			"url": "https://opengameart.org/content/male-gruntyelling-sounds",
+			"license": "CC0 1.0",
+			"file": "yelling sounds.zip (OGA-BY 3.0 과 CC0 중 CC0 로 씀)"
+		}
+	}
+}

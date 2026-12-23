@@ -72,6 +72,65 @@ static func hit_vol(tier: String) -> float:
 	return C.SFX_HIT_LIGHT if tier == "light" else 1.0
 
 
+# ---------- 인쇄 만화판 (A1, 표 = audio/comic/comic.json) ----------
+# 앞에 튼 것 (last) 을 뺀 n 개 중 하나 (rnd = 난수 정수)
+static func pick_other(n: int, last: int, rnd: int) -> int:
+	if n <= 1:
+		return 0
+	if last < 0 or last >= n:
+		return rnd % n
+	return (last + 1 + rnd % (n - 1)) % n
+
+
+# 그 캐릭터가 때리는 물건 (탱크 깡통·닌자 슬리퍼, 나머지 맨주먹)
+static func comic_object(t: Dictionary, chr) -> String:
+	return str(t.object.get(str(chr), t.objectDefault))
+
+
+# 맞음 이벤트 → 타격음 이름 hit.<물건>.<약|중|강|치명>
+static func comic_hit(t: Dictionary, chr, e: Dictionary) -> String:
+	return "hit.%s.%s" % [comic_object(t, chr), t.tier[hit_tier(e)]]
+
+
+# 만화판 이벤트 (interfaces 4절) → 소리 이름. 카드 쓰기는 카드마다, 풍선은 0 개면 터짐. 모르면 ""
+static func comic_event(t: Dictionary, e: Dictionary) -> String:
+	var kind := str(e.get("type", ""))
+	if kind == "cardUse":
+		return str(t.cards.get(str(e.get("card", "")), ""))
+	if kind == "balloon" and int(e.get("n", 1)) <= 0:
+		return "balloon.pop"
+	return str(t.events.get(kind, ""))
+
+
+# 둘만 멈칫하는 시간 (초): 서버 ConfigComic.cs COMIC_STOP_MS·COMIC_STOP_MULT·COMIC_STOP_MAX_MS 와 같은 값 (표의 stop)
+static func stop_sec(t: Dictionary, kind: String, crit: bool) -> float:
+	return minf(float(t.stop[kind]) * (float(t.stop.mult) if crit else 1.0), float(t.stop.max)) / 1000.0
+
+
+# 카드에 따른 높낮이 (스냅샷 players[].cards = [[id, 단, 남은 횟수]…], map = {카드: [1단, 2단]})
+static func card_rate(cards, map: Dictionary) -> float:
+	var r := 1.0
+	if cards is Array:
+		for c in cards:
+			if c is Array and c.size() >= 2 and map.has(str(c[0])):
+				var by: Array = map[str(c[0])]
+				r *= float(by[clampi(int(c[1]) - 1, 0, by.size() - 1)])
+	return r
+
+
+# 만화판 곡: 메뉴·대기실·판 사이는 calm, 맵 표에 있으면 그 곡 (옥상이 무너지기 시작하면 긴장 버전), 그 밖은 예전 고르기
+static func comic_song(t: Dictionary, state: Dictionary) -> String:
+	var md := mood(state)
+	if md == "calm":
+		return str(t.music.calm)
+	var id = state.map.get("id") if state.get("map") is Dictionary else null
+	if not t.music.map.has(id):
+		return song_key(state, md)
+	var roof = state.get("roof")
+	var falling: bool = roof is Dictionary and (float(roof.get("edge", 0)) > 0 or roof.get("warn") != null)
+	return str(t.music.map[id]) + (".tense" if md == "lava" or falling else "")
+
+
 # 메뉴·대기실 앰비언트 테마 (shared/title.js lobbyTheme): 대기실(연습 아님)이면 고른 맵 테마, 무작위면 fallback, 그 밖 null
 static func lobby_theme(state: Dictionary, fallback = null):
 	if state.is_empty() or state.get("phase") != "lobby" or state.get("practice") != null or not state.has("map"):

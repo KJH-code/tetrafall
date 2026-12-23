@@ -1,5 +1,6 @@
 # 소리 (G5, audio/audio.tscn — main.gd 가 있으면 붙임). 서버 이벤트·상태 → 효과음·곡·앰비언트·위험 지속음.
 # 어느 이벤트에 어느 소리가 나는지는 client/main.js (handleEvent·feelEvent·onState) 의 sound.play 줄 그대로.
+# 인쇄 만화판 (A1, 2026-12-23): 타격 = 물건마다 세 겹 한 방 → (멈칫이 끝나면) 꼬리음 + 비명 (voice.gd). 만화판 이벤트 (docs/remake/interfaces.md 4절) → 소리 이름은 audio/comic/comic.json
 # 화면 쪽 소리 (건축가 폭발·화살 박힘·위험 차오름·KO 스매시·마지막 킬·슬로모션) 는 View.sound_cue 신호로 받음
 extends Node
 
@@ -11,9 +12,15 @@ const BM := preload("res://world/bolt_fx_math.gd") # 번개 '내 고리' 판정 
 const Co := preload("res://core/coords.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const MusicNode := preload("res://audio/music.gd")
+const Voice := preload("res://audio/voice.gd")
+const SAME_HIT_MS := 200 # 맞음과 날아감 이벤트가 한 묶음인지 (치명·표창이면 비명이 그만큼 늦음)
 
 var sfx: Sfx
 var music: MusicNode
+var voice: Voice
+var table := {} # comic.json
+var last_hit := {} # 맞은 사람 id → {at ms, crit, star} (바로 앞 맞음)
+var pots: Array = [] # 떨어지는 중인 화분 [{x, y, until ms}] — 그 칸에 블록이 내려앉으면 쨍그랑
 var last_countdown := -1
 var last_danger = null
 
@@ -31,6 +38,12 @@ func _ready() -> void:
 	music.name = "Music"
 	music.sfx = sfx
 	add_child(music)
+	table = sfx.comic
+	voice = Voice.new()
+	voice.name = "Voice"
+	voice.setup(sfx, table.voice)
+	add_child(voice)
+	Store.joined.connect(func(_room, _re): voice.scan())
 	_apply_settings()
 	View.changed.connect(func(k): if k == "sfx" or k == "music": _apply_settings())
 	View.sound_cue.connect(_on_cue)
@@ -90,15 +103,24 @@ func _pl(id) -> Dictionary:
 	return Store.player(id) if id != null else {}
 
 
-func _weapon(chr) -> String:
-	return str(chr) if chr != null and C.SFX_WEAPONS.has(chr) else "none"
+func _swing(chr) -> String:
+	return "swing." + SM.comic_object(table, chr)
+
+
+# 비명: 그 사람 자리에서, 캐릭터·카드 (콩알이면 높게) 높낮이로. wait 초 뒤
+func _scream(kind: String, p: Dictionary, wait: float) -> void:
+	if p.is_empty():
+		return
+	var mine: bool = Store.my_id != null and int(p.id) == Store.my_id
+	var rate: float = float(table.voice.char.get(str(p.get("char")), 1.0)) * SM.card_rate(p.get("cards"), table.voice.card)
+	voice.ask(kind, int(p.id), Time.get_ticks_msec() / 1000.0, wait, mine, 0.0 if mine else _dist_p(p), _pos(p, 0.8), rate)
 
 
 # ---------- 내 행동 (서버 응답 전에 바로, main.js onLocalAction) ----------
 func _on_action(a: Dictionary) -> void:
 	var p := _me()
 	if a.get("name") == "push" and Store.phase() == "playing" and not p.is_empty() and p.alive and not p.get("controlling", false) and not p.get("stunned", false):
-		sfx.play("swing." + _weapon(p.get("char")))
+		sfx.play(_swing(p.get("char")))
 
 
 # ---------- 상태 (main.js onState·HUD) ----------
@@ -109,9 +131,13 @@ func _on_state(st: Dictionary, prev: Dictionary) -> void:
 		var n := maxi(1, ceili(float(st.round.countdownLeft) / 1000.0))
 		if n != last_countdown:
 			last_countdown = n
-			sfx.play("tick")
+			sfx.play("count")
 	else:
 		last_countdown = -1
+	if pph != "countdown" and ph == "countdown": # 새 판: 앞 판에서 기다리던 것은 버림
+		voice.clear()
+		pots.clear()
+		last_hit.clear()
 	if pph == "countdown" and ph == "playing":
 		sfx.play("go")
 	if pph == "playing" and ph == "over" and st.get("practice") == null:
@@ -134,8 +160,10 @@ func _on_event(e: Dictionary) -> void:
 				return # 내 건 클릭할 때 이미 냄
 			var a := _pl(e.get("who"))
 			if not a.is_empty():
-				sfx.play("swing." + _weapon(a.get("char")), _dist_p(a), _pos(a))
+				sfx.play(_swing(a.get("char")), _dist_p(a), _pos(a))
 		"hit":
+			if e.get("ok", false) and e.get("target") != null and not e.get("late", false):
+				last_hit[int(e.target)] = {"at": Time.get_ticks_msec(), "crit": e.get("crit", false), "star": e.get("star", false)}
 			# 닌자 표창: 맞는 소리는 표창이 닿을 때 (main.js handleEvent 가 STAR_FLY_MS 뒤 다시 부름 — 화면 효과·몸짓과 같은 때, W18)
 			if e.get("star", false) and not e.get("late", false) and is_inside_tree():
 				var late := e.duplicate()
@@ -161,6 +189,9 @@ func _on_event(e: Dictionary) -> void:
 				cz = minf(cz, c[2])
 			cx /= e.cells.size()
 			cy /= e.cells.size()
+			if _pot_landed(e.cells):
+				sfx.play("plant.crash", _dist(cx, cy, cz), Vector3(cx, cy, cz))
+				return
 			sfx.play("land", _dist(cx, cy, cz), Vector3(cx, cy, cz))
 		"death":
 			var tp := _pl(e.get("who"))
@@ -174,10 +205,12 @@ func _on_event(e: Dictionary) -> void:
 				"crush":
 					sfx.play("crush", d, pos)
 					sfx.play("land", d, pos)
+					_scream("hit", tp, 0.0)
 				"lava":
 					sfx.play("lavaDeath." + SM.hazard_style(Store.state), d, pos)
-				"fall":
-					sfx.play("fall", d, pos)
+				"fall": # 멀어지는 비명 → 별 반짝
+					_scream("fall", tp, 0.0)
+					sfx.play("ko.star", d, pos, 1.0, float(table.starMs) / 1000.0)
 		"airJump":
 			var a := _pl(e.get("who"))
 			if not a.is_empty():
@@ -324,26 +357,78 @@ func _on_event(e: Dictionary) -> void:
 		"respawn":
 			if _mine(e) and Store.state.get("practice") == null:
 				sfx.play("go")
+		"launch": # 같은 묶음의 맞음 이벤트 (치명·표창) 를 먼저 다 본 뒤
+			_launch.call_deferred(e)
+		"stomp", "fart", "echo":
+			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e) else _dist(e.x, e.y, e.z), _pos(e))
+		"cardUse":
+			if e.get("card") == "plant":
+				pots.append({"x": floori(e.x), "y": floori(e.y), "until": Time.get_ticks_msec() + int(table.plantWaitMs)})
+			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e) else _dist(e.x, e.y, e.z), _pos(e))
+		"cardPicked": # 내 것은 누를 때 화면 신호 (cardPick) 로 이미 냄
+			if not _mine(e):
+				sfx.play(SM.comic_event(table, e))
+		"balloon":
+			var a := _pl(e.get("who"))
+			if not a.is_empty():
+				sfx.play(SM.comic_event(table, e), 0.0 if _mine(e) else _dist_p(a), _pos(a), 1.0, 0.0, false, 1.0 + float(table.balloonPitch) * maxi(0, int(e.get("n", 1)) - 1))
+		"railCrack", "railBreak":
+			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e) else _dist(e.x + 0.5, e.y + 0.5, 1.0), Vector3(e.x + 0.5, e.y + 0.5, 1.0))
+		"bowl": # 날아온 사람에게 부딪힘 — 부딪힌 사람도 비명
+			var a := _pl(e.get("target"))
+			if not a.is_empty():
+				sfx.play(SM.comic_event(table, e), 0.0 if _mine(e, "target") else _dist_p(a), _pos(a))
+				_scream("hit", a, float(table.bowlVoiceMs) / 1000.0)
+		"crumbleWarn", "crumble", "matchStart", "matchEnd":
+			sfx.play(SM.comic_event(table, e))
 
 
-# 맞음 (main.js feelEvent hit): 치명타 딩 + 맞은 쪽·때린 쪽·남으로 나눠 '퍽' (무기·세기·콤보 순번)
+# 그 칸에서 기다리던 화분인가 (맞으면 하나 지움)
+func _pot_landed(cells: Array) -> bool:
+	var now := Time.get_ticks_msec()
+	pots = pots.filter(func(p): return p.until > now)
+	for i in pots.size():
+		for c in cells:
+			if int(c[0]) == pots[i].x and int(c[1]) == pots[i].y:
+				pots.remove_at(i)
+				return true
+	return false
+
+
+# 맞음·날아감이 화면에 보이는 때까지 (초): 내가 끼면 바로, 남끼리는 보간만큼 늦춤
+func _others_wait(e: Dictionary, target_key: String) -> float:
+	return 0.0 if _mine(e, "by") or _mine(e, target_key) else C.INTERP_DELAY_MS / 1000.0
+
+
+# 날아감 (interfaces 4절 launch): 둘만 멈칫한 뒤 꼬리음 + 비명
+func _launch(e: Dictionary) -> void:
+	var p := _pl(e.get("who"))
+	if p.is_empty():
+		return
+	var h: Dictionary = last_hit.get(int(e.who), {})
+	if not h.is_empty() and Time.get_ticks_msec() - h.at > SAME_HIT_MS:
+		h = {}
+	var crit: bool = h.get("crit", false)
+	var wait := SM.stop_sec(table, "launch", crit) + _others_wait(e, "who") + (C.STAR_FLY_MS / 1000.0 if h.get("star", false) else 0.0)
+	sfx.play(SM.comic_event(table, e) + (".crit" if crit else ""), 0.0 if _mine(e) else _dist_p(p), _pos(p), 1.0, wait)
+	_scream("hit", p, wait)
+
+
+# 맞음: 때린 사람의 물건 (깡통·슬리퍼·맨주먹) × 세기 한 방 — '딱'·'쿵'·물건 소리 세 겹이 파일 하나. 연타는 갈수록 높게, 왕주먹 카드면 낮게
 func _hit(e: Dictionary) -> void:
 	var tp := _pl(e.get("target"))
 	var a := _pl(e.get("by"))
 	if tp.is_empty() or not e.get("ok", false):
 		return
-	if e.get("crit", false):
-		sfx.play("crit", 0.0 if _mine(e, "by") or _mine(e, "target") else _dist_p(tp), _pos(tp))
-	var tier := SM.hit_tier(e)
-	var key := SM.hit_key(a.get("char"), a.get("bard", {}).get("form") if a.get("bard") is Dictionary else null, tier, SM.hit_step(e))
-	var vol := SM.hit_vol(tier)
-	if _mine(e, "target"):
-		sfx.play("hurt")
-		sfx.play(key, 0.0, null, vol)
-	elif _mine(e, "by"):
-		sfx.play(key, null, null, vol)
+	var key := SM.comic_hit(table, a.get("char"), e)
+	var rate: float = SM.card_rate(a.get("cards"), table.hitCard)
+	if SM.hit_tier(e) == "medium":
+		rate *= float(table.comboPitch[mini(SM.hit_step(e), table.comboPitch.size()) - 1])
+	var wait := _others_wait(e, "target")
+	if wait > 0:
+		sfx.play(key, _dist_p(tp), _pos(tp), 1.0, wait, false, rate)
 	else:
-		sfx.play(key, _dist_p(tp), _pos(tp), vol)
+		sfx.play(key, 0.0, null, 1.0, 0.0, false, rate)
 
 
 # ---------- 화면 쪽 소리 (View.sound_cue) ----------
@@ -353,6 +438,9 @@ var title_land_at := -1.0
 func _on_cue(kind: String, i: Dictionary) -> void:
 	var pos = Vector3(i.x, i.y, i.get("z", 0.0)) if i.has("x") else null
 	var d = _dist(i.x, i.y, i.get("z", 0.0)) if i.has("x") else null
+	if table.cues.has(kind): # 만화판 화면 소리 (interfaces 6절: stamp·cardFlip·cardPick·cover·paper)
+		sfx.play(str(table.cues[kind]))
+		return
 	match kind:
 		"titleLand", "titleBurst", "titleExit": # 타이틀 (title-sound.js land·burst·exit, 메아리 포함 구운 소리) — 테마 = 메뉴 테마
 			var tt: Dictionary = sfx.manifest.get("title", {}).get(str(View.menu_theme), {})
