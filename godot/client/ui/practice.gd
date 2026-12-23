@@ -110,8 +110,7 @@ func _make_sheet() -> void:
 	var box := PanelContainer.new()
 	box.name = "CardSheet"
 	box.add_theme_stylebox_override("panel", S.paper("note", 79, P.MID).pad(12, 9))
-	box.position = Vector2(14.0 + WIN_W + 26.0, 84.0)
-	box.rotation = 0.012
+	box.rotation = 0.012 # 자리는 _process (오른쪽 — 가운데의 내 몸에 붙는 게 보이게)
 	box.visible = false
 	box.add_child(sheet)
 	add_child(box)
@@ -205,7 +204,7 @@ func avoid_rects() -> Array:
 	var out: Array = []
 	for c in [hint, win, sheet.get_parent()]:
 		if c.visible and c.size.y > 0.0:
-			out.append(Rect2((c as Control).position, (c as Control).size))
+			out.append(Rect2((c as Control).position, (c as Control).size * (c as Control).scale))
 	return out
 
 
@@ -252,7 +251,10 @@ func _process(_dt: float) -> void:
 	if not is_inside_tree():
 		return # 트리 밖 (테스트 러너가 _process 를 직접 부름) 엔 화면 크기가 없음
 	var vp := get_viewport().get_visible_rect().size
-	combo.position = Vector2(vp.x - 16.0 - combo.custom_minimum_size.x, vp.y * 0.32)
+	var box := sheet.get_parent() as Control
+	box.scale = Vector2.ONE * minf(1.0, P.fit(vp))
+	box.position = Vector2(vp.x - 20.0 - box.size.x * box.scale.x, 60.0 * box.scale.y)
+	combo.position = Vector2((box.position.x if box.visible else vp.x) - 16.0 - combo.custom_minimum_size.x, vp.y * 0.32)
 	var now := Time.get_ticks_msec()
 	var lines := []
 	for d in dummies:

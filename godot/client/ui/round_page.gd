@@ -29,7 +29,7 @@ var left_ms := 0.0 # 스냅샷이 준 남은 시간
 var left_at := 0.0 # 그 스냅샷을 받은 시각
 var offers: Array = []
 var slide: Tween
-var prev_mouse := false
+var send := func(msg: Dictionary): Store.send_room(msg) # 테스트가 가로챔
 
 
 func _ready() -> void:
@@ -164,6 +164,8 @@ func _draw_win() -> void:
 # ---------- 쪽 ----------
 func _enter(vp: Vector2) -> void:
 	page.visible = true
+	if not is_inside_tree():
+		return
 	if slide != null:
 		slide.kill()
 	page.position.x = vp.x + 60.0
@@ -178,6 +180,8 @@ func _leave(vp: Vector2) -> void:
 	if slide != null:
 		slide.kill()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not is_inside_tree():
+		return
 	slide = create_tween()
 	slide.tween_property(page, "position:x", -vp.x - 80.0, M.PAGE.out_ms / 1000.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	slide.tween_callback(func():
@@ -191,6 +195,8 @@ func _clear() -> void:
 		c.queue_free()
 	faces.clear()
 	for c in cells:
+		if c.body != null and c.body.get_parent() == null:
+			c.body.free()
 		c.root.queue_free()
 	cells.clear()
 
@@ -240,7 +246,7 @@ func choose(i: int) -> void:
 	if stage != "pick" or sent >= 0 or shown_pick >= 0 or i < 0 or i >= faces.size():
 		return
 	sent = i
-	Store.send_room({"type": "cardPick", "i": i})
+	send.call({"type": "cardPick", "i": i})
 	View.sound_cue.emit("cardPick", {})
 	_mark(i)
 	picked.emit(i)
@@ -258,7 +264,7 @@ func _point(i: int) -> void:
 		c.want_hover = c.idx == i
 	if i >= 0:
 		View.sound_cue.emit("cardFlip", {})
-	Store.send_room({"type": "cardHover", "i": i})
+	send.call({"type": "cardHover", "i": i})
 
 
 # 도장 '쾅' + 나머지는 구겨져 떨어짐. 이미 다른 카드에 찍었는데 서버 답이 다르면 (시간이 다 돼 대신 고름) 그 카드로 바꿈
@@ -275,7 +281,8 @@ func _mark(i: int) -> void:
 			c.settle(Vector2(page.size.x * 0.5, c.home.y))
 		else:
 			c.toss(-1.0 if c.idx < i else 1.0)
-	get_tree().create_timer(M.FACE.stamp_ms / 1000.0).timeout.connect(func(): View.sound_cue.emit("stamp", {}))
+	if is_inside_tree():
+		get_tree().create_timer(M.FACE.stamp_ms / 1000.0).timeout.connect(func(): View.sound_cue.emit("stamp", {}))
 
 
 # 스냅샷에 맞춤: 고른 카드·남들 손가락
@@ -318,9 +325,8 @@ func _build_watch(vp: Vector2) -> void:
 		root.draw.connect(_draw_cell.bind(cell))
 		if offers.size() <= 3 and not who.is_empty():
 			var b := Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "idle", 1.8, [0.5, 1.0, 30.0 + 14.0 * i])
-			b.place(Vector2(r.size.x * 0.2, r.size.y + 6.0 * k), minf(r.size.y * 0.98, r.size.x * 0.6))
-			root.add_child(b)
-			cell.body = b
+			b.place(Vector2(r.size.x * 0.2, r.size.y + 6.0 * k), minf(r.size.y * 0.88, r.size.x * 0.6))
+			cell.body = b # 나무에는 _process 가 한 프레임에 하나씩 넣음 (몸 만들기가 몰리지 않게)
 		var front: Control = cell.front
 		front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		front.size = r.size
@@ -488,6 +494,10 @@ func _draw_others(z: Vector2, k: float) -> void:
 			x += 44.0 * k
 
 
+func _exit_tree() -> void:
+	_clear()
+
+
 func _process(dt: float) -> void:
 	if win.visible:
 		win_t += dt * 1000.0
@@ -495,6 +505,11 @@ func _process(dt: float) -> void:
 	if not page.visible:
 		return
 	bg.queue_redraw()
+	for c in cells:
+		if c.body != null and c.body.get_parent() == null:
+			c.root.add_child(c.body)
+			c.root.move_child(c.body, 0)
+			break
 	for c in cells:
 		c.pick_t += dt
 		var i: int = c.pick if c.pick >= 0 else c.hover
@@ -512,7 +527,8 @@ func _input(e: InputEvent) -> void:
 		return
 	var i := U.pick_key(e)
 	if i >= 0:
-		get_viewport().set_input_as_handled()
+		if is_inside_tree():
+			get_viewport().set_input_as_handled()
 		choose(i)
 
 

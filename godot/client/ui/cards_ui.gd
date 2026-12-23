@@ -192,8 +192,7 @@ class Card extends Control:
 					own.append(x)
 			live = LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), own + [[id, lv, -1]], str(c.act), float(c.every), c.cam)
 			var a := art()
-			live.place(Vector2(a.position.x + a.size.x * 0.44, a.end.y + 4.0 * k), a.size.x * 1.02)
-			add_child(live)
+			live.place(Vector2(a.position.x + a.size.x * 0.44, a.end.y + 4.0 * k), a.size.x * 1.02) # 나무에는 fly_in 이 넣음 (몸 세 개를 한 프레임에 안 만들게)
 		over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		over.size = size
 		over.draw.connect(_draw_over)
@@ -225,10 +224,16 @@ class Card extends Control:
 
 	# 날아와 꽂힘 (아래에서, 차례대로)
 	func fly_in(from: Vector2, delay: float) -> void:
+		if not is_inside_tree():
+			return
 		position = from - size * 0.5
 		rotation = tilt * 5.0
 		tw = create_tween()
 		tw.tween_interval(delay)
+		tw.tween_callback(func():
+			if live != null and live.get_parent() == null:
+				add_child(live)
+				move_child(live, 0))
 		tw.tween_property(self, "position", home - size * 0.5, M.FACE.in_ms / 1000.0).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(self, "rotation", tilt, M.FACE.in_ms / 1000.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
@@ -236,6 +241,8 @@ class Card extends Control:
 	func slam() -> void:
 		stamp = 0.0
 		clickable = false
+		if not is_inside_tree():
+			return
 		var s := create_tween()
 		s.tween_method(func(v: float):
 			stamp = v
@@ -245,6 +252,8 @@ class Card extends Control:
 	# 고른 카드는 가운데로
 	func settle(to: Vector2) -> void:
 		want_hover = false
+		if not is_inside_tree():
+			return
 		var s := create_tween()
 		s.tween_interval(0.25)
 		s.tween_property(self, "home", to, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -271,6 +280,10 @@ class Card extends Control:
 	func toss(side: float) -> void:
 		clickable = false
 		want_hover = false
+		if not is_inside_tree():
+			return
+		if tw != null:
+			tw.kill()
 		tw = create_tween()
 		tw.tween_method(func(v: float):
 			crumple = v
@@ -284,6 +297,10 @@ class Card extends Control:
 			position = Vector2(x0 + side * 190.0 * k * v, y0 - 120.0 * k * v + 1100.0 * k * v * v)
 			rotation = tilt + side * 5.0 * v, 0.0, 1.0, M.FACE.fall_ms / 1000.0)
 		tw.tween_callback(func(): visible = false)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and is_instance_valid(live) and live.get_parent() == null:
+			live.free() # 아직 못 넣은 몸
 
 	func _draw() -> void:
 		if crumple > 0.0:

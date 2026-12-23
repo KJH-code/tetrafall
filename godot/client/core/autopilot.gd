@@ -1,7 +1,7 @@
 # 자동 조종 (헤드리스 확인용, main.gd --auto): host 는 방 만들고 봇 넣고 시작, guest 는 --room 으로 들어감.
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
-# 매치 화면 (U2): --shot-at card [--card-as lose|win] | between | cover (단계가 되고 --shot-after 초 뒤), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
+# 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
 #   --ui-open code|list|skill|help|keys|motion|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
 # tab = 판 중 점수표 (킬 점수전에서만 보임 → --mode kills), settings = 설정 창, results = 판이 끝나고 --shot-after 초 (기본 1.5) 뒤.
@@ -191,9 +191,9 @@ func _match_step(st: Dictionary) -> void:
 		return
 	var stage := str(m.get("stage", "none"))
 	if stage != match_stage:
+		_log("매치 판 %d 단계 %s (앞 단계 %.1f초, 내 승 %d, 목표 %d)" % [int(m.get("n", 0)), stage, (Net.now_ms() - match_ms) / 1000.0 if match_ms > 0.0 else 0.0, int(Store.me().get("wins", 0)), int(m.get("goal", 0))])
 		match_stage = stage
 		match_ms = Net.now_ms()
-		_log("매치 판 %d 단계 %s (내 승 %d, 목표 %d)" % [int(m.get("n", 0)), stage, int(Store.me().get("wins", 0)), int(m.get("goal", 0))])
 	var page = get_tree().root.find_child("UI", true, false)
 	page = page.get("round_page") if page != null else null
 	var mine: bool = m.get("offers", []).any(func(o): return o.id == Store.my_id and o.get("pick") == null)
@@ -217,6 +217,9 @@ func _match_shot(st: Dictionary) -> bool:
 	match shot_at:
 		"card":
 			return match_stage == "pick" and (as_ == "" or (as_ == "lose") == lost) and since >= float(args.get("shot-after", 1.6))
+		"show": # 승자 도장판
+			var u := get_tree().root.find_child("UI", true, false)
+			return u != null and u.get("round_page") != null and u.round_page.win.visible and u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0
 		"between":
 			return match_stage == "reveal" and since >= float(args.get("shot-after", 0.4))
 		"cover":
@@ -382,7 +385,7 @@ func _process(_d: float) -> void:
 		left_ms = now
 		Store.leave()
 		_log("방 나감 (--leave-after)")
-	if shot_at in ["card", "between", "cover"]:
+	if shot_at in ["card", "show", "between", "cover"]:
 		shot_time = _match_shot(Store.state)
 	if shot_at == "leave":
 		shot_time = left_ms >= 0.0 and now - left_ms >= float(args.get("shot-after", 2)) * 1000.0

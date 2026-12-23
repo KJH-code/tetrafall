@@ -609,6 +609,8 @@ func _make_card(p: Dictionary, L: Dictionary, i: int) -> Dictionary:
 
 # 대기실에서 아래 칸 얼굴을 미리 그려 둠 (판 시작 직후 한참 빈칸이던 것)
 func warm_faces(st: Dictionary) -> void:
+	for id in M.CARD: # 카드 물건 딱지도 (고르기 쪽이 뜰 때 몰아 그리지 않게)
+		Portrait.prop_tex(id)
 	for p in _live(st):
 		if p.get("char") != null:
 			Portrait.tex(p.get("char"), _player_color(p), int(M.PLATE.face_px))

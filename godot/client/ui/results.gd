@@ -243,10 +243,9 @@ func refresh(st: Dictionary) -> void:
 		nm.add_theme_constant_override("separation", 5)
 		var face := PanelContainer.new()
 		var fb := StyleBoxFlat.new()
-		fb.bg_color = Color(0, 0, 0, 0.3)
+		fb.bg_color = P.GREY
 		fb.border_width_bottom = 2
 		fb.border_color = _color(p)
-		fb.skew = Vector2(0.16, 0)
 		face.add_theme_stylebox_override("panel", fb)
 		face.custom_minimum_size = Vector2.ONE * (26 if small_was else 32)
 		var fimg := TextureRect.new()

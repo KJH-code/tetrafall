@@ -1,0 +1,88 @@
+# 판 HUD (U2, ui/hud.gd · hud_extra.gd · ui_calc.gd): 사람 칸 배치·점수 칸·대시 쿨·킬 말칸 글·클릭 안내
+extends RefCounted
+
+const C := preload("res://core/config.gd")
+const U := preload("res://ui/ui_calc.gd")
+const M := preload("res://ui/match_config.gd")
+const Hud := preload("res://ui/hud.gd")
+const Extra := preload("res://ui/hud_extra.gd")
+const Ink := preload("res://ui/comic_ink.gd")
+
+var errors: Array = []
+
+
+func check(cond: bool, msg: String) -> void:
+	if not cond:
+		errors.append(msg)
+
+
+# 1~8명이 한 줄로 화면 안에, 가운데 맞춤, 겹치지 않음, F·R 칸과도 안 겹침
+func test_plates_one_row() -> void:
+	for vp in [Vector2(1280, 720), Vector2(960, 540), Vector2(1920, 1080)]:
+		for n in range(1, 9):
+			var L := U.plate_layout(n, vp)
+			check(L.at.x >= 0.0 and L.at.x + L.total <= vp.x + 0.01, "%s %d명: 화면 안 (%s + %s)" % [vp, n, L.at.x, L.total])
+			check(absf(L.at.x * 2.0 + L.total - vp.x) < 0.01 and L.gap > 0.0, "%s %d명: 가운데·사이 있음" % [vp, n])
+			check(L.w >= 88.0 and L.h >= 44.0 and L.at.y + L.h < vp.y, "%s %d명: 칸 %sx%s" % [vp, n, L.w, L.h])
+			var k: float = U.P.fit(vp)
+			var z := Vector2(M.SLAB.w * 2.0 + M.SLAB.gap, M.SLAB.h) * k
+			var sl := Rect2(U.slab_pos(vp, z), z)
+			check(not sl.intersects(Rect2(L.at, Vector2(L.total, L.h))) and sl.end.x <= vp.x and sl.position.x > vp.x * 0.8, "%s %d명: F·R 자리 %s" % [vp, n, sl])
+
+
+# 큰 % 글자가 칸 안에 (3자리도)
+func test_plate_text_fits() -> void:
+	for vp in [Vector2(1280, 720), Vector2(960, 540)]:
+		var L := U.plate_layout(8, vp)
+		var left: float = L.w * M.PLATE.face[0]
+		var fs := roundi(M.PLATE.name * L.k)
+		var t := Ink.fit_text(Ink.FONT, "아주아주긴이름의봇", Hud.P.fs(M.PLATE.name, L.k), L.w - left - 12.0 * L.k)
+		check(Ink.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= L.w - left, "%s 이름 줄임 '%s'" % [vp, t])
+
+
+# 대시 쿨: 총량은 스냅샷 dashMax (방귀 카드면 짧음) → 남은 시간이 0 일 때 딱 다 참
+func test_dash_ring_uses_dash_max() -> void:
+	check(Hud.dash_frac({"dashCd": 0.0, "dashMax": 700.0}) == 1.0, "다 참")
+	check(is_equal_approx(Hud.dash_frac({"dashCd": 350.0, "dashMax": 700.0}), 0.5), "방귀 카드 절반")
+	check(Hud.dash_frac({"dashCd": 700.0, "dashMax": 700.0}) == 0.0, "막 씀 = 빈 고리")
+	check(is_equal_approx(Hud.dash_frac({"dashCd": C.DASH_COOLDOWN_MS * 0.25}), 0.75), "dashMax 가 없으면 설정값")
+
+
+# 점수 칸: 이긴 적 있는 사람만 승수 순, 넘치면 나는 꼭
+func test_win_rows() -> void:
+	var ps := []
+	for i in 8:
+		ps.append({"id": i + 1, "slot": i, "wins": [0, 2, 1, 1, 2, 1, 1, 0][i]})
+	var rows := U.win_rows(ps, 1, 4)
+	check(rows.map(func(r): return r.id) == [2, 5, 3, 4], "승수 순 %s" % [rows])
+	rows = U.win_rows(ps, 7, 4)
+	check(rows.size() == 4 and rows[3].id == 7, "밀린 나는 마지막 자리 %s" % [rows])
+	check(U.win_rows(ps.map(func(p): return {"id": p.id, "slot": p.slot, "wins": 0}), 1, 4).is_empty(), "아무도 안 이겼으면 빈칸")
+
+
+func test_feed_words() -> void:
+	var said := func(w: Array) -> String: return " ".join(w.map(func(x): return str(x[0])))
+	check(said.call(Hud.feed_words("범준", "재혁", "fall")) == "재혁 이 범준 날려 버림", "낙사 킬")
+	check(said.call(Hud.feed_words("범준", "봇 만두", "crush")) == "봇 만두 가 범준 깔아뭉갬", "압사 킬 (받침 없는 이름)")
+	check(said.call(Hud.feed_words("범준", "", "fall")) == "범준 혼자 떨어짐", "혼자 떨어짐")
+
+
+# '클릭하면 계속': 마우스가 안 잡혔고 다른 창이 없을 때만
+func test_click_note() -> void:
+	check(U.click_note("playing", true, false, false) and U.click_note("countdown", true, false, false), "안 잡히면 뜸")
+	check(not U.click_note("playing", true, true, false), "잡혔으면 안 뜸")
+	check(not U.click_note("playing", true, false, true) and not U.click_note("over", true, false, false), "창이 떠 있거나 판 사이면 안 뜸")
+
+
+func test_cover_awards() -> void:
+	var A := preload("res://ui/awards_calc.gd")
+	var t := A.match_new()
+	for i in 3:
+		A.match_add(t, {"type": "death", "who": 2, "cause": "fall", "by": null})
+	for i in 2:
+		A.match_add(t, {"type": "death", "who": 3, "cause": "crush", "by": 1})
+	A.match_add(t, {"type": "launch", "who": 1})
+	var lines := A.match_lines(t, {1: "재혁", 2: "범준", 3: "봇 만두"})
+	check(lines == ["범준, 혼자 3번 떨어짐", "봇 만두, 2번 납작해짐", "재혁, 그래도 1번밖에 안 날아감"], "세 줄 %s" % [lines])
+	A.match_add(t, {"type": "matchStart"})
+	check(A.match_lines(t, {1: "재혁"}).is_empty(), "새 매치면 처음부터")
