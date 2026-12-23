@@ -113,8 +113,7 @@ func _do_turn() -> void:
 		_clear()
 		var i := 0
 		for f in [0.0, 38.0, 90.0, 180.0, -140.0]:
-			var b := _man(ch, -3.6 + i * 1.8, 0, f, RED if ch == "ninja" else BLUE)
-			b._sync_bones()
+			_man(ch, -3.6 + i * 1.8, 0, f, RED if ch == "ninja" else BLUE)
 			i += 1
 		_look(Vector3(0, 1.5, 9.4), Vector3(0, 0.95, 0), 30.0)
 		await _save("turn-" + ch)
@@ -278,10 +277,9 @@ func _do_fly() -> void:
 					Launch.flat(ch, q)
 					e.air = true
 					e.setup = func(b): b.cflat = 0.05
-				e.tag = {"butt": "엉덩방아", "face": "얼굴", "flat": "납작"}[m]
 				row.append(e)
 			rows.append(row)
-		await _grid("fly-" + ch, rows, 2.2, 2.6)
+		await _grid("fly-" + ch, rows, 2.2, 3.0)
 	# 기준 그림 (look-fight) 과 같은 자리
 	_clear()
 	var n := _man("ninja", -1.05, 0.4, 72.0, RED)
@@ -292,28 +290,74 @@ func _do_fly() -> void:
 	q = CM.base("tank").duplicate()
 	t.get_parent().position.y = 0.75
 	t.cground = false
-	Launch.fly("tank", q, 1, 0.1, -1.0, 0.0, 1.0, 1.0)
+	Launch.fly("tank", q, 1, 0.215, -1.0, 0.0, 1.0, 1.0)
 	t.cast_pose(q, "fly")
 	_look(Vector3(-0.3, 1.2, 5.6), Vector3(0.35, 1.35, 0), 46.0)
 	await _save("fight")
 
 
 func _do_cards() -> void:
-	var ids := ["fist", "bean", "spring", "weight", "fart", "duck", "pot", "echo", "magnet", "balloon", "plant", "swap"]
+	var ids: Array = load("res://chars/card_props.gd").IDS
 	for ch in chars:
+		var rows := []
+		for r in 3:
+			var row := []
+			for i in 4:
+				for lv in 2:
+					var id: String = ids[r * 4 + i]
+					var e := {"ch": ch, "q": CM.base(ch).duplicate(), "expr": "idle", "deg": -42.0 if id in ["weight", "fart", "plant"] else 28.0, "setup": func(b): b.set_cards([[id, lv + 1, lv + 1 if id in ["duck", "pot"] else -1]])}
+					if id in ["weight", "fart", "plant"]:
+						e.deg = 128.0
+					if lv == 0:
+						e.tag = id
+					row.append(e)
+			rows.append(row)
+		await _grid("cards-" + ch, rows, 1.75, 2.75)
+		var five := [[["fist", 2, -1], ["duck", 1, 1], ["pot", 1, 1], ["plant", 1, -1], ["spring", 1, -1]], [["bean", 1, -1], ["magnet", 1, -1], ["swap", 1, 1], ["fart", 1, -1], ["weight", 1, -1]]]
+		rows = []
+		for k in 2:
+			var row := []
+			for d in [20.0, 80.0, 150.0]:
+				row.append({"ch": ch, "q": CM.base(ch).duplicate(), "expr": "idle", "deg": d, "setup": func(b): b.set_cards(five[k])})
+			var q := CM.base(ch).duplicate()
+			CM.mix(q, CM.move(ch, "찌르기" if ch == "ninja" else "주먹").S, 1.0)
+			row.append({"ch": ch, "q": q, "deg": 70.0, "setup": func(b): b.set_cards(five[k])})
+			row.append({"ch": ch, "q": CM.base(ch).duplicate(), "expr": "scared", "deg": 30.0, "setup": func(b):
+				b.set_cards([["pot", 2, k]] if k == 0 else [["duck", 2, 0]])
+				b.set_balloons(3 - k)})
+			rows.append(row)
+		await _grid("cards5-" + ch, rows, 2.3, 3.2)
+
+
+# 1인칭: 쉬는 손·걷기·타격·차기 (판 위에 겹친 실제 viewmodel.gd) + 팔이 덮은 화면 비율을 찍음
+func _do_fp() -> void:
+	_clear()
+	var VM := load("res://chars/viewmodel.gd")
+	for ch in chars:
+		var b := _man(ch, 0, 60, 0, RED if ch == "ninja" else BLUE)
+		_look(Vector3(0, 1.6, 6), Vector3(0, 1.2, 0), 70.0)
+		var vm = VM.new()
+		root.add_child(vm)
+		await process_frame
+		var names: Array = ["rest"] + CM.MOVES[ch].keys().filter(func(n): return not CM.MOVES[ch][n].has("mir"))
+		for nm in names:
+			b.cq = CM.base(ch).duplicate()
+			b.cur_act = null
+			if nm != "rest":
+				b.cur_act = {"move": nm, "phase": "strike"}
+				CM.mix(b.cq, CM.move(ch, nm).S, 1.0)
+				b.cground = nm != "내려 차기"
+			for i in 12:
+				vm.update(b, true, 0.05)
+				await process_frame
+			await RenderingServer.frame_post_draw
+			var im: Image = vm.view.get_texture().get_image()
+			var n := 0
+			for y in range(0, im.get_height(), 4):
+				for x in range(0, im.get_width(), 4):
+					n += 1 if im.get_pixel(x, y).a > 0.5 else 0
+			print("1인칭 %s %s 팔 %.1f%%" % [ch, nm, 100.0 * n / (ceili(im.get_height() / 4.0) * ceili(im.get_width() / 4.0))])
+			if nm in ["rest", "찌르기", "앞차기", "올려 차기", "내려 차기", "주먹", "방패 올려치기", "tankCharge", "tankSlam"]:
+				await _save("fp-%s-%s" % [ch, {"rest": "0rest", "찌르기": "1jab", "앞차기": "2kick", "올려 차기": "3high", "내려 차기": "4dive", "주먹": "1punch", "방패 올려치기": "2up", "tankCharge": "3charge", "tankSlam": "4slam"}[nm]])
+		vm.free()
 		_clear()
-		for i in 12:
-			for lv in 2:
-				var b := _man(ch, -8.0 + (i % 6) * 3.0 + lv * 1.35, (i / 6) * 4.0, 26.0, RED if ch == "ninja" else BLUE)
-				b.set_cards([[ids[i], lv + 1, -1]])
-				b.cast_pose(b.cq)
-			_tag(ids[i], -7.3 + (i % 6) * 3.0, 2.75, (i / 6) * 4.0)
-		_look(Vector3(0.2, 5.4, 17.5), Vector3(0.2, 0.7, 2.0), 42.0)
-		await _save("cards-" + ch)
-		_clear()
-		for i in 4:
-			var b := _man(ch, -3.0 + i * 2.0, 0, [20.0, 90.0, 180.0, -40.0][i], RED if ch == "ninja" else BLUE)
-			b.set_cards([[["fist", 2, -1], ["duck", 1, 1], ["pot", 1, 2], ["plant", 1, -1], ["spring", 1, -1]], [["bean", 1, -1], ["magnet", 1, -1], ["swap", 1, 1], ["fart", 1, -1], ["weight", 1, -1]]][i % 2])
-			b.cast_pose(b.cq)
-		_look(Vector3(0, 1.7, 9.4), Vector3(0, 1.1, 0), 34.0)
-		await _save("cards5-" + ch)

@@ -50,8 +50,26 @@ const TOE := {"ninja": [0.17, 0.09], "tank": [0.2, 0.1]} # 발목에서 앞꿈�
 const STOP_MS := {"light": 60.0, "single": 100.0, "launch": 150.0}
 const HIT_WHITE_MS := 50.0 # 맞은 몸이 하얀 시간
 const FLY_MIN_SPEED := 4.0 # launch 이벤트 없이도 경직 중 이 속도 (m/s) 로 떠 있으면 날아가는 자세
+const MAX_DROP := 0.17 # 디딘 발에 맞춰 골반을 내리는 한도 — 그보다 멀면 다리를 늘임 (무릎 꿇는 모양 막기)
 const FLAT_SPEED := 4.5 # 이보다 빨리 날다 옆 속도가 죽으면 벽에 납작
 const SCARED_ETA_MS := 700.0 # 머리 위 블록이 이만큼 남으면 겁먹음
 const RAG_GROUND_SNAP := 0.72 # 땅에 떨어진 몸: 열쇠 자세 몫 (나머지는 래그돌)
 const RAG_GROUND_MOTOR := 0.5
 const ECHO_S := 0.34 # 메아리 그림자가 보이는 시간
+# 1인칭 (viewmodel.gd): 카메라를 가슴 가운데 앞 cam [앞으로, 위로] 에 둠 (몸 단위) — 어깨는 화면 밖, 손은 fwd 만큼 더 앞으로 뻗고 팔은 그만큼 늘어남.
+# rest = 쉬는 손을 옮기는 양 [오른손, 왼손] · hide = 이보다 뒤 (카메라 앞 거리) 로 뺀 팔은 안 그림 · shield 뚜껑 크기 · kick = 이만큼 앞·위로 나간 발만 보임 · bob = 걸을 때 출렁
+const VM := {
+	"ninja": {"cam": [0.06, 0.2], "scale": 0.6, "fwd": 0.46, "rest": [[0.12, -0.08, -0.02], [-0.02, 0.18, -0.05]], "hide": 0.24, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.02},
+	"tank": {"cam": [0.06, 0.3], "scale": 0.5, "fwd": 0.62, "rest": [[0.1, 0.16, -0.03], [0.0, 0.14, -0.06]], "hide": 0.3, "shield": 0.72, "kick": [0.4, 0.12], "bob": 0.028},
+}
+const VM_STRETCH := 2.4 # 1인칭 팔·차는 다리가 늘어나는 한계
+const VM_LOW := -0.24 # 1인칭 손은 가슴에서 이보다 아래로 안 내려감 (내려치기도 화면 안)
+const VM_LEG := [0.34, 0.42] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이
+const VM_REST_BLEND := 12.0 # 쉬는 손 ↔ 동작 섞이는 빠르기 (/초)
+# 카드가 바꾸는 몸 (docs/remake/design.md 카드 표) — [1단, 2단] 배율. 보이는 크기만, 부딪히는 상자는 그대로
+const CARD_FIST := [1.8, 2.4]
+const CARD_SHIELD := 1.3
+const CARD_BEAN := [0.62, 0.5]
+const CARD_BEAN_HEAD := 0.85 # 콩알탄이어도 머리는 이만큼 (월드 배율)
+const CARD_SPRING := [0.15, 0.24] # 용수철 높이 (몸 단위)
+const CARD_DRAG := 0.16 # 왕주먹이 걸을 때 처지는 손 (땅에 끌림)

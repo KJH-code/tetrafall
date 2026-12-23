@@ -28,6 +28,7 @@ const CK := preload("res://chars/cast_config.gd")
 const CM := preload("res://chars/cast_moves.gd")
 const Face := preload("res://chars/face.gd")
 const Launch := preload("res://chars/launch_pose.gd")
+const Props := preload("res://chars/card_props.gd")
 const PR := preload("res://core/print_config.gd")
 
 # 스킬·필살기 이벤트 → 몸 동작 (main.js handleEvent 의 renderer.skillMove). [동작, 준비 ms 를 e.ms 에서 받음]
@@ -2441,6 +2442,7 @@ var cground := true
 var cspeed := 0.0
 var cflap := {"x": 0.0, "v": 0.0, "z": 0.0, "vz": 0.0}
 var cstun_t := 0.0
+var cemote := -1 # 지금 이모트 (1인칭 손)
 var _sil := false
 var _sil_mat: ShaderMaterial = null
 var _echo = null # 메아리 주먹의 먹 그림자 몸
@@ -2459,6 +2461,7 @@ func _cast_ready() -> void:
 		cn[k] = [_n(refs[k][0]), _n(refs[k][1])]
 	cn.mouth = _n(refs.mouth)
 	cn.parts = _n(refs.parts)
+	cn.sc = hips.get_parent()
 	cn.shield = _n(refs.get("shield"))
 	cn.eye_at = [cn.eyes[0].position, cn.eyes[1].position]
 	cn.flaps = []
@@ -2468,6 +2471,7 @@ func _cast_ready() -> void:
 	cv.resize(CM.N)
 	cfrom = cq.duplicate()
 	Face.apply(cn, "idle", 1.0, 0.0, ceye)
+	_cast_flaps(0.0)
 	_cast_apply(0.0)
 
 
@@ -2562,6 +2566,20 @@ func cast_show(move: String, t: float, windup := 0.07) -> void:
 	_sync_bones()
 
 
+# 가슴 가운데 (이 노드 좌표, 고도) — 1인칭 카메라 기준점
+func cast_chest() -> Vector3:
+	var t: Transform3D = waist.transform
+	var n: Node3D = waist.get_parent()
+	while n != self and n != null:
+		t = n.transform * t
+		n = n.get_parent() as Node3D
+	return t * Vector3(0, 0, d.shoulderZ)
+
+
+func emote_now() -> int:
+	return cemote
+
+
 # 자세 하나를 그대로 (견본·테스트): q = 칸 배열
 func cast_pose(q: PackedFloat32Array, expr := "") -> void:
 	cq = q
@@ -2569,6 +2587,7 @@ func cast_pose(q: PackedFloat32Array, expr := "") -> void:
 		ceye.clear()
 		Face.apply(cn, expr, 1.0, 10.0, ceye)
 		cface_now = expr
+	_cast_flaps(0.0)
 	_cast_apply(0.0)
 	_sync_bones()
 
@@ -2576,6 +2595,91 @@ func cast_pose(q: PackedFloat32Array, expr := "") -> void:
 # 래그돌이 이 몸의 열쇠 자세를 따르는 정도: 나는 중·평소 1 (물리 쉼), 땅에 떨어진 동안만 물리가 섞여 출렁
 func _cast_key() -> float:
 	return CK.RAG_GROUND_SNAP if cfly != null and cfly.mode != "fly" else 1.0
+
+
+# 카드 (스냅샷 모양 그대로 [[id, 단, 남은 횟수], …]). 같으면 아무것도 안 함. 몸 변화는 배율, 소품은 조각을 뼈에 달아 한 메시로 묶음
+func set_cards(cards: Array) -> void:
+	if not cast or cards == ccards:
+		return
+	ccards = cards.duplicate(true)
+	clv = Props.levels(cards)
+	cshape = Props.shape(clv)
+	chand = [cshape.fist, 1.0]
+	cshield = cshape.shield
+	_card_build()
+
+
+# 허리에 달린 풍선 수 (스냅샷 bal)
+func set_balloons(n: int) -> void:
+	if not cast or n == cbal:
+		return
+	cbal = n
+	_card_build()
+
+
+func _card_build() -> void:
+	for n in cprops:
+		n.node.free()
+	cprops.clear()
+	if cprop_batch != null:
+		drawn = drawn.filter(func(dr): return dr.mi != cprop_batch.mi)
+		cprop_batch.free()
+		cprop_batch = null
+	var list: Array = Props.parts(char_id, clv) + Props.balloons(cbal)
+	if list.is_empty():
+		return
+	var mat := cast_material(cmask)
+	var ms := []
+	for e in list:
+		var mi := MeshInstance3D.new()
+		mi.mesh = e.kit.mesh()
+		mi.material_override = mat
+		mi.set_meta("tf_cast", true)
+		mi.set_meta("tf_prop", true)
+		mi.position = e.p
+		(_n(refs.card[e.at]) as Node3D).add_child(mi)
+		cprops.append({"node": mi, "tag": e.tag, "at": e.p})
+		ms.append(mi)
+	if batch == null: # 안 묶는 몸 (1인칭) 은 조각 그대로
+		return
+	cprop_batch = G3.BATCH.new()
+	cprop_batch.name = "G3Props"
+	frame.add_child(cprop_batch)
+	cprop_batch.build(frame, mat, ms)
+	var dr: Dictionary = (drawn[0] as Dictionary).duplicate() if not drawn.is_empty() else {}
+	dr.mi = cprop_batch.mi
+	dr.mat = cprop_batch.mi.material_override
+	dr.solid = dr.mat
+	dr.erase("alpha")
+	dr.prop = true
+	drawn.append(dr)
+	if _sil:
+		silhouette(true)
+
+
+# 소품 흔들림: 추·냄비·풍선은 몸이 움직인 만큼 늦게 따라오고, 용수철은 디디면 납작
+func _card_motion(dt: float) -> void:
+	if cprops.is_empty():
+		return
+	cwob.v += (90.0 * (cflap.x - cwob.x) - 5.0 * cwob.v) * minf(dt, 0.03)
+	cwob.x += cwob.v * minf(dt, 0.03)
+	var sw: float = clampf(cwob.v * 0.05, -0.6, 0.6)
+	var walk_k := cwalk if cground else 0.0
+	for e in cprops:
+		var n: Node3D = e.node
+		match e.tag:
+			"weight": n.rotation = Vector3(sin(cph * TAU) * 0.5 * walk_k, 0.25 * cwob.x + sw, 0)
+			"pot": n.rotation = Vector3(sin(cph * TAU * 2.0) * 0.05 * walk_k, -0.06 * cwob.x + sw * 0.25, 0)
+			"butt": n.scale = Vector3.ONE * (1.0 + 0.05 * sin(ct * 5.0) + 0.05 * sin(cph * TAU * 2.0) * walk_k)
+			"duck": n.rotation = Vector3(sin(cph * TAU) * 0.12 * walk_k, sw * 0.3, 0)
+			"leaf": n.rotation = Vector3(0.05 * sin(ct * 2.0), -0.1 * cwob.x + sw * 0.4, 0)
+			"spring0", "spring1":
+				var o := 27 if e.tag == "spring1" else 24
+				n.scale.z = cspring[1 if e.tag == "spring1" else 0]
+				n.visible = cq[o + 2] > -9.0
+			"bal0", "bal1", "bal2":
+				var i := int(e.tag.right(1))
+				n.rotation = Vector3(0.12 * sin(ct * 1.7 + i * 2.1), -0.42 * cwob.x + 0.1 * sin(ct * 1.3 + i) + sw * 0.5, 0)
 
 
 func _cast_scale() -> Vector3:
@@ -2615,7 +2719,7 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	# ---- 밑 자세
 	var walking: bool = st.walking and not stunned
 	if walking:
-		cph = fposmod(cph + mv.length() / (2.0 * CM.step_len(char_id, hs)), 1.0)
+		cph = fposmod(cph + mv.length() / (2.0 * CM.step_len(char_id, hs) * cshape.body), 1.0) # 콩알탄은 작은 만큼 발이 바퀴처럼 빨리
 		var dv: Vector2 = body_dir.call(Vector2(vxs, vys))
 		CM.walk(char_id, q, cph, hs, dv.normalized() if dv.length() > 0.05 else Vector2(1, 0))
 	elif air and not stunned:
@@ -2635,8 +2739,15 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	if st.recover > 0.0 and not stunned:
 		CM.mix(q, CM.wide(char_id, "getup", CM.GETUP), CM.ease01(st.recover))
 		expr = "hit"
+	if clv.has("fist") and not air: # 왕주먹: 무거워서 처지고, 걸으면 뒤로 끌림
+		var dr := CK.CARD_DRAG * float(clv.fist[0])
+		q[14] -= dr
+		q[12] -= dr * cwalk * 0.9
+		q[6] += 0.1 * float(clv.fist[0])
 	# 이모트·도발·승리
+	cemote = -1
 	if not stunned and st.act == null:
+		cemote = 99 if st.victory >= 0.0 else int(st.emote)
 		if st.victory >= 0.0:
 			CM.timeline(char_id, "victory", q, st.victory, INF)
 			expr = "win"
@@ -2648,12 +2759,15 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 			expr = "win"
 	# ---- 스프링으로 따라감 (걷는 발은 곧바로 — 늦게 따라오면 미끄러짐)
 	if dt > 0.0:
+		var body := q.slice(0, 12)
 		var feet := q.slice(24, 36)
 		CM.spring(cq, cv, q, dt)
 		if cwalk > 0.0 and walking:
 			for i in 12:
 				cq[24 + i] = lerpf(cq[24 + i], feet[i], cwalk)
 				cv[24 + i] *= 1.0 - cwalk
+				cq[i] = lerpf(cq[i], body[i], cwalk) # 골반·가슴의 통통·뒤뚱은 한 걸음이 0.15초라 스프링이 못 따라가 죽음
+				cv[i] *= 1.0 - cwalk
 		if flip >= 0.0:
 			cq[37] = q[37]
 			cv[37] = 0.0
@@ -2681,7 +2795,9 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	cface_now = cface if cface != "" else expr
 	Face.apply(cn, cface_now, ct, maxf(dt, 0.004), ceye, Vector2(sin(ct * 0.7) * 0.05, 0.0) if cface_now == "idle" else Vector2.ZERO, 1.0 if cfly != null and cfly.mode == "butt" else 0.0)
 	_cast_flaps(dt)
-	set_meta("pose_ok", true)
+	set_cards(p.get("cards", []) if p.get("cards") is Array else [])
+	set_balloons(int(p.get("bal", 0)) if p.get("bal") != null else 0)
+	_card_motion(dt)
 
 
 # 머리 위에 블록이 떨어지는 중인가 (표정만)
@@ -2810,12 +2926,22 @@ func _cast_apply(_dt: float) -> void:
 			var hj := hp + Bp * Vector3(0, (1.0 if i else -1.0) * d.hipY, 0)
 			var r := Vector2(ank[i].x - hj.x, ank[i].y - hj.y).length()
 			drop = maxf(drop, hj.z - (ank[i].z + sqrt(maxf(0.0, full * full - r * r))))
+	drop = minf(drop, CK.MAX_DROP)
 	hp.z -= drop
+	var lift: float = cshape.lift # 용수철: 디딘 발은 눌리고 든 발은 늘어남, 몸은 그만큼 위로
+	var comp := 0.0
+	if lift > 0.0:
+		for i in 2:
+			var up := smoothstep(0.0, 0.14, q[(27 if i else 24) + 2]) if cground else 1.0
+			cspring[i] = lerpf(0.72 - clampf(q[48], -0.2, 0.3) * 1.2, 1.12, up)
+			comp = maxf(comp, (1.0 - cspring[i]) * (1.0 - up))
+	(cn.parts as Node3D).position = Vector3(0, 0, -0.8 + (lift * (1.0 - comp) * d.scale * cshape.body))
+	(cn.sc as Node3D).scale = Vector3.ONE * d.scale * cshape.body
 	hips.position = hp
 	hips.basis = Bp
 	var wp := hp + Bp * Vector3(0, 0, d.waistUp)
 	waist.basis = Bp.transposed() * Bc
-	neck.basis = Bc.transposed() * Bh
+	neck.basis = (Bc.transposed() * Bh).scaled(Vector3.ONE * cshape.head)
 	var cc := wp + Bc * Vector3(0, 0, d.shoulderZ)
 	for i in 2:
 		var s := 1.0 if i else -1.0
@@ -2839,8 +2965,7 @@ func _cast_apply(_dt: float) -> void:
 		var t := 33 if i else 30
 		var hj := hp + Bp * Vector3(0, s * d.hipY, 0)
 		var pole := Bp * Vector3(1, s * 0.12, 0) + Vector3(cos(q[t + 1]), sin(q[t + 1]), 0) * 0.7
-		var planted: bool = q[(27 if i else 24) + 2] <= 0.03
-		var g := CM.ik(hj, f, d.thigh, d.shin, pole, 1.0 if planted else CK.LEG_STRETCH)
+		var g := CM.ik(hj, f, d.thigh, d.shin, pole, cleg)
 		var T: Basis = g[0]
 		T = Basis(-T.x, -T.y, T.z)
 		thighs[i].basis = Bp.transposed() * T
@@ -2855,5 +2980,15 @@ func _cast_apply(_dt: float) -> void:
 	P.waistRoll = 0.0
 
 
+var ccards := []
+var clv := {} # 카드 id → [단, 남은 횟수]
+var cshape := {"fist": 1.0, "shield": 1.0, "body": 1.0, "head": 1.0, "lift": 0.0}
+var cbal := 0
+var cmask := Color("e5402f") # 바꿔치기 가면 색 (나를 때린 사람)
+var cprops := [] # [{node, tag, at}]
+var cprop_batch = null
+var cwob := {"x": 0.0, "v": 0.0}
+var cspring := [1.0, 1.0] # 용수철이 눌린 정도 [오른발, 왼발]
 var chand := [1.0, 1.0] # 카드가 바꾼 손 크기 [오른손, 왼손] (왕주먹)
 var cshield := 1.0
+var cleg := CK.LEG_STRETCH # 다리가 늘어나는 한계 (1인칭은 더)

@@ -60,8 +60,14 @@ static func _lay(ch: String, q: PackedFloat32Array, dx: float, dy: float, pel_a:
 	q[44] = 1.12
 	q[45] = 1.12
 	q[48] = 0.0
-	q[39] = deg_to_rad(70.0)
-	q[40] = deg_to_rad(-30.0)
+	_shield_out(q)
+
+
+# 방패는 팔 끝에서 바깥을 봄 (나는 동안 몸을 안 가림)
+static func _shield_out(q: PackedFloat32Array) -> void:
+	var h := Vector3(q[15], q[16], q[17])
+	q[39] = atan2(h.y, h.x)
+	q[40] = -asin(clampf(h.z / maxf(h.length(), 1e-3), -1.0, 1.0))
 
 
 # 멈칫 동안: 맞은 순간 — 얼굴·배가 뒤로 꺾이고 팔이 앞에 남음
@@ -102,14 +108,14 @@ static func fly(ch: String, q: PackedFloat32Array, kind: int, t: float, dx: floa
 	var up := 0.12
 	if kind == 0: # 휘청: 엉덩이가 앞장서고 팔다리·머리가 뒤에 끌려옴 (ㄷ 자)
 		var w := 0.12 * sin(t * 15.0)
-		_lay(ch, q, dx, dy, -0.42, -0.95 - w, -0.5, up, [Vector3(0.1 - dx * 0.0, -0.3, 0.36 + w), Vector3(0.1, 0.3, 0.4 - w)], [Vector3(0, -0.16, -0.46), Vector3(0, 0.16, -0.44)])
+		_lay(ch, q, dx, dy, 0.12, -0.5 - w, -0.42, up, [Vector3(0.1 - dx * 0.0, -0.3, 0.36 + w), Vector3(0.1, 0.3, 0.4 - w)], [Vector3(0, -0.16, -0.46), Vector3(0, 0.16, -0.44)])
 		# 손발은 때린 쪽으로 뻗음
 		var o := Vector3(-dx, -dy, 0)
 		var side := Vector3(dy, -dx, 0)
 		for i in 2:
 			var s := -1.0 if i else 1.0
-			var h: Vector3 = o * 0.42 + side * (0.2 * s) + Vector3(0, 0, -0.06 + w * s)
-			var f: Vector3 = o * 0.46 + side * (0.13 * s) + Vector3(0, 0, _hz(ch) + up - 0.18 - w * s - K.SHAPE[ch].foot)
+			var h: Vector3 = o * (0.72 if ch == "tank" else 0.56) + side * ((0.52 if ch == "tank" else 0.2) * s) + Vector3(0, 0, -0.1 + w * s)
+			var f: Vector3 = o * 0.74 + side * ((0.24 if ch == "tank" else 0.13) * s) + Vector3(0, 0, _hz(ch) + up - 0.02 - w * s - K.SHAPE[ch].foot)
 			for j in 3:
 				q[(15 if i else 12) + j] = h[j]
 				q[(27 if i else 24) + j] = f[j]
@@ -118,6 +124,7 @@ static func fly(ch: String, q: PackedFloat32Array, kind: int, t: float, dx: floa
 			if dx > 0.5: # 뒤에서 맞음: 발끝은 앞을 본 채 뒤로 뻗음
 				q[33 if i else 30] = deg_to_rad(74.0)
 				q[34 if i else 31] = 0.0
+		_shield_out(q)
 		return
 	var hands := []
 	var feet := []
@@ -125,7 +132,7 @@ static func fly(ch: String, q: PackedFloat32Array, kind: int, t: float, dx: floa
 		for i in 2:
 			var s := 1.0 if i else -1.0
 			var a := t * 21.0 + i * PI
-			hands.append(Vector3(cos(a) * 0.3 + 0.12, s * 0.3, sin(a) * 0.34 + 0.12))
+			hands.append(Vector3(cos(a) * 0.38 + 0.06, s * 0.44, sin(a) * 0.4 + 0.2) if ch == "tank" else Vector3(cos(a) * 0.36 + 0.1, s * 0.34, sin(a) * 0.4 + 0.12))
 			var b := t * 17.0 + i * PI
 			feet.append(Vector3(0.2 + cos(b) * 0.22, s * 0.15, -0.34 + sin(b) * 0.14))
 		_lay(ch, q, dx, dy, 1.0 + 0.12 * sin(t * 9.0), 1.28 + 0.16 * sin(t * 9.0 + 1.0), 0.6, up + 0.05, hands, feet)
