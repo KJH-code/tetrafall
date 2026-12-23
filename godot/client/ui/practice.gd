@@ -12,6 +12,10 @@ const Prefs := preload("res://ui/ui_prefs.gd")
 const TOGGLES := [["noCooldown", "F 쿨 없음"], ["fullUlt", "R 항상 가득"], ["noBlocks", "블록·용암 없음"], ["noDeath", "안 죽음"]]
 
 const WIN_W := 300.0
+const Cards := preload("res://ui/comic_ink.gd")
+const Table := preload("res://core/cards.gd")
+const CARD_COLS := 3
+const CARD_CELL := Vector2(104, 92) # 카드 표 한 칸
 
 var win := PanelContainer.new()
 var checks := {}
@@ -23,6 +27,9 @@ var dummies_box := VBoxContainer.new()
 var dummy_key := ""
 var hint: Label
 var combo := VBoxContainer.new()
+var sheet: Control # 카드 12장 표: 누르면 없음 → 1단 → 2단 → 없음
+var card_lv := {} # 카드 id → 지금 단 (스냅샷)
+var card_hover := -1
 var open := false
 var done := {} # 허수아비 id -> 끝난 콤보 {hits, damage, dist, height, until}
 var syncing := false
@@ -78,6 +85,7 @@ func _ready() -> void:
 	v.add_child(_row("허수아비", add_btn))
 	v.add_child(dummies_box)
 	win.visible = false
+	_make_sheet()
 	hint = S.title("", P.FS_S)
 	hint.add_theme_stylebox_override("normal", S.paper("note", 73, P.SMALL).pad(10, 3))
 	hint.position = Vector2(14, 70)
@@ -92,6 +100,75 @@ func _ready() -> void:
 			var d: Dictionary = e.duplicate()
 			d.until = Time.get_ticks_msec() + C.PRACTICE_COMBO_SHOW_MS
 			done[int(e.id)] = d)
+
+
+# 카드 표: 스티커 판처럼 비뚤게 붙은 12칸 (직접 그림)
+func _make_sheet() -> void:
+	sheet = Control.new()
+	var rows := ceili(Table.CARDS.size() / float(CARD_COLS))
+	sheet.custom_minimum_size = Vector2(CARD_CELL.x * CARD_COLS, CARD_CELL.y * rows + 34.0)
+	var box := PanelContainer.new()
+	box.name = "CardSheet"
+	box.add_theme_stylebox_override("panel", S.paper("note", 79, P.MID).pad(12, 9))
+	box.position = Vector2(14.0 + WIN_W + 26.0, 84.0)
+	box.rotation = 0.012
+	box.visible = false
+	box.add_child(sheet)
+	add_child(box)
+	sheet.draw.connect(_draw_sheet)
+	sheet.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseMotion:
+			var i := card_at(e.position)
+			if i != card_hover:
+				card_hover = i
+				sheet.queue_redraw()
+		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			press_card(card_at(e.position)))
+	sheet.mouse_exited.connect(func():
+		card_hover = -1
+		sheet.queue_redraw())
+	var pt = Cards.Portrait.inst
+	if pt != null:
+		pt.drawn.connect(func(_k): if box.visible: sheet.queue_redraw())
+
+
+func card_at(at: Vector2) -> int:
+	var c := Vector2i(floori(at.x / CARD_CELL.x), floori((at.y - 34.0) / CARD_CELL.y))
+	var i := c.y * CARD_COLS + c.x
+	return i if c.x >= 0 and c.x < CARD_COLS and at.y >= 34.0 and i >= 0 and i < Table.CARDS.size() else -1
+
+
+func press_card(i: int) -> void:
+	if i < 0:
+		return
+	var id := str(Table.CARDS.keys()[i])
+	Store.send_room({"type": "practiceCard", "id": id, "lv": (int(card_lv.get(id, 0)) + 1) % 3})
+
+
+func _draw_sheet() -> void:
+	sheet.draw_string(Cards.FONT, Vector2(4, 21), "카드 붙여 보기", HORIZONTAL_ALIGNMENT_LEFT, -1, P.FS_M, P.INK)
+	var ids := Table.CARDS.keys()
+	for i in ids.size():
+		var id := str(ids[i])
+		var lv := int(card_lv.get(id, 0))
+		var c := Vector2(i % CARD_COLS + 0.5, floori(i / float(CARD_COLS)) + 0.42) * CARD_CELL + Vector2(0, 34.0)
+		var px := 62.0 if i == card_hover else 54.0
+		if lv == 0:
+			sheet.draw_set_transform(c, (Cards.Box.rnd(i, 3) - 0.5) * 0.34)
+			var r := Rect2(-px * 0.5, -px * 0.5, px, px)
+			sheet.draw_rect(r, P.GREY.lerp(P.PAPER, 0.5))
+			var t := Cards.Portrait.prop_tex(id)
+			if t != null:
+				sheet.draw_texture_rect(t, r, false, Color(0.72, 0.7, 0.68))
+			sheet.draw_rect(r, P.INK_SOFT, false, 2.0, true)
+			sheet.draw_set_transform(Vector2.ZERO)
+		else:
+			Cards.sticker(sheet, c, px, id, lv, -1, i)
+			if lv == 2:
+				Cards.shout(sheet, "2단", c + Vector2(px * 0.42, -px * 0.4), 18.0, P.RED, 0.12)
+		var nm := Cards.card_name(id)
+		var w := Cards.FONT.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, P.FS_BODY).x
+		sheet.draw_string(Cards.FONT, Vector2(c.x - w * 0.5, c.y + 45.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, P.FS_BODY, P.INK if lv > 0 or i == card_hover else P.INK_SOFT)
 
 
 func _row(label: String, c: Control) -> HBoxContainer:
@@ -113,6 +190,7 @@ func playing() -> bool:
 func set_open(on: bool) -> void:
 	open = on and playing()
 	win.visible = open
+	(sheet.get_parent() as Control).visible = open and bool(Store.state.get("comic", true))
 	if open:
 		PlayerInput.lock_mouse(false) # 마우스로 고르게 (닫고 화면을 누르면 다시 조작)
 
@@ -125,7 +203,7 @@ func blocking() -> bool:
 # 둘 다 이 층 바로 아래 칸이고 층은 옮김·배율이 없어 position 이 곧 화면 좌표 (ui.gd 의 get_global_rect 와 같은 좌표)
 func avoid_rects() -> Array:
 	var out: Array = []
-	for c in [hint, win]:
+	for c in [hint, win, sheet.get_parent()]:
 		if c.visible and c.size.y > 0.0:
 			out.append(Rect2((c as Control).position, (c as Control).size))
 	return out
@@ -164,6 +242,12 @@ func _process(_dt: float) -> void:
 		add_btn.disabled = dummies.size() >= C.PRACTICE_DUMMY_MAX
 		close_btn.text = "닫기 (%s)" % Keys.key_label(str(PlayerInput.binds.get("practice", "Tab")))
 		_dummy_rows(dummies)
+		var own := {}
+		for x in me.get("cards", []) if me.get("cards") is Array else []:
+			own[str(x[0])] = int(x[1])
+		if own != card_lv:
+			card_lv = own
+			sheet.queue_redraw()
 	# 콤보 기록 (자리: 오른쪽 16, 위 32%)
 	if not is_inside_tree():
 		return # 트리 밖 (테스트 러너가 _process 를 직접 부름) 엔 화면 크기가 없음

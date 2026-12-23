@@ -1,0 +1,526 @@
+# 판 사이 만화 쪽 (docs/remake/design.md 4절): 승자 도장판 (show) → 고르기 쪽 (pick) → 공개 (reveal) → 다음 카운트다운에 왼쪽으로 넘어감.
+# 진 사람은 카드 3장 (1·2·3 키 또는 마우스), 이긴 사람·관전은 진 사람들이 고르는 모습 (그 사람 색 소매의 손가락).
+# 서버가 정하는 것 (남은 시간·고른 카드) 은 스냅샷 match 그대로. ui.gd 가 refresh 를 부름. 수치 match_config.gd PAGE·WIN·FACE
+extends Control
+
+const P := preload("res://ui/paper_config.gd")
+const M := preload("res://ui/match_config.gd")
+const S := preload("res://ui/ui_style.gd")
+const Box := preload("res://ui/paper_box.gd")
+const Ink := preload("res://ui/comic_ink.gd")
+const Cards := preload("res://ui/cards_ui.gd")
+const Portrait := preload("res://ui/portrait.gd")
+const U := preload("res://ui/ui_calc.gd")
+
+signal picked(i: int) # 내가 고른 순간 (서버로 보낸 뒤)
+
+var page: Control # 밀려 들어오는 쪽
+var bg: Control
+var win: Control # 승자 도장판
+var win_t := -1.0
+var key := "" # 지금 쪽 (판 번호 + 나의 처지 + 화면 크기)
+var stage := ""
+var faces: Array = [] # 내 카드 세 장 (Cards.Card)
+var cells: Array = [] # 구경 칸 [{id, rect, cards, hand, body}]
+var sent := -1 # 내가 보낸 카드 (−1 = 아직)
+var shown_pick := -1 # 도장이 찍힌 카드
+var pointed := -1
+var left_ms := 0.0 # 스냅샷이 준 남은 시간
+var left_at := 0.0 # 그 스냅샷을 받은 시각
+var offers: Array = []
+var slide: Tween
+var prev_mouse := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	win = Control.new()
+	win.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	win.visible = false
+	win.draw.connect(_draw_win)
+	add_child(win)
+	page = Control.new()
+	page.mouse_filter = Control.MOUSE_FILTER_STOP
+	page.visible = false
+	add_child(page)
+	bg = Control.new()
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.draw.connect(_draw_bg)
+	page.add_child(bg)
+
+
+func now_ms() -> float:
+	return float(Time.get_ticks_msec())
+
+
+# 지금 남은 시간 (ms): 스냅샷 값에서 그 뒤 흐른 만큼 뺌
+func left() -> float:
+	return U.left_now(left_ms, left_at, now_ms())
+
+
+static func offer_of(m: Dictionary, id) -> Dictionary:
+	for o in m.get("offers", []):
+		if o.get("id") == id:
+			return o
+	return {}
+
+
+# 새 스냅샷 (또는 화면 크기) 마다
+func refresh(st: Dictionary) -> void:
+	var m: Dictionary = st.get("match") if st.get("match") is Dictionary else {}
+	var was := stage
+	stage = str(m.get("stage", "none")) if not m.is_empty() and st.get("phase") == "over" else "none"
+	if m.get("left") != null and (float(m.left) != left_ms or was != stage):
+		left_ms = float(m.left)
+		left_at = now_ms()
+	offers = m.get("offers", [])
+	var vp := get_viewport_rect().size if is_inside_tree() else P.BASE
+	_win_step(st, m, vp)
+	if stage in ["pick", "reveal"]:
+		var mine := offer_of(m, Store.my_id)
+		var k := str([m.get("n"), not mine.is_empty(), vp, offers.map(func(o): return [o.id, o.cards])])
+		if k != key:
+			var again := key != "" and page.visible
+			key = k
+			_build(st, m, mine, vp)
+			if not again:
+				_enter(vp)
+		_sync(st, mine)
+	elif key != "":
+		key = ""
+		_leave(vp)
+
+
+# ---------- 승자 도장판 ----------
+func _win_step(st: Dictionary, m: Dictionary, vp: Vector2) -> void:
+	var on: bool = stage == "show" and str(View.victory_stage) == "closeup"
+	if on and not win.visible:
+		win_t = 0.0
+		win.set_meta("said", false)
+		win.visible = true
+		win.size = vp
+		View.sound_cue.emit("paper", {})
+	elif not on and win.visible:
+		win.visible = false
+	if win.visible:
+		var team = str(m.get("winnerTeam")) if m.get("winnerTeam") != null else str(st.round.get("winnerTeam", "")) if st.round.get("winnerTeam") != null else ""
+		var ids: Array = st.round.get("winnerIds", []) if st.round.get("winnerIds") is Array else []
+		var info := {"team": team, "n": 0, "goal": int(m.get("goal", 5)), "name": "", "col": P.PAPER, "draw": ids.is_empty()}
+		if st.get("teamMode", false) and team in ["red", "blue"]:
+			info.name = "빨강 팀" if team == "red" else "파랑 팀"
+			info.col = P.RED if team == "red" else P.BLUE
+			info.n = int(st.get("teamWins", {}).get(team, 0))
+		elif not ids.is_empty():
+			var p := Store.player(ids[0])
+			info.name = Ink.name_of(p)
+			info.col = Ink.color_of(p) if not p.is_empty() else P.RED
+			info.n = int(p.get("wins", 0))
+		win.set_meta("info", info)
+
+
+func _draw_win() -> void:
+	var info: Dictionary = win.get_meta("info", {})
+	if info.is_empty():
+		return
+	var vp := win.size
+	var k := P.fit(vp)
+	var W: Dictionary = M.WIN
+	var e := 1.0 - pow(1.0 - clampf(win_t / W.in_ms, 0.0, 1.0), 3.0)
+	var text := "비겼다!" if info.draw else "%s%s 이겼다!" % [info.name, Ink.josa(info.name, "이", "가")]
+	var fs: float = W.fs * k
+	var tw := Ink.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(fs)).x
+	if tw > vp.x * 0.62:
+		fs *= vp.x * 0.62 / tw
+		tw = vp.x * 0.62
+	var at := Vector2((W.x + 20.0) * k - (1.0 - e) * (tw + 260.0 * k), W.y * k + (vp.y - 720.0 * k) * 0.5)
+	# 색 조각 띠 + 외침 + 도장 자리
+	var goal: int = info.goal
+	var slot: float = W.slot * k
+	var row_w := goal * slot + (goal - 1) * float(W.slot_gap) * k
+	var ci := win.get_canvas_item()
+	var sb := S.paper("pane", 31, [P.BIG[0] * k, P.BIG[1] * k])
+	win.draw_set_transform(at + Vector2(0, fs * 0.62), -0.03)
+	if not info.draw:
+		var r := Rect2(-26.0 * k, 0, row_w + 64.0 * k, slot + 34.0 * k)
+		sb.draw(ci, r)
+		win.draw_rect(Rect2(r.position + Vector2(5, 5) * k, Vector2(12.0 * k, r.size.y - 10.0 * k)), info.col)
+	win.draw_set_transform(Vector2.ZERO)
+	if not info.draw:
+		var s := clampf((win_t - W.stamp_at) / W.stamp_ms, 0.0, 1.0)
+		if s >= 1.0 and not win.get_meta("said"):
+			win.set_meta("said", true)
+			View.sound_cue.emit("stamp", {})
+		for i in goal:
+			var c := at + Vector2(14.0 * k + slot * 0.5 + i * (slot + W.slot_gap * k), fs * 0.62 + 17.0 * k + slot * 0.5)
+			c = at + Vector2(0, fs * 0.62) + (c - at - Vector2(0, fs * 0.62)).rotated(-0.03)
+			var last: bool = i == info.n - 1
+			Ink.win_stamp(win, c, slot, false)
+			if i < info.n and not last or last and s > 0.0:
+				Ink.win_stamp(win, c, slot, true, i, lerpf(W.stamp_from, 1.0, s) if last else 1.0)
+	Ink.shout(win, text, at + Vector2(tw * 0.5, 0), fs, info.col if not info.draw else P.PAPER, -0.04)
+
+
+# ---------- 쪽 ----------
+func _enter(vp: Vector2) -> void:
+	page.visible = true
+	if slide != null:
+		slide.kill()
+	page.position.x = vp.x + 60.0
+	slide = create_tween()
+	slide.tween_property(page, "position:x", 0.0, M.PAGE.in_ms / 1000.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	View.sound_cue.emit("paper", {})
+
+
+func _leave(vp: Vector2) -> void:
+	if not page.visible:
+		return
+	if slide != null:
+		slide.kill()
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slide = create_tween()
+	slide.tween_property(page, "position:x", -vp.x - 80.0, M.PAGE.out_ms / 1000.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	slide.tween_callback(func():
+		page.visible = false
+		_clear())
+	View.sound_cue.emit("paper", {})
+
+
+func _clear() -> void:
+	for c in faces:
+		c.queue_free()
+	faces.clear()
+	for c in cells:
+		c.root.queue_free()
+	cells.clear()
+
+
+var title := ""
+var bg_col := P.YELLOW
+var bg_seed := 0
+
+
+func _build(st: Dictionary, m: Dictionary, mine: Dictionary, vp: Vector2) -> void:
+	_clear()
+	sent = -1
+	shown_pick = -1
+	pointed = -1
+	page.mouse_filter = Control.MOUSE_FILTER_STOP
+	page.size = vp
+	bg.size = vp
+	bg_seed = int(m.get("n", 1))
+	var drew: bool = not (st.round.get("winnerIds") is Array) or (st.round.winnerIds as Array).is_empty()
+	if mine.is_empty():
+		title = "구경이나 하자"
+		bg_col = P.BLUE
+		_build_watch(vp)
+	else:
+		title = "비겼으니 하나씩!" if drew else "졌다! 하나 골라"
+		bg_col = P.ORANGE
+		_build_pick(mine, vp)
+
+
+func _build_pick(o: Dictionary, vp: Vector2) -> void:
+	var k := P.fit(vp)
+	var F: Dictionary = M.FACE
+	var step: float = (F.w + F.gap) * k
+	for i in o.cards.size():
+		var c: Cards.Card = Cards.Card.new().setup(i, str(o.cards[i]), int(o.lv[i]), k, Store.me())
+		c.tilt = F.tilt[i % 3]
+		c.home = Vector2(vp.x * 0.5 + (i - (o.cards.size() - 1) * 0.5) * step, vp.y * 0.545 + F.dy[i % 3] * k)
+		c.chosen.connect(choose)
+		c.pointed.connect(_on_point)
+		page.add_child(c)
+		faces.append(c)
+		c.fly_in(Vector2(c.home.x + (i - 1) * 160.0 * k, vp.y + F.h * k), M.PAGE.in_ms * 0.0006 + i * F.in_step / 1000.0)
+
+
+# 내 카드를 고름 (키·마우스 같은 길). 서버로는 한 번만
+func choose(i: int) -> void:
+	if stage != "pick" or sent >= 0 or shown_pick >= 0 or i < 0 or i >= faces.size():
+		return
+	sent = i
+	Store.send_room({"type": "cardPick", "i": i})
+	View.sound_cue.emit("cardPick", {})
+	_mark(i)
+	picked.emit(i)
+
+
+func _on_point(i: int, on: bool) -> void:
+	_point(i if on else (-1 if pointed == i else pointed))
+
+
+func _point(i: int) -> void:
+	if i == pointed or stage != "pick" or sent >= 0:
+		return
+	pointed = i
+	for c in faces:
+		c.want_hover = c.idx == i
+	if i >= 0:
+		View.sound_cue.emit("cardFlip", {})
+	Store.send_room({"type": "cardHover", "i": i})
+
+
+# 도장 '쾅' + 나머지는 구겨져 떨어짐. 이미 다른 카드에 찍었는데 서버 답이 다르면 (시간이 다 돼 대신 고름) 그 카드로 바꿈
+func _mark(i: int) -> void:
+	if shown_pick == i:
+		return
+	var redo := shown_pick >= 0
+	shown_pick = i
+	for c in faces:
+		if redo:
+			c.revive()
+		if c.idx == i:
+			c.slam()
+			c.settle(Vector2(page.size.x * 0.5, c.home.y))
+		else:
+			c.toss(-1.0 if c.idx < i else 1.0)
+	get_tree().create_timer(M.FACE.stamp_ms / 1000.0).timeout.connect(func(): View.sound_cue.emit("stamp", {}))
+
+
+# 스냅샷에 맞춤: 고른 카드·남들 손가락
+func _sync(_st: Dictionary, mine: Dictionary) -> void:
+	if not mine.is_empty() and mine.get("pick") != null and int(mine.pick) != shown_pick:
+		_mark(int(mine.pick))
+	for c in cells:
+		for o in offers:
+			if o.id != c.id:
+				continue
+			c.hover = int(o.get("hover", -1)) if o.get("hover") != null else -1
+			var pk := int(o.pick) if o.get("pick") != null else -1
+			if pk != c.pick:
+				c.pick = pk
+				c.pick_t = 0.0
+				if pk >= 0:
+					c.hand.press = 1.0
+					View.sound_cue.emit("stamp", {})
+					if c.body != null:
+						c.body.cards = c.body.cards.filter(func(x): return str(x[0]) != str(o.cards[pk])) + [[str(o.cards[pk]), int(o.lv[pk]), -1]]
+						c.body.act = "taunt"
+
+
+# ---------- 구경 칸 (이긴 사람) ----------
+func _build_watch(vp: Vector2) -> void:
+	var k := P.fit(vp)
+	var area := Rect2(26.0 * k, 104.0 * k, vp.x - 52.0 * k, vp.y - 130.0 * k)
+	var rects := U.watch_cells(offers.size(), area, 14.0 * k)
+	for i in offers.size():
+		var o: Dictionary = offers[i]
+		var who := Store.player(o.id)
+		var r: Rect2 = rects[i]
+		var root := Control.new()
+		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.position = r.position
+		root.size = r.size
+		root.clip_contents = true
+		page.add_child(root)
+		var cell := {"id": o.id, "root": root, "who": who, "cards": o.cards, "lv": o.lv, "hover": -1, "pick": -1, "pick_t": 9.0, "body": null, "seed": i, "front": Control.new(), "k": k}
+		root.draw.connect(_draw_cell.bind(cell))
+		if offers.size() <= 3 and not who.is_empty():
+			var b := Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "idle", 1.8, [0.5, 1.0, 30.0 + 14.0 * i])
+			b.place(Vector2(r.size.x * 0.2, r.size.y + 6.0 * k), minf(r.size.y * 0.98, r.size.x * 0.6))
+			root.add_child(b)
+			cell.body = b
+		var front: Control = cell.front
+		front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		front.size = r.size
+		front.draw.connect(_draw_cell_front.bind(cell))
+		root.add_child(front)
+		var h := Cards.Hand.new()
+		h.color = Ink.color_of(who) if not who.is_empty() else P.RED
+		h.px = clampf(r.size.y * 0.24, 44.0 * k, M.HAND.px * k)
+		h.position = Vector2(r.size.x * 0.7, r.size.y * 1.2)
+		h.to = h.position
+		root.add_child(h)
+		cell.hand = h
+		cells.append(cell)
+
+
+# 구경 칸 안 작은 카드 i 의 자리 (가운데)·크기·기울기
+func mini_card(cell: Dictionary, i: int) -> Dictionary:
+	var z: Vector2 = cell.root.size
+	var x0 := z.x * 0.4
+	var w := minf((z.x - x0) / 3.6, z.y * 0.52)
+	return {"at": Vector2(x0 + w * 0.6 + i * w * 1.08, z.y * 0.52 + [0.05, -0.03, 0.07][i % 3] * z.y), "size": Vector2(w, w * 1.26), "tilt": [-0.09, 0.03, 0.1][i % 3]}
+
+
+func _draw_cell(c: Dictionary) -> void:
+	var n: Control = c.root
+	var col: Color = Ink.color_of(c.who) if not c.who.is_empty() else P.GREY
+	var ci := n.get_canvas_item()
+	n.draw_rect(Rect2(Vector2.ZERO, n.size), col.lerp(P.PAPER, 0.35))
+	Ink.rays(n, Vector2(n.size.x * 0.21, n.size.y * 0.62), n.size.y * 0.42, n.size.x, 18, col.lerp(P.PAPER, 0.62), 0.05, c.seed * 13)
+	Box.dot_field(ci, Rect2(0, n.size.y * 0.45, n.size.x, n.size.y * 0.55), col.darkened(0.25), 10.0 * c.k, 0.4, 4.6 * c.k)
+
+
+func _draw_cell_front(c: Dictionary) -> void:
+	var n: Control = c.front
+	var k: float = c.k
+	var z := n.size
+	if c.body == null and not c.who.is_empty(): # 칸이 많으면 멈춘 얼굴
+		var t := Portrait.tex(c.who.get("char"), Ink.color_of(c.who), int(M.PLATE.face_px))
+		if t != null:
+			var s := minf(z.y * 1.0, z.x * 0.44)
+			n.draw_texture_rect(t, Rect2(z.x * 0.19 - s * 0.5, z.y - s, s, s), false)
+	for i in c.cards.size():
+		var u := mini_card(c, i)
+		if c.pick >= 0 and c.pick != i:
+			var f := clampf(c.pick_t / 0.6, 0.0, 1.0)
+			if f >= 1.0:
+				continue
+			u.at += Vector2(0, -40.0 * f * k + 420.0 * f * f * k)
+			u.tilt += (1.0 if i % 2 == 0 else -1.0) * 4.0 * f
+		var on: bool = c.hover == i and c.pick < 0
+		n.draw_set_transform(u.at, u.tilt * (0.3 if on else 1.0), Vector2.ONE * (1.08 if on or c.pick == i else 1.0))
+		var r := Rect2(u.size * -0.5, u.size)
+		var id := str(c.cards[i])
+		n.draw_rect(Rect2(r.position + Vector2(5, 6) * k, r.size), P.INK)
+		n.draw_rect(r, P.PAPER)
+		var m: float = u.size.x * 0.06
+		var a := Rect2(r.position + Vector2(m, m), Vector2(r.size.x - m * 2.0, r.size.x - m * 2.0))
+		n.draw_rect(a, M.CARD.get(id, M.CARD.fist).bg)
+		var t := Portrait.prop_tex(id)
+		if t != null:
+			n.draw_texture_rect(t, a.grow(-a.size.x * 0.05), false)
+		n.draw_rect(a, P.INK, false, maxf(2.0, 2.6 * k))
+		n.draw_rect(r, P.INK, false, 3.6 * k)
+		var room := r.end.y - a.end.y
+		var fs := mini_fs(id, r.size.x * 0.86, room * 0.62)
+		var tz := Ink.FONT.get_string_size(Ink.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		n.draw_string(Ink.FONT, Vector2(-tz.x * 0.5, a.end.y + room * 0.5 + fs * 0.32), Ink.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
+		if int(c.lv[i]) >= 2:
+			n.draw_set_transform(u.at + Vector2(u.size.x * 0.36, -u.size.y * 0.46), 0.14)
+			n.draw_rect(Rect2(-20.0 * k, -11.0 * k, 40.0 * k, 22.0 * k), P.YELLOW)
+			n.draw_rect(Rect2(-20.0 * k, -11.0 * k, 40.0 * k, 22.0 * k), P.INK, false, 2.5 * k)
+			n.draw_string(Ink.FONT, Vector2(-14.0 * k, 6.0 * k), "2단", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(15.0 * k), P.RED)
+		n.draw_set_transform(Vector2.ZERO)
+		if c.pick == i:
+			Ink.pick_stamp(n, u.at + Vector2(u.size.x * 0.2, -u.size.y * 0.1), u.size.x * 0.62, lerpf(3.0, 1.0, clampf(c.pick_t / 0.16, 0.0, 1.0)))
+	# 이름 딱지 + 칸 테
+	var nm := Ink.name_of(c.who) if not c.who.is_empty() else "?"
+	var nf := P.fs(P.FS_M, k)
+	var nz := Ink.FONT.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nf)
+	n.draw_rect(Rect2(0, 0, nz.x + 22.0 * k, nf * 1.5), P.INK)
+	n.draw_string(Ink.FONT, Vector2(10.0 * k, nf * 1.1), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nf, P.PAPER)
+	n.draw_rect(Rect2(Vector2.ZERO, z).grow(-2.5 * k), P.INK, false, 5.0 * k)
+
+
+func mini_fs(id: String, w: float, h: float) -> int:
+	var fs := maxi(9, roundi(h))
+	while fs > 9 and Ink.FONT.get_string_size(Ink.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+		fs -= 1
+	return fs
+
+
+# ---------- 바탕: 집중선 + 망점 + 제목 + 타는 심지 ----------
+func _draw_bg() -> void:
+	var z := bg.size
+	var k := P.fit(z)
+	var ci := bg.get_canvas_item()
+	var edge := PackedVector2Array([Vector2(-46.0 * k, 0), Vector2(z.x + 46.0 * k, 0), Vector2(z.x + 8.0, z.y), Vector2(-8.0, z.y)])
+	Box.poly(ci, edge, bg_col, P.INK, 12.0 * k)
+	var light := bg_col.lerp(P.YELLOW if bg_col == P.ORANGE else P.SKY, 0.62)
+	Ink.rays(bg, Vector2(z.x * 0.5, z.y * 0.58), z.y * 0.2, z.x * 0.75, int(M.PAGE.rays), light, 0.06, bg_seed * 17)
+	Box.dot_field(ci, Rect2(0, z.y * 0.5, z.x, z.y * 0.5), bg_col.darkened(0.3), 13.0 * k, 0.5, 5.8 * k)
+	Ink.shout(bg, title, Vector2(44.0 * k + Ink.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x * 0.5, 54.0 * k), M.PAGE.title * k, P.YELLOW if bg_col == P.BLUE else P.PAPER, -0.035, false)
+	_draw_fuse(z, k)
+	if not faces.is_empty():
+		_draw_others(z, k)
+
+
+# 남은 시간: 오른쪽 위 폭탄, 심지가 왼쪽으로 뻗어 타들어 옴. 고르는 시간이 아니면 (공개) 안 그림
+func _draw_fuse(z: Vector2, k: float) -> void:
+	if stage != "pick":
+		return
+	var t := left()
+	var full := float(M.PAGE.full_ms)
+	var f := clampf(t / full, 0.0, 1.0)
+	var low: bool = t < M.PAGE.low_s * 1000.0
+	var r := 38.0 * k
+	var c := Vector2(z.x - 66.0 * k, 58.0 * k)
+	var pts := PackedVector2Array()
+	for i in 25:
+		var u := f * i / 24.0
+		pts.append(c + Vector2(-r * 0.7 - u * M.PAGE.fuse.x * k, -r * 0.72 + sin(u * 9.0) * 9.0 * k))
+	bg.draw_polyline(pts, P.INK, 12.0 * k, true)
+	bg.draw_polyline(pts, P.PAPER, 5.0 * k, true)
+	var tip := pts[24]
+	var star := PackedVector2Array()
+	var jig := now_ms() * 0.02
+	for i in 14:
+		star.append(tip + Vector2.from_angle(TAU * i / 14.0 + jig * 0.1) * (17.0 if i % 2 == 0 else 7.5) * k * (0.85 + 0.3 * Box.rnd(i, int(jig))))
+	Box.poly(bg.get_canvas_item(), star, P.YELLOW, P.INK, 3.0 * k)
+	var g := 1.0 + (0.12 * absf(sin(t * 0.0063)) if low else 0.0)
+	bg.draw_circle(c, r * g + 3.0 * k, P.INK)
+	bg.draw_circle(c, r * g, P.RED if low else P.INK)
+	bg.draw_circle(c + Vector2(-0.38, -0.4) * r, r * 0.16, P.PAPER)
+	var s := str(int(ceil(t / 1000.0)))
+	var fs := roundi(40.0 * k * g)
+	var w := Ink.FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	bg.draw_string(Ink.FONT, c + Vector2(-w * 0.5, fs * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.PAPER)
+
+
+# 같이 진 사람들: 맨 아래 이름 (다 골랐으면 그 카드 딱지)
+func _draw_others(z: Vector2, k: float) -> void:
+	var list := offers.filter(func(o): return o.id != Store.my_id)
+	if list.is_empty():
+		return
+	var fs := P.fs(P.FS_S, k)
+	var x := 34.0 * k
+	var y := z.y - 26.0 * k
+	for i in list.size():
+		var o: Dictionary = list[i]
+		var p := Store.player(o.id)
+		if p.is_empty():
+			continue
+		var done: bool = o.get("pick") != null
+		var nm := Ink.name_of(p) + ("" if done else " 고민 중")
+		var w := Ink.FONT.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var r := Rect2(x, y - fs * 0.95, w + 36.0 * k, fs * 1.6)
+		bg.draw_rect(Rect2(r.position + Vector2(3, 4) * k, r.size), P.INK)
+		bg.draw_rect(r, P.PAPER)
+		bg.draw_rect(Rect2(r.position, Vector2(14.0 * k, r.size.y)), Ink.color_of(p))
+		bg.draw_rect(r, P.INK, false, 3.0 * k)
+		bg.draw_string(Ink.FONT, Vector2(x + 22.0 * k, y + fs * 0.22), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
+		x = r.end.x + 14.0 * k
+		if done:
+			Ink.sticker(bg, Vector2(x + 14.0 * k, y - 6.0 * k), 38.0 * k, str(o.cards[int(o.pick)]), int(o.lv[int(o.pick)]), -1, i)
+			x += 44.0 * k
+
+
+func _process(dt: float) -> void:
+	if win.visible:
+		win_t += dt * 1000.0
+		win.queue_redraw()
+	if not page.visible:
+		return
+	bg.queue_redraw()
+	for c in cells:
+		c.pick_t += dt
+		var i: int = c.pick if c.pick >= 0 else c.hover
+		var z: Vector2 = c.root.size
+		if i >= 0:
+			var u := mini_card(c, i)
+			c.hand.to = u.at + Vector2(u.size.x * (0.3 if c.pick >= 0 else 0.05), u.size.y * 0.3)
+		else:
+			c.hand.to = Vector2(z.x * 0.72 + sin(now_ms() * 0.0013 + c.seed) * z.x * 0.1, z.y * 0.86)
+		c.front.queue_redraw()
+
+
+func _input(e: InputEvent) -> void:
+	if stage != "pick" or faces.is_empty() or not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	var i := U.pick_key(e)
+	if i >= 0:
+		get_viewport().set_input_as_handled()
+		choose(i)
+
+
+# 고르기 쪽이 화면을 덮고 있나 (ui.gd 가 게임 입력을 막음)
+func blocking() -> bool:
+	return stage in ["pick", "reveal"]
+
+
+# 확인용 사진 (자동 조종): i 번째 카드를 가리킴
+func fake_hover(i: int) -> void:
+	_point(i)

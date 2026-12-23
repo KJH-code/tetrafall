@@ -13,6 +13,11 @@ const C := preload("res://core/config.gd")
 const CHARS_PATH := "res://chars/chars.gd"
 
 const PK := preload("res://ui/portrait_config.gd") # c8: 얼굴 칸 표 (카메라 쪽·크기·자리 — 예전 LEFT_SIDE 도 여기로)
+const MC := preload("res://ui/match_config.gd")
+const P := preload("res://ui/paper_config.gd")
+const Coords := preload("res://core/coords.gd")
+const PROP_BODY := ["fist", "bean"] # 물건 없이 몸이 바뀌는 카드
+const NO_ID := 1000000 # 판의 누구도 아닌 id (봇 id 는 음수라 −1 이면 그 봇 자리·승리 자세를 따라감)
 const FOV := 26.0
 const PRIME_STEPS := 50 # prime_idle 이 부르는 pose 수 (16 ms 걸음 = 0.8 초)
 const PRIME_CHUNK := PRIME_STEPS # W45: 한 조각에 부르는 pose 수. 50번 전부 = 한 조각 (몸 만들기 프레임과 따로 한 프레임). 여러 프레임에 나누면 안 됨: 새 모델 (외부) 몸의 클립 층·천이 실제 시계 (Motion_.now_s) 로 도는데 50번을 몇 ms 안에 부르는 걸 전제로 한 모습이라 (클립 가중이 아직 안 오른 쉬는 자세), 프레임에 걸쳐 시간이 흐르면 탱크 방패가 얼굴을 가리는 등 자세가 달라짐 (2026-11-13 캡처 전후 비교에서 잡음)
@@ -27,6 +32,7 @@ static var inst = null
 
 var cache := {} # key → ImageTexture (못 그리면 null 로 기억)
 var queue := [] # [key, char, color, size, full]
+var drawing := {} # 지금 그리는 물건 딱지 (줄에서 빠졌지만 아직 cache 에 없음)
 var busy := false # (옛) 한 장만 — W45 부터 inflight
 var inflight := 0 # W45: 만들고 있는 초상 수
 var held_frames := 0 # W45: 입장 첫 바퀴 동안 미룬 프레임 수
@@ -112,16 +118,114 @@ static func _has_local_light(sh: Shader) -> bool:
 	return false
 
 
-# 메뉴에 오래 있으면 카드 8장을 미리 (JS warmPortraits)
+# 카드 물건 딱지 (판 HUD·고르기 구경·연습 표): 냄비·오리 튜브 같은 물건만 따로 그림. 주먹·콩알은 몸 자체가 바뀌는 카드라 몸으로
+static func prop_tex(card: String, size := MC.PROP_PX) -> Texture2D:
+	if inst == null or not MC.CARD.has(card):
+		return null
+	var px := render_px(size, float(View.ui_scale))
+	var k := "prop:%s|%d" % [card, px]
+	if inst.cache.has(k):
+		return inst.cache[k]
+	if DisplayServer.get_name() == "headless" or inst.Chars == null:
+		return null
+	for j in inst.queue:
+		if j[0] == k:
+			return null
+	if not inst.drawing.has(k):
+		inst.queue.append([k, card, Coords.color(C.PLAYER_PALETTE[0]), px, false])
+	return null
+
+
+# 물건 하나를 화면 밖에 그림: 같은 뼈에 붙는 조각을 모아 가운데를 봄
+func _draw_prop(job: Array) -> void:
+	var card: String = job[1]
+	drawing[job[0]] = true
+	var vp := stage_view(int(job[3]))
+	add_child(vp)
+	var o: Array = MC.CARD[card].prop
+	var focus: Node3D = null
+	var body = null
+	if card in PROP_BODY:
+		body = still_body(Chars, "ninja", job[2])
+		vp.add_child(body)
+		for i in PRIME_STEPS:
+			body.pose({"id": NO_ID, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "cards": [[card, 2, -1]]}, i * 16.0)
+		focus = body
+	else:
+		var Props = load("res://chars/card_props.gd")
+		focus = Node3D.new()
+		vp.add_child(focus)
+		var list: Array = Props.parts("ninja", {card: [1, -1]})
+		var mat = load("res://chars/body.gd").cast_material(job[2])
+		for e in list:
+			if e.at != list[0].at:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = e.kit.mesh()
+			mi.material_override = mat
+			mi.position = e.p
+			focus.add_child(mi)
+		focus.rotation.x = -PI / 2.0 # 몸 조각 좌표 (앞, 왼쪽, 위) → 고도 (x, 위 y)
+		stage_light(focus)
+	var box := _bounds(focus)
+	var at := box.get_center()
+	var half := maxf(box.size.y, maxf(box.size.x, box.size.z)) * 0.56
+	if card == "fist": # 주먹만 크게 (세 번째 값 = 보는 반폭)
+		at = (body._n(body.refs.card.hand_R) as Node3D).global_position
+		half = float(o[2])
+	elif o.size() > 2: # 세 번째 값 = 거리 배
+		half *= float(o[2])
+	var a := deg_to_rad(float(o[0]))
+	var up := deg_to_rad(float(o[1]))
+	var cam := Camera3D.new()
+	cam.fov = FOV
+	cam.near = 0.05
+	cam.far = 60.0
+	vp.add_child(cam)
+	cam.look_at_from_position(at + Vector3(cos(a) * cos(up), sin(up), -sin(a) * cos(up)) * half / tan(deg_to_rad(FOV / 2.0)), at, Vector3.UP)
+	cam.current = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	cache[job[0]] = ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+	drawing.erase(job[0])
+	vp.queue_free()
+	drawn.emit(job[0])
+
+
+# 몸·물건 하나를 비추는 빈 무대 (투명 바탕 + 앞 빛 하나) — 초상·카드 그림·표지가 같이 씀
+static func stage_view(px: int) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(px, px)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.BLACK
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	we.environment = env
+	vp.add_child(we)
+	var key := DirectionalLight3D.new()
+	vp.add_child(key)
+	key.look_at_from_position(Vector3(3, 4, 2), Vector3.ZERO, Vector3.UP)
+	return vp
+
+
+# 메뉴에 오래 있으면 고를 수 있는 캐릭터 그림을 미리
 func warm(color: Color) -> void:
 	if Opts.args().has("--no-prewarm-sched"):
-		for c in C.CHARACTERS:
+		for c in P.PLAYABLE:
 			_lookup(str(c), color, render_px(128, float(View.ui_scale)), true)
 		return
 	# W41: 카드 8장을 한꺼번에 줄 세우면 (장마다 최고 LOD 몸 만들기 30ms 안팎 + 그림 읽어 오기) 메뉴에서 8프레임 연속 끊김 →
 	# 캐릭터마다 스케줄러 조각 (모델·텍스처 스레드 읽기 → 끝나면 줄 세움), 장 사이 250ms 간격
 	var rank := 0
-	for c in C.CHARACTERS:
+	for c in P.PLAYABLE:
 		var id := str(c)
 		var job = Ext.WarmJob.new(id, false, true, false)
 		var done := [false]
@@ -149,7 +253,10 @@ func _process(_d: float) -> void:
 		return # W42: 이번 프레임엔 다른 큰 일 (무대·지형·몸) 이 있음 — 다음 프레임에
 	inflight += 1
 	var job: Array = queue.pop_front()
-	await _draw_one(job)
+	if str(job[0]).begins_with("prop:"):
+		await _draw_prop(job)
+	else:
+		await _draw_one(job)
 	inflight -= 1
 
 
@@ -159,27 +266,10 @@ func _draw_one(job: Array) -> void:
 	var char_id: String = job[1]
 	var size: int = job[3]
 	var full: bool = job[4]
-	var vp := SubViewport.new()
-	vp.size = Vector2i(size, size)
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	add_child(vp)
 	# 빛: G3 툰 셰이더는 ALBEDO = 1 로 두고 색·하늘빛·해 세기를 전역 값 (g3_hemi_*·g3_sun — 판 테마가 정함) 에서 가져옴.
-	# 그래서 고도 앰비언트는 검정이어야 하고 (G3Env 와 같게 — 아니면 하얀 실루엣), 빛은 방향만 주는 하나 (빛마다 해·하늘빛이 한 번 더 더해짐).
-	# 방향 = JS makeScene 의 앞 빛 (게임 (3, -2, 4) → 고도 (x, z, -y)). JS 의 파란 뒷빛은 툰 셰이더가 빛 색을 안 써서 뺌
-	var we := WorldEnvironment.new()
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.BLACK
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	we.environment = env
-	vp.add_child(we)
-	var key := DirectionalLight3D.new()
-	vp.add_child(key)
-	key.look_at_from_position(Vector3(3, 4, 2), Vector3.ZERO, Vector3.UP)
+	# 그래서 고도 앰비언트는 검정이어야 하고 (아니면 하얀 실루엣), 빛은 방향만 주는 하나 (빛마다 해·하늘빛이 한 번 더 더해짐)
+	var vp := stage_view(size)
+	add_child(vp)
 	var body = still_body(Chars, char_id, job[2])
 	# 가만히 선 자세 (숨쉬기 위상을 조금 줘서 팔이 굳어 보이지 않게 — JS t 0.8)
 	var split := Gate.on() and not Gate.no_split("portrait")
@@ -240,7 +330,7 @@ static func prime_idle(body: Node) -> void:
 static func prime_chunk(body: Node, i0: int, n: int) -> void:
 	if body.has_method("pose"):
 		for i in range(i0, i0 + n):
-			body.pose({"id": -1, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}, i * 16.0)
+			body.pose({"id": NO_ID, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}, i * 16.0)
 
 
 # 카메라가 볼 곳: {at: 눈여겨볼 점 (고도 좌표), half: 화면 세로 반 (m, 시야 FOV 안에 들어갈 크기)}.

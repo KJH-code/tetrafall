@@ -1,6 +1,7 @@
 # 자동 조종 (헤드리스 확인용, main.gd --auto): host 는 방 만들고 봇 넣고 시작, guest 는 --room 으로 들어감.
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
+# 매치 화면 (U2): --shot-at card [--card-as lose|win] | between | cover (단계가 되고 --shot-after 초 뒤), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
 #   --ui-open code|list|skill|help|keys|motion|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
 # tab = 판 중 점수표 (킬 점수전에서만 보임 → --mode kills), settings = 설정 창, results = 판이 끝나고 --shot-after 초 (기본 1.5) 뒤.
@@ -155,17 +156,86 @@ func _on_joined(room: Dictionary, again: bool) -> void:
 			Store.send_room({"type": "setMap", "map": str(args["map"])})
 		if str(args.get("view", "")) == "spectate": # 관전: 방장은 빠지고 봇만
 			Store.send_room({"type": "spectate"})
-		for i in int(args.get("bots", 1)):
-			Store.send_room({"type": "addBot"})
+		bots_want = int(args.get("bots", 1)) # 새 방은 서버가 봇을 채워 두므로 대기실 스냅샷을 보고 딱 맞춤 (_fit_bots)
 	if role == "practice":
 		Store.send_room({"type": "dummyAdd"})
+		for id in str(args.get("cards", "")).split(",", false): # 연습 방: 카드 붙이기 (fist,duck:2)
+			Store.send_room({"type": "practiceCard", "id": id.get_slice(":", 0), "lv": int(id.get_slice(":", 1)) if id.contains(":") else 1})
 		if args.has("map"): # 화면 대조 (B4): 연습 방도 같은 맵 (연습 방은 누구나 setMap)
 			Store.send_room({"type": "setMap", "map": str(args["map"])})
+
+
+# 봇 수를 --bots 로 맞춤: 모자라면 더하고 많으면 뺌. 맞으면 참 (0.6초마다 한 번만 보냄)
+func _fit_bots(st: Dictionary) -> bool:
+	if bots_want < 0:
+		return true
+	var bots: Array = st.players.filter(func(p): return p.get("isBot", false))
+	if bots.size() == bots_want:
+		bots_want = -1
+		_log("봇 %d명" % bots.size())
+		return true
+	if Net.now_ms() >= bots_next:
+		bots_next = Net.now_ms() + 600.0
+		for i in absi(bots.size() - bots_want):
+			if bots.size() < bots_want:
+				Store.send_room({"type": "addBot"})
+			else:
+				Store.send_room({"type": "removeBot", "id": bots[bots.size() - 1 - i].id})
+	return false
+
+
+# 매치 화면 찍기·고르기: --shot-at card (고르기 쪽, --card-as lose|win 이면 내가 진·이긴 판만) · between (공개) · cover. 카드는 --pick-after 초 뒤 (기본 1) --pick 번째를 고름
+func _match_step(st: Dictionary) -> void:
+	var m = st.get("match")
+	if not (m is Dictionary) or role != "host" and role != "guest":
+		return
+	var stage := str(m.get("stage", "none"))
+	if stage != match_stage:
+		match_stage = stage
+		match_ms = Net.now_ms()
+		_log("매치 판 %d 단계 %s (내 승 %d, 목표 %d)" % [int(m.get("n", 0)), stage, int(Store.me().get("wins", 0)), int(m.get("goal", 0))])
+	var page = get_tree().root.find_child("UI", true, false)
+	page = page.get("round_page") if page != null else null
+	var mine: bool = m.get("offers", []).any(func(o): return o.id == Store.my_id and o.get("pick") == null)
+	if stage != "pick" or page == null or not mine:
+		return
+	var since := (Net.now_ms() - match_ms) / 1000.0
+	var hold := shot_at == "card" and not shot_done and str(args.get("card-as", "lose")) == "lose" # 찍을 때까지는 안 고름
+	if since > 0.5 and page.pointed < 0:
+		page.fake_hover(int(args.get("pick", 1)))
+	if not hold and since >= float(args.get("pick-after", 1.0)):
+		page.choose(int(args.get("pick", 1)))
+
+
+# 지금이 --shot-at card·between·cover 를 찍을 때인가
+func _match_shot(st: Dictionary) -> bool:
+	if not (st.get("match") is Dictionary):
+		return false
+	var since := (Net.now_ms() - match_ms) / 1000.0
+	var lost: bool = st.match.get("offers", []).any(func(o): return o.id == Store.my_id)
+	var as_ := str(args.get("card-as", ""))
+	match shot_at:
+		"card":
+			return match_stage == "pick" and (as_ == "" or (as_ == "lose") == lost) and since >= float(args.get("shot-after", 1.6))
+		"between":
+			return match_stage == "reveal" and since >= float(args.get("shot-after", 0.4))
+		"cover":
+			return match_stage == "cover" and since >= float(args.get("shot-after", 1.5))
+	return false
+
+
+var bots_want := -1 # 맞출 봇 수 (−1 = 다 맞춤)
+var bots_next := 0.0
+var match_stage := ""
+var match_ms := 0.0
 
 
 func _on_state(st: Dictionary, _prev: Dictionary) -> void:
 	snapshots += 1
 	var ph := str(st.phase)
+	if role == "host" and ph == "lobby" and not _fit_bots(st):
+		return
+	_match_step(st)
 	if role == "host" and args.has("mode") and not mode_sent and ph == "lobby" and st.get("hostId") == Store.my_id:
 		mode_sent = true
 		Store.send_room({"type": "setMode", "mode": str(args["mode"])})
@@ -190,7 +260,8 @@ func _on_state(st: Dictionary, _prev: Dictionary) -> void:
 		_log("판 %d 끝: 승자 %s, 스냅샷 %d개, 내가 움직인 거리 %.1f칸, 보간 위치 %d번" % [rounds, str(st.round.winnerId), snapshots, moved, interp_ok])
 		if (role == "host" or is_host) and rounds < int(args.get("quit-after-rounds", 1)):
 			restart_for = rounds
-			Store.send_room({"type": "start"})
+			if not (st.get("match") is Dictionary): # 매치는 서버가 다음 판을 이어 감
+				Store.send_room({"type": "start"})
 	# 판 끝 (over) 에 방장을 넘겨받으면 (전 방장이 나감) 다음 판은 내가 시작
 	if is_host and ph == "over" and restart_for != rounds and rounds < int(args.get("quit-after-rounds", 1)) and Net.now_ms() - over_ms > 2000.0:
 		restart_for = rounds
@@ -311,6 +382,8 @@ func _process(_d: float) -> void:
 		left_ms = now
 		Store.leave()
 		_log("방 나감 (--leave-after)")
+	if shot_at in ["card", "between", "cover"]:
+		shot_time = _match_shot(Store.state)
 	if shot_at == "leave":
 		shot_time = left_ms >= 0.0 and now - left_ms >= float(args.get("shot-after", 2)) * 1000.0
 	if args.has("vis-log"):

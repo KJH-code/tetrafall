@@ -1,0 +1,193 @@
+# 우승 표지 (docs/remake/design.md 4절): 매치가 끝나면 만화책 표지 한 장 — 제호, '제 N 권', 카드 물건을 다 단 큰 우승자, 웃긴 상 3줄, 한 매치 더·대기실로.
+# 상은 매치 동안 받은 이벤트로만 셈 (awards_calc.gd match_*). ui.gd 가 refresh 를 부름. 수치 match_config.gd COVER
+extends Control
+
+const P := preload("res://ui/paper_config.gd")
+const M := preload("res://ui/match_config.gd")
+const S := preload("res://ui/ui_style.gd")
+const Box := preload("res://ui/paper_box.gd")
+const Ink := preload("res://ui/comic_ink.gd")
+const Kit := preload("res://ui/paper_kit.gd")
+const Cards := preload("res://ui/cards_ui.gd")
+const Awards := preload("res://ui/awards_calc.gd")
+
+static var volume := 0 # 이 창에서 본 표지 수 (제 N 권)
+
+var tally := Awards.match_new()
+var on := false
+var closed := false # '대기실로' 를 누름 (이 표지가 끝날 때까지)
+var sheet: Control
+var logo: Kit.Logo
+var body: Cards.LiveBody
+var more: Button
+var out: Button
+var wait: Label
+var lines: Array = []
+var info := {}
+var built := ""
+var since := 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = false
+	sheet = Control.new()
+	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	sheet.draw.connect(_draw_sheet)
+	add_child(sheet)
+	Store.game_event.connect(func(e): Awards.match_add(tally, e))
+
+
+# 표지를 보일 때마다 (새 스냅샷·화면 크기)
+func refresh(st: Dictionary, vp: Vector2) -> void:
+	var m: Dictionary = st.get("match") if st.get("match") is Dictionary else {}
+	if not on:
+		on = true
+		volume += 1
+		since = float(Time.get_ticks_msec())
+		built = ""
+		_read(st, m)
+		View.sound_cue.emit("cover", {})
+		visible = true
+		position.x = vp.x + 40.0
+		create_tween().tween_property(self, "position:x", 0.0, M.COVER.in_ms / 1000.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var host: bool = st.get("hostId") == Store.my_id
+	var key := str([vp, host, volume])
+	if key != built:
+		built = key
+		_build(vp, host)
+
+
+func leave() -> void:
+	if not on and not visible:
+		return
+	on = false
+	visible = false
+	closed = false
+	built = ""
+	for c in sheet.get_children():
+		c.queue_free()
+	body = null
+
+
+func _read(st: Dictionary, m: Dictionary) -> void:
+	var ps: Array = st.get("players", [])
+	var wid = m.get("winner")
+	var team = m.get("winnerTeam")
+	var who := {}
+	for p in ps:
+		if p.id == wid or wid == null and team != null and p.get("team") == team and int(p.get("wins", 0)) >= int(who.get("wins", -1)):
+			who = p
+	info = {"who": who, "goal": int(m.get("goal", 5)), "name": ("빨강 팀" if team == "red" else "파랑 팀") if team != null else Ink.name_of(who) if not who.is_empty() else "아무도 못", "col": (P.RED if team == "red" else P.BLUE) if team != null else Ink.color_of(who) if not who.is_empty() else P.ORANGE}
+	var names := {}
+	for p in ps:
+		names[p.id] = Ink.name_of(p)
+	lines = Awards.match_lines(tally, names, wid)
+
+
+func _build(vp: Vector2, host: bool) -> void:
+	for c in sheet.get_children():
+		c.queue_free()
+	size = vp
+	sheet.size = vp
+	var k := P.fit(vp)
+	var off := Vector2((vp.x - 1280.0 * k) * 0.5, (vp.y - 720.0 * k) * 0.5)
+	body = null
+	var who: Dictionary = info.who
+	if not who.is_empty():
+		var r: Rect2 = M.COVER.body
+		body = Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "win", 3.0, [0.52, 1.0, 24.0])
+		body.hot = true
+		body.spin = 0.12
+		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k)
+		sheet.add_child(body)
+	var front := Control.new()
+	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	front.size = vp
+	front.draw.connect(_draw_front.bind(front, k, off))
+	sheet.add_child(front)
+	logo = Kit.Logo.new()
+	logo.fs = 104.0 * k
+	logo.position = off + Vector2(34, 18) * k
+	sheet.add_child(logo)
+	if host:
+		more = S.button("한 매치 더", _again, "go", P.fs(P.FS_L, k))
+		sheet.add_child(more)
+		more.reset_size()
+		more.position = vp - Vector2(34, 30) * k - more.size
+		more.rotation = -0.02
+	out = S.button("대기실로", func(): closed = true, "ghost", P.fs(P.FS_S, k))
+	sheet.add_child(out)
+	out.reset_size()
+	out.position = Vector2(vp.x - 40.0 * k - out.size.x, (more.position.y if host else vp.y - 18.0 * k) - out.size.y - 14.0 * k)
+
+
+func _draw_sheet() -> void:
+	var z := sheet.size
+	var k := P.fit(z)
+	var c: Color = info.get("col", P.ORANGE)
+	var base := c.lerp(P.YELLOW, 0.2) if c.get_luminance() < 0.75 else P.ORANGE
+	sheet.draw_rect(Rect2(-40, 0, z.x + 80, z.y), base)
+	var at := Vector2(z.x * 0.58, z.y * 0.56)
+	Ink.rays(sheet, at, z.y * 0.1, z.x, 26, base.lerp(P.PAPER, 0.5), 0.075, volume)
+	Box.dot_field(sheet.get_canvas_item(), Rect2(0, z.y * 0.42, z.x, z.y * 0.58), base.darkened(0.42), 14.0 * k, 0.4, 6.4 * k)
+	# 우승자 뒤 삐죽 말풍선
+	var pts := PackedVector2Array()
+	for i in 34:
+		pts.append(at + Vector2.from_angle(TAU * i / 34.0) * Vector2(1.12, 0.94) * (330.0 if i % 2 == 0 else 262.0) * k * (0.92 + 0.16 * Box.rnd(i, volume + 2)))
+	var sh := PackedVector2Array()
+	for p in pts:
+		sh.append(p + Vector2(9, 11) * k)
+	sheet.draw_colored_polygon(sh, P.INK)
+	Box.poly(sheet.get_canvas_item(), pts, P.YELLOW, P.INK, 7.0 * k)
+
+
+func _draw_front(n: Control, k: float, off: Vector2) -> void:
+	var z := n.size
+	# 권수 딱지: 제호 오른쪽
+	var fs := roundi(30.0 * k)
+	n.draw_set_transform(Vector2(z.x - 176.0 * k, 34.0 * k), 0.06)
+	n.draw_rect(Rect2(Vector2(5, 6) * k, Vector2(140, 92) * k), P.INK)
+	n.draw_rect(Rect2(Vector2.ZERO, Vector2(140, 92) * k), P.PAPER)
+	n.draw_rect(Rect2(Vector2.ZERO, Vector2(140, 92) * k), P.INK, false, 4.5 * k)
+	n.draw_string(Ink.FONT, Vector2(0, 42.0 * k), "제 %d 권" % volume, HORIZONTAL_ALIGNMENT_CENTER, 140.0 * k, fs, P.INK)
+	n.draw_string(Ink.FONT, Vector2(0, 76.0 * k), "값 %d승" % int(info.goal), HORIZONTAL_ALIGNMENT_CENTER, 140.0 * k, roundi(21.0 * k), P.RED)
+	n.draw_set_transform(Vector2.ZERO)
+	# 큰 제목
+	var name_w: float = 640.0 * k
+	var t1 := str(info.name)
+	var f1: float = M.COVER.title * k
+	var w1 := Ink.FONT.get_string_size(t1, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(f1)).x
+	if w1 > name_w:
+		f1 *= name_w / w1
+		w1 = name_w
+	var y := z.y - 172.0 * k
+	Ink.shout(n, t1, Vector2(off.x + 44.0 * k + w1 * 0.5, y), f1, P.PAPER, -0.05)
+	var f2: float = M.COVER.title * 1.22 * k
+	var t2 := "우승!" if not info.who.is_empty() else "이겼다"
+	var w2 := Ink.FONT.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(f2)).x
+	Ink.shout(n, t2, Vector2(off.x + 72.0 * k + w2 * 0.5, y + 104.0 * k), f2, P.RED, -0.05)
+	# 웃긴 상: 표지 문구처럼 크기가 다른 띠
+	var yy := 196.0 * k
+	for i in lines.size():
+		var af := roundi(float(M.COVER.award[mini(i, 2)]) * k)
+		var text := str(lines[i])
+		var aw := Ink.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, af).x
+		var r := Rect2(0, 0, aw + 26.0 * k, af * 1.7)
+		n.draw_set_transform(Vector2(off.x + [36.0, 58.0, 40.0][i % 3] * k, yy), [-0.045, 0.02, -0.02][i % 3])
+		n.draw_rect(Rect2(Vector2(4, 5) * k, r.size), P.INK)
+		n.draw_rect(r, [P.PAPER, P.INK, P.MINE][i % 3])
+		n.draw_rect(r, P.INK, false, 3.5 * k)
+		n.draw_string(Ink.FONT, Vector2(13.0 * k, af * 1.2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, af, P.PAPER if i % 3 == 1 else P.INK)
+		yy += af * 1.7 + 17.0 * k
+	n.draw_set_transform(Vector2.ZERO)
+
+
+func _again() -> void:
+	if float(Time.get_ticks_msec()) - since > M.COVER.lock_ms: # 뜨자마자 눌린 것은 넘김
+		Store.send_room({"type": "start"})
+
+
+func blocking() -> bool:
+	return on and not closed

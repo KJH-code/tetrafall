@@ -5,6 +5,7 @@ extends PanelContainer
 
 const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const U := preload("res://ui/ui_calc.gd")
 const Coords := preload("res://core/coords.gd")
@@ -15,7 +16,7 @@ const CAUSE_KO := {"crush": "압사", "fall": "낙사", "lava": "용암", "hp": 
 const TEAM_KO := {"red": "빨강", "blue": "파랑"}
 
 var title: Label
-var star: PanelContainer # 승자 초상 칸 (JS .star: rgba(0,0,0,.3) + 아래 6px 승자 색 + 사선 14px + 안쪽 1px gb)
+var star: PanelContainer # 승자 초상 칸 (회색 종이 + 아래 6px 승자 색)
 var star_box: StyleBoxFlat
 var pane_box: StyleBoxFlat
 var win_rows: Array = [] # 표에서 승자 줄의 첫 칸 (줄 바탕 gb 를 그릴 자리)
@@ -50,10 +51,9 @@ func _ready() -> void:
 	who.add_theme_constant_override("separation", 14)
 	star = PanelContainer.new()
 	star_box = StyleBoxFlat.new()
-	star_box.bg_color = Color(0, 0, 0, 0.3)
+	star_box.bg_color = P.GREY
 	star_box.border_width_bottom = 6
 	star_box.border_color = Color("888888")
-	star_box.skew = Vector2(0.11, 0)
 	star_box.anti_aliasing = true
 	star.add_theme_stylebox_override("panel", star_box)
 	star.custom_minimum_size = Vector2(128, 128)

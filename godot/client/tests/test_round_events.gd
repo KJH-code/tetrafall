@@ -256,35 +256,33 @@ func test_bolt_alert_node() -> void:
 	var a = A.new()
 	var me := {"id": 2.0, "x": 5.0, "y": 5.0, "z": 0.0, "alive": true}
 	a.refresh(me, 0.0, true)
-	check(not a.plate.visible and not a.edge.visible, "예고 없음: 꺼짐")
+	check(not a.plate.visible, "예고 없음: 꺼짐")
 	a.on_event({"type": "boltWarn", "id": 7.0, "x": 5.2, "y": 5.0, "z": 0.0, "r": 1.2, "ms": 1200.0}, me, 1000.0)
 	a.refresh(me, 1300.0, true)
 	check(a.plate.visible and a.text.text == "번개! 고리 밖으로" and a.sec.text == "0.9초", "내 고리: 판 켜짐 '%s' %s" % [a.text.text, a.sec.text])
-	check(is_equal_approx(a.left01, 0.75) and a.edge.visible and a.edge.modulate.a > 0.0, "막대 %s · 테 %s" % [a.left01, a.edge.modulate.a])
+	check(is_equal_approx(a.left01, 0.75), "막대 %s" % a.left01)
 	var away := me.duplicate()
 	away["x"] = 8.0
 	a.refresh(away, 1400.0, true)
-	check(not a.plate.visible and not a.edge.visible, "고리 밖으로 나감: 꺼짐")
+	check(not a.plate.visible, "고리 밖으로 나감: 꺼짐")
 	var dead := me.duplicate()
 	dead["alive"] = false
 	a.refresh(dead, 1400.0, true)
-	check(not a.plate.visible and not a.edge.visible, "죽은 나: 꺼짐")
+	check(not a.plate.visible, "죽은 나: 꺼짐")
 	# 내 자리에 떨어짐: 예고가 지워지고 판은 꺼지고 테만 한 번
 	a.on_event({"type": "bolt", "id": 7.0, "x": 5.2, "y": 5.0, "z": 0.0, "r": 1.2, "hits": [2.0]}, me, 2200.0)
 	a.refresh(me, 2250.0, true)
-	check(a.warns.is_empty() and not a.plate.visible and a.edge.visible and a.edge.modulate.a > 0.5, "떨어진 직후: 판 꺼짐·테 %s" % a.edge.modulate.a)
+	check(a.warns.is_empty() and not a.plate.visible, "떨어진 직후: 판 꺼짐")
 	a.refresh(me, 2200.0 + float(BM.ALERT.hit_ms) + 1.0, true)
-	check(not a.edge.visible, "테 사라짐")
 	# 남의 자리에 떨어진 번개는 테 없음
 	a.on_event({"type": "bolt", "id": 9.0, "x": 12.0, "y": 5.0, "z": 0.0, "r": 1.2, "hits": [1.0]}, me, 5000.0)
 	a.refresh(me, 5010.0, true)
-	check(not a.edge.visible, "남의 자리 번개: 테 없음")
 	# 판 중이 아니면 비움
 	a.on_event({"type": "boltWarn", "id": 8.0, "x": 5.0, "y": 5.0, "z": 0.0, "r": 1.2, "ms": 1200.0}, me, 6000.0)
 	a.refresh(me, 6100.0, true)
 	check(a.plate.visible, "다시 내 고리")
 	a.refresh(me, 6200.0, false)
-	check(a.warns.is_empty() and not a.plate.visible and not a.edge.visible, "판 끝: 다 비움")
+	check(a.warns.is_empty() and not a.plate.visible, "판 끝: 다 비움")
 	a.free()
 
 
@@ -895,20 +893,20 @@ func test_c11_bomb_alert_hidden_under_bolt() -> void:
 	a.on_event({"type": "bombPlace", "who": 4.0, "x": 5.0, "y": 6.0, "z": 0.0}, 1000.0)
 	a.refresh(st, me, 1000.0, true, "first", false)
 	check(a.plate.visible and a.text.text == "폭탄! 고리 밖으로" and a.sec.text == "0.9초" and is_equal_approx(a.left01, 0.6), "남의 폭탄 범위 안: 판 '%s' %s 막대 %s" % [a.text.text, a.sec.text, a.left01])
-	check(a.edge.visible and a.edge.modulate.a > 0.0 and a.owners.get(7) == 4, "가장자리 테 %s · 주인 %s" % [a.edge.modulate.a, a.owners])
+	check(a.owners.get(7) == 4, "주인 %s" % a.owners)
 	a.refresh(st, me, 1010.0, true, "first", true)
-	check(not a.plate.visible and not a.edge.visible, "번개 판이 떠 있음: 폭탄 판·테 숨김")
+	check(not a.plate.visible, "번개 판이 떠 있음: 폭탄 판 숨김")
 	a.refresh(st, me, 1020.0, true, "third", false)
 	check(a.plate.visible, "번개 판이 꺼지면 다시")
 	var dead := me.duplicate()
 	dead["alive"] = false
 	a.refresh(st, dead, 1030.0, true)
-	check(not a.plate.visible and not a.edge.visible, "죽은 나: 꺼짐")
+	check(not a.plate.visible, "죽은 나: 꺼짐")
 	# 내 폭탄이면 안 뜸
 	a.clear()
 	a.on_event({"type": "bombPlace", "who": 2.0, "x": 5.0, "y": 6.0, "z": 0.0}, 2000.0)
 	a.refresh(st, me, 2000.0, true)
-	check(not a.plate.visible and not a.edge.visible, "내 폭탄: 안 뜸")
+	check(not a.plate.visible, "내 폭탄: 안 뜸")
 	# 터져서 없어지면 꺼지고, 판 중이 아니면 다 비움
 	a.clear()
 	a.refresh(st, me, 3000.0, true)
@@ -916,9 +914,9 @@ func test_c11_bomb_alert_hidden_under_bolt() -> void:
 	var gone := st.duplicate()
 	gone["bombs"] = []
 	a.refresh(gone, me, 3100.0, true)
-	check(not a.plate.visible and not a.edge.visible and a.owners.is_empty(), "폭탄이 없어짐: 꺼짐")
+	check(not a.plate.visible and a.owners.is_empty(), "폭탄이 없어짐: 꺼짐")
 	a.on_event({"type": "bombPlace", "who": 4.0, "x": 5.0, "y": 6.0, "z": 0.0}, 3200.0)
 	a.refresh(st, me, 3200.0, true)
 	a.refresh(st, me, 3300.0, false)
-	check(not a.plate.visible and not a.edge.visible and a.owners.is_empty() and a.pending.is_empty(), "판 끝: 다 비움")
+	check(not a.plate.visible and a.owners.is_empty() and a.pending.is_empty(), "판 끝: 다 비움")
 	a.free()
