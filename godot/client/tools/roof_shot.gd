@@ -122,13 +122,13 @@ func _do_crumble() -> void:
 
 func _do_brk() -> void:
 	var n := 12
-	var i := RV.rail_index(3, n - 1, n, n)
+	var i := RV.rail_index(9, n - 1, n, n)
 	await _roof(n, fake_roof(n), _men(n), [], {})
-	_aim(Vector3(5.4, 6.0, 2.2), Vector3(3.4, 12.0, 0.9), 62.0)
+	_aim(Vector3(7.2, 6.8, 2.2), Vector3(9.2, 12.0, 0.8), 62.0)
 	await _shot("break-0.png")
-	await _roof(n, fake_roof(n, {i: "2"}), _men(n), [], {}, 2, [{"type": "railCrack", "x": 3, "y": n - 1}])
+	await _roof(n, fake_roof(n, {i: "2"}), _men(n), [], {}, 2, [{"type": "railCrack", "x": 9, "y": n - 1}])
 	await _shot("break-1-crack.png", 1)
-	await _roof(n, fake_roof(n, {i: "0"}), _men(n), [], {}, 1, [{"type": "railBreak", "x": 3, "y": n - 1, "who": 2, "dx": 0.2, "dy": 1.0}])
+	await _roof(n, fake_roof(n, {i: "0"}), _men(n), [], {}, 1, [{"type": "railBreak", "x": 9, "y": n - 1, "who": 2, "dx": 0.2, "dy": 1.0}])
 	await _shot("break-2.png", 2)
 	await _shot("break-3.png", 3)
 	await _roof(n, fake_roof(n, {i: "0"}), _men(n), [], {}, 60)
@@ -150,6 +150,7 @@ func _do_stage() -> void:
 	if not ResourceLoader.exists(STAGE):
 		return
 	world.visible = false
+	world.post.visible = false # main.gd 가 하는 일 (숨긴 판의 화면 층도 끔)
 	for scr in ["menu", "lobby"]:
 		for cnt in ([0] if scr == "menu" else [1, 4, 8]):
 			var s: Node3D = load(STAGE).new()
@@ -171,3 +172,4 @@ func _do_stage() -> void:
 			s.queue_free()
 			await process_frame
 	world.visible = true
+	world.post.visible = not low

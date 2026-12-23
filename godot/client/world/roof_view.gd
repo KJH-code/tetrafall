@@ -175,8 +175,8 @@ func _ready() -> void:
 	prop_mesh.material_override = solid
 	for n in [city, body, prop_mesh]:
 		add_child(n)
-	_mm(brick, brick_mesh(false), solid)
-	_mm(brick_crack, brick_mesh(true), solid)
+	_mm(brick, brick_mesh(false), solid, true)
+	_mm(brick_crack, brick_mesh(true), solid, true)
 	_mm(frame, frame_mesh(), solid)
 	_mm(wire, wire_mesh(), fence_material(), false, true)
 	_mm(strip, strip_mesh(), flat)
@@ -633,6 +633,7 @@ func _place_rails() -> void:
 						st.append(rail_xf(c, sd))
 				if not gaps.has(c):
 					su.append(rail_xf(c, sides[0], _shake(c)))
+			if k != "1" and k != "2":
 				continue
 			var off := _shake(c)
 			if _wobble.has(c):
@@ -652,6 +653,13 @@ func _place_rails() -> void:
 				wi.append(1.0 if cracked and sides.size() == 1 else 0.0)
 	_put(brick, ok)
 	_put(brick_crack, bad)
+	# 난간 줄이 곧 무너지면 벽 전체가 빨갛게 깜빡임 (안쪽에서는 타일 빗금이 벽에 가려 안 보임)
+	var red := Color.WHITE
+	if warn >= 0.0:
+		red = Color.WHITE.lerp(Color(R.warn_tint[0], R.warn_tint[1], R.warn_tint[2]), 0.45 + 0.55 * absf(sin(_t * PI * lerpf(R.warn_hz[1], R.warn_hz[0], clampf(warn / 3000.0, 0.0, 1.0)))))
+	for n in [brick, brick_crack]:
+		for i in n.multimesh.instance_count:
+			n.multimesh.set_instance_color(i, red)
 	_put(frame, fr)
 	_put(wire, fr)
 	for i in wi.size():

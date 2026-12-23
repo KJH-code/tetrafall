@@ -69,10 +69,21 @@ const ROOF := {
 	"mesh_cells": 5.0, "mesh_px": [1.5, 0.03], "mesh_a": 0.95, # 철망: 칸마다 마름모 수 · 줄 굵기 (px 와 칸 폭 중 굵은 쪽) · 진하기
 	"stripe_w": 0.34, # 구멍 끝 빗금 띠 폭 (칸)
 	"depth": 15.0, "floor": 0.6, # 옥상에서 거리까지 · 바닥판 두께
-	"shake": [0.015, 0.075], "shake_hz": 17.0, "tilt": 0.05, # 무너지기 전 떨림 (칸, 처음 → 끝) · 빠르기 · 기울기 (라디안)
+	"warn_tint": [1.0, 0.42, 0.36], "warn_hz": [1.2, 3.5], "shake": [0.015, 0.075], "shake_hz": 17.0, "tilt": 0.05, # 무너지기 전 떨림 (칸, 처음 → 끝) · 빠르기 · 기울기 (라디안)
 	"fall_ms": 1500.0, "fall_g": 22.0, "fall_wait": 260.0, "fall_spin": 2.4, # 떨어지는 줄: 보이는 시간 · 중력 (칸/초²) · 칸마다 늦게 떨어지는 폭 (ms) · 도는 빠르기 (라디안/초)
 	"bits": 120, "bit_n": 13, "bit_ms": 1400.0, "bit_g": 20.0, "bit_v": [3.0, 7.0], "bit_up": [1.5, 5.5], "crack_n": 4, "wobble_ms": 260.0, "wobble": 0.09, # 부서진 벽돌: 한꺼번에 최대 · 한 칸에 몇 개 · 보이는 시간 · 중력 · 나가는 속도 · 위 속도 / 금 갈 때 조각 수 · 흔들림
 	"ink_px": 1.8, "dots": 1.0}
+# 메뉴·대기실 옥상 무대 (world/roof_stage.gd, docs/remake/look-menu.jpg). 자리는 판 가운데 줄 기준 게임 좌표 (x 오른쪽, y 안쪽, z 위)
+#   cam 자리·보는 곳 · spots 메뉴의 닌자·탱크 [캐릭터, x, y, yaw 더하기, 색] · shade 뒤의 먹 실루엣 [캐릭터, x, y, z, yaw 더하기] · row 대기실 줄: 한 줄 사람 수 · 가운데 x · 사이 · y · 뒷줄 y·높이·밀림
+const STAGE := {"w": 16, "d": 13, "fov": 42.0, "cam": [Vector3(0.0, -0.7, 0.82), Vector3(0.0, 4.3, 1.36)], "sway": [0.05, 0.02, 9.0],
+	"spots": [["tank", -0.62, 4.3, 0.3, 0x2f5fd0], ["ninja", 0.95, 4.0, -0.12, 0xe5402f]], "shade": [["hook", 2.55, 6.9, 1.0, 0.1], ["builder", 4.3, 7.5, 1.0, -0.35]],
+	"row": {"n": 4, "x": -1.72, "gap": 0.86, "y": 4.2, "back_y": 5.75, "back_z": 0.5, "back_dx": 0.28, "yaw": 0.12},
+	"sat": 0.8, # 블록 더미 채도 배율 (사람보다 눈에 안 띄게)
+	"towers": [[-1.6, 27.0, 11.0, 10.2, 0.02], [-11.5, 34.0, 9.0, 8.4, 0.35], [7.0, 31.0, 5.0, 7.2, 0.3], [15.5, 30.0, 7.0, 10.5, 0.12]], # 사람 뒤를 받치는 큰 건물 [x, y, 한 변, 꼭대기, 색 단계]
+	"taunt_ms": [5200.0, 4100.0], "bench": 0xb7a9b8,
+	"blocks": {"menu": {"L": [[2, 7, 0], [3, 7, 0], [4, 7, 0]], "J": [[5, 8, 0], [5, 9, 0], [5, 9, 1]], "O": [[-3, 7, 0], [-2, 7, 0], [-3, 7, 1], [-2, 7, 1]], "S": [[-5, 8, 0], [-4, 8, 0], [-4, 9, 0]]},
+		"lobby": {"O": [[-6, 8, 0], [-5, 8, 0], [-6, 8, 1], [-5, 8, 1]], "L": [[1, 8, 0], [2, 8, 0], [3, 8, 0], [3, 8, 1]], "J": [[5, 7, 0], [5, 8, 0], [5, 8, 1]]}},
+	"props": [{"k": "ac", "x": -2, "y": 10, "w": 2, "d": 1, "h": 1}, {"k": "stair", "x": -7, "y": 9, "w": 2, "d": 2, "h": 2}], "cloth": [Vector3(-0.4, 9.4, 0), Vector3(4.6, 9.7, 0), 2.35]}
 const ROOF_PROP := {"ac": 0x9ea3b2, "ac_dark": 0x74778e, "stair": 0xb7aac0, "door": 0x5f7f8f, "tank": 0x5b94a0, "tank_dark": 0x40627a, "frame": 0x8c7d86, "step": 0xb08f66, "step_dark": 0x8d7053, "inset": 0.03}
 # 도시 배경 (메시 하나 + 거리 판): near·mid·far = 둘레 줄 [판 끝에서 거리 (칸), 폭, 건물 수, 꼭대기 높이 (옥상 바닥 = 0), 한 변, 색 단계 0~1]
 const CITY := {"seed": 11, "street": 0xa58fae, "road": 0x8a78a0, "mark": 0xd9cbd0, "tones": [0x574d92, 0x6b528c, 0x95637c, 0xc9805c], "window": 0xd8c07a, "roof_green": 0x7d9d8c, "roof_gray": 0x9a8fb0,
@@ -121,9 +132,10 @@ const ADAPT := {"min": 0.6, "hz_min": 30.0, "hz_max": 60.0, "window": 20, "trim"
 	# W45 몸 압박: 해상도 바닥 → MSAA 낮춤 (cut_windows) 에서도 느리면 press_windows 창마다 한 단계씩 (press_max 단까지): 1 = 먼 몸 외곽선 앞당김 + 먼 몸 자세 LOD 한 단계 (BODY_PRESS), 2 = 먼 몸 그림자 거리 줄임. 판이 끝나면 되돌림. press_max 0 = 끔 (--no-body-pressure)
 	"press_windows": 9, "press_max": 2}
 # ---- 외곽선 거리 (W31, 외곽선 껍질 = next_pass 로 몸이 한 번 더 그려짐): 거리는 시야각 70° 기준으로 맞춘 값 (시야각을 넓히면 같은 거리가 더 작게 보이므로 거리 × tan(fov/2)/tan(35°)).
+#   2026-12-23 인쇄 만화: 먹선이 화풍의 뼈대라 사람 먹선은 판 안에서 안 뗌 — gone 을 가장 큰 판 대각선 (27칸) + 카메라 거리, 넓은 시야각 환산 (× 1.7) 보다 크게 (예전 16)
 #   taper_from~gone: 이 사이에서 외곽선 굵기가 1 → min_k 배로 줄어듦 (셰이더, 화면 일정 굵기라 먼 몸은 상대적으로 굵었음) · gone 넘으면 껍질을 아예 뗌 (그리기·삼각형 한 벌 줄음), hyst: 켜고 끄는 문턱 여유 (m)
 #   gone 은 몸 자세 LOD 둘째 단 (POSE_LOD.far2 = 10m) 보다 멀게 (그 안은 자세도 매 프레임 가까이 있는 몸). 8명 판 필드 대각선 27m 라 20m 로 두면 3인칭에서 거의 안 떼짐 (재연 전후 삼각형 같음). min_k 0.25 × 굵기 1.6px = 0.4px 이라 떼는 순간 눈에 안 띔. 내 몸·대기실·1인칭·초상은 늘 가까워서 (taper_from 안) 그대로
-const OUTLINE_FAR := {"taper_from": 8.0, "gone": 16.0, "min_k": 0.25, "hyst": 1.0}
+const OUTLINE_FAR := {"taper_from": 8.0, "gone": 60.0, "min_k": 0.25, "hyst": 1.0}
 # ---- 해 그림자 비용 (W32, 해 그림자 패스 = 3D 삼각형의 38%): 몸 그림자만 줄임 (블록·지형 그림자는 그대로). 순수 계산 world/shadow_calc.gd, 적용 chars/body.gd set_shadow_off + world/bodies.gd
 #   far: 카메라 거리 (시야각 70° 기준 환산, 외곽선 거리와 같은 식) 가 이 값 넘으면 그 몸의 그림자를 끔 (hyst: 켜고 끄는 문턱 ±m). 몸 자세 LOD 첫 단 10m · 외곽선 껍질 떼는 16m 보다 멀게
 #   (큰 판 대각선 27m 의 가장 먼 모퉁이까지 가는 3인칭에선 거의 안 걸림 — 전체 보기·하늘 시점에서만 이득) · view_pad: 몸도 그 몸 그림자 자리도 시야 밖일 때 (공 반지름 m, 몸 크기 + 그림자 길이 여유) 끔
@@ -152,7 +164,7 @@ static var batch_twin_on: bool = not Opts.args().has("--no-batch-twin") # W37: �
 static var level := "high"
 # W45 몸 압박 (적응형 해상도가 바닥·MSAA 낮춤에서도 느릴 때의 다음 수단, 먼 몸만 — 가까운 몸·내 몸·1인칭은 그대로). 단계는 adapt_calc.gd Ctl.press (1·2), 수치:
 #   outline: 외곽선 굵기 줄기 시작 / 껍질 떼는 거리 (시야각 70° 환산 m, OUTLINE_FAR 의 8·16 보다 가깝게) · pose: 먼 몸 자세 LOD 거리를 이 배율로 당김 (10m 밖 30Hz → 6m 밖, 18m 밖 15Hz → 10.8m 밖) · shadow_far: 먼 몸 그림자 끄는 거리 (SHADOW.far 22 보다 가깝게)
-const BODY_PRESS := {"outline_from": 5.0, "outline_gone": 10.0, "pose_k": 0.6, "shadow_far": 14.0}
+const BODY_PRESS := {"outline_from": 5.0, "outline_gone": 24.0, "pose_k": 0.6, "shadow_far": 14.0}
 # 몸 압박 단계 (0 = 평소) 에 맞는 외곽선 거리 값 (OUTLINE_FAR 모양). 순수 계산
 static func outline_far_cfg(press: int) -> Dictionary:
 	if press < 1:

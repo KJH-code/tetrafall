@@ -106,6 +106,16 @@ class Parts:
 		return m
 
 
+# 건물 하나 더 (메뉴·대기실 무대가 사람 뒤를 받칠 때): c2 = 가운데, 앞 (−y) 벽에만 창
+static func tower(p: Parts, c2: Vector2, w: float, top: float, t: float, seed_i: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_i
+	var base := -float(WC.ROOF.depth)
+	var k := tone(t)
+	_tower(p, Vector3(c2.x, c2.y, (top + base) / 2.0), Vector3(w, w, top - base), k, k.lightened(0.12))
+	windows(p, r, Vector3(c2.x, c2.y - w / 2.0, base), Vector3(1, 0, 0), Vector3(0, -1, 0), w, top - base, k.lerp(Co.color(WC.CITY.window), 0.8 - t * 0.5), float(WC.CITY.win_fill))
+
+
 static func tone(t: float) -> Color: # 0 = 가까운 보라 ~ 1 = 먼 주황빛
 	var a: Array = WC.CITY.tones
 	var f := clampf(t, 0.0, 1.0) * (a.size() - 1)
@@ -308,7 +318,7 @@ static func _crane(p: Parts, c: Vector3) -> void:
 		var u := Vector3(0.68, 0, 0.24 * s)
 		p.plate(t + Vector3(-17.0 + i * 1.36, -0.37, 0.3), u, u.cross(Vector3(0, -1, 0)).normalized() * 0.05, Vector3(0, -1, 0), ink)
 	p.box(t + Vector3(2.6, 0, -0.5), Vector3(1.6, 1.2, 1.4), Co.color(WC.ROOF_PROP.frame))
-	p.box(t + Vector3(-0.9, -0.5, -0.4), Vector3(1.0, 1.1, 1.3), Co.color(WC.ROOF.cope))
+	p.box(t + Vector3(-0.9, -0.5, -0.4), Vector3(1.0, 1.1, 1.3), k.darkened(0.2))
 	var top := t + Vector3(0, 0, 3.4)
 	p.tube(t, top, 0.42, 0.12, 4, k)
 	p.tube(top, t + Vector3(-13.0, 0, 0.6), 0.05, 0.05, 3, ink, false)
