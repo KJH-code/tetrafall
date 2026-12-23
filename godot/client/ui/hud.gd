@@ -129,24 +129,27 @@ class Plate extends Control:
 		var r := Rect2(Vector2.ZERO, size)
 		var ci := get_canvas_item()
 		box.fill = P.GREY if dead else (P.YELLOW if watch else (P.MINE if me else P.PAPER))
-		box.draw(ci, r)
+		var bat := Box.Batch.new() # 종이·색 칸·망점·먹 테를 한 번에 (얼굴 그림만 사이에 낌) — 8명 판 그리기 수
+		box.put(ci, r, bat)
 		var q: PackedVector2Array = box.corners(r)
 		var x0: float = size.x * M.PLATE.face[0]
 		var x1: float = size.x * M.PLATE.face[1]
 		var a := q[0].lerp(q[1], x0 / size.x)
 		var b := q[3].lerp(q[2], x1 / size.x)
 		var cell := PackedVector2Array([q[0], a, b, q[3]])
-		draw_colored_polygon(cell, col.lerp(P.GREY, 0.75) if dead else col)
-		Box.dot_field(ci, Rect2(0, size.y * 0.42, x0, size.y * 0.58), P.INK, 6.5 * k, 0.3 * k, 2.9 * k, cell)
+		bat.fill(cell, col.lerp(P.GREY, 0.75) if dead else col)
+		Box.dot_field(ci, Rect2(0, size.y * 0.42, x0, size.y * 0.58), P.INK, 6.5 * k, 0.3 * k, 2.9 * k, cell, bat)
 		if face != null:
 			var fs := size.y * float(M.PLATE.face_zoom)
 			var fr := Rect2(Vector2((x0 + x1) * 0.25 - fs * 0.5 + 2.0 * k, size.y - fs * 0.99), Vector2(fs, fs))
 			var uv := PackedVector2Array()
 			for v in cell:
 				uv.append((v - fr.position) / fr.size)
+			bat.flush(ci)
 			draw_polygon(cell, PackedColorArray([Color(0.5, 0.5, 0.5) if dead else Color.WHITE]), uv, face)
-		draw_line(a, b, P.INK, 4.0 * k, true)
-		Box.poly(ci, q, Color(0, 0, 0, 0), P.INK, box.ink_w)
+		bat.line(a, b, P.INK, 4.0 * k)
+		Box.poly(ci, q, Color(0, 0, 0, 0), P.INK, box.ink_w, bat)
+		bat.flush(ci)
 		var left := x0 + 4.0 * k
 		var w := size.x - left - 8.0 * k
 		var nf := P.fs(M.PLATE.name, k)

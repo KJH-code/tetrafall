@@ -68,7 +68,7 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |
 | `cd godot/server && dotnet test` | 505개 통과 |
-| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `759 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `764 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
 | `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 그대로) |
 | `… Tetrafall.Trace -- comichash` | `335b95b032461fa06b330729bab5f9689a58b2effea114d60faff91d97fddc3f` (5매치, 틱 합 44646 = `comic-hash.json`) |
 | `… Tetrafall.Trace -- cards --check` | 카드 표 `core/cards.gd` 가 서버와 같음 |
