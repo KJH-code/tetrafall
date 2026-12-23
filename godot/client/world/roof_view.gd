@@ -175,7 +175,8 @@ func _build() -> void:
 	var R: Dictionary = WC.ROOF
 	var solid := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": R.ink_px, "dots": R.dots})
 	var flat := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": 0.0, "dots": R.dots})
-	city.material_override = G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": WC.CITY.ink_px, "dots": WC.CITY.dots})
+	city.material_override = G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": WC.CITY.ink_px})
+	(city.material_override as ShaderMaterial).set_shader_parameter("flat_two", WC.CITY.flat) # 도시·우리 건물 벽·먼 배경: 점 없이 2단 색 (사람·블록만 눈에 띄게)
 	city.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.material_override = city.material_override
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -460,6 +460,8 @@ func spec_thin(dt: float, shown: Dictionary, look: Dictionary, on: bool) -> void
 			was.set_see_thru(1.0) # 몸을 새로 만든 경우: 앞 몸은 되돌림
 		if body != null:
 			body.set_see_thru(float(next[id].k))
+			for o in body.get("_thin_ol").values() if body.get("_thin_ol") is Dictionary else []:
+				o.next_pass = null # 옅은 동안은 이 몸만의 먹선 사본: 종이색 테 (world.gd _paper_rim) 를 뗌 — 빠진 화소 뒤로 비치지 않게
 			_thin_bodies[id] = weakref(body)
 		else:
 			_thin_bodies.erase(id)

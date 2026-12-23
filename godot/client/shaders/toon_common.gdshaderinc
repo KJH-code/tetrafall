@@ -1,5 +1,5 @@
 // 툰 재질 공통 (toon.gdshader 불투명 · toon_alpha.gdshader 투명 이 include) — 인쇄 만화 (docs/remake/design.md 4절).
-// 빛: 해 하나. 다 밝은 곳 = 바탕색 × pr_lit, 그늘 = 바탕색 × pr_shade (보라), 그 사이는 망점 크기로만 (print_dots.gdshaderinc). 하늘빛·해 색·안개·림 빛은 안 씀
+// 빛: 해 하나. 다 밝은 곳 = 바탕색 × pr_lit, 그늘 = 바탕색 × pr_dark() (보라), 그 사이는 망점 크기로만 (print_dots.gdshaderinc). 하늘빛·해 색·안개·림 빛은 안 씀
 // 면은 늘 각지게: 법선을 화면 미분으로 다시 만듦 (꼭짓점 법선은 먹선 껍질·그림자 어긋남에만)
 //
 // 색 공간 (고도 4.7 Compatibility, drivers/gles3/shaders/scene.glsl 읽음): 셰이더가 내는 ALBEDO·EMISSION 은 sRGB 로 보고 선형으로 바꾼 뒤 빛을 셈하고
@@ -28,6 +28,7 @@ uniform vec3 toon_steps = vec3(0.43137, 0.68627, 1.0); // g3_config.TOON_STEPS
 #include "res://shaders/print_dots.gdshaderinc"
 uniform float dots = 1.0; // 망점 세기 (0 = 그늘이 평평)
 uniform bool dot_world = false; // 점을 면에 붙임 (판에 박힌 것). 기본은 물체 원점의 화면 자리
+uniform vec2 flat_two = vec2(0.0); // 점 없는 2단 색 (도시·먼 배경): 빛 받는 면·그늘 면에 곱하는 밝기. x = 0 이면 끔 (망점)
 uniform bool use_vertex_color = false;
 uniform bool vertex_color_linear = false; // COLOR 가 이미 선형 (world/scenery.gd 꼭짓점 색)
 // 피부 조각 (batch.gd: UV2.x = 1 인 정점, 정점 색 재질만): 색을 skin_tint 로 섞고 (a = 섞는 양), 발광은 emissive 대신 skin_emissive (JS render.js bodyMat 효과: 경직 깜빡·발광)
@@ -97,7 +98,7 @@ vec3 pr_facet(vec3 dx, vec3 dy, vec3 view) {
 
 // 해가 없는 장면에서만 (light() 가 안 불림): 반쯤 밝은 평평한 색
 vec3 pr_unlit(vec3 base, vec3 amb) {
-	return min(base * mix(pr_shade, pr_lit, 0.7), vec3(1.0)) + g3_srgb(amb);
+	return min(base * mix(pr_dark(), pr_lit, 0.7), vec3(1.0)) + g3_srgb(amb);
 }
 
 // 화소마다 고른 난수 0~1 (interleaved gradient noise) — 가까운 몸 깎기 디더. 4×4 격자 (Bayer) 는 방충망처럼 줄무늬가 보여서 안 씀
@@ -154,6 +155,7 @@ void fragment() {
 	float s = pr_step(VIEWPORT_SIZE.y);
 	v_rho = dot_world ? pr_world_rho(pr_face(v_wp, wn), pr_surf(VIEWPORT_SIZE.y)) : pr_screen_rho((v_clip.xy / v_clip.z - v_org) * 0.5 * VIEWPORT_SIZE, s);
 	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
+	if (dot_world) v_even = max(v_even, pr_graze(dot(n, VIEW)));
 	ALBEDO = vec3(1.0);
 	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 #ifdef TOON_ALPHA
@@ -164,7 +166,9 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		float m = pr_light(max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION, v_rho, v_even, dots);
-		DIFFUSE_LIGHT += g3_lin(min(v_base * mix(pr_shade, pr_lit, m), vec3(1.0))) + v_amb; // 선형 (고도가 sRGB 로)
+		vec3 k;
+		if (flat_two.x > 0.0) k = mix(mix(pr_dark(), vec3(1.0), 0.5) * flat_two.y, vec3(flat_two.x), step(pr_tone.x, dot(NORMAL, LIGHT))); // 그늘 면은 그늘 색 쪽으로 반만
+		else k = mix(pr_dark(), pr_lit, pr_light(max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION, v_rho, v_even, dots));
+		DIFFUSE_LIGHT += g3_lin(min(v_base * k, vec3(1.0))) + v_amb; // 선형 (고도가 sRGB 로)
 	}
 }

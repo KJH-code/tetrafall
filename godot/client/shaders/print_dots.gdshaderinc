@@ -7,6 +7,11 @@ global uniform vec4 pr_fade; // 평평해지기 시작·끝 거리 · tan(기준
 global uniform vec3 pr_shade; // 그늘 (바탕색에 곱함, sRGB)
 global uniform vec3 pr_lit; // 빛 받은 곳 (바탕색에 곱함, sRGB)
 
+// 판에서 읽히게 (V1) — 값은 core/print_config.gd READ 와 같아야 함 (테스트 tests/comic/test_read.gd)
+const vec2 PR_SHADE = vec2(1.6, 0.15); // 그늘 색 (pr_shade) 을 이만큼 밝게 · 그다음 흰 쪽으로 (역광에서도 제 색이 남게)
+const float PR_V_MIN = 0.3; // 가장 어두운 곳에도 이 밝기만큼 밝은 점 = 그늘 점이 덮는 넓이의 상한
+const vec2 PR_GRAZE = vec2(0.2, 0.55); // 면이 눈과 이루는 각 (sin) 이 이 아래면 평평한 색, 위면 점 — 비스듬한 면에서 점이 그물로 뭉치지 않게
+
 float pr_step(float vh) { // 점 간격 (화소)
 	return pr_dot.x * max(vh, pr_dot.w) / 720.0;
 }
@@ -60,9 +65,19 @@ float pr_flat(float dist, float p11) {
 	return smoothstep(pr_fade.x, pr_fade.y, dist / (p11 * pr_fade.z));
 }
 
+// 면에 붙은 점: 비스듬히 볼수록 1 (점 대신 평평한 색). facing = 면 법선 · 눈 쪽 (둘 다 단위 길이)
+float pr_graze(float facing) {
+	return 1.0 - smoothstep(PR_GRAZE.x, PR_GRAZE.y, facing);
+}
+
+// 그늘진 곳에 곱하는 색
+vec3 pr_dark() {
+	return mix(pr_shade * PR_SHADE.x, vec3(1.0), PR_SHADE.y);
+}
+
 // 밝기 v (0~1) 인 곳의 빛 몫 0~1. dots = 재질마다 망점 세기
 float pr_light(float v, float rho, float flat_k, float dots) {
-	float r = pr_dot.y * sqrt(max(v, pr_tone.w));
+	float r = pr_dot.y * sqrt(max(v, max(pr_tone.w, PR_V_MIN)));
 	float d = 1.0 - smoothstep(r - pr_dot.z, r + pr_dot.z, rho);
 	d = mix(d, min(PI * r * r, 1.0), flat_k);
 	return max(smoothstep(pr_tone.x, pr_tone.y, v), d * pr_tone.z * dots);

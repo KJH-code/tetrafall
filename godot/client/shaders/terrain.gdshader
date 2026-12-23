@@ -79,7 +79,7 @@ void fragment() {
 	v_amb = vec3(0.0);
 	g3_hazard(wp, wn, v_base, v_amb);
 	v_rho = pr_world_rho(pr_face(wp, wn), pr_surf(VIEWPORT_SIZE.y));
-	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
+	v_even = max(pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]), pr_graze(dot(NORMAL, VIEW)));
 	ALBEDO = vec3(1.0);
 	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 }
