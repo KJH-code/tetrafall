@@ -58,7 +58,8 @@ var bot_count: Label
 var room_labels: Array = []
 var level_btns := {}
 var team_btn: Button
-var people: Label # 방장이 아닌 사람: 온 사람 이름
+var people_box: PanelContainer # 방장이 아닌 사람: 온 사람 이름
+var people: Label
 var note_box: PanelContainer
 var status: Label
 var start_btn: Button
@@ -143,10 +144,11 @@ func _ready() -> void:
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	people = S.title("", P.FS_S)
-	people.add_theme_stylebox_override("normal", S.paper("pane", 35, P.SMALL).pad(14, 4))
 	people.clip_text = true
 	people.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	add_child(people)
+	people_box = _panel("pane", 35, P.SMALL, 14, 4) # (글 칸은 넘치면 자르는데, 그러면 자기 테까지 잘려서 종이를 따로)
+	people_box.add_child(people)
+	add_child(people_box)
 
 	note_box = _panel("note", 21, P.SMALL, 12, 6)
 	status = S.title("", P.FS_M)
@@ -274,8 +276,8 @@ func layout(view: Vector2) -> void:
 	r = P.at(P.LOBBY_ROOM, k)
 	room_row.position = r.position
 	room_row.size = r.size
-	people.position = r.position
-	people.size = r.size
+	people_box.position = r.position
+	people_box.size = r.size
 	people.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
 	var x := P.LOBBY_ROOM_PAD.x
 	var ry := P.LOBBY_ROOM_PAD.y
@@ -483,7 +485,7 @@ func refresh(st: Dictionary) -> void:
 	note_box.size.x = (P.LOBBY_NOTE.size.x if host else P.LOBBY_W) * k
 	# 방장 줄 / 온 사람
 	room_row.visible = host
-	people.visible = not host
+	people_box.visible = not host
 	people.text = " · ".join(players.map(func(p): return str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", "?"))))
 	var bots := players.filter(func(p): return p.get("isBot", false)).size()
 	bot_count.text = str(bots)

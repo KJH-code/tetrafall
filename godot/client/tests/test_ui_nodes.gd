@@ -200,7 +200,7 @@ func test_lobby_paper_fits() -> void:
 			var tag := "%s %s" % [str(view), "방장" if host else "손님"]
 			check(Rect2(Vector2.ZERO, view).encloses(_rect(l)), "%s 쪽이 화면 안: %s" % [tag, str(_rect(l))])
 			var page := Rect2(Vector2.ZERO, l.size)
-			var row: Control = l.room_row if host else l.people
+			var row: Control = l.room_row if host else l.people_box
 			var list: Array = [l.code_stamp, l.name_edit, l.swatches, row, l.note_box] + l.tools[0] + l.tools[1] + ([l.start_btn] if host else [])
 			for c in list + l.card_btns.values():
 				check(page.grow(0.5).encloses(_rect(c)), "%s 쪽 안: %s %s" % [tag, c.get_class(), str(_rect(c))])
@@ -209,7 +209,7 @@ func test_lobby_paper_fits() -> void:
 				check(_button_text_in(b), "%s 버튼 '%s' 글이 종이 안 (%s)" % [tag, b.text, str(b.size)])
 			for b in l.room_row.get_children():
 				check(Rect2(Vector2.ZERO, l.room_row.size).encloses(_rect(b)), "%s 방장 줄 안: %s" % [tag, str(_rect(b))])
-			check(l.start_btn.visible == host and l.room_row.visible == host and l.people.visible != host, "%s 방장만 시작·방장 줄" % tag)
+			check(l.start_btn.visible == host and l.room_row.visible == host and l.people_box.visible != host, "%s 방장만 시작·방장 줄" % tag)
 			check(_rect(l.card_btns.ninja).encloses(_rect(l.cap_box)), "%s 고른 칸 이름표가 칸 안: %s" % [tag, str(_rect(l.cap_box))])
 			for id in P.SOON:
 				check(Rect2(Vector2.ZERO, l.card_btns[id].size).encloses(_rect(l.stamps[id])) and not _rect(l.caps[id]).intersects(_rect(l.stamps[id])), "%s '%s' 도장이 칸 안" % [tag, id])
