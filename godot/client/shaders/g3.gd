@@ -2,7 +2,8 @@
 #   const G3 := preload("res://shaders/g3.gd")
 #   mesh.material_override = G3.toon_material(Color(...))          # 툰 + 외곽선 (next_pass)
 #   G3.set_hemi(...) / G3.add_sun(...)                             # 빛 (테마는 apply_theme 이 부름)
-# JS 원본: client/toon.js (툰), render.js OutlineEffect (외곽선), 빛 세기는 three 값 그대로 받아 고도 값으로 바꿈 (/PI, toon.gdshader 주석)
+# 화풍은 인쇄 만화 (docs/remake/design.md 4절): 망점 그늘 + px 굵기 먹선 + 망점 하늘. 수치 core/print_config.gd
+#   G3.toon_material(색, {"ink": px}) — 먹선 px (720 기준, 기본 2.0, 0 이면 없음)
 extends RefCounted
 
 const C := preload("res://core/config.gd")
@@ -10,6 +11,7 @@ const Hitch := preload("res://core/hitch.gd")
 const Prof := preload("res://core/prof.gd")
 const Co := preload("res://core/coords.gd")
 const K := preload("res://shaders/g3_config.gd")
+const PR := preload("res://core/print_config.gd") # 인쇄 만화 수치 (망점·먹선 px·하늘·블록·바닥)
 const TOON := preload("res://shaders/toon.gdshader")
 const TOON_ALPHA := preload("res://shaders/toon_alpha.gdshader")
 const BASIC := preload("res://shaders/basic.gdshader")
@@ -29,12 +31,13 @@ const GAME_LIGHT := preload("res://shaders/game_light.gd")
 
 static var outline_on := true # 설정 '외곽선' (W12): 끄면 툰·블록 재질의 외곽선 next_pass 를 뗌 — 외곽선 그리기 (재질마다 한 번 더) 가 빠짐
 static var _outlined: Array = [] # [WeakRef(재질), 붙일 외곽선 재질] — 켜고 끌 때 다시 붙일 목록 (없어진 재질은 그때 뺌)
-static var _outline_cache := {} # 키 = 굵기|안개 안 받음 → 외곽선 재질 하나 (재질마다 따로 만들던 것을 나눠 씀 — 값이 같음)
+static var _outline_cache := {} # 키 = 굵기 px → 외곽선 재질 하나 (재질마다 따로 만들던 것을 나눠 씀 — 값이 같음)
 static var _globals := {} # 넣은 전역 셰이더 값 (RenderingServer 는 실행 중 읽기가 안 됨 — 테스트·확인용)
 
 
 # 툰 재질 (three toon({...})). color: Color 또는 0xRRGGBB. opts: map (Texture2D), emissive (Color/숫자), emissive_energy,
-# map_repeat (three texture.repeat, 기본 1), map_nearest (three magFilter Nearest), opacity (1 미만이면 투명), vertex_color (bool), outline (기본 true — 외곽선을 next_pass 로), no_fog (안개 안 받음), color_glow
+# map_repeat (three texture.repeat, 기본 1), map_nearest (three magFilter Nearest), opacity (1 미만이면 투명), vertex_color (bool), color_glow,
+# ink (먹선 px, 기본 INK_PX.default, 0 = 없음), outline (false = 먹선 없음 — 예전 이름), dots (망점 세기 0~1, 기본 1), dot_world (점을 면에 붙임 — 판에 박힌 것. 기본은 물체 원점의 화면 자리)
 static func toon_material(color = Color.WHITE, opts := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var c := _col(color)
@@ -52,12 +55,14 @@ static func toon_material(color = Color.WHITE, opts := {}) -> ShaderMaterial:
 	m.set_shader_parameter("emissive_energy", opts.get("emissive_energy", 1.0))
 	m.set_shader_parameter("use_vertex_color", opts.get("vertex_color", false))
 	m.set_shader_parameter("color_glow", opts.get("color_glow", 0.0))
-	m.set_shader_parameter("no_fog", opts.get("no_fog", false)) # JS fog: false
+	m.set_shader_parameter("dots", float(opts.get("dots", 1.0)))
+	m.set_shader_parameter("dot_world", bool(opts.get("dot_world", false)))
 	m.set_shader_parameter("hz_tint", opts.get("hz_tint", false)) # 위험에 잠기면 물들임 (블록·바닥 재질만)
 	if a < 1.0:
 		m.render_priority = 1
-	if opts.get("outline", true) and a >= 1.0:
-		attach_outline(m, shared_outline(C.OUTLINE_THICKNESS, opts.get("no_fog", false)))
+	var ink := float(opts.get("ink", PR.INK_PX.default)) if opts.get("outline", true) else 0.0
+	if ink > 0.0 and a >= 1.0:
+		attach_outline(m, shared_ink(ink))
 	return m
 
 
@@ -76,26 +81,34 @@ static func is_basic(m) -> bool:
 	return m is ShaderMaterial and ((m as ShaderMaterial).shader == BASIC or (m as ShaderMaterial).shader == BASIC_ALPHA)
 
 
-# 외곽선만 (three OutlineEffect 의 뒤집은 껍데기). 다른 셰이더 재질 next_pass 로 붙여도 됨
-static func outline_material(thickness: float = C.OUTLINE_THICKNESS) -> ShaderMaterial:
+# 먹선만 (뒤집은 껍데기). 다른 셰이더 재질 next_pass 로 붙여도 됨. px: 화면 높이 720 기준 굵기
+static func ink_material(px: float = PR.INK_PX.default, min_px: float = PR.INK_MIN.default) -> ShaderMaterial:
 	var o := ShaderMaterial.new()
 	o.shader = OUTLINE
-	o.set_shader_parameter("thickness", thickness)
-	o.set_shader_parameter("line_color", K.OUTLINE_COLOR)
+	o.set_shader_parameter("ink_px", px)
+	o.set_shader_parameter("ink_min", min_px)
+	o.set_shader_parameter("line_color", PR.INK)
 	return o
 
 
-# 나눠 쓰는 외곽선 재질 (굵기·안개마다 하나)
-static func shared_outline(thickness: float = C.OUTLINE_THICKNESS, no_fog := false) -> ShaderMaterial:
-	var key := "%f|%s" % [thickness, no_fog]
+# 나눠 쓰는 먹선 재질 (굵기마다 하나)
+static func shared_ink(px: float = PR.INK_PX.default) -> ShaderMaterial:
+	var key := "%.3f" % px
 	if not _outline_cache.has(key):
-		var o := outline_material(thickness)
-		o.set_shader_parameter("no_fog", no_fog)
-		_outline_cache[key] = o
+		_outline_cache[key] = ink_material(px)
 	return _outline_cache[key]
 
 
-# 몸 외곽선 (W31): 같은 외곽선 재질의 사본 — 먼 거리에서 굵기가 줄어드는 (far_taper) 것. 원본마다 하나 (나눠 씀)
+# 예전 굵기 값 (C.OUTLINE_THICKNESS = 기본 굵기) 으로 부르는 쪽: 기본 px 에 대한 배율로 바꿔 줌
+static func outline_material(thickness: float = C.OUTLINE_THICKNESS) -> ShaderMaterial:
+	return ink_material(PR.INK_PX.default * thickness / C.OUTLINE_THICKNESS)
+
+
+static func shared_outline(thickness: float = C.OUTLINE_THICKNESS, _no_fog := false) -> ShaderMaterial:
+	return shared_ink(PR.INK_PX.default * thickness / C.OUTLINE_THICKNESS)
+
+
+# 몸 먹선: 원본의 사본 — 사람 굵기 (INK_PX.person, 멀어도 INK_MIN.person 까지만 가늘어짐) + 가까운 몸 깎기. 원본마다 하나 (나눠 씀)
 static var _far_cache := {}
 static var _far_uncut := {}
 
@@ -106,7 +119,8 @@ static func far_outline(o: Material, cut := true) -> Material:
 	var id := o.get_instance_id()
 	if not cache.has(id):
 		var d := o.duplicate() as ShaderMaterial
-		d.set_shader_parameter("far_taper", 1.0)
+		d.set_shader_parameter("ink_px", PR.INK_PX.person)
+		d.set_shader_parameter("ink_min", PR.INK_MIN.person)
 		if cut:
 			d.set_shader_parameter("near_cut", K.NEAR_CUT) # c8-u3: 몸 화소가 빠지는 자리 (눈앞) 에서 껍질도 같이 빠짐. 원본 (블록·아이템과 나눠 쓰는 공용 외곽선) 은 0 그대로
 			d.set_shader_parameter("near_shell", K.NEAR_CUT_SHELL)
@@ -114,7 +128,7 @@ static func far_outline(o: Material, cut := true) -> Material:
 	return cache[id]
 
 
-# 몸 외곽선 거리 전역 값 (W31, WC.OUTLINE_FAR): x = 줄기 시작, y = 0 이 되는 거리, z = 그 거리에서의 배율. y = 0 이면 끔
+# 먹선 거리 전역 값 (WC.OUTLINE_FAR): x = 가늘어지기 시작, y = 가장 가는 거리 (재질마다 ink_min), z = 안 씀 (예전 배율). y = 0 이면 안 줄임
 static func set_outline_far(from: float, gone: float, min_k: float) -> void:
 	_set_global("g3_outline_far", Vector3(from, gone, min_k))
 
@@ -176,61 +190,38 @@ static func set_sun(sun: DirectionalLight3D, color, intensity: float, dir: Array
 	sun.light_energy = 1.0
 	var d := Co.gxyz(float(dir[0]), float(dir[1]), float(dir[2])).normalized()
 	sun.look_at_from_position(Vector3.ZERO, -d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
-	sun.shadow_bias = K.SUN_SHADOW_BIAS
-	sun.shadow_normal_bias = K.SUN_SHADOW_NORMAL_BIAS
+	sun.shadow_bias = PR.SUN_BIAS
+	sun.shadow_normal_bias = PR.SUN_NORMAL_BIAS
+	sun.shadow_blur = PR.SUN_BLUR
 
 
-# ===== 테마: 하늘·안개·해·하늘빛 (JS world.js apply + render.js 생성자의 노을) =====
+# ===== 하늘·해 =====
 # world (G1 의 World Node3D) 아래 'G3Env' 하나에 WorldEnvironment·해 DirectionalLight3D·하늘 구를 만들어 둠 (있으면 값만 바꿈).
-# theme_id: config WORLD_MAP_THEME[map.id] (없으면 null = 예전 노을). low: 그래픽 낮춤 (지금은 같음)
-static func apply_theme(world: Node3D, theme_id, low_arg = null) -> void:
-	var low := _low(low_arg)
+# 인쇄 만화: 하늘·해는 맵과 상관없이 하나 (PR.SKY_LOOK·PR.SUN_DIR), 안개 없음. 해 색·하늘빛 전역 값 (g3_sun·g3_hemi_*) 은 대기실·타이틀 무대가 아직 읽어서 테마 값을 넣어 둠 (망점 재질은 안 씀)
+# theme_id: config WORLD_MAP_THEME[map.id] (없으면 null)
+static func apply_theme(world: Node3D, theme_id, _low_arg = null) -> void:
 	var env := _env_node(world)
-	var tune := preload("res://world/theme_tune.gd") # C6: 고도 쪽 덮어쓰기 (어두운 세 테마 하늘·하늘빛·해·안개 — C.WORLD_THEMES 는 생성 파일)
+	var tune := preload("res://world/theme_tune.gd")
 	var L = tune.theme(theme_id) if C.WORLD_THEMES.has(theme_id) else null
-	var sky := {}
-	var sun_dir: Array = C.SUN_DIR
-	var sun_col = C.SUN_COLOR
-	var sun_int: float = K.SUNSET_SUN
-	var hemi: Array = K.SUNSET_HEMI
-	var fog: Array = [C.SKY_HORIZON, C.FOG_NEAR, C.FOG_FAR]
-	if L == null:
-		# 예전 노을 (render.js skyDome 기본값)
-		sky = {"top": _lin3(C.SKY_TOP), "mid": _lin3(C.SKY_MID), "horizon": _lin3(C.SKY_HORIZON), "below": _lin3(C.SKY_HORIZON) * 0.55,
-			"glow": K.SKY_GLOW, "disc": K.SKY_DISC, "disc_size": K.SKY_DISC_SIZE, "stars": 0.0, "bg": C.SKY_HORIZON}
-	else:
-		var S: Dictionary = L.sky
-		sky = {"top": _lin3(S.top), "mid": _lin3(S.mid), "horizon": _lin3(S.horizon), "below": _lin3(S.below),
-			"glow": _lin3(S.glow) if S.has("glow") else K.SKY_GLOW, "disc": _lin3(S.disc) if S.has("disc") else K.SKY_DISC,
-			"disc_size": float(S.get("discSize", K.SKY_DISC_SIZE)), "stars": float(S.get("stars", 0.0)), "bg": S.horizon}
-		sun_dir = L.sunDir
-		sun_col = L.sunColor
-		sun_int = L.sunIntensity
-		hemi = L.hemi
-		fog = L.fog
-	var dome: MeshInstance3D = env.get_node("Sky")
-	var m: ShaderMaterial = dome.material_override
-	for k in ["top", "mid", "horizon", "below", "glow", "disc", "disc_size", "stars"]:
-		m.set_shader_parameter(k, sky[k])
-	var low_dim: float = tune.sky_low_dim(theme_id, low) # C6: 낮춤이면 판 빛이 하늘을 안 낮춤 → 밝혀 둔 하늘 (어두운 세 테마) 은 여기서 낮춰 보통 화질과 비슷하게
-	if low_dim != 1.0:
-		for k in ["top", "mid", "horizon", "below"]:
-			m.set_shader_parameter(k, sky[k] * low_dim)
-	var band: Dictionary = tune.sky_band(theme_id, low) # C6 지평선 띠 (낮춤이면 0)
-	for k in band:
-		m.set_shader_parameter(k, band[k])
-	var sd := Vector3(float(sun_dir[0]), float(sun_dir[1]), float(sun_dir[2])).normalized()
-	m.set_shader_parameter("sun_dir", sd)
-	var we: WorldEnvironment = env.get_node("Env")
-	we.environment.background_color = _col(sky.bg)
-	env.set_meta("g3_theme_ver", int(env.get_meta("g3_theme_ver", 0)) + 1) # 판 빛 (game_light.gd) 이 원래 하늘 값을 다시 읽게
+	var sun_col = L.sunColor if L != null else C.SUN_COLOR
+	var sun_int: float = L.sunIntensity if L != null else K.SUNSET_SUN
+	var hemi: Array = L.hemi if L != null else K.SUNSET_HEMI
+	var m: ShaderMaterial = (env.get_node("Sky") as MeshInstance3D).material_override
+	var S: Dictionary = PR.SKY_LOOK
+	m.set_shader_parameter("base_col", S.base)
+	m.set_shader_parameter("dot_col", S.dot)
+	m.set_shader_parameter("dot_px", S.px)
+	m.set_shader_parameter("dot_h", Vector4(S.gain, S.h[0], S.h[1], S.r))
+	m.set_shader_parameter("dot_aa", S.aa)
+	(env.get_node("Env") as WorldEnvironment).environment.background_color = S.base
+	env.set_meta("g3_theme_ver", int(env.get_meta("g3_theme_ver", 0)) + 1)
 	set_hemi(hemi[0], hemi[1], float(hemi[2]))
-	set_sun(env.get_node("Sun"), sun_col, sun_int, sun_dir)
-	set_fog(fog[0], float(fog[1]), float(fog[2]))
+	set_sun(env.get_node("Sun"), sun_col, sun_int, PR.SUN_DIR)
+	set_fog(S.base, 0.0, 0.0)
 	env.set_meta("theme", theme_id)
 
 
-# 안개 (three Fog(color, near, far)) — 툰·외곽선 셰이더 전역 값. far <= 0 이면 끔
+# 안개 전역 값 — 빛 안 받는 먼 배경 (flat.gdshader) 만 읽음. 판은 끔 (far 0)
 static func set_fog(color, near: float, far: float) -> void:
 	_set_global("g3_fog_color", _lin3(color))
 	_set_global("g3_fog_near", near)
@@ -260,6 +251,10 @@ static func set_shadows(world: Node3D, on: bool) -> void:
 	(_env_node(world).get_node("Sun") as DirectionalLight3D).shadow_enabled = on
 
 
+static func shadow_map_size(web: bool) -> int:
+	return int(PR.SHADOW_MAP["web" if web else "pc"])
+
+
 static func _env_node(world: Node3D) -> Node3D:
 	var env: Node3D = world.get_node_or_null("G3Env")
 	if env:
@@ -281,7 +276,7 @@ static func _env_node(world: Node3D) -> Node3D:
 	sun.name = "Sun"
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	RenderingServer.directional_shadow_atlas_set_size(int(C.SHADOW_MAP_SIZE), true) # JS 그림자 해상도 (고도 기본 4096 = 16배 칠하기)
+	RenderingServer.directional_shadow_atlas_set_size(shadow_map_size(OS.has_feature("web")), true) # 고도 기본 4096
 	sun.directional_shadow_max_distance = K.SHADOW_MAX_DISTANCE
 	env.add_child(sun)
 	var dome := MeshInstance3D.new()
@@ -423,7 +418,7 @@ static func scenery_material(opts: Dictionary) -> Material:
 		m.set_shader_parameter("use_vertex_color", opts.get("vertex_color", true))
 		m.set_shader_parameter("no_fog", opts.get("no_fog", false))
 		return m
-	var o := {"vertex_color": opts.get("vertex_color", false), "outline": opts.get("outline", true), "no_fog": opts.get("no_fog", false)}
+	var o := {"vertex_color": opts.get("vertex_color", false), "outline": opts.get("outline", true), "ink": float(opts.get("ink", PR.INK_PX.city)), "dots": float(opts.get("dots", 1.0))}
 	var t := toon_material(Color.WHITE, o)
 	t.set_shader_parameter("vertex_color_linear", true)
 	if opts.has("emissive"):
@@ -431,36 +426,31 @@ static func scenery_material(opts: Dictionary) -> Material:
 	return t
 
 
-# ---- 바닥 판 (JS floorTexture + 옆면 rim): BoxMesh 하나에 이것 하나 (윗면만 무늬). 테마 없으면 null
-const FLOOR_PAINT := {"grass": 0, "sand": 1, "stone": 2, "moss": 3, "cracks": 4, "marble": 5}
-
-
+# ---- 바닥 판: BoxMesh 하나에 이것 하나 (윗면 칸 체크 + 칸 줄, 옆면 rim). 테마가 없으면 (옥상) 크림색 타일 PR.FLOOR, 있으면 그 테마 두 색
 static func floor_material(theme_id) -> ShaderMaterial:
 	var t = C.WORLD_THEMES.get(theme_id) if theme_id != null else null
-	if t == null or not t.has("floor"):
-		return null
-	var f: Dictionary = t.floor
+	var f: Dictionary = t.floor if t != null and t.has("floor") else PR.FLOOR
 	var m := ShaderMaterial.new()
 	m.shader = FLOOR
-	m.set_shader_parameter("f_a", _lin3(f.a))
-	m.set_shader_parameter("f_b", _lin3(f.b))
-	m.set_shader_parameter("f_rim", _lin3(f.rim))
-	m.set_shader_parameter("f_glow", _lin3(f.get("glow", 0)))
-	m.set_shader_parameter("f_paint", FLOOR_PAINT.get(f.get("paint", "grass"), 0))
-	var rgba := String(f.line).replace("rgba(", "").replace(")", "").split(",")
-	var lc := Color(float(rgba[0]) / 255.0, float(rgba[1]) / 255.0, float(rgba[2]) / 255.0).srgb_to_linear()
-	m.set_shader_parameter("f_line", Vector4(lc.r, lc.g, lc.b, float(rgba[3])))
+	m.set_shader_parameter("f_a", _col(f.a))
+	m.set_shader_parameter("f_b", _col(f.b))
+	m.set_shader_parameter("f_rim", _col(f.rim))
+	var lc := _col(PR.FLOOR.line)
+	lc.a = PR.FLOOR.line_a
+	m.set_shader_parameter("f_line", lc)
+	m.set_shader_parameter("f_line_px", PR.FLOOR.line_px)
+	m.set_shader_parameter("dots", PR.FLOOR.dots)
 	return m
 
 
-# ---- 테트리미노 칸 (JS piece-look.js PieceLook + shared/piece-look.js pieceSpec). 모양·면 그림은 JS 에서 뽑은 자산 (tools/piece_assets.mjs)
-#   mm.mesh = G3.piece_mesh(theme_id, low) · material_override = G3.piece_material(theme_id, low, {transparent, opacity, rim})
-#   칸 색은 인스턴스 색 (MultiMesh use_colors, sRGB, 알파는 transparent 일 때 곱함) = G3.piece_colors(theme_id)[모양 글자]
-# theme_id 가 null 이거나 테마에 piece 가 없으면 기본 장난감 블록 ('toy')
-static var _piece_shapes = null
-static var _piece_meshes := {}
+# ---- 테트리미노 칸: 원색 상자 (docs/remake/design.md 4절). 맵 테마와 상관없이 하나
+#   mm.mesh = G3.print_piece_mesh(low) · material_override = G3.print_piece_material({transparent, opacity, ink})
+#   칸 색은 인스턴스 색 (MultiMesh use_colors, sRGB, 알파는 transparent 일 때 곱함) = G3.PIECE_COLORS[모양 글자] (0xRRGGBB)
+const PIECE_COLORS: Dictionary = PR.PIECE
+static var _piece_mesh: ArrayMesh = null
 
 
+# 옛 이름 (타이틀 장면이 아직 씀): 테마별 조각 표
 static func piece_spec(theme_id) -> Dictionary:
 	var s := {"style": "toy", "shape": "round", "segs": 2, "fresnel": 0.0, "crack": 0.0, "accent": [0xffffff, 0xffffff], "opacity": 1.0}
 	s.merge(C.PIECE_LOOK, true)
@@ -474,71 +464,72 @@ static func piece_spec(theme_id) -> Dictionary:
 	return s
 
 
-static func piece_colors(theme_id) -> Dictionary:
-	return piece_spec(theme_id).colors
+static func piece_colors(_theme_id = null) -> Dictionary:
+	return PIECE_COLORS
 
 
-static func _piece_key(theme_id) -> String:
-	var t = C.WORLD_THEMES.get(theme_id) if theme_id != null else null
-	return theme_id if t != null and t.has("piece") else "toy"
+static func piece_mesh(_theme_id = null, low_arg = null) -> ArrayMesh:
+	return print_piece_mesh(low_arg)
 
 
-static func piece_mesh(theme_id, low_arg = null) -> ArrayMesh:
-	var low := _low(low_arg)
-	var key := "%s:%s" % [_piece_key(theme_id), low]
-	if _piece_meshes.has(key):
-		return _piece_meshes[key]
-	if _piece_shapes == null:
-		_piece_shapes = JSON.parse_string(FileAccess.get_file_as_string("res://assets/pieces/shapes.json"))
-	var g: Dictionary = _piece_shapes[_piece_key(theme_id)]["low" if low else "normal"]
-	var n: int = g.pos.size() / 3
+# opts: transparent, opacity, outline (false = 먹선 없음), ink
+static func piece_material(_theme_id = null, _low_arg = null, opts := {}) -> ShaderMaterial:
+	var o := {"transparent": opts.get("transparent", false), "opacity": opts.get("opacity", 1.0), "ink": opts.get("ink", PR.INK_PX.piece)}
+	if not opts.get("outline", true):
+		o.ink = 0.0
+	return print_piece_material(o)
+
+
+# 블록 칸 상자: 삼각형 12개. UV = 면 안 자리 (0~1), UV2.x = 1 윗면 · 0 옆면 · -1 아랫면, 법선 = 가운데에서 바깥 (먹선 껍질이 모서리에서 안 벌어지게 — 면 법선은 셰이더가 화면 미분으로).
+# low 여도 같은 모양 (이미 가장 가벼움)
+static func print_piece_mesh(_low_arg = null) -> ArrayMesh:
+	if _piece_mesh != null:
+		return _piece_mesh
+	var h: float = PR.BLOCK.size / 2.0
 	var pos := PackedVector3Array()
 	var nrm := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
-	pos.resize(n)
-	nrm.resize(n)
-	uv.resize(n)
-	uv2.resize(n)
-	for i in n:
-		var j: int = i - i % 3 + [0, 2, 1][i % 3] # 고도 앞면은 시계 방향 → 삼각형 2·3번 꼭짓점 바꿈
-		pos[i] = Co.gxyz(g.pos[j * 3], g.pos[j * 3 + 1], g.pos[j * 3 + 2])
-		nrm[i] = Co.gxyz(g.nrm[j * 3], g.nrm[j * 3 + 1], g.nrm[j * 3 + 2])
-		uv[i] = Vector2(g.uv[j * 2], 1.0 - g.uv[j * 2 + 1]) # three 그림은 아래가 v 0
-		uv2[i] = Vector2(g.acc[j], 0.0)
+	var idx := PackedInt32Array()
+	for f in [[Vector3.UP, Vector3.RIGHT], [Vector3.DOWN, Vector3.RIGHT], [Vector3.RIGHT, Vector3.FORWARD], [Vector3.LEFT, Vector3.BACK], [Vector3.BACK, Vector3.RIGHT], [Vector3.FORWARD, Vector3.LEFT]]:
+		var n: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v := n.cross(u) # 면을 바깥에서 볼 때 u 오른쪽 · v 위
+		var i0 := pos.size()
+		for q in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+			var p: Vector3 = (n + u * (q.x * 2.0 - 1.0) + v * (q.y * 2.0 - 1.0)) * h
+			pos.append(p)
+			nrm.append(p.normalized())
+			uv.append(q)
+			uv2.append(Vector2(n.y, 0.0))
+		idx.append_array([i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2]) # 고도 앞면 = 시계 방향
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pos
 	arr[Mesh.ARRAY_NORMAL] = nrm
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	_piece_meshes[key] = m
-	return m
+	arr[Mesh.ARRAY_INDEX] = idx
+	_piece_mesh = ArrayMesh.new()
+	_piece_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return _piece_mesh
 
 
-# opts: transparent (알파 = opacity × 인스턴스 색 a, 그림자 안 드리움), opacity, rim (판 빛 테두리, set_game_light 가 바꿈), extra_glow (타이틀), outline (불투명만, 기본 true)
-static func piece_material(theme_id, low_arg = null, opts := {}) -> ShaderMaterial:
-	var low := _low(low_arg)
-	var s := piece_spec(theme_id)
+# opts: transparent (알파 = opacity × 인스턴스 색 a, 그림자 안 드리움), opacity, ink (먹선 px, 기본 떨어지는 블록 2.8, 0 = 없음), panel (false = 안쪽 판 없음)
+static func print_piece_material(opts := {}) -> ShaderMaterial:
+	var B: Dictionary = PR.BLOCK
 	var m := ShaderMaterial.new()
-	var tr: bool = opts.get("transparent", false) or float(s.opacity) < 1.0
+	var tr: bool = opts.get("transparent", false)
+	var ink := float(opts.get("ink", PR.INK_PX.piece))
 	m.shader = PIECE_ALPHA if tr else PIECE
-	m.set_shader_parameter("face_tex", load("res://assets/pieces/%s.png" % s.style))
-	m.set_shader_parameter("accent0", _col(s.accent[0]))
-	m.set_shader_parameter("accent1", _col(s.accent[1]))
-	m.set_shader_parameter("glow", float(s.get("glow", 0.0)) + float(opts.get("extra_glow", 0.0)))
-	m.set_shader_parameter("crack", 0.0 if low else float(s.crack))
-	m.set_shader_parameter("fresnel", 0.0 if low else float(s.fresnel))
-	m.set_shader_parameter("rim", 0.0 if low else float(opts.get("rim", 0.0)))
-	m.set_shader_parameter("opacity", float(opts.get("opacity", s.opacity)))
-	const PieceTune := preload("res://world/piece_tune.gd") # C7: 면 그림 올림·부품 색 물들임 (낮춤 갈래도 같은 값 → set_low 가 그대로 둠)
-	m.set_shader_parameter("face_lift", PieceTune.face_lift(theme_id))
-	m.set_shader_parameter("accent_tint", PieceTune.accent_tint(theme_id))
-	if not tr and opts.get("outline", true):
-		attach_outline(m, shared_outline())
-	_track(m, func(l): return piece_material(theme_id, l, opts))
+	m.set_shader_parameter("opacity", float(opts.get("opacity", 1.0)))
+	m.set_shader_parameter("edge_px", (ink if ink > 0.0 else PR.INK_PX.stack) / 2.0) # 맞닿은 칸 둘이 반씩
+	m.set_shader_parameter("ink_col", PR.INK)
+	m.set_shader_parameter("panel", Vector4(B.panel if opts.get("panel", true) else 0.6, B.top, B.side, B.side_k))
+	m.set_shader_parameter("panel_line", Vector4(B.panel_px, B.panel_a, B.cell_px[0], B.cell_px[1]))
+	m.set_shader_parameter("hz_tint", true)
+	if not tr and ink > 0.0:
+		attach_outline(m, shared_ink(ink))
 	return m
 
 
@@ -619,7 +610,7 @@ static func hazard_field_texture(f: Dictionary) -> ImageTexture:
 
 # 매 프레임. p: {on, time (초, 화면 시계), z (표면), pulse (0..1, 차오름 번쩍 — JS HAZARD_PULSE_DECAY 로 줄임),
 #   bulge: Vector4 (발 밑 들썩 x, y, 세기, 0 — 게임 좌표), field: field() 결과 (바뀔 때만 주면 됨), rings: far_rings() 결과 [{x, y, r}]}
-static func hazard_update(mats: Array, world: Node3D, p: Dictionary) -> void:
+static func hazard_update(mats: Array, _world: Node3D, p: Dictionary) -> void:
 	var on: bool = p.get("on", false)
 	var theme_id = mats[0].get_meta("hz_theme") if mats.size() and mats[0].has_meta("hz_theme") else null # 테마 없음 (메뉴의 예전 노을) 이면 meta 가 null 로 지워져 있음 (get_meta 기본값 null 은 오류)
 	var L := hazard_look(theme_id)
@@ -630,19 +621,6 @@ static func hazard_update(mats: Array, world: Node3D, p: Dictionary) -> void:
 	_set_global("g3_hz_tint", _lin3(L.tint))
 	_set_global("g3_hz_band", _lin3(L.band[0]))
 	_set_global("g3_hz_mode", 1.0 if L.band[2] else 0.0)
-	# 하늘 지평선 아래도 액체 색으로 (JS dome below), 꺼지면 되돌림
-	var env := world.get_node_or_null("G3Env")
-	var sky: ShaderMaterial = env.get_node("Sky").material_override if env else null
-	if sky:
-		if on:
-			if not sky.has_meta("below0"):
-				sky.set_meta("below0", sky.get_shader_parameter("below"))
-			var fog: Vector3 = global_value("g3_fog_color")
-			var liq := _lin3(L.deep).lerp(fog if fog != null else Vector3.ZERO, C.HAZARD_FOG_MIX)
-			sky.set_shader_parameter("below", (sky.get_meta("below0") as Vector3).lerp(liq, 0.9))
-		elif sky.has_meta("below0"):
-			sky.set_shader_parameter("below", sky.get_meta("below0"))
-			sky.remove_meta("below0")
 	if not on:
 		return
 	var tex = hazard_field_texture(p.field) if p.has("field") else null
@@ -660,10 +638,9 @@ static func hazard_update(mats: Array, world: Node3D, p: Dictionary) -> void:
 		m.set_shader_parameter("uRings", ring_v if not low else [])
 		m.set_shader_parameter("uFog", global_value("g3_fog_color"))
 		m.set_shader_parameter("uFogRange", Vector3(global_value("g3_fog_near"), global_value("g3_fog_far"), C.HAZARD_FAR_SIZE))
-		if sky:
-			m.set_shader_parameter("uHorizon", sky.get_shader_parameter("horizon"))
-			m.set_shader_parameter("uSky", (sky.get_shader_parameter("mid") as Vector3).lerp(sky.get_shader_parameter("horizon"), 0.5))
-			m.set_shader_parameter("uSunDir", sky.get_shader_parameter("sun_dir"))
+		m.set_shader_parameter("uHorizon", _lin3(PR.SKY_LOOK.base)) # 먼 가장자리·비침 = 하늘 바탕색
+		m.set_shader_parameter("uSky", _lin3(PR.SKY_LOOK.base))
+		m.set_shader_parameter("uSunDir", Vector3(PR.SUN_DIR[0], PR.SUN_DIR[1], PR.SUN_DIR[2]).normalized())
 		if tex:
 			m.set_shader_parameter("uField", tex)
 			m.set_shader_parameter("uFieldRect", Vector4(p.field.x0, p.field.y0, p.field.w, p.field.d))
@@ -698,9 +675,8 @@ static func clear_static() -> void:
 	_outline_cache = {}
 	_far_cache = {}
 	_far_uncut = {}
-	_piece_meshes = {}
+	_piece_mesh = null
 	_hz_shaders = {}
-	_piece_shapes = null
 	_stencil_toon = null
 
 
@@ -762,9 +738,6 @@ static func set_low(world: Node3D, on: bool) -> void:
 		var env := world.get_node_or_null("G3Env")
 		if env:
 			set_shadows(world, not on)
-			var band: Dictionary = preload("res://world/theme_tune.gd").sky_band(env.get_meta("theme") if env.has_meta("theme") else null, on) # C6 하늘 띠도 끄고 켬
-			for k in band:
-				(env.get_node("Sky").material_override as ShaderMaterial).set_shader_parameter(k, band[k])
 
 
 # ---- 첫 진입 멈춤 줄이기 (JS render.js prewarmLobby): 고도는 처음 그릴 때 셰이더를 만듦 (Compatibility 는 미리 만들기 없음) →

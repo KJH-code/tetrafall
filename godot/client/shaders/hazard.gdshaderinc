@@ -225,7 +225,7 @@ void fragment() {
         a = max(a, foam);
         // 안개: 멀수록 안개색, 판 끝은 지평선 색으로 녹이며 투명 (하늘과 이음매 없이)
         float cd = length(vW - cam_g);
-        c = mix(c, uFog, smoothstep(uFogRange.x, uFogRange.y, cd) * HZ_FOG_MIX);
+        if (uFogRange.y > uFogRange.x) c = mix(c, uFog, smoothstep(uFogRange.x, uFogRange.y, cd) * HZ_FOG_MIX); // 안개 끔 (P1) 이면 far = 0
         float edge = length(vW.xy - (uFieldRect.xy + uFieldRect.zw * 0.5));
         c = mix(c, uHorizon, smoothstep(uFogRange.z * 0.7, uFogRange.z, edge));
         a *= 1.0 - smoothstep(uFogRange.z * 0.9, uFogRange.z, edge);

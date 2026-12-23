@@ -1,45 +1,49 @@
-// 테트리미노 칸 (JS client/piece-look.js PieceLook 그대로): 면 그림 × 조각 색 (인스턴스 COLOR, sRGB) · accent 부품 (UV2.x 1·2 = accent[0]·[1], 그림은 조금만)
-// C7: face_lift 면 그림을 흰 쪽으로 (어두운 그림에서도 면 주색 = 조각 색. 금은 그림 그대로) · accent_tint 부품 색을 조각 색 쪽으로 (x accent0 · y accent1) — 값은 world/piece_tune.gd, 0 이면 예전 그대로
-// 빛남: glow 제 색 · crack 그림 밝은 금 · fresnel 비스듬한 면 빛 테 · rim 판 빛 테두리. 모양은 assets/pieces/shapes.json (JS pieceGeometry 그대로, g3.gd piece_mesh)
+// 블록 칸 (인쇄 만화): 원색 상자 + 면마다 안쪽 판 (밝은 네모 + 가는 먹 테) + 칸 모서리 먹선. 메시 = G3.print_piece_mesh (UV = 면 안 자리 0~1, UV2.x = 1 윗면 · 0 옆면 · -1 아랫면)
+// 점은 면 (UV) 에 붙음 — 칸 간격이 1 이라 이웃 칸·한 칸씩 내려오는 칸과 무늬가 이어짐. 수치 core/print_config.gd BLOCK
 #define TOON_CUSTOM
 #include "res://shaders/toon_common.gdshaderinc"
 
-uniform sampler2D face_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // textures.js anisotropy 4 + 밉맵 (고도 기본 이방성 단계 2 = 4×)
-uniform vec3 accent0 : source_color = vec3(1.0);
-uniform vec3 accent1 : source_color = vec3(1.0);
-uniform float glow = 0.0;
-uniform float crack = 0.0;
-uniform float fresnel = 0.0;
-uniform float rim = 0.0;
 uniform float opacity = 1.0;
-uniform float face_lift = 0.0;
-uniform vec2 accent_tint = vec2(0.0);
+uniform float edge_px = 1.4; // 면 안쪽 모서리 먹선 (맞닿은 칸 사이는 껍질이 안 보여서). 0 = 없음
+uniform vec4 ink_col : source_color = vec4(0.055, 0.039, 0.102, 1.0);
+uniform vec4 panel = vec4(0.16, 0.2, 0.12, 0.96); // 안쪽 판 자리 (0.5 = 판 없음) · 윗면·옆면 판 밝아짐 · 옆면 바탕 배율
+uniform vec4 panel_line = vec4(1.3, 0.75, 16.0, 40.0); // 판 테 px · 진하기 · 칸 화면 크기 (px) 이 사이에서 나타남
 
-varying float v_acc;
+varying float v_kind;
 
 void vertex() {
-	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_acc = UV2.x;
+	v_kind = UV2.x;
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec3 tex = g3_lin(texture(face_tex, UV).rgb);
-	vec3 pc = g3_lin(COLOR.rgb);
-	vec3 d = g3_lin(albedo.rgb) * mix(tex, vec3(1.0), face_lift) * pc;
-	vec3 tt = mix(vec3(1.0), tex, 0.35);
-	d = mix(d, mix(g3_lin(accent0), pc, accent_tint.x) * tt, 1.0 - step(0.5, abs(v_acc - 1.0)));
-	d = mix(d, mix(g3_lin(accent1), pc, accent_tint.y) * tt, step(1.5, v_acc));
-	float nv = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
-	vec3 e = d * glow + d * crack * smoothstep(0.6, 0.95, tex.r)
-		+ mix(d, vec3(1.0), 0.4) * fresnel * pow(nv, 2.5)
-		+ mix(d, vec3(1.0), 0.6) * rim * pow(nv, 3.0);
-	v_base = d;
-	v_amb = d * toon_hemi(world_n) / PI + e + g3_lin(emissive) * emissive_energy;
-	v_amb += d * g3_hz_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, world_n); // 위험 빛
-	g3_hz_apply((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y, v_base, v_amb); // 잠긴 블록 물들임
+	vec3 n = pr_facet(dFdx(VERTEX), dFdy(VERTEX), VIEW);
+	NORMAL = n;
+	vec3 c = albedo.rgb * COLOR.rgb;
+	vec2 px = vec2(length(vec2(dFdx(UV.x), dFdy(UV.x))), length(vec2(dFdx(UV.y), dFdy(UV.y)))) + 1e-6; // 화소 하나 = 칸의 몇 배
+	float u = pr_px(VIEWPORT_SIZE.y);
+	bool top = v_kind > 0.5;
+	if (!top) c *= panel.w;
+	vec2 e = min(UV, 1.0 - UV);
+	vec2 pe = (e - panel.x) / px; // 안쪽 판 테까지 (화소, + = 안쪽)
+	float pd = min(pe.x, pe.y);
+	float inside = smoothstep(-0.5, 0.5, pd);
+	c = mix(c, vec3(1.0), inside * (top ? panel.y : panel.z));
+	float cell = 1.0 / max(px.x, px.y) / u; // 이 칸이 화면에서 몇 px (좁은 쪽)
+	bool low_side = min(1.0 - UV.x, UV.y) <= min(UV.x, 1.0 - UV.y); // 오른쪽·아래 변은 굵게 — 판이 튀어나와 보임
+	float w = panel_line.x * u * (low_side ? 1.6 : 0.5);
+	float line = smoothstep(-w - 0.5, -w + 0.5, pd) * (1.0 - smoothstep(0.0, 1.0, pd));
+	c = mix(c, ink_col.rgb, line * panel_line.y * smoothstep(panel_line.z, panel_line.w, cell));
+	vec2 ee = e / px;
+	float edge = edge_px > 0.0 ? 1.0 - smoothstep(edge_px * u - 0.5, edge_px * u + 0.5, min(ee.x, ee.y)) : 0.0;
+	c = mix(c, ink_col.rgb, edge);
+	v_base = c;
+	v_amb = g3_lin(emissive) * emissive_energy;
+	g3_hazard(v_wp, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, v_base, v_amb);
+	v_rho = pr_world_rho(top || v_kind < -0.5 ? UV : vec2(UV.x + UV.y, UV.x - UV.y), pr_surf(VIEWPORT_SIZE.y));
+	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
 	ALBEDO = vec3(1.0);
-	if (g3_fog_far > 0.0 && !no_fog) FOG = vec4(g3_fog_color, smoothstep(g3_fog_near, g3_fog_far, -VERTEX.z));
-	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : g3_srgb(v_amb);
+	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 #ifdef TOON_ALPHA
 	ALPHA = opacity * COLOR.a;
 #endif

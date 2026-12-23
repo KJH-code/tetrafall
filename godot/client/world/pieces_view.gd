@@ -1,5 +1,5 @@
 # 떨어지는 블록 칸 + 착지 그림자 칸: MultiMesh 둘 (render.js 의 pieceMeshes·shadowMeshes + instpool 자리)
-# 블록 모습: G3 PieceLook (piece_mesh·piece_material, set_look) 이 있으면 그것, 없으면 상자 + 툰/단순 재질. 색은 테마 조각 색
+# 블록 모습: G3.print_piece_mesh·print_piece_material (set_look), 없으면 상자 + 단순 재질. 착지 자리: 조각 색 망점이 차오름 + 먹 테 (world/landing_rim.gd), 내 머리 위면 빨강 + '위!' 말풍선
 extends Node3D
 
 const C := preload("res://core/config.gd")
@@ -10,13 +10,15 @@ const CellLod := preload("res://world/cell_lod.gd")
 const LandingRim := preload("res://world/landing_rim.gd")
 const SpecCam := preload("res://world/spec_cam.gd")
 const CrateLook := preload("res://world/crate_look.gd")
+const PR := preload("res://core/print_config.gd")
+const LAND_SHADER := preload("res://shaders/print_land.gdshader")
 
 var cells_mmi := MultiMeshInstance3D.new()
 var sky_mmi := MultiMeshInstance3D.new() # 하늘 계단 블록 (render.js skyPieceMat: 밝게·살짝 비침·하늘색 빛) — 늘 반투명 재질
 var shadow_mmi := MultiMeshInstance3D.new()
-var rim_mmi := MultiMeshInstance3D.new() # C7: 착지 예고 칸의 테 — 조각 바깥 윤곽만 얇은 띠 (world/landing_rim.gd). 그림자와 같은 판·같은 재질 모양
-var rim_danger := 0 # 지난 갱신에서 위험 색 띠 수 (확인용)
-var floor_luma := 1.0 # 바닥 밝기 (sRGB, 테마 floor.a·b 평균 — world.gd 가 테마 적용 때 넣음): 테 색을 고름
+var rim_mmi := MultiMeshInstance3D.new() # 착지 자리의 먹 테 — 조각 바깥 윤곽만 얇은 띠 (world/landing_rim.gd)
+var land_danger := 0 # 지난 갱신에서 빨강으로 칠한 착지 칸 수 (확인용)
+var warn := Node3D.new() # 내 머리 위 '위!' 말풍선
 var caster_mmi := MultiMeshInstance3D.new() # W32: 보이는 칸과 같은 자리에서 그림자만 던지는 상자 (칸 모양이 복잡한 테마에서 해 그림자 패스 삼각형을 줄임)
 var proxy_on := false # 보이는 칸 그림자를 끄고 caster_mmi 가 대신 던지는 중
 var sky_far_mmi := MultiMeshInstance3D.new() # W39: 먼 하늘 블록 (낮은 모양, 반투명 재질)
@@ -111,11 +113,12 @@ func _ready() -> void:
 	var sm := MultiMesh.new()
 	sm.transform_format = MultiMesh.TRANSFORM_3D
 	sm.use_colors = true
+	sm.use_custom_data = true # 점 반지름·덮는 비율
 	var quad := PlaneMesh.new()
 	quad.size = Vector2.ONE
 	sm.mesh = quad
 	shadow_mmi.multimesh = sm
-	shadow_mmi.material_override = _flat_mat(0)
+	shadow_mmi.material_override = land_material()
 	shadow_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shadow_mmi)
 	var rm := MultiMesh.new()
@@ -127,6 +130,7 @@ func _ready() -> void:
 	rim_mmi.material_override = _flat_mat(1) # 채움 위에 그림
 	rim_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(rim_mmi)
+	_build_warn()
 
 
 const CRATE_POOL := 16 # 떨어지는 설치 블록 상자 자리 (모자라면 늘림 — 설치 블록 하나 = 2칸)
@@ -153,10 +157,80 @@ static func _flat_mat(order: int) -> StandardMaterial3D:
 	return m
 
 
-func set_floor_luma(v: float) -> void:
-	if v != floor_luma:
-		floor_luma = v
-		_key_st = null # 테 색을 다음 갱신에서 다시 씀
+static func land_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = LAND_SHADER
+	m.set_shader_parameter("dot_px", PR.LAND.px)
+	m.set_shader_parameter("alpha", PR.LAND.alpha)
+	return m
+
+
+# '위!' 말풍선: 흰 종이 + 먹 테 (비뚠 네모와 꼬리) 를 카메라 쪽으로 세운 판 둘 + 글자. 블록에 가려도 보임
+func _build_warn() -> void:
+	var W: Dictionary = PR.LAND
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _bubble(W.warn_size, W.warn_ink if k == 0 else 0.0)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA # 다른 반투명보다 뒤에 그리려고
+		m.no_depth_test = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = PR.INK if k == 0 else PR.PAPER
+		m.render_priority = W.warn_order + k
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		warn.add_child(mi)
+	var l := Label3D.new()
+	l.text = W.warn_text
+	l.font = load("res://assets/fonts/ui_font.tres")
+	l.font_size = W.warn_font
+	l.pixel_size = W.warn_size.y * 0.8 / W.warn_font
+	l.modulate = PR.RED
+	l.outline_size = 0
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.shaded = false
+	l.render_priority = W.warn_order + 2
+	warn.add_child(l)
+	warn.visible = false
+	add_child(warn)
+
+
+# 말풍선 판: 가로 s.x 세로 s.y 의 비뚠 네모 + 아래 꼬리, ink 만큼 바깥으로 두꺼움
+static func _bubble(s: Vector2, ink: float) -> ArrayMesh:
+	var x := s.x / 2.0 + ink
+	var y := s.y / 2.0 + ink
+	var k := s.y * 0.08 # 비뚤어짐
+	var p := [Vector2(-x, -y + k), Vector2(x - k, -y), Vector2(x, y), Vector2(-x + k, y - k)]
+	var t := [Vector2(-s.x * 0.16 - ink, -y + k), Vector2(s.x * 0.1 + ink, -y + k), Vector2(-s.x * 0.02, -y - s.y * 0.38 - ink)]
+	var v := PackedVector3Array()
+	for q in [p[0], p[2], p[1], p[0], p[3], p[2], t[0], t[1], t[2]]:
+		v.append(Vector3(q.x, q.y, 0.0))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+# 내 머리 위로 떨어지는 블록이 있으면 말풍선을 내 머리 위에 (화면 자리 = 보간한 자리)
+func _place_warn(my_id, me: Dictionary) -> void:
+	warn.visible = warned(me)
+	if warn.visible:
+		var at: Vector3 = Store.view_pos(my_id) if my_id != null and not Store.player(my_id).is_empty() else Vector3(me.x, me.y, me.z)
+		warn.position = Co.gxyz(at.x, at.y, at.z + PR.LAND.warn_up)
+
+
+static func warned(me: Dictionary) -> bool:
+	return not me.is_empty() and bool(me.get("alive", false)) and me.get("danger") != null
+
+
+# 이 착지 칸이 내 몸 위인가
+static func over_me(sh: Array, me: Dictionary) -> bool:
+	return sh[0] < me.x + C.PLAYER_HALF and sh[0] + 1 > me.x - C.PLAYER_HALF and sh[1] < me.y + C.PLAYER_HALF and sh[1] + 1 > me.y - C.PLAYER_HALF
 
 
 # G3 칸 모양·재질 [불투명, 반투명 (알파 = 인스턴스 색 a)]·조각 색
@@ -201,14 +275,6 @@ func set_proxy(on: bool) -> void:
 	_key_st = null # 상자 자리를 다음 갱신에서 다시 씀
 
 
-# 착지 예고 그림자 진하기 (render.js shadowFor: 5단계)
-static func shadow_alpha(eta) -> float:
-	var near := 0.0
-	if eta != null and is_finite(float(eta)):
-		near = 1.0 - clampf(float(eta) / C.SHADOW_DARKEN_MS, 0.0, 1.0)
-	return C.SHADOW_OPACITY_FAR + (C.SHADOW_OPACITY_NEAR - C.SHADOW_OPACITY_FAR) * roundi(near * 4) / 4.0
-
-
 func piece_color(pc: Dictionary) -> Color:
 	if str(pc.get("shape", "")) == "ghost":
 		var g = pc.get("ghostColor", pc.get("ghostSlot", 0))
@@ -227,6 +293,7 @@ func piece_color(pc: Dictionary) -> Color:
 func update(st: Dictionary, my_id, me: Dictionary, sky_blend: float) -> void:
 	# 칸 자리·색은 스냅샷 값 그대로 → 같은 스냅샷·같은 시점·같은 색 표·하늘 블록 없음 (반짝임이 시간에 따라 바뀜) 이면 지난 프레임 그대로 (W15)
 	var sky_on := sky_blend > 0.5
+	_place_warn(my_id, me)
 	# c10: 관전이면 카메라 자리 (가까운 칸을 옅게). 옅게 그릴 칸 모음이 지난번과 다르면 (카메라가 움직여 어떤 칸이 경계를 넘음·관전이 끝남) 아래 건너뛰기를 안 함
 	var spec_cam: Dictionary = CellLod.camera_of(self) if mats != null and str(View.mode) == "spectate" else {}
 	var fade_far: float = float(SpecCam.SPEC.fade[1])
@@ -301,11 +368,11 @@ func update(st: Dictionary, my_id, me: Dictionary, sky_blend: float) -> void:
 	var cam: Dictionary = CellLod.camera_of(self) if low_mesh != null else {}
 	var cam_pos: Vector3 = cam.get("pos", Vector3.ZERO)
 	var cam_fov: float = float(cam.get("fov", 70.0))
-	var warned: bool = not me.is_empty() and me.alive and me.get("danger") != null
+	var danger := warned(me)
 	var k := 0
 	var s := 0
 	var r := 0 # 테 띠 조각 수
-	var hot_n := 0
+	land_danger = land_danger if cells_only else 0
 	faded = [] # c10 옅게 그릴 칸: [카메라 거리, 자리, 색 (알파 곱함), 옅게 하기 전 색]
 	_fade_ids = PackedInt32Array()
 	var cell_i := 0 # 조각·칸 순서로 센 번호 (near_ids 와 같은 순서)
@@ -329,7 +396,18 @@ func update(st: Dictionary, my_id, me: Dictionary, sky_blend: float) -> void:
 			_sky_a = sky_a
 		var mine: bool = str(pc.get("phase", "")) == "control" and pc.get("controller") != null and my_id != null and int(pc.controller) == int(my_id)
 		var show_shadow: bool = pc.get("shadowVisible", false) or mine
-		var hot := {} # C7: 이 조각 그림자 칸 가운데 내 머리 위 칸 (Vector2i) — 그 칸의 테는 위험 색
+		var land_on: bool = not cells_only and show_shadow and pc.has("shadow")
+		var land_col := col # 착지 신호 색: 조각 색, 내 조종 블록은 놓을 수 있음/없음, 내 머리 위면 빨강
+		var land_k := LandingRim.fill(pc.get("eta"))
+		if land_on:
+			if mine:
+				land_col = Co.color(WC.PREVIEW_COLOR[0] if pc.get("fits", false) else WC.PREVIEW_COLOR[1])
+				land_k = PR.LAND.mine
+			elif danger and pc.shadow.any(func(sh): return over_me(sh, me)):
+				land_col = PR.RED
+				land_danger += pc.shadow.size()
+			land_col.a = 1.0
+		var land_fill := Color(LandingRim.radius(land_k), land_k, 0.0, 0.0) if land_on else Color()
 		var far_piece := false # W39: 조각 가운데 (첫 칸) 이 멀면 조각 통째로 낮은 모양 (한 조각 안에서 모양이 섞이지 않게). 내가 조종하는 조각은 늘 높은 모양
 		if not cam.is_empty() and not mine and pc.cells.size() > 0:
 			var c0: Array = pc.cells[0]
@@ -379,28 +457,16 @@ func update(st: Dictionary, my_id, me: Dictionary, sky_blend: float) -> void:
 					qm.set_instance_transform(qi, xf)
 					qi += 1
 				k += 1
-			if not cells_only and show_shadow and pc.has("shadow") and i < pc.shadow.size():
+			if land_on and i < pc.shadow.size():
 				var sh: Array = pc.shadow[i]
 				sm.set_instance_transform(s, Transform3D(Basis(), Co.gxyz(sh[0] + 0.5, sh[1] + 0.5, float(pc.landZ) + WC.SHADOW_LIFT)))
-				var sc: Color
-				if mine:
-					sc = Co.color(WC.PREVIEW_COLOR[0] if pc.get("fits", false) else WC.PREVIEW_COLOR[1])
-					sc.a = WC.PREVIEW_COLOR[2]
-				elif warned and sh[0] < me.x + C.PLAYER_HALF and sh[0] + 1 > me.x - C.PLAYER_HALF and sh[1] < me.y + C.PLAYER_HALF and sh[1] + 1 > me.y - C.PLAYER_HALF:
-					sc = Co.color(WC.DANGER_SHADOW[0])
-					sc.a = WC.DANGER_SHADOW[1]
-					hot[Vector2i(roundi(sh[0]), roundi(sh[1]))] = true
-				else:
-					sc = Color(0, 0, 0, shadow_alpha(pc.get("eta")))
-				sm.set_instance_color(s, sc)
+				sm.set_instance_color(s, land_col)
+				sm.set_instance_custom_data(s, land_fill)
 				s += 1
-		if not cells_only and show_shadow and pc.has("shadow"): # 테: 조각 바깥 윤곽만 (채움과 같은 조건)
-			var kind: String = ("fit" if pc.get("fits", false) else "nofit") if mine else "normal"
-			var red := LandingRim.rim_color("danger", floor_luma)
-			for t in LandingRim.items(pc.shadow.slice(0, pc.cells.size()), float(pc.landZ), kind, hot, floor_luma):
-				rm.set_instance_transform(r, t[0])
-				rm.set_instance_color(r, t[1])
-				hot_n += 1 if not hot.is_empty() and t[1] == red else 0
+		if land_on: # 먹 테: 조각 바깥 윤곽만, 마지막엔 깜빡임
+			for xf in LandingRim.items(pc.shadow.slice(0, pc.cells.size()), float(pc.landZ), LandingRim.rim_width(pc.get("eta"))):
+				rm.set_instance_transform(r, xf)
+				rm.set_instance_color(r, PR.INK)
 				r += 1
 	if not faded.is_empty() and fade_n == 0:
 		_sync_fade_material() # 옅게 그리기 시작: 원본 재질이 제자리에서 바뀐 값 (그래픽 낮춤·판 빛 테두리) 을 따라감
@@ -417,7 +483,6 @@ func update(st: Dictionary, my_id, me: Dictionary, sky_blend: float) -> void:
 	if not cells_only:
 		sm.visible_instance_count = s
 		rm.visible_instance_count = r
-		rim_danger = hot_n
 
 
 # 옅은 칸 묶음에 씀 (먼 칸부터 그려야 가까운 칸 너머로 비침)
