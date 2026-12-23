@@ -1022,7 +1022,7 @@ func test_c10_fix_spec_thin_rig() -> void:
 	_spec_restore(keep, rig)
 
 
-# 관전이 아니면 그대로: 1·3인칭 카메라 자리는 예전 식 (떨어지는 칸에 안 당김), 옅은 칸 묶음은 늘 비어 있음
+# 관전이 아니면 그대로: 3인칭 카메라 자리는 cam_math.gd TP 식 (떨어지는 칸이 길을 막으면 관전처럼 당김), 1인칭은 눈높이, 옅은 칸 묶음은 늘 비어 있음
 func test_c10_spec_only_spectate() -> void:
 	var keep := _spec_setup(SPEC_BLOCK + [{"shape": "O", "cells": [[2, 1, 2], [3, 1, 2], [2, 0, 2], [1, 1, 2]]}]) # 3인칭 카메라 길 위에도 떨어지는 칸
 	Store._players_by_id[1].alive = true
@@ -1035,14 +1035,20 @@ func test_c10_spec_only_spectate() -> void:
 		root().add_child(rig)
 		rig.force = "third"
 		rig.place(0.016, shown, _no_grid)
-		# 예전 식 (cam_rig.gd 3인칭 갈래 그대로)
-		var pivot := {"x": s.x + sin(0.0) * C.TP_SIDE, "y": s.y - cos(0.0) * C.TP_SIDE, "z": s.z + C.TP_PIVOT_UP}
-		var orbit := maxf(-PI / 2 + 0.05, pitch - C.TP_TILT)
-		var e: Dictionary = CamM.orbit_eye(pivot, 0.0, orbit, C.TP_DIST)
-		check(absf(rig.eye.x - e.x) < 1e-9 and absf(rig.eye.y - e.y) < 1e-9 and absf(rig.eye.z - maxf(s.z + C.TP_MIN_Z, e.z)) < 1e-9, "3인칭 카메라 자리 %s (예전 식 %s)" % [rig.eye, e])
-		check(absf(float(rig.tp_dist) - C.TP_DIST) < 1e-9 and rig.spec_dist == null, "3인칭 거리 그대로 (떨어지는 칸에 안 당김), 관전 거리 없음")
-		var to3 := Co.gxyz(pivot.x + cos(pitch) * C.TP_LOOK_AHEAD, pivot.y, pivot.z + sin(pitch) * C.TP_LOOK_AHEAD)
-		check((-rig.cam.transform.basis.z).distance_to((to3 - rig.cam.position).normalized()) < 1e-4, "3인칭 바라보는 쪽")
+		# 새 식 (cam_rig.gd third_person): 피벗 → 마우스보다 tilt 더 위에서 dist 만큼 뒤, 칸이 막으면 그 앞까지
+		var T: Dictionary = CamM.TP
+		var head := s + Vector3(0, -float(T.side), float(T.up))
+		var orbit: float = pitch - float(T.tilt)
+		var off := Vector3(rig.eye.x, rig.eye.y, rig.eye.z) - head
+		off.z -= rig.tp_up
+		check(off.distance_to(CamM.orbit_dir(0.0, orbit) * float(rig.tp_dist)) < 1e-4, "3인칭 카메라 자리 %s (거리 %.2f)" % [rig.eye, rig.tp_dist])
+		var cells := {}
+		for pc in Store.state.pieces:
+			for c in pc.cells:
+				cells[Vector3i(c[0], c[1], c[2])] = true
+		check(rig.tp_dist < float(T.dist) and not cells.has(Vector3i(floori(rig.eye.x), floori(rig.eye.y), floori(rig.eye.z))), "3인칭: 떨어지는 칸 앞까지 당겨 칸 속이 아님 (거리 %.2f)" % rig.tp_dist)
+		check(rig.spec_dist == null, "관전 거리 없음")
+		check((-rig.cam.transform.basis.z).distance_to(Co.dir(0.0, pitch - float(T.look))) < 1e-4, "3인칭 바라보는 쪽 = 마우스 − look")
 		rig.force = "first"
 		rig.place(0.016, shown, _no_grid)
 		check(absf(rig.eye.x - s.x) < 1e-9 and absf(rig.eye.y - s.y) < 1e-9 and absf(rig.eye.z - (s.z + C.EYE_HEIGHT)) < 1e-9 and rig.spec_dist == null, "1인칭 카메라 = 눈높이 %s" % [rig.eye])

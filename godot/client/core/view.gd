@@ -11,6 +11,7 @@ const CharsK := preload("res://chars/chars_config.gd")
 signal changed(key: String)
 
 const PATH := "user://settings.json"
+const SETTINGS_VERSION := 2 # 2 = 3인칭 기본 (인쇄 만화 판)
 
 # 시점: "first" | "third" | "sky" | "spectate" (G1 카메라가 정하고 씀, G4 HUD 가 읽음)
 var mode := "third"
@@ -27,7 +28,8 @@ var settings := {
 	"lowGfx": false, # 그래픽 낮춤 (G1·G3·G5). W6 부터는 화질 (gfx) 이 낮음이면 켬 — world/gfx.gd 가 씀
 	"gfx": "", # 화질 "auto"|"high"|"medium"|"low" (G4 설정 창이 씀, world/gfx.gd 가 읽어 lowGfx·3D 배율·MSAA 를 정함). 빈 값 = 예전 파일: lowGfx 켬이면 낮음, 아니면 자동
 	"adaptRes": true, # 3D 해상도 자동 (적응형, W31 — world/adapt_calc.gd). 새 설치는 켬, 예전 파일에서 화질을 직접 골라 둔 사용자는 끔 (migrate_adapt)
-	"third": false, # 3인칭 시작 (G1)
+	"third": true, # 3인칭 (G1). 기본 3인칭 — 예전 파일은 처음 한 번 3인칭으로 바꿈 (migrate_third)
+	"settings_version": SETTINGS_VERSION, # 설정 파일 판 번호 (옮기기를 한 번만 하려고)
 	"reducedMotion": false, # 움직임 줄이기 (G4·G5, JS 는 브라우저 설정)
 	"perf": false, # F3 성능 표시 (G6, JS tf-perf)
 	"motionFlags": CharsK.EXT_MOTION_FLAGS.duplicate(), # 모션 가산 층 켬·끔 (W49, 설정 창 '모션' 프리셋·개별 토글 — chars/chars_config.gd EXT_MOTION_FLAGS 가 이름·프리셋 표. 기본은 모두 켬 = 새 모션. 인자 --motion·--no-w43 등은 이것과 합집합)
@@ -46,7 +48,7 @@ var covers: Array = []
 
 # 화면 시간 배율 (KO 마지막 킬 슬로모션·압사 히트스톱, JS ko.timeScale): G5 fx 가 프레임마다 정함, 화면 움직임 (G1·G2) 이 프레임 dt 에 곱함. 서버·보간과 상관없음
 var time_scale := 1.0
-# 판 끝 연출 단계 (shared/victory.js): "slow" | "closeup" | "results" | "lobby" 와 클로즈업 승자 id. G1 카메라가 정함, G4 (승리 큰 글씨·결과 표 시각)·G2 (승리 포즈) 가 읽음
+# 판 끝 연출 단계 (shared/victory.js): "slow" | "closeup" | "results" | "lobby", 매치 (만화 판) 면 "slow" | "closeup" | "pick" (카드 고르기·공개) | "cover" (표지) — world/victory.gd match_stage. 와 클로즈업 승자 id. G1 카메라가 정함, G4 (승리 큰 글씨·결과 표 시각)·G2 (승리 포즈) 가 읽음
 var victory_stage := "lobby"
 var victory_id = null
 # 화면 쪽 소리 신호 (판 그리기·KO 연출이 내고 audio/ 가 받음 — JS renderer.onBlast·onArrowStuck·onHazardRise·ko.on 자리):
@@ -63,13 +65,39 @@ static func migrate_adapt(d: Dictionary) -> bool:
 	return str(d.get("gfx", "")) not in ["high", "medium", "low"]
 
 
+# 저장된 설정 → 3인칭 여부: 판 번호 2 전 파일은 무엇이 적혀 있든 3인칭 (처음 한 번), 그 뒤엔 고른 값 그대로
+static func migrate_third(d: Dictionary) -> bool:
+	var v = d.get("settings_version", 1)
+	if not (v is int or v is float) or v < 2:
+		return true
+	return bool(d.get("third", true))
+
+
+# 설정 파일 읽기. 옮긴 것이 있으면 바로 다시 적음 (다음에 켤 때 또 옮기지 않게)
+func load_settings(path := PATH) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	for k in d:
+		settings[k] = d[k]
+	settings.adaptRes = migrate_adapt(d)
+	settings.third = migrate_third(d)
+	var old = d.get("settings_version", 1)
+	settings.settings_version = SETTINGS_VERSION
+	if not (old is int or old is float) or old < SETTINGS_VERSION:
+		save_settings(path)
+
+
+func save_settings(path := PATH) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings))
+
+
 func _ready() -> void:
-	if FileAccess.file_exists(PATH):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(PATH))
-		if typeof(d) == TYPE_DICTIONARY:
-			for k in d:
-				settings[k] = d[k]
-			settings.adaptRes = migrate_adapt(d)
+	load_settings()
 	settings.uiScale = UiScale.normalize(settings.get("uiScale", "auto"))
 	settings.motionFlags = _clean_motion(settings.get("motionFlags"))
 	CharsK.set_flags(settings.motionFlags)
@@ -131,7 +159,5 @@ func set_setting(key: String, value) -> void:
 		settings[key] = UiScale.normalize(value)
 		if is_inside_tree():
 			apply_ui_scale()
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(settings))
+	save_settings()
 	changed.emit(key)
