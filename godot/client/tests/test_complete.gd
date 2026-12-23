@@ -161,47 +161,6 @@ func test_lobby_status_by_phase() -> void:
 	check(Lobby.phase_status("playing", 12).contains("12"), "판 번호")
 
 
-# 메뉴로 만든 방의 기본 옵션: 돌발 이벤트 켬 (기억이 '끔' 이면 그대로 둠)
-func test_create_defaults() -> void:
-	var on := [{"type": "roundEvents", "on": true}]
-	check(U.create_defaults(null, {}) == on, "기억 없음 → 켬: %s" % str(U.create_defaults(null, {})))
-	check(U.create_defaults(true, {}) == on, "기억 켬 → 켬")
-	check(U.create_defaults(false, {}).is_empty(), "기억 끔 → 안 보냄")
-	check(U.create_defaults(null, {"roundEvents": true}).is_empty(), "이미 켜짐 → 안 보냄")
-	check(U.create_defaults(true, {"roundEvents": true, "mode": "survival"}).is_empty(), "이미 켜짐 (기억 켬) → 안 보냄")
-	check(U.create_defaults(null, {"roundEvents": false}) == on, "꺼져 있음 → 켬")
-	check(U.create_defaults(null, {"mode": "master", "phase": "lobby"}) == on, "블록 마스터 방도 켬 (모드를 바꾸면 돎)")
-	check(U.create_defaults(false, {"mode": "master"}).is_empty(), "끔 기억은 모드와 상관없이 그대로")
-	# 보낼 메시지는 서버 방 메시지 모양 그대로 (Rooms.cs roundEvents: {type, on})
-	var m: Dictionary = U.create_defaults(null, {})[0]
-	check(m.size() == 2 and m.get("type") == "roundEvents" and m.get("on") == true, "메시지 모양: %s" % str(m))
-
-
-# 메뉴로 만든 방의 필드 아이템: 기본 끔 — 방장이 지난번에 켰을 때만 (기억 true) 켬 메시지를 더함
-func test_create_defaults_field_items() -> void:
-	var ev := {"type": "roundEvents", "on": true}
-	var it := {"type": "fieldItems", "on": true}
-	check(U.create_defaults(null, {}, null) == [ev], "기억 없음 → 필드 아이템 메시지 없음: %s" % str(U.create_defaults(null, {}, null)))
-	check(U.create_defaults(null, {}, false) == [ev], "기억 끔 → 없음")
-	check(U.create_defaults(null, {}, true) == [ev, it], "기억 켬 → 돌발 이벤트 뒤에 필드 아이템: %s" % str(U.create_defaults(null, {}, true)))
-	check(U.create_defaults(false, {}, true) == [it], "돌발 이벤트 끔 기억 + 필드 아이템 켬 기억 → 필드 아이템만")
-	check(U.create_defaults(null, {"fieldItems": true}, true) == [ev], "이미 켜짐 → 안 보냄")
-	check(U.create_defaults(null, {"roundEvents": true, "fieldItems": true}, true).is_empty(), "둘 다 이미 켜짐 → 없음")
-	check(U.create_defaults(null, {"roundEvents": true, "fieldItems": false}, true) == [it], "꺼져 있음 → 켬")
-	check(U.create_defaults(false, {"mode": "master"}, true) == [it], "블록 마스터 방도 켬 (마스터 판에도 나옴)")
-	# 기억이 bool 이 아니면 (깨진 파일의 글자·숫자) 끈 채로
-	for bad in ["true", 1, 1.0, {}]:
-		check(U.create_defaults(false, {}, bad).is_empty(), "bool 아닌 기억 %s → 없음" % str(bad))
-	# 보낼 메시지는 서버 방 메시지 모양 그대로 (Rooms.cs fieldItems: {type, on})
-	var m: Dictionary = U.create_defaults(false, {}, true)[0]
-	check(m.size() == 2 and m.get("type") == "fieldItems" and m.get("on") == true, "메시지 모양: %s" % str(m))
-	# created_msgs: 재접속이면 필드 아이템도 안 보냄
-	check(U.created_msgs(false, null, {}, null) == [ev] and U.created_msgs(false, null, {}, false) == [ev], "새 방 · 기억 없음/끔 → 필드 아이템 없음")
-	check(U.created_msgs(false, null, {}, true) == [ev, it], "새 방 · 기억 켬: %s" % str(U.created_msgs(false, null, {}, true)))
-	check(U.created_msgs(false, false, {"fieldItems": true}, true).is_empty(), "새 방 · 이미 켜짐 → 없음")
-	check(U.created_msgs(true, null, {}, true).is_empty() and U.created_msgs(true, false, {}, true).is_empty(), "재접속이면 안 보냄")
-
-
 # ---------- 이벤트 연결 줄 (사이클 2 리뷰 F8: 줄을 지우거나 바꿔도 테스트가 그대로 통과하던 것) ----------
 # 아래 노드 테스트는 러너가 SceneTree._initialize 안에서 돌아 노드가 트리에 못 들어감 (뿌리가 아직 트리 밖) → _ready 를 직접 부르고
 # 처리기 (_on_event·_event_chip·_create·_on_created) 를 직접 부름. 화면 크기를 읽는 refresh (get_viewport_rect) 는 못 불러
@@ -221,15 +180,6 @@ func test_pickup_toast() -> void:
 	for item in names: # 반격만 빼고 전부 '이름!'
 		var got := U.pickup_toast({"type": "pickup", "who": 2.0, "item": item}, 2, names)
 		check(got == ("" if item == "counter" else "%s!" % names[item]), "%s: '%s'" % [item, got])
-
-
-# 방을 만든 뒤 welcome 에 보낼 메시지: 재접속이면 없음, 아니면 기본 방 옵션
-func test_created_msgs() -> void:
-	var on := [{"type": "roundEvents", "on": true}]
-	check(U.created_msgs(false, null, {}) == on, "새로 만든 방: %s" % str(U.created_msgs(false, null, {})))
-	check(U.created_msgs(true, null, {}).is_empty(), "재접속이면 안 보냄")
-	check(U.created_msgs(false, false, {}).is_empty(), "끔 기억이면 안 보냄")
-	check(U.created_msgs(false, true, {"roundEvents": true}).is_empty(), "이미 켜짐")
 
 
 static func _toast_texts(h) -> Array:
@@ -330,75 +280,3 @@ func test_c11_fix_bolt_then_bomb_order() -> void:
 		n.free()
 
 
-# menu.gd: 방 만들기 → 그 방의 welcome 에 한 번만 기본 방 옵션을 보냄. 재접속·다른 길 (코드·연습) 로 들어가면 안 보냄
-func test_menu_create_sends_room_defaults() -> void:
-	var keep_state = Store.state
-	var keep_pref = Prefs.get_value("roundEvents", null)
-	var keep_items = Prefs.get_value("fieldItems", null)
-	Prefs._load()["roundEvents"] = true # 기억 '켬' 으로 고정 (파일엔 안 씀 — 끝나면 되돌림)
-	Prefs._load().erase("fieldItems") # 필드 아이템 기억은 없음으로 (기본 끔)
-	Store.state = {}
-	var menu = Menu.new()
-	menu._ready()
-	var sent: Array = []
-	menu.send_room = func(m: Dictionary): sent.append(m)
-	# 만든 방의 welcome 에 불릴 연결 (joined 신호를 진짜로 쏘면 다른 듣는 쪽 — PlayerInput 등 — 도 불리니, 메뉴의 연결만 골라 부름)
-	var call_created := func(rejoined: bool) -> int:
-		var n := 0
-		for c in Store.joined.get_connections():
-			if (c.callable as Callable).get_object() == menu:
-				(c.callable as Callable).call({"code": "ABCD"}, rejoined)
-				n += 1
-		return n
-	check(call_created.call(false) == 0 and sent.is_empty(), "만들기 전엔 연결 없음")
-	menu._create()
-	check(call_created.call(false) == 1, "만들기 → welcome 연결 하나")
-	check(sent == [{"type": "roundEvents", "on": true}], "새 방 welcome → 돌발 이벤트 켬 메시지: %s" % str(sent))
-	menu._create() # 두 번 눌러도 연결은 하나
-	sent.clear()
-	check(call_created.call(false) == 1 and sent.size() == 1, "연결은 하나: %s" % str(sent))
-	# 재접속 welcome 이면 안 보냄
-	sent.clear()
-	check(call_created.call(true) == 1 and sent.is_empty(), "재접속이면 안 보냄: %s" % str(sent))
-	# 이미 켜진 방·끔 기억이면 안 보냄
-	Store.state = {"roundEvents": true}
-	call_created.call(false)
-	check(sent.is_empty(), "이미 켜진 방: %s" % str(sent))
-	Store.state = {}
-	Prefs._load()["roundEvents"] = false
-	call_created.call(false)
-	check(sent.is_empty(), "끔 기억: %s" % str(sent))
-	Prefs._load()["roundEvents"] = true
-	# 필드 아이템: 기억이 켬일 때만 돌발 이벤트 뒤에 한 줄 더 (끔 기억·이미 켜진 방·재접속이면 없음)
-	Prefs._load()["fieldItems"] = true
-	sent.clear()
-	call_created.call(false)
-	check(sent == [{"type": "roundEvents", "on": true}, {"type": "fieldItems", "on": true}], "필드 아이템 켬 기억 → 두 메시지: %s" % str(sent))
-	sent.clear()
-	Store.state = {"roundEvents": true, "fieldItems": true}
-	call_created.call(false)
-	check(sent.is_empty(), "필드 아이템이 이미 켜진 방: %s" % str(sent))
-	Store.state = {}
-	call_created.call(true)
-	check(sent.is_empty(), "재접속이면 필드 아이템도 안 보냄: %s" % str(sent))
-	Prefs._load()["fieldItems"] = false
-	call_created.call(false)
-	check(sent == [{"type": "roundEvents", "on": true}], "필드 아이템 끔 기억 → 돌발 이벤트만: %s" % str(sent))
-	sent.clear()
-	Prefs._load().erase("fieldItems")
-	# 다른 길로 들어가면 남은 연결을 걷음 (남의 방·연습 방에 옵션을 보내지 않게)
-	menu._join("WXYZ")
-	check(call_created.call(false) == 0 and sent.is_empty(), "코드로 들어가면 연결 걷음")
-	menu._create()
-	menu._practice()
-	check(call_created.call(false) == 0 and sent.is_empty(), "연습으로 들어가도 연결 걷음")
-	menu.free()
-	if keep_pref == null:
-		Prefs._load().erase("roundEvents")
-	else:
-		Prefs._load()["roundEvents"] = keep_pref
-	if keep_items == null:
-		Prefs._load().erase("fieldItems")
-	else:
-		Prefs._load()["fieldItems"] = keep_items
-	Store.state = keep_state

@@ -1,22 +1,17 @@
-# 화면 전환 슬래시 (JS #wipe, main.js playWipe): 기울어진 띠가 화면을 긋고 지나감. 띠 시간표는 ui_calc.wipe_plan (JS shared/wipe.js 그대로).
-# short (메뉴↔방·결과→대기실) = 테마 빛 색 줄 + 어두운 본 띠, big (판 시작·결과 등장) = 노랑·주황 줄 + 남색 본 띠. 그래픽 낮춤·움직임 줄이기 = 페이드.
-# covered 신호 = 띠가 화면을 다 덮은 순간 (그때 뒤 화면을 바꿈)
+# 화면 전환 (만화 칸 가르기): 사선으로 잘린 세로 칸들이 위아래에서 엇갈려 들어와 화면을 덮고 (covered — 그때 뒤 화면을 바꿈), 반대쪽으로 빠져나감.
+# 시간표 (칸이 덮는 순간·끝) 는 ui_calc.wipe_plan 그대로, 칸 수·색은 paper_config WIPE. 그래픽 낮춤·움직임 줄이기 = 먹 페이드
 extends Control
 
-const C := preload("res://core/config.gd")
-const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
 const U := preload("res://ui/ui_calc.gd")
+const Box := preload("res://ui/paper_box.gd")
 
 signal covered
-
-const SKEW_DEG := 18.0 # CSS skewX(-18deg)
-const BAND_W := 210.0 # 띠 폭 (vw)
-const TOP := -12.0 # 띠 위·아래 (vh)
-const BOTTOM := 112.0
 
 var plan = null
 var t0 := 0.0
 var fired := false
+var hold_at := -1.0 # 확인용 (자동 조종 --ui-open wipe): 이 시각 (ms) 에 멈춰 둠
 
 
 func _ready() -> void:
@@ -36,6 +31,10 @@ func play(kind, reduced: bool) -> bool:
 	return true
 
 
+func _t() -> float:
+	return hold_at if hold_at >= 0.0 else Time.get_ticks_msec() - t0
+
+
 func busy() -> bool:
 	return plan != null
 
@@ -43,7 +42,7 @@ func busy() -> bool:
 func _process(_d: float) -> void:
 	if plan == null:
 		return
-	var t := Time.get_ticks_msec() - t0
+	var t := _t()
 	if not fired and t >= plan.coverMs:
 		fired = true
 		covered.emit()
@@ -54,50 +53,40 @@ func _process(_d: float) -> void:
 	queue_redraw()
 
 
-# 띠 색 칸: [시작 %, 끝 %, 색] (CSS linear-gradient 90deg 그대로, 오른쪽 = 앞)
-func _segments(i: int, last: bool) -> Array:
-	var short: bool = plan.kind == "short"
-	var a := S.g() if short else S.ACCENT
-	var b := S.g2() if short else S.HOT
-	if last:
-		var dark := Color("0b0616") if short else S.PANEL2
-		var mid := Color("1b1030") if short else S.PANEL
-		# JS: dark 2–30% → (그라데이션) mid 70% → (그라데이션) dark 97.6% — 그라데이션 구간은 칸을 잘게 나눠 칠함
-		var segs := [[0.0, 0.8, b], [0.8, 2.0, Color.WHITE if short else S.ACCENT], [2.0, 30.0, dark]]
-		for j in 8:
-			segs.append([30.0 + 5.0 * j, 30.0 + 5.0 * (j + 1), dark.lerp(mid, (j + 0.5) / 8.0)])
-		for j in 8:
-			segs.append([70.0 + 3.45 * j, 70.0 + 3.45 * (j + 1), mid.lerp(dark, (j + 0.5) / 8.0)])
-		segs.append([97.6, 100.0, a])
-		return segs
-	if i == 0:
-		return [[86.0, 97.0, a], [97.0, 100.0, Color.WHITE if short else Color("fff3b0")]]
-	return [[91.0, 100.0, b]]
+# 칸 i 의 세로 자리 (화면 높이 배): 0 = 덮음, −1·1 = 화면 밖. 덮을 땐 빠르게 붙고, hold 뒤 반대쪽으로 빠짐
+static func shift(i: int, t: float, cover_ms: float, ms: float, hold: float) -> float:
+	var side := -1.0 if i % 2 == 0 else 1.0
+	if t <= cover_ms:
+		var u := clampf(t / cover_ms, 0.0, 1.0)
+		return side * pow(1.0 - u, 3.0)
+	var out0 := cover_ms + hold
+	return -side * pow(clampf((t - out0) / maxf(ms - out0, 1.0), 0.0, 1.0), 2.4)
+
+
+# 칸 i 의 네 꼭짓점 (사선, 화면 밖까지 넉넉히). 칸끼리 흰 틈은 바탕 (PAPER) 이 보임
+static func panel(i: int, n: int, vp: Vector2, y: float) -> PackedVector2Array:
+	var lean := vp.y * P.WIPE_SLANT
+	var w := (vp.x + lean) / n
+	var g := P.WIPE_GUTTER * 0.5
+	var a := i * w + (g if i > 0 else -vp.x)
+	var b := (i + 1) * w - (g if i < n - 1 else -vp.x)
+	var dy := y * (vp.y + P.WIPE_INK * 4.0)
+	return PackedVector2Array([Vector2(a, dy - P.WIPE_INK), Vector2(b, dy - P.WIPE_INK), Vector2(b - lean, vp.y + dy + P.WIPE_INK), Vector2(a - lean, vp.y + dy + P.WIPE_INK)])
 
 
 func _draw() -> void:
 	if plan == null:
 		return
 	var vp := get_viewport_rect().size
-	var vw := vp.x / 100.0
-	var vh := vp.y / 100.0
-	var t := Time.get_ticks_msec() - t0
+	var t := _t()
 	if plan.fade:
-		draw_rect(Rect2(Vector2.ZERO, vp), S.alpha(S.INK, U.fade_alpha(t, plan.ms))) # JS easing ease-out
+		draw_rect(Rect2(Vector2.ZERO, vp), Color(P.INK, U.fade_alpha(t, plan.ms)))
 		return
-	var k := tan(deg_to_rad(SKEW_DEG))
-	var y0 := TOP * vh
-	var y1 := BOTTOM * vh
-	var cy := (y0 + y1) / 2.0
-	var bands: Array = plan.bands
-	for i in bands.size():
-		var x0: float = U.band_x_eased(bands[i], t) * vw # JS WAAPI cubic-bezier(.6,0,.3,1) — 예전엔 직선이라 띠가 고른 빠르기로 지나감
-		for seg in _segments(i, i == bands.size() - 1):
-			var l: float = x0 + seg[0] / 100.0 * BAND_W * vw
-			var r: float = x0 + seg[1] / 100.0 * BAND_W * vw
-			# skewX(-18deg) 가운데 기준: 위는 오른쪽으로, 아래는 왼쪽으로
-			var pts := PackedVector2Array([
-				Vector2(l + k * (cy - y0), y0), Vector2(r + k * (cy - y0), y0),
-				Vector2(r - k * (y1 - cy), y1), Vector2(l - k * (y1 - cy), y1),
-			])
-			draw_colored_polygon(pts, seg[2])
+	var spec: Array = P.WIPE[plan.kind]
+	var n: int = spec[0]
+	var hold: float = plan.ms * U.C.UI_WIPE[plan.kind].hold
+	if t >= plan.coverMs and t <= plan.coverMs + hold: # 다 덮은 동안 칸 사이 흰 틈
+		draw_rect(Rect2(Vector2.ZERO, vp), P.PAPER)
+	for i in n:
+		var q := panel(i, n, vp, shift(i, t, plan.coverMs, plan.ms, hold))
+		Box.poly(get_canvas_item(), q, spec[1][i], P.INK, P.WIPE_INK)

@@ -110,26 +110,25 @@ static func run(tree: SceneTree) -> void:
 	_check(keys_btn.is_hovered(), "'조작법' 위 hover")
 	if bk != null:
 		_check(int(bk.renders) > r0, "hover 하면 다시 그림 (%d → %d)" % [r0, int(bk.renders)])
-	# 클릭: '조작법' → 조작법 글 보임
-	var was: bool = lobby.keys_text.visible
+	# 덮는 종이: '조작법' 클릭 → 열림, 종이를 누르면 닫힘. '기술 설명' (산 칸 — 굽지 않음) 도 같고, 다른 곳을 눌러도 닫힘
 	await click(tree, keys_btn)
-	_check(lobby.keys_text.visible != was, "'조작법' 클릭 → 조작법 글 %s" % ("숨김" if was else "보임"))
-	await click(tree, keys_btn)
-	_check(lobby.keys_text.visible == was, "'조작법' 다시 클릭 → 처음대로")
-	# 큰 캐릭터 (산 칸 — 굽지 않음) 클릭 → 스킬 카드
-	# W35: 큰 캐릭터 중앙 클릭 → 열림, 카드를 다시 누르면 닫힘, 열려 있을 때 다른 곳 (이름 칸 쪽) 을 누르면 닫힘
-	await click(tree, lobby.stage_box)
-	_check(lobby.skill_card.visible, "큰 캐릭터 중앙 클릭 → 스킬 카드")
-	await click(tree, lobby.skill_card)
-	_check(not lobby.skill_card.visible, "열린 스킬 카드를 다시 누르면 닫힘")
-	await click(tree, lobby.stage_box)
-	await click(tree, lobby.name_edit)
-	_check(not lobby.skill_card.visible, "스킬 카드가 열려 있을 때 다른 곳을 누르면 닫힘")
+	_check(lobby.help_card.visible, "'조작법' 클릭 → 조작법 종이")
+	await click(tree, lobby.help_card)
+	_check(not lobby.help_card.visible, "종이를 누르면 닫힘")
 	await click(tree, lobby.skill_btn)
-	_check(lobby.skill_card.visible, "'스킬 보기' (산 칸) 클릭 → 스킬 카드")
-	for b in lobby.skill_card.find_children("*", "Button", true, false): # 카드 '닫기'
-		await click(tree, b)
-	_check(not lobby.skill_card.visible, "스킬 카드 닫기")
+	_check(lobby.skill_card.visible, "'기술 설명' 클릭 → 기술 종이")
+	await click(tree, lobby.name_edit)
+	_check(not lobby.skill_card.visible, "열려 있을 때 다른 곳을 누르면 닫힘")
+	# 캐릭터 칸: 안 고른 칸 클릭 → 서버에 setChar, '준비 중' 은 아무것도 안 보냄
+	var sent: Array = []
+	var keep_send: Callable = lobby.send_room
+	lobby.send_room = func(m: Dictionary): sent.append(m)
+	await click(tree, lobby.card_btns.builder)
+	_check(sent.is_empty(), "'준비 중' 칸 클릭 → 안 보냄 %s" % str(sent))
+	var other: String = "tank" if lobby.picked == "ninja" else "ninja"
+	await click(tree, lobby.card_btns[other])
+	_check(sent == [{"type": "setChar", "char": other}], "캐릭터 칸 클릭 → %s" % str(sent))
+	lobby.send_room = keep_send
 	# 글자 칸: 클릭 → 초점, 글자 넣기
 	await click(tree, lobby.name_edit)
 	_check(lobby.name_edit.has_focus(), "이름 칸 클릭 → 초점")
@@ -141,29 +140,7 @@ static func run(tree: SceneTree) -> void:
 	await key(tree, KEY_BACKSPACE)
 	lobby.name_edit.release_focus()
 	await _frames(tree)
-	# 고르기 목록 (방장만 보임): 클릭 → 팝업
-	if lobby.mode_sel.is_visible_in_tree():
-		await click(tree, lobby.mode_sel)
-		var pop: PopupMenu = lobby.mode_sel.get_popup()
-		_check(pop.visible, "모드 고르기 클릭 → 목록")
-		pop.hide()
-		await _frames(tree)
-	# 스크롤 (판이 넘칠 때만 — 작은 창)
-	var sb: ScrollBar = lobby.scroll.get_v_scroll_bar()
-	if sb.max_value > lobby.scroll.size.y + 1.0:
-		lobby.scroll.scroll_vertical = 0
-		await _frames(tree)
-		var v0: int = lobby.scroll.scroll_vertical
-		await wheel(tree, lobby.scroll)
-		_check(lobby.scroll.scroll_vertical > v0, "판 휠 (scroll, %d → %d)" % [v0, lobby.scroll.scroll_vertical])
-		lobby.scroll.scroll_vertical = 0
-		await _frames(tree)
-	# 플레이어 관리 판 (방장): 팀전 체크 칸 위치에 hover
-	if ui.host_players.is_visible_in_tree():
-		var cb: Array = ui.host_players.find_children("*", "CheckBox", true, false)
-		if not cb.is_empty():
-			await _move(tree, (cb[0] as Control).get_global_rect().get_center())
-			_check((cb[0] as BaseButton).is_hovered(), "플레이어 관리 '팀전' hover")
+	_check(tree.root.get_visible_rect().encloses(lobby.start_btn.get_global_rect()) or not lobby.start_btn.visible, "시작 버튼이 화면 안")
 	# 설정 창: 대기실 '설정' → 창 → '닫기' 류 버튼으로 닫힘
 	var set_btn: Button = null
 	for b in lobby.find_children("*", "Button", true, false):
@@ -171,13 +148,11 @@ static func run(tree: SceneTree) -> void:
 			set_btn = b
 	await click(tree, set_btn)
 	_check(ui.settings.visible, "대기실 '설정' 클릭 → 설정 창")
-	var chk := (ui.settings as Node).find_children("*", "CheckBox", true, false).filter(func(c): return (c as Control).is_visible_in_tree())
-	if not chk.is_empty():
-		var c0: CheckBox = chk[0]
-		var p0 := c0.button_pressed
-		await click(tree, c0)
-		_check(c0.button_pressed != p0, "설정 창 체크 칸 클릭 (%s)" % c0.text)
-		await click(tree, c0)
+	var tg: Button = ui.settings.checks.shadows
+	var was := tg.text
+	await click(tree, tg)
+	_check(tg.text != was, "설정 켬/끔 버튼 클릭 ('%s' → '%s')" % [was, tg.text])
+	await click(tree, tg)
 	var close: Button = null
 	for b in (ui.settings as Node).find_children("*", "Button", true, false):
 		if (b as Button).text in ["닫기", "닫기 (Esc)", "확인"] and (b as Control).is_visible_in_tree():

@@ -1,12 +1,12 @@
-# 튜토리얼 화면 (G6, client/tutorial-ui.js 자리): 처음 켜면 묻기 → 캐릭터 고르기 → 튜토리얼 방 (판 중 진행 띠) → 끝 (봇 3명과 한 판 / 메뉴로).
-# 단계 판정·지형은 서버 (server/tutorial.js), 띠 문구는 tutorial_calc.gd 로 지금 키 설정 이름을 넣어 만듦. 다 했거나 건너뛰면 Prefs tutorial = done·skipped
-# 여는 곳: 메뉴·설정의 '튜토리얼' (View.open_panel "tutorial"). main.gd 가 붙임
+# 튜토리얼 화면 (G6, client/tutorial-ui.js 자리): 캐릭터 고르기 → 튜토리얼 방 (판 중 진행 띠) → 끝 (봇 3명과 한 판 / 메뉴로).
+# 단계 판정·지형은 서버 (server/tutorial.js), 띠 문구는 tutorial_calc.gd 로 지금 키 설정 이름을 넣어 만듦. 다 하면 Prefs tutorial = done
+# 화면에서 여는 버튼·처음 묻기는 없앰 (2026-12-23 — 캐릭터 4명이 다 들어온 뒤 다시 만듦). View.open_panel "tutorial" 과 --auto tutorial 로만 열림. main.gd 가 붙임
 extends CanvasLayer
-const Opts := preload("res://core/opts.gd")
 
 const C := preload("res://core/config.gd")
 const Keys := preload("res://core/keys.gd")
 const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 const TC := preload("res://ui/tutorial_calc.gd")
 const Portrait := preload("res://ui/portrait.gd")
@@ -14,7 +14,7 @@ const Coords := preload("res://core/coords.gd")
 const Menu := preload("res://ui/menu.gd") # OFFLINE_TEXT (메뉴와 같은 글)
 
 var modal := PanelContainer.new()
-var panes := {} # ask·pick·done -> VBoxContainer
+var panes := {} # pick·done -> VBoxContainer
 var pane_name := ""
 var chars_box := HBoxContainer.new()
 var char_btns := {}
@@ -30,7 +30,6 @@ var note: Label # 창 아래 알림 (연결 없이 눌렀을 때 — 메뉴 msg 
 var chosen: String = C.CHAR_DEFAULT
 var shown_key := ""
 var done_shown := false
-var ask_pending := false
 var quick_pending := false # '봇 3명과 한 판': 새 방이 열리면 봇을 넣고 바로 시작
 
 
@@ -42,23 +41,17 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	modal.add_theme_stylebox_override("panel", S.pane())
+	modal.add_theme_stylebox_override("panel", S.paper("pane", 61, P.BIG).pad(24, 18))
 	modal.custom_minimum_size = Vector2(560, 0)
 	center.add_child(modal)
 	var stack := VBoxContainer.new()
 	modal.add_child(stack)
-	# 묻기
-	var ask := _pane("ask", stack, "처음이에요?")
-	ask.add_child(_text("혼자 섬에서 직접 해 보는 튜토리얼 (3~5분)", 16, S.TEXT))
-	ask.add_child(_text("이동·점프·대시 → 밀어서 떨어뜨리기·치명타 → 스킬·필살기·아이템 → 블록 피하고 용암 위로", 13))
-	ask.add_child(_btns([["건너뛰기", _skip_all, "ghost"], ["튜토리얼 하기", func(): show_pane("pick"), "go"]]))
 	# 캐릭터 고르기
 	var pick := _pane("pick", stack, "캐릭터 고르기")
-	pick.add_child(_text("스킬 단계는 고른 캐릭터로 해 봄 (대기실에서 언제든 바꿈)", 13))
 	chars_box.add_theme_constant_override("separation", 6)
 	pick.add_child(chars_box)
 	for ch in C.FIGURE_CHARS:
-		var b := S.button(str(C.CHAR_NAMES[ch]), choose.bind(ch), "ghost", 14)
+		var b := S.button(str(C.CHAR_NAMES[ch]), choose.bind(ch), "ghost", P.FS_S)
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(62, 96)
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -66,17 +59,16 @@ func _ready() -> void:
 		b.expand_icon = true
 		chars_box.add_child(b)
 		char_btns[ch] = b
-	intro = _text("", 14, S.TEXT)
+	intro = _text("")
 	pick.add_child(intro)
-	pick.add_child(_btns([["뒤로", func(): show_pane("ask"), "ghost"], ["시작", start, "go"]]))
+	pick.add_child(_btns([["뒤로", close, "ghost"], ["시작", start, "go"]]))
 	# 끝
 	var done := _pane("done", stack, "튜토리얼 끝!")
 	done_title = done.get_child(0)
-	done_sum = _text("", 16, S.TEXT, true)
+	done_sum = _text("", P.FS_M, P.INK, true)
 	done.add_child(done_sum)
-	done.add_child(_text("이제 진짜 판: 블록이 떨어지고, 밀고, 살아남기", 13))
 	done.add_child(_btns([["메뉴로", _to_menu, "ghost"], ["봇 3명과 한 판", _quick_match, "go"]]))
-	note = _text("", 14, S.TEXT)
+	note = _text("", P.FS_BODY, P.RED)
 	stack.add_child(note)
 	modal.visible = false
 	# 진행 띠 (위 가운데)
@@ -85,28 +77,27 @@ func _ready() -> void:
 	top.position.y = 58
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)
-	band.add_theme_constant_override("separation", -12) # JS .prog margin-right -12 · .ok margin-left -12 (사선끼리 겹침)
+	band.add_theme_constant_override("separation", -6) # 말칸끼리 조금 겹침
 	top.add_child(band)
-	prog = _chip("", Color("ffe98a").lerp(Color("ffc21e"), 0.5), Color("171b2c"), [16, 18]) # JS #ffe98a→#ffc21e, padding 9 18 9 16
+	prog = _chip("", "go", 63)
 	band.add_child(prog.get_parent())
 	var tp := PanelContainer.new()
-	var tb := _box(Color("1b2448"), [26, 26]) # JS .txt padding 9 26
-	tp.add_theme_stylebox_override("panel", tb)
+	tp.add_theme_stylebox_override("panel", S.paper("pane", 65, P.SMALL).pad(20, 8))
 	txt.bbcode_enabled = true
 	txt.fit_content = true
 	txt.scroll_active = false
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	txt.add_theme_font_size_override("normal_font_size", 19)
-	txt.add_theme_color_override("default_color", S.TEXT)
+	txt.add_theme_color_override("default_color", P.INK)
 	txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tp.add_child(txt)
 	band.add_child(tp)
-	ok_lab = _chip("해냄!", Color("5ef09a").lerp(Color("1fa85a"), 0.5), Color("062611"), [20, 20])
+	ok_lab = _chip("해냄!", "mine", 67)
 	band.add_child(ok_lab.get_parent())
-	var gap := Control.new() # JS #tut-skip-step margin-left 8 (+ 겹침 12 되돌림)
-	gap.custom_minimum_size.x = 20
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 16
 	band.add_child(gap)
-	var skip := S.button("", func(): Store.send_room({"type": "tutorialSkip"}), "ghost", 13)
+	var skip := S.button("", func(): Store.send_room({"type": "tutorialSkip"}), "ghost", P.FS_S)
 	skip.name = "SkipStep"
 	skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	band.add_child(skip)
@@ -119,23 +110,19 @@ func _ready() -> void:
 	Store.joined.connect(_on_joined)
 	Store.state_changed.connect(func(st, _prev): update(st))
 	Store.game_event.connect(_on_event)
-	# 처음 켠 사람 (아직 안 물어봄): 메뉴에서 묻기. 자동 조종·방 주소로 들어오면 안 물음
-	var args := Opts.args()
-	if Prefs.get_value("tutorial") == null and not args.has("--auto") and not args.has("--room"):
-		ask_pending = true # 타이틀이 끝나 메뉴가 보이면 (View.title_on 이 꺼지면) 물음 (JS startTitle onDone → tut.ask)
 
 
 func _pane(name: String, parent: Control, title: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	v.add_child(S.glow_label(title, 30, Color.WHITE, 5))
+	v.add_child(S.title(title, P.FS_XL))
 	parent.add_child(v)
 	panes[name] = v
 	return v
 
 
-func _text(t: String, size := 14, color := S.DIM, disp := false) -> Label:
-	var l := S.label(t, size, color) if disp else S.body_label(t, size, color) # JS #tutorial .box system-ui (#tut-sum 만 disp)
+func _text(t: String, size := P.FS_BODY, color := P.INK, disp := false) -> Label:
+	var l := S.title(t, size, color) if disp else S.note(t, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 520
 	return l
@@ -146,31 +133,15 @@ func _btns(list: Array) -> HBoxContainer:
 	h.alignment = BoxContainer.ALIGNMENT_END
 	h.add_theme_constant_override("separation", 10)
 	for it in list:
-		h.add_child(S.button(it[0], it[1], it[2], 16))
+		h.add_child(S.button(it[0], it[1], it[2], P.FS_S))
 	return h
 
 
-# 띠 칸: JS clip-path polygon(12px 0, 100% 0, calc(100% − 12px) 100%, 0 100%) = 다른 HUD 칸과 같은 '/' 사선 12px (높이 ~42 → 0.29) + 그림자 0 5px 0 (.45).
-# 예전엔 -SKEW 라 튜토리얼 띠만 반대로 기울었음
-func _box(c: Color, lr := [18, 18]) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = c
-	s.content_margin_left = lr[0]
-	s.content_margin_right = lr[1]
-	s.content_margin_top = 9
-	s.content_margin_bottom = 9
-	s.skew = Vector2(0.29, 0)
-	s.anti_aliasing = true
-	s.shadow_color = Color(0, 0, 0, 0.45)
-	s.shadow_size = 1
-	s.shadow_offset = Vector2(0, 5)
-	return s
-
-
-func _chip(t: String, bg: Color, fg: Color, lr := [18, 18]) -> Label:
+# 진행 띠 칸 (말칸 + 제목 글)
+func _chip(t: String, kind: String, seed: int) -> Label:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(bg, lr))
-	var l := S.label(t, 19, fg)
+	p.add_theme_stylebox_override("panel", S.paper(kind, seed, P.SMALL).pad(16, 8))
+	var l := S.title(t, P.FS_S + 2)
 	p.add_child(l)
 	return l
 
@@ -231,12 +202,6 @@ func choose(ch: String) -> void:
 	intro.text = "%s — %s" % [C.CHAR_NAMES[chosen], C.CHAR_INTRO.get(chosen, "")]
 
 
-func _skip_all() -> void:
-	if Prefs.get_value("tutorial") != "done":
-		Prefs.set_value("tutorial", "skipped")
-	close()
-
-
 func start() -> void:
 	if _offline():
 		return
@@ -278,8 +243,6 @@ func _on_joined(_room, rejoined: bool) -> void:
 		for i in int(C.TUTORIAL_BOTS):
 			Store.send_room({"type": "addBot"})
 		Store.send_room({"type": "start"})
-	if pane_name == "ask":
-		close() # 묻는 동안 방에 들어감 (링크·재접속)
 
 
 func _key_name(id: String) -> String:
@@ -317,7 +280,7 @@ func update(st: Dictionary) -> void:
 	var plain := ""
 	for part in TC.step_parts(str(step.text), ch, _key_name, func(ids): return Keys.group_label(PlayerInput.binds, ids)):
 		var tx := str(part.text).replace("[", "[lb]")
-		bb += ("[color=#%s] %s [/color]" % [S.ACCENT.to_html(false), tx]) if part.key else tx # JS .k: 노랑, padding 0 3px
+		bb += ("[color=#%s] %s [/color]" % [P.RED.to_html(false), tx]) if part.key else tx
 		plain += (" %s " % part.text) if part.key else str(part.text)
 	txt.text = bb
 	# 폭: 글 한 줄 폭, 최대 640 (JS max-width) 이고 띠 전체가 화면 − 40 안 (JS #tut-band max-width calc(100vw − 40px))
@@ -336,10 +299,3 @@ func _on_event(e: Dictionary) -> void:
 		View.sound_cue.emit("ui", {"key": "clear"})
 	elif e.get("type") == "tutorialDone":
 		View.sound_cue.emit("ui", {"key": "win"})
-
-
-func _process(_dt: float) -> void:
-	if ask_pending and not View.title_on:
-		ask_pending = false
-		if not Store.in_room():
-			show_pane("ask")

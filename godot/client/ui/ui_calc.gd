@@ -5,6 +5,7 @@
 extends RefCounted
 
 const C := preload("res://core/config.gd")
+const P := preload("res://ui/paper_config.gd")
 
 
 # JS Math.round (반은 위로: -0.5 → -0, 0.5 → 1). 고도 round() 는 반을 0 에서 먼 쪽으로라 음수에서 다름
@@ -73,15 +74,14 @@ static func cause_text(cause, weapon) -> String:
 	return c + (" (%s)" % w if w != "" else "")
 
 
-# 핑 칸 색 (index.html #netPing[data-level]): 보통 = 흐린 글 + 어두운 칸, warn = 검정 글 + 노랑 (#ffe98a→#ffb400), bad = 흰 글 + 빨강 (#ff4426→#a81405).
-# 고도 칸은 한 색이라 그라데이션 가운데 색
+# 핑 칸 색: 보통 = 먹 글 + 종이, warn = 노랑, bad = 빨강 + 종이색 글
 static func net_look(level: String) -> Dictionary:
 	match level:
 		"warn":
-			return {"fg": Color("1a1300"), "bg": Color("ffe98a").lerp(Color("ffb400"), 0.5)}
+			return {"fg": P.INK, "bg": P.YELLOW}
 		"bad":
-			return {"fg": Color.WHITE, "bg": Color("ff4426").lerp(Color("a81405"), 0.5)}
-	return {"fg": Color("9fabcd"), "bg": Color8(8, 12, 26, 153)}
+			return {"fg": P.PAPER, "bg": P.RED}
+	return {"fg": P.INK, "bg": P.PAPER}
 
 
 # ---------- hud-layout.js ----------
@@ -114,32 +114,17 @@ const NET_RIGHT := 12.0
 const NET_TOP := 52.0
 const NET_PING_H := 19.0
 const NET_GAP := 3.0 # 핑 칸과 그 아래 판 (결과 판) 사이 띄움
-# 대기실 판 (lobby.gd _place, JS #center): 세로 가운데 + LOBBY_DROP, 판 최대 높이 = 화면 − LOBBY_VPAD (넘치면 판 안에서 스크롤),
-# 위 끝은 LOBBY_TOP_MIN 아래·아래 끝은 화면 − LOBBY_BOTTOM 위. 가장 긴 판의 위 끝 = LOBBY_VPAD / 2 + LOBBY_DROP = 74 → 핑 칸 (52~71) 아래
-const LOBBY_DROP := 28.0
-const LOBBY_VPAD := 92.0
-const LOBBY_TOP_MIN := 46.0
-const LOBBY_BOTTOM := 18.0
 const RESULTS_SCALE_MIN := 0.1 # 결과 판 줄임 배율 아래 끝 (0 으로 나누기·뒤집힘 막기)
 # 결과 판 위쪽 끝 (이보다 위로는 안 올라감) = 핑 칸 아래 끝 + 띄움 (74 — 대기실 판의 가장 높은 위 끝과 같음).
 # 예전 40 (위 점수 띠 아래) 은 칭호 줄로 길어진 판이 올라와 오른쪽 위 핑 칸을 판 모서리 안에 넣었음 (사이클 6 병합 리뷰 F3)
 const RESULTS_TOP := NET_TOP + NET_PING_H + NET_GAP
 const RESULTS_DROP := 22.0 # 결과 판: 세로 가운데에서 이만큼 아래
-# 방 옵션 표시: [키 (스냅샷·공개 목록 같음), 글, 켜도 안 먹는 모드]. 블록 마스터 판은 하늘 계단 (Game.Round.cs StartRound sky)·돌발 이벤트 (Game.Events.cs RoundEventsRun) 가 안 돎.
-# 필드 아이템 (Game.Items.cs FieldItemsRun) 은 모든 모드에서 나옴
-const ROOM_OPTS := [["skyStairs", "하늘 계단", ["master"]], ["hpMode", "체력전", []], ["roundEvents", "돌발 이벤트", ["master"]], ["fieldItems", "필드 아이템", []]]
-
-
 const STATUS_POS := Vector2(16, 12) # 접속 상태 글 (연결 중·끊김 — ui.gd status) 자리: 메뉴·대기실·결과는 왼쪽 위
 # 판 HUD 가 보일 때: 왼쪽, 판 시간 (hud.gd timer_label (14, 12) 글자 26 — 아래 끝 약 52) 아래. 예전 (16, 64) 은 위 가운데 튜토리얼 진행 띠
 # (tutorial_ui.gd band_top y 58)·블록 마스터 생존자 배너 (hud_extra top_box y 62) 와 겹쳤음 — 띠 폭이 글 길이 따라 화면 대부분까지 늘어 x 만 옮겨서는 못 피함 (사이클 5 리뷰 F3).
 # 한 줄 띠 (아래 끝 약 97) 는 이 자리가 그 아래지만, 문구가 두 줄로 접히면 (아래 끝 약 120) 여기까지 내려옴 → 띠도 피할 칸 (status_box_pos avoid) 으로 받아 그 아래로 내림
 const STATUS_POS_GAME := Vector2(16, 108)
-# 판 중 받침 (상태 글 뒤 어두운 반투명 판): top_box 는 배너·경고·토스트가 쌓이며 아래로 자라 드물게 겹칠 수 있음 — 겹쳐도 글이 읽히게.
-# 메뉴·대기실·결과는 받침 없음 (예전 모양)
-const STATUS_BACK := Color(0.03, 0.04, 0.09, 0.72)
 const STATUS_PAD := Vector2(8, 4) # 받침 안쪽 여백 (좌우, 위아래). 글은 그대로 status_pos 에 — 받침이 여백만큼 바깥으로
-const STATUS_RADIUS := 4 # 받침 모서리 둥글기
 # 가운데 위 알림 칸 (hud_extra top_box) 과 받침 사이 띄움: 칸 사각형을 이만큼 키워 (평행사변형 기울기로 삐져나온 몫 포함) 겹치면 그 아래로 이만큼 띄워 내림
 const STATUS_GAP := 6.0
 
@@ -200,11 +185,6 @@ static func _drop_below(pos: Vector2, size: Vector2, avoid: Array) -> Vector2:
 	return pos
 
 
-# 받침 색: 판 중엔 STATUS_BACK, 그 밖엔 투명
-static func status_back(in_game: bool) -> Color:
-	return STATUS_BACK if in_game else Color(0, 0, 0, 0)
-
-
 # 접속 표시 (ui.gd net_box) 왼쪽 위: 오른쪽 끝에서 NET_RIGHT, 위 NET_TOP. box_w = 표시 폭 (핑 칸·알림 칸 중 넓은 쪽)
 static func net_pos(view: Vector2, box_w: float) -> Vector2:
 	return Vector2(view.x - NET_RIGHT - box_w, NET_TOP)
@@ -215,15 +195,9 @@ static func net_ping_rect(view: Vector2, ping_w: float) -> Rect2:
 	return Rect2(view.x - NET_RIGHT - ping_w, NET_TOP, ping_w, NET_PING_H)
 
 
-# 대기실 판 안 스크롤 칸 높이 (lobby.gd _place): 내용 높이 그대로, 판 (스크롤 칸 + 판 위아래 여백 pad) 이 화면 − LOBBY_VPAD 를 넘으면 거기까지 (나머지는 판 안에서 스크롤)
-static func lobby_scroll_h(view_h: float, content_h: float, pad: float) -> float:
-	return minf(content_h, view_h - LOBBY_VPAD - pad)
-
-
-# 대기실 판 위 끝 y (lobby.gd _place): 세로 가운데 + LOBBY_DROP, [LOBBY_TOP_MIN, 화면 − 판 높이 − LOBBY_BOTTOM] 안. panel_h = 판 높이 (스크롤 칸 + 여백)
-static func lobby_y(view_h: float, panel_h: float) -> float:
-	var y := (view_h - panel_h) / 2.0 + LOBBY_DROP
-	return clampf(y, LOBBY_TOP_MIN, maxf(LOBBY_TOP_MIN, view_h - panel_h - LOBBY_BOTTOM))
+# 대기실에선 접속 표시가 왼쪽 아래 (오른쪽은 대기실 쪽이 다 씀)
+static func net_pos_lobby(view: Vector2, box_h: float) -> Vector2:
+	return Vector2(NET_RIGHT, view.y - NET_RIGHT - box_h)
 
 
 # 결과 판 자리 (results.gd _place): 오른쪽 끝에 붙이고 세로 가운데에서 RESULTS_DROP 만큼 아래 (위 점수 띠를 비킴).
@@ -238,17 +212,6 @@ static func results_place(view: Vector2, content: Vector2) -> Dictionary:
 	var h := content.y * s
 	var y := minf((view.y - h) / 2.0 + RESULTS_DROP, view.y - m - h) # 아래로 넘치면 올리고
 	return {"scale": s, "x": view.x - m - content.x * s, "y": maxf(y, RESULTS_TOP)} # 위는 핑 칸 아래까지만
-
-
-# 켠 방 옵션을 한 줄 꼬리로: " · 하늘 계단 · 체력전 · 돌발 이벤트 · 필드 아이템" (손님 대기실 줄·공개 방 목록). d = 스냅샷 또는 공개 목록 한 줄.
-# 방 모드 (d.mode) 에서 안 먹는 옵션은 켜져 있어도 뺌 (블록 마스터 방의 하늘 계단·돌발 이벤트). 모드가 없으면 켠 것 전부
-static func room_opts(d: Dictionary) -> String:
-	var mode := str(d.get("mode", ""))
-	var out := ""
-	for o in ROOM_OPTS:
-		if d.get(o[0], false) and not (o[2] as Array).has(mode):
-			out += " · %s" % o[1]
-	return out
 
 
 # 블록 마스터 반격 알림 한 줄 (서버 이벤트 masterStall {who, ms}): 보는 사람 자리마다 다른 글. n초 = ms 올림.
@@ -272,24 +235,6 @@ static func pickup_toast(e: Dictionary, me_id, names: Dictionary) -> String:
 	if item == "counter":
 		return ""
 	return "%s!" % str(names.get(item, item))
-
-
-# 내가 만든 방의 welcome 을 받았을 때 보낼 방 메시지 (menu.gd _on_created): 재접속이면 (rejoined) 없음, 아니면 create_defaults
-static func created_msgs(rejoined: bool, pref, st: Dictionary, pref_items = null) -> Array:
-	return [] if rejoined else create_defaults(pref, st, pref_items)
-
-
-# 메뉴에서 방을 만든 직후 보낼 방 옵션 메시지 목록 (menu.gd _create): 돌발 이벤트는 기본 켬, 필드 아이템은 기본 끔.
-# pref = 기억해 둔 체크 (ui_prefs roundEvents: 없으면 null = 켬, false 면 끈 채로), st = 지금 스냅샷 (비었으면 꺼짐으로 봄 — 서버 기본값).
-# pref_items = 기억해 둔 필드 아이템 체크 (ui_prefs fieldItems: 방장이 한 번 켰으면 true → 다음 방도 켬, 없거나 (null) false 면 끈 채로).
-# 이미 켜져 있으면 안 보냄. 모드는 안 봄 (블록 마스터 방도 켜 둠 — 모드를 바꾸면 그때부터 돎)
-static func create_defaults(pref, st: Dictionary, pref_items = null) -> Array:
-	var out := []
-	if not (pref is bool and not pref) and not st.get("roundEvents", false):
-		out.append({"type": "roundEvents", "on": true})
-	if pref_items is bool and pref_items and not st.get("fieldItems", false):
-		out.append({"type": "fieldItems", "on": true})
-	return out
 
 
 # ---------- hud-layout.js (이어서) ----------

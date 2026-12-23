@@ -62,44 +62,21 @@ func test_hud_layout() -> void:
 		expect(U.label_sizes(l[0]), l[1], "label_sizes(%s)" % str(l[0]))
 
 
-# 대기실 판 자리 (고도 판 전용, lobby.gd _place 가 쓰는 계산 — lobby_dock·lobby_scroll_h·lobby_y): 오른쪽에 붙고 세로 가운데 + LOBBY_DROP,
-# 내용이 길면 판 높이를 화면 − LOBBY_VPAD 로 묶고 판 안에서 스크롤. 960×540·1280×720 에서 판이 화면 안이고 오른쪽 위 핑 칸 (ui.gd net_box) 과 안 겹침.
-# (사이클 6 병합 리뷰 F4: 예전 '통째로 줄이기' 계산은 lobby.gd 가 안 부르는 죽은 코드라 그 테스트와 같이 지움)
-func test_lobby_panel_fits() -> void:
-	var m: float = U.C.HUD_CARD_MARGIN
-	# [화면, 내용 높이 (스크롤 칸 안), 판 위아래 여백 합 (작은 창 6 + 6, 큰 창 10 + 10 — lobby.gd _small_sizes), 판 안에서 스크롤하는지]
-	for row in [[Vector2(960, 540), 300.0, 12.0, false], [Vector2(960, 540), 436.0, 12.0, false], [Vector2(960, 540), 437.0, 12.0, true], [Vector2(960, 540), 660.0, 12.0, true],
-			[Vector2(1280, 720), 300.0, 20.0, false], [Vector2(1280, 720), 600.0, 20.0, false], [Vector2(1280, 720), 660.0, 20.0, true], [Vector2(1280, 720), 2000.0, 20.0, true],
-			[Vector2(1920, 1080), 660.0, 20.0, false]]:
-		var view: Vector2 = row[0]
-		var content_h: float = row[1]
-		var pad: float = row[2]
-		var dock := U.lobby_dock(view.x)
-		var sh := U.lobby_scroll_h(view.y, content_h, pad)
-		var h := sh + pad # 판 높이 = 스크롤 칸 + 여백
-		var y := U.lobby_y(view.y, h)
-		var rect := Rect2(dock.left, y, dock.w, h)
-		var tag := "화면 %s 내용 %s → 판 %s" % [str(view), str(content_h), str(rect)]
-		check((sh < content_h) == row[3], "스크롤 %s: %s" % [str(row[3]), tag])
-		check(sh <= content_h and h <= view.y - U.LOBBY_VPAD + 1e-6, "판 높이는 화면 − LOBBY_VPAD 까지: " + tag)
-		check(rect.position.x >= 0.0 and is_equal_approx(rect.end.x, view.x - m), "오른쪽 끝에 붙고 왼쪽도 화면 안: " + tag)
-		check(rect.position.y >= U.LOBBY_TOP_MIN - 1e-6 and rect.end.y <= view.y - U.LOBBY_BOTTOM + 1e-6, "위·아래 화면 안: " + tag)
-		for ping_w in [60.0, 84.0, 140.0]:
-			check(not rect.intersects(U.net_ping_rect(view, ping_w)), "핑 칸 (폭 %d) 과 안 겹침: %s" % [int(ping_w), tag])
-		if not row[3]: # 안 넘치면 세로 가운데 + LOBBY_DROP 그대로
-			check(is_equal_approx(y, (view.y - h) / 2.0 + U.LOBBY_DROP), "가운데 + LOBBY_DROP: " + tag)
-	# 실제 값: 960×540 에 긴 판 → 높이 540 − 92 = 448, 위 끝 (540 − 448) / 2 + 28 = 74, 아래 끝 522 (= 540 − 18)
-	var sh540 := U.lobby_scroll_h(540.0, 660.0, 12.0)
-	check(is_equal_approx(sh540, 436.0) and is_equal_approx(U.lobby_y(540.0, sh540 + 12.0), 74.0), "960×540 긴 판: 스크롤 칸 %s · 위 끝 %s" % [str(sh540), str(U.lobby_y(540.0, sh540 + 12.0))])
-	check(is_equal_approx(U.lobby_y(720.0, 628.0), 74.0) and is_equal_approx(U.lobby_y(720.0, 400.0), 188.0), "1280×720 위 끝: %s · %s" % [str(U.lobby_y(720.0, 628.0)), str(U.lobby_y(720.0, 400.0))])
-	# 화면보다 긴 판 (여백 계산이 틀려도) 은 위 끝 LOBBY_TOP_MIN 에서 멈춤 — 음수 자리로 안 올라감
-	check(is_equal_approx(U.lobby_y(540.0, 600.0), U.LOBBY_TOP_MIN), "너무 긴 판은 위 끝에: %s" % str(U.lobby_y(540.0, 600.0)))
+# 접속 표시 자리: 대기실에선 왼쪽 아래 (오른쪽은 대기실 쪽) — 세 크기에서 화면 안이고 대기실 쪽과 안 겹침
+func test_net_pos_lobby() -> void:
+	var l = load("res://ui/lobby.gd").new()
+	l._ready()
+	for view in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		l.layout(view)
+		var box := Rect2(U.net_pos_lobby(view, 50.0), Vector2(200, 50))
+		check(Rect2(Vector2.ZERO, view).encloses(box) and not box.intersects(Rect2(l.position, l.size)), "%s 핑·알림 %s" % [str(view), str(box)])
+	l.free()
 
 
 # 접속 상태 글 자리 (고도 판 전용, ui.gd status): 판 HUD 가 보이면 왼쪽, 판 시간 (hud.gd timer_label (14, 12) 글자 26 + 위아래 여백 3,
-# 아래 끝 약 52) 아래 + 어두운 반투명 받침 (사이클 5 리뷰 F3: 예전 (16, 64) 은 튜토리얼 띠·블록 마스터 배너 (top_box y 62) 와 겹쳤음).
+# 아래 끝 약 52) 아래 (사이클 5 리뷰 F3: 예전 (16, 64) 은 튜토리얼 띠·블록 마스터 배너 (top_box y 62) 와 겹쳤음).
 # 위 가운데 튜토리얼 진행 띠 (tutorial_ui.gd band_top y 58) 는 줄 수 따라 아래 끝이 달라져 (한 줄 약 97 · 두 줄 약 120 — 실제 글꼴로 잼) 고정 자리가 아니라
-# 피할 칸으로 받음 (사이클 6 병합 리뷰 F1: 두 줄 띠가 (16, 108) 의 상태 글을 덮었음). 그 밖 (메뉴·대기실·결과) 은 예전 자리 그대로, 받침 투명
+# 피할 칸으로 받음 (사이클 6 병합 리뷰 F1: 두 줄 띠가 (16, 108) 의 상태 글을 덮었음). 그 밖 (메뉴·대기실·결과) 은 왼쪽 위
 func test_status_pos() -> void:
 	const TIMER_BOTTOM := 52.0
 	const BAND_TOP := 58.0
@@ -120,8 +97,6 @@ func test_status_pos() -> void:
 	check(other == Vector2(16, 12), "메뉴·대기실은 예전 자리: %s" % str(other))
 	check(U.status_box_pos(false) == other - U.STATUS_PAD, "메뉴 받침도 글 자리에서 여백만큼 바깥 (글은 예전 자리)")
 	check(game.x == other.x, "왼쪽 끝은 같음")
-	check(U.status_back(true) == U.STATUS_BACK and U.STATUS_BACK.a >= 0.5 and U.STATUS_BACK.get_luminance() < 0.2, "판 중 받침은 어두운 반투명: %s" % str(U.STATUS_BACK))
-	check(U.status_back(false).a == 0.0, "판 밖은 받침 없음")
 
 
 # 판 중 받침이 가운데 위 알림 칸 (hud_extra top_box) 을 피함 (사이클 5 테스트 실패: 960 폭 블록 마스터 본인의 두 줄 배너 x 약 218~742,
@@ -259,39 +234,6 @@ func test_tutorial_avoid_rects() -> void:
 	t.band.visible = false
 	check(t.avoid_rects().is_empty(), "띠를 숨기면 다시 빈 배열")
 	t.free()
-
-
-# 방 옵션 꼬리 (손님 대기실 줄·공개 방 목록): 켠 것만, 순서 고정.
-# 서버가 보내는 모양: skyStairs 는 늘 true/false, hpMode 는 공개 목록에선 늘 true/false (Rooms.cs PublicList)·스냅샷에선 켰을 때만,
-# roundEvents 는 둘 다 켰을 때만 → 키가 없든 false 든 끔
-func test_room_opts() -> void:
-	check(U.room_opts({}) == "", "옵션 없음: '%s'" % U.room_opts({}))
-	check(U.room_opts({"skyStairs": false, "hpMode": false}) == "", "전부 끔")
-	check(U.room_opts({"skyStairs": true}) == " · 하늘 계단", "하늘 계단")
-	check(U.room_opts({"skyStairs": false, "hpMode": true}) == " · 체력전", "체력전")
-	check(U.room_opts({"roundEvents": true, "mode": "kills"}) == " · 돌발 이벤트", "돌발 이벤트")
-	check(U.room_opts({"roundEvents": true, "hpMode": true, "skyStairs": true}) == " · 하늘 계단 · 체력전 · 돌발 이벤트", "전부: '%s'" % U.room_opts({"roundEvents": true, "hpMode": true, "skyStairs": true}))
-	# 생존·킬 점수전은 셋 다 먹음
-	for mode in ["survival", "kills"]:
-		var all := U.room_opts({"mode": mode, "roundEvents": true, "hpMode": true, "skyStairs": true})
-		check(all == " · 하늘 계단 · 체력전 · 돌발 이벤트", "%s 전부: '%s'" % [mode, all])
-	# 블록 마스터 방: 하늘 계단·돌발 이벤트는 켜져 있어도 판에서 안 돎 (서버 StartRound sky · RoundEventsRun) → 안 붙임. 체력전은 먹음
-	var master := U.room_opts({"mode": "master", "roundEvents": true, "hpMode": true, "skyStairs": true})
-	check(master == " · 체력전", "마스터 전부 켬: '%s'" % master)
-	check(U.room_opts({"mode": "master", "roundEvents": true, "skyStairs": true}) == "", "마스터 하늘 계단 + 돌발 이벤트: '%s'" % U.room_opts({"mode": "master", "roundEvents": true, "skyStairs": true}))
-	check(U.room_opts({"mode": "master", "roundEvents": true, "skyStairs": false, "hpMode": false}) == "", "마스터 돌발 이벤트만")
-	# 필드 아이템: 켰을 때만 (스냅샷·공개 목록 둘 다 켰을 때만 키가 옴), 순서는 맨 끝. 블록 마스터 판에도 나오니 마스터 방에도 붙임
-	check(U.room_opts({"fieldItems": true}) == " · 필드 아이템", "필드 아이템: '%s'" % U.room_opts({"fieldItems": true}))
-	check(U.room_opts({"fieldItems": false}) == "", "필드 아이템 끔")
-	var every := U.room_opts({"mode": "kills", "fieldItems": true, "roundEvents": true, "hpMode": true, "skyStairs": true})
-	check(every == " · 하늘 계단 · 체력전 · 돌발 이벤트 · 필드 아이템", "넷 다: '%s'" % every)
-	var master_items := U.room_opts({"mode": "master", "fieldItems": true, "roundEvents": true, "skyStairs": true})
-	check(master_items == " · 필드 아이템", "마스터 방 필드 아이템: '%s'" % master_items)
-	check(U.ROOM_OPTS[-1][0] == "fieldItems" and (U.ROOM_OPTS[-1][2] as Array).is_empty(), "ROOM_OPTS 끝 = fieldItems, 안 먹는 모드 없음")
-	# 표의 안 먹는 모드는 실제 모드 id
-	for o in U.ROOM_OPTS:
-		for m in o[2]:
-			check(U.C.MODE_NAMES.has(m), "ROOM_OPTS %s: 모르는 모드 %s" % [o[0], m])
 
 
 func test_kills_hud() -> void:
@@ -704,12 +646,11 @@ func test_results_place() -> void:
 	check(is_equal_approx(big.y, (720.0 - 504.0) / 2.0 + U.RESULTS_DROP) and is_equal_approx(big.x, 1280.0 - m - 430.0), "1280×720: %s" % str(big))
 	# 960×540 에 504 짜리 (8명 + 칭호 3줄): 자리 540 - 74 - 12 = 454 → 454/504 배, 위 끝 (핑 칸 아래) 에 붙음
 	var small := U.results_place(Vector2(960, 540), Vector2(430, 504))
-	check(is_equal_approx(U.RESULTS_TOP, 74.0), "결과 판 위 끝 = 핑 칸 아래 끝 (52 + 19) + 띄움 3 = 대기실 판의 가장 높은 위 끝: %s" % str(U.RESULTS_TOP))
+	check(is_equal_approx(U.RESULTS_TOP, 74.0), "결과 판 위 끝 = 핑 칸 아래 끝 (52 + 19) + 띄움 3: %s" % str(U.RESULTS_TOP))
 	check(is_equal_approx(small.scale, 454.0 / 504.0) and is_equal_approx(small.y, U.RESULTS_TOP), "960×540: %s" % str(small))
 	# 사이클 6 병합 리뷰 F3: 칭호 3줄로 길어진 8명 판이 오른쪽 위 핑 칸 (ui.gd net_box — 오른쪽 12 · 위 52, 높이 19) 과 안 겹침.
 	# 예전 위 끝 40 은 960×540 에서 판이 y 41 까지 올라와 핑 칸이 판 오른쪽 위 모서리 안에 들어갔음. 긴 판·큰 화면에서도 같음
 	check(U.RESULTS_TOP >= U.NET_TOP + U.NET_PING_H, "위 끝이 핑 칸 아래 끝보다 아래: %s" % str(U.RESULTS_TOP))
-	check(is_equal_approx(U.RESULTS_TOP, U.lobby_y(540.0, 540.0 - U.LOBBY_VPAD)), "대기실 판의 가장 높은 위 끝과 같은 규칙: %s / %s" % [str(U.RESULTS_TOP), str(U.lobby_y(540.0, 540.0 - U.LOBBY_VPAD))])
 	for view in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
 		for content in [Vector2(430, 504), Vector2(430, 560), Vector2(470, 640), Vector2(470, 900)]:
 			var at := U.results_place(view, content)

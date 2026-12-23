@@ -1,14 +1,15 @@
-# 대기실 판 (JS #center, 판 사이): 오른쪽에 붙음 (폭 ui_calc.lobby_dock — 가운데 맵 미리보기 섬·사람이 보이게).
-# 위에서부터 상태 한 줄 → 캐릭터 고르기 (큰 캐릭터 + 3×3 카드, '스킬 보기') → 이름·색 → 시작 → '방 설정' 묶음 → 방 코드 줄 → 설정·조작법.
-# 큰 캐릭터·카드 초상은 G2 몸이 나오면 SubViewport (지금은 색 상자 + 이름). 방 메시지는 server/rooms.js 그대로 (Store.send_room)
-extends PanelContainer
+# 대기실 (판 사이): 화면 오른쪽 한 쪽. 위에서부터 방 코드 도장 + 도구 버튼 → 캐릭터 칸 (고른 칸이 크고 사이가 사선, 아래 얇은 두 칸은 '준비 중' 도장)
+# → 이름·색 → 봇·난이도·팀전 (방장) → 상황 해설 칸 + 시작. 모드·맵·체크 상자는 없음 (2026-12-23 재혁: 생존 매치 하나로).
+# 자리는 1280×720 기준 (paper_config LOBBY_*) × P.fit(화면), 컨테이너 없이 직접 놓음 (layout) → 스크롤 없음. 방 메시지는 Store.send_room
+extends Control
 
 const Gate := preload("res://core/entry_gate.gd")
 const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
+const Kit := preload("res://ui/paper_kit.gd")
 const Keys := preload("res://core/keys.gd")
 const Portrait := preload("res://ui/portrait.gd")
-const U := preload("res://ui/ui_calc.gd")
 const Coords := preload("res://core/coords.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 const R := preload("res://core/report.gd")
@@ -16,336 +17,420 @@ const R := preload("res://core/report.gd")
 signal open_settings
 
 const BOT_LEVEL_KO := {"easy": "쉬움", "normal": "보통", "hard": "어려움"}
-const TEAM_KO := {"red": "빨강", "blue": "파랑"}
+const COPIED_MS := 1400.0
+const HELP := [["이동", ["fwd", "left", "back", "right"]], ["점프 (공중에서 한 번 더)", ["jump"]], ["대시", ["dash"]], ["때리기", ["attack"]], ["기술", ["skill"]], ["필살기", ["ult"]], ["시점 바꾸기", ["view"]], ["이모트", ["emote"]]]
 
-var status: Label
-var hint: Label
-var stage: PanelContainer
-var stage_who: Label
-var stage_box: ColorRect
-var stage_img: TextureRect # 큰 캐릭터 초상 (256 온몸 — 그래픽 낮춤·헤드리스일 때)
-var stage_3d: Control # 큰 3D 캐릭터 (char_stage.gd)
-var cards: GridContainer
-var card_btns := {} # char id → Button ('random' 은 랜덤 칸)
+
+# 사선으로 잘린 칸: 클릭은 보이는 모양 안에서만 (옆 칸과 네모가 겹침)
+class Cell extends Button:
+	var box = null # paper_box
+
+	func _has_point(p: Vector2) -> bool:
+		return Geometry2D.is_point_in_polygon(p, box.corners(Rect2(Vector2.ZERO, size))) if box != null else Rect2(Vector2.ZERO, size).has_point(p)
+
+
+var send_room: Callable = func(m: Dictionary): Store.send_room(m) # 방 메시지 보내는 길 (테스트가 바꿔 끼워 무엇을 보내는지 봄)
+var code_stamp: Control
+var copy_btn: Button
+var public_btn: Button
+var tools: Array = [] # 도구 버튼 (줄마다 [버튼 …])
+var card_btns := {} # char id → Cell (고를 수 있는 것 + 준비 중)
+var arts := {} # char id → 초상 TextureRect
+var caps := {} # char id → 이름 Label (안 고른 칸·준비 중 칸)
+var stamps := {} # 준비 중 도장
+var stage_3d: Control # 고른 칸 안 도는 3D 몸 (char_stage.gd). 그래픽 낮춤이면 초상
+var cap_box: PanelContainer # 고른 캐릭터 이름 + 기술 이름
+var cap_name: Label
+var cap_skill: Label
+var skill_btn: Button
 var skill_card: PanelContainer
 var skill_text: RichTextLabel
+var help_card: PanelContainer
+var help_grid: GridContainer
 var name_edit: LineEdit
-var swatches: HBoxContainer
+var swatches: Control
+var swatch_btns: Array = []
+var team_note: Label
+var room_row: Control # 봇·난이도·팀전 (방장)
+var bot_minus: Button
+var bot_plus: Button
+var bot_count: Label
+var room_labels: Array = []
+var level_btns := {}
+var team_btn: Button
+var people_box: PanelContainer # 방장이 아닌 사람: 온 사람 이름
+var people: Label
+var note_box: PanelContainer
+var status: Label
 var start_btn: Button
-var settings_box: HFlowContainer
-var add_bot: Button
-var remove_bot: Button
-var mode_sel: OptionButton
-var level_sel: OptionButton
-var map_sel: OptionButton
-var sky_box: CheckBox
-var hp_box: CheckBox
-var events_box: CheckBox
-var items_box: CheckBox
-var mode_info: Label
-var map_info: Label # 방장 아닌 사람: 판 사이에 맵·모드 (JS #map-info)
-var team_note: Label # 팀전이면 색 칸 대신 '팀전은 팀 색' (JS #color-team-note)
-var code_label: Label
-var room_text: Label
-var public_btn: Button
-var keys_text: Label
-var scroll: ScrollContainer # JS #center max-height calc(100vh − 92px) · overflow-y auto
-var col: VBoxContainer
-var skill_btn: Button
-var room_link: Label # JS #room-link (11px, 작은 창이면 숨김)
-var settings_wrap: PanelContainer # '방 설정' 묶음 판 (JS #bot-btns: rgba(0,0,0,.28) + 안쪽 1px gc + 사선)
-var pane_box: StyleBoxFlat
-var small_was = null
-var picked_at := -100000.0 # 캐릭터 고른 시각 (ms) — 큰 캐릭터 도발·돎 (G2 몸이 오면)
-var rolling := false
+var k := 1.0
+var view_was := Vector2.ZERO
+var picked := "" # 고른 (화면에 크게 보이는) 캐릭터
+var my_col := Color.WHITE
+var cells_key := []
 var colors_key := ""
-var gaps := {} # 줄 사이 틈 (JS margin — 줄마다 다름): 이름 → [틈 Control, 1280 px, 작은 창 px]
-
-# 줄 사이 틈 [1280, 작은 창] — JS 대기실 요소 사각형 (Playwright getBoundingClientRect, 1280×720·960×540) 에서 잰 앞 줄 끝 → 다음 줄 위
-const GAP := {"hint": [4, 4], "pick": [7, 5], "name": [9, 4], "swatches": [3, 2], "team_note": [3, 2], "start": [12, 7], "settings": [12, 8],
-	"map_info": [5, 5], "mode_info": [5, 5], "room": [6, 6], "room_link": [0, 0], "keys": [6, 4], "keys_text": [4, 4]}
-const CARD := [Vector2(72, 63), Vector2(62, 49)] # JS .cc 폭 72 (작은 창 62), 높이 = padding 3+4 + 얼굴 42 (30) + 이름 12×1.2 (11×1.1)
-const ROW_BTN_PAD := [11, 3] # JS #bot-btns button · #room-row button: 13px, padding 3 11 (두 크기 같음)
-const KEYS_BTN_PAD := [12, 3] # JS #center .keys > button: 13px, padding 3 12
-const SET_PAD := [[12, 7], [10, 5]] # JS #bot-btns padding 7 12 (작은 창 5 10)
-const SELECT_EXTRA := 30 # JS select 폭 = 가장 긴 글 + padding 4·4 + 테두리 1·1 + 화살표 칸 ~20 (모드 89 = 글 59 + 30)
+var copied_at := -100000.0
 
 
 func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visibility_changed.connect(func():
 		if visible:
-			_place()
+			if is_inside_tree():
+				layout(get_viewport_rect().size)
 			if not S.reduced():
-				S.slide_in(self, 30.0)) # JS dock-in .22s (오른쪽 30px 에서)
-	pane_box = S.pane()
-	add_theme_stylebox_override("panel", pane_box)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	scroll = ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	col = VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0) # 줄 사이는 _gap (JS 줄마다 margin 이 다름)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(col)
+				S.slide_in(self, 30.0)
+		else:
+			_sheet(null))
+	code_stamp = S.stamp("----")
+	add_child(code_stamp)
+	copy_btn = _tool("링크 복사", _copy_link)
+	public_btn = _tool("공개로", func(): send_room.call({"type": "setPublic", "on": not Store.room.get("public", false)}))
+	tools = [[copy_btn, public_btn], [_tool("설정", func(): open_settings.emit()), _tool("조작법", func(): _sheet(null if help_card.visible else help_card)), _tool("나가기", func(): Store.leave(), "leave")]]
 
-	status = S.glow_label("", 18, Color.WHITE, 5)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(status)
-	hint = S.body_label("처음이면  WASD 이동 · Space 점프 (공중에서 한 번 더) · Shift 대시 · 좌클릭 밀기 · F 스킬 · R 필살기 — 밀어서 떨어뜨리기", 11, S.TEXT)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var hb := StyleBoxFlat.new() # JS #first-hint: rgba(0,0,0,.4) + 왼쪽 3px g + 사선, padding 4 14
-	hb.bg_color = Color(0, 0, 0, 0.4)
-	hb.border_width_left = 3
-	S.theme_border(hb)
-	hb.skew = Vector2(0.17, 0)
-	hb.content_margin_left = 14
-	hb.content_margin_right = 14
-	hb.content_margin_top = 4
-	hb.content_margin_bottom = 4
-	hint.add_theme_stylebox_override("normal", hb)
-	_add(hint, "hint")
-
-	# 캐릭터 고르기: 왼쪽 큰 캐릭터 (누르면 스킬 카드), 오른쪽 3×3 카드 (8명 + 랜덤)
-	var pick := HBoxContainer.new()
-	pick.add_theme_constant_override("separation", 10)
-	var pick_holder := MarginContainer.new() # 고르기 + 그 위를 덮는 스킬 카드 (JS #char-card position absolute inset 0)
-	pick_holder.add_child(pick)
-	_add(pick_holder, "pick")
-	stage = PanelContainer.new()
-	stage.custom_minimum_size = Vector2(130, 200)
-	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sbox := StyleBoxFlat.new()
-	sbox.bg_color = Color(1, 1, 1, 0.035)
-	S.theme_border(sbox, 0.22)
-	sbox.set_border_width_all(1)
-	sbox.skew = Vector2(0.045, 0) # JS --par 9px / 높이 200
-	stage.add_theme_stylebox_override("panel", sbox)
-	var sv := VBoxContainer.new()
-	stage.add_child(sv)
-	skill_btn = S.button("스킬 보기", func(): _toggle_card(), "ghost", 12) # JS #char-info-btn: 큰 캐릭터 왼쪽 위 6·6 에 겹침, padding 2 12
-	for stn in ["normal", "hover", "pressed", "focus"]:
-		var sb2: StyleBoxFlat = skill_btn.get_theme_stylebox(stn)
-		sb2.content_margin_left = 12
-		sb2.content_margin_right = 12
-		sb2.content_margin_top = 2
-		sb2.content_margin_bottom = 2
-	stage_box = ColorRect.new() # G2 몸 SubViewport 자리
-	stage_box.color = Color(0, 0, 0, 0) # 그리기 전엔 빈칸 (ColorRect 기본 흰색이 하얀 네모로 보이던 것)
-	stage_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stage_box.custom_minimum_size = Vector2(60, 120)
-	stage_box.mouse_filter = Control.MOUSE_FILTER_PASS # W35: 클릭을 삼키지 않고 stage 로 올려 스킬 카드를 엶 (예전 STOP 이 삼킴)
-	sv.add_child(stage_box)
-	var glow := S.radial_glow(Vector2(0.5, 0.88), 0.6, 0.42) # JS #char-stage 아래 둥근 빛 (g 42% → 투명 60%)
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage_box.add_child(glow)
-	stage_img = _tex_rect()
-	stage_box.add_child(stage_img)
+	for id in P.PLAYABLE + P.SOON:
+		_cell(id, P.SOON.has(id))
 	stage_3d = load("res://ui/char_stage.gd").new()
-	stage_3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stage_box.add_child(stage_3d)
-	stage_who = S.glow_label("", 22, Color.WHITE, 5)
-	stage_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sv.add_child(stage_who)
-	stage_box.add_child(skill_btn)
-	skill_btn.position = Vector2(6, 6)
-	stage.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.pressed:
-			_toggle_card())
-	pick.add_child(stage)
-	cards = GridContainer.new()
-	cards.columns = 3
-	cards.add_theme_constant_override("h_separation", 5)
-	cards.add_theme_constant_override("v_separation", 5)
-	pick.add_child(cards)
-	for c in C.CHARACTERS:
-		var id := str(c)
-		card_btns[id] = _card(C.CHAR_NAMES[id], func(): _choose(id))
-	card_btns["random"] = _card("아무나", _roll_random) # JS .cc.random: 얼굴 자리 '랜덤' 17px 빛 글자 + 사선 줄무늬, 이름 '아무나'
-	var rnd_face := S.glow_label("랜덤", 17, Color.WHITE, 3)
-	rnd_face.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rnd_face.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	rnd_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_btns.random.add_child(rnd_face)
-	card_btns.random.text = "" # 버튼 글은 세로 가운데라 '아무나' 는 아래에 따로
-	var rnd_nm := S.label("아무나", 12, Color("b9b0d2"))
-	rnd_nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rnd_nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_btns.random.add_child(rnd_nm)
-	rnd_face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	rnd_face.offset_top = 3
-	rnd_face.offset_bottom = -20
-	rnd_nm.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	rnd_nm.offset_top = -20
-	rnd_nm.offset_bottom = -2
+	stage_3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stage_3d)
+	cap_box = _panel("pane", 14, P.MID, 12, 4)
+	cap_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 0)
+	cap_name = S.title("", P.FS_XL)
+	cap_skill = S.note("")
+	cv.add_child(cap_name)
+	cv.add_child(cap_skill)
+	cap_box.add_child(cv)
+	add_child(cap_box)
+	skill_btn = S.button("기술 설명", func(): _sheet(null if skill_card.visible else skill_card), "ghost", P.FS_S)
+	add_child(skill_btn)
 
-	# 스킬 카드: 고르기 판 위를 덮음 (JS #char-card: 이름 22 · 소개 13 · [키 | 이름 / 설명] 표 · '닫기')
-	skill_card = PanelContainer.new()
-	var sc := S.pane(false)
-	sc.bg_color = Color8(18, 11, 33, 250)
-	sc.content_margin_left = 14
-	sc.content_margin_right = 14
-	sc.content_margin_top = 10
-	sc.content_margin_bottom = 10
-	skill_card.add_theme_stylebox_override("panel", sc)
-	skill_text = RichTextLabel.new()
-	skill_text.bbcode_enabled = true
-	skill_text.fit_content = false
-	skill_text.scroll_active = true
-	skill_text.add_theme_font_size_override("normal_font_size", 13)
-	S.body(skill_text) # JS #char-card .intro·.sk .d system-ui (이름·키·스킬 이름은 [font] 로 disp)
-	skill_text.add_theme_font_size_override("bold_font_size", 13)
-	skill_card.add_child(skill_text)
-	var close := S.button("닫기", func(): _toggle_card(false), "ghost", 12)
-	close.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close.size_flags_vertical = Control.SIZE_SHRINK_END
-	skill_card.add_child(close)
-	skill_card.visible = false
-	skill_card.gui_input.connect(func(e): # W35: 카드를 다시 누르면 닫힘 (글 스크롤은 휠이라 그대로)
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			_toggle_card(false))
-	pick_holder.add_child(skill_card)
-
-	# 이름 · 색
-	var name_row := HBoxContainer.new()
-	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_row.add_child(S.body_label("이름", 13, Color("a49cbc"))) # JS #color-row label system-ui
-	name_edit = S.line_edit("머리 위에 보임", 14, int(C.NAME_MAX_LEN))
-	name_edit.custom_minimum_size.x = 105 # JS #name-input 7.5em
-	for stn in ["normal", "focus"]: # JS #name-input padding 3 6 + 테두리 2 → 높이 26
-		var ne: StyleBoxFlat = name_edit.get_theme_stylebox(stn)
-		ne.content_margin_top = 5
-		ne.content_margin_bottom = 4
+	# 이름·색
+	name_edit = S.line_edit("이름", P.FS_M, int(C.NAME_MAX_LEN))
 	name_edit.text_submitted.connect(func(_t): _submit_name())
 	name_edit.focus_exited.connect(_submit_name)
-	name_row.add_child(name_edit)
-	_add(name_row, "name")
-	swatches = HBoxContainer.new()
-	swatches.alignment = BoxContainer.ALIGNMENT_CENTER
-	swatches.add_theme_constant_override("separation", 3)
-	_add(swatches, "swatches")
-	team_note = S.body_label("팀전은 팀 색", 12, Color("a49cbc"))
-	team_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	team_note.visible = false
-	_add(team_note, "team_note")
+	add_child(name_edit)
+	swatches = Control.new()
+	swatches.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(swatches)
+	for i in C.PLAYER_PALETTE.size():
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func():
+			Prefs.set_value("color", i)
+			send_room.call({"type": "setColor", "color": i}))
+		swatches.add_child(b)
+		swatch_btns.append(b)
+	team_note = S.title("팀전은 팀 색으로", P.FS_S)
+	team_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(team_note)
 
-	start_btn = S.button("시작 (Enter)", func(): Store.send_room({"type": "start"}), "go", 30) # JS #start-btn: 30px · 자간 6 · padding 10 0 · 폭 92% · 사선 18px
-	start_btn.custom_minimum_size.y = 56
-	start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	start_btn.add_theme_font_override("font", S.spaced(6))
-	for stn in ["normal", "hover", "pressed", "focus", "disabled"]:
-		(start_btn.get_theme_stylebox(stn) as StyleBoxFlat).skew = Vector2(0.32, 0)
-	_add(start_btn, "start")
+	# 봇·난이도·팀전
+	room_row = Panel.new()
+	room_row.add_theme_stylebox_override("panel", S.paper("pane", 33, P.SMALL))
+	room_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(room_row)
+	bot_minus = S.button("−", func(): send_room.call({"type": "removeBot"}), "ghost", P.FS_M)
+	bot_plus = S.button("+", func(): send_room.call({"type": "addBot"}), "ghost", P.FS_M)
+	bot_count = S.title("0", P.FS_L)
+	for id in BOT_LEVEL_KO:
+		level_btns[id] = S.button(BOT_LEVEL_KO[id], func(): send_room.call({"type": "botLevel", "level": id}), "ghost", P.FS_S)
+	team_btn = S.toggle(func(on): send_room.call({"type": "teamMode", "on": on}))
+	room_labels = [S.title("봇", P.FS_S), S.title("팀전", P.FS_S)]
+	for c in [room_labels[0], bot_minus, bot_count, bot_plus] + level_btns.values() + [room_labels[1], team_btn]:
+		room_row.add_child(c)
+	for l in room_labels + [bot_count]:
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	people = S.title("", P.FS_S)
+	people.clip_text = true
+	people.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	people_box = _panel("pane", 35, P.SMALL, 14, 4) # (글 칸은 넘치면 자르는데, 그러면 자기 테까지 잘려서 종이를 따로)
+	people_box.add_child(people)
+	add_child(people_box)
 
-	# 방 설정 (호스트): 작은 글씨 한 묶음 (JS #bot-btns: 판 + '방 설정' gl 13px 자간 1)
-	settings_wrap = PanelContainer.new()
-	var swb := StyleBoxFlat.new()
-	swb.bg_color = Color(0, 0, 0, 0.28)
-	swb.set_border_width_all(1)
-	S.theme_border(swb, 0.1)
-	swb.skew = Vector2(0.09, 0)
-	swb.content_margin_left = SET_PAD[0][0]
-	swb.content_margin_right = SET_PAD[0][0]
-	swb.content_margin_top = SET_PAD[0][1]
-	swb.content_margin_bottom = SET_PAD[0][1]
-	settings_wrap.add_theme_stylebox_override("panel", swb)
-	settings_box = HFlowContainer.new()
-	settings_box.alignment = FlowContainer.ALIGNMENT_CENTER
-	settings_box.add_theme_constant_override("h_separation", 8)
-	settings_box.add_theme_constant_override("v_separation", 5)
-	settings_wrap.add_child(settings_box)
-	var st_lab := S.label("방 설정", 13, Color.WHITE)
-	st_lab.add_theme_font_override("font", S.spaced(1))
-	settings_box.add_child(S.tint(st_lab))
-	add_bot = S.pad(S.button("봇 추가", func(): Store.send_room({"type": "addBot"}), "ghost", 13), ROW_BTN_PAD[0], ROW_BTN_PAD[1])
-	remove_bot = S.pad(S.button("봇 빼기", func(): Store.send_room({"type": "removeBot"}), "ghost", 13), ROW_BTN_PAD[0], ROW_BTN_PAD[1])
-	settings_box.add_child(add_bot)
-	settings_box.add_child(remove_bot)
-	mode_sel = _select("모드", ["survival", "master", "kills"], func(id): return C.MODE_NAMES[id], func(id): Store.send_room({"type": "setMode", "mode": id}))
-	level_sel = _select("봇", ["easy", "normal", "hard"], func(id): return BOT_LEVEL_KO[id], func(id): Store.send_room({"type": "botLevel", "level": id}))
-	map_sel = _select("맵", ["random"] + Array(C.MAP_IDS), func(id): return "무작위" if id == "random" else C.MAPS[id].name, func(id): Store.send_room({"type": "setMap", "map": id}))
-	sky_box = _check("하늘 계단", func(on): Store.send_room({"type": "skyStairs", "on": on}))
-	hp_box = _check("체력전", func(on): Store.send_room({"type": "hpMode", "on": on}))
-	events_box = _check("돌발 이벤트", func(on): # 고도 판 전용 (블록 폭우·돌풍·보급·저중력·빙판). 고른 값은 기억해 다음에 만드는 방에도 (menu.gd _create — 기억 없으면 켬)
-		Prefs.set_value("roundEvents", on)
-		Store.send_room({"type": "roundEvents", "on": on}))
-	items_box = _check("필드 아이템", func(on): # 고도 판 전용 (판마다 아이템 6종이 필드에 — 기본 끔). 고른 값은 기억해 다음에 만드는 방에도 (menu.gd _create — 기억 없으면 끔)
-		Prefs.set_value("fieldItems", on)
-		Store.send_room({"type": "fieldItems", "on": on}))
-	_add(settings_wrap, "settings")
-	map_info = S.body_label("", 13, Color("cdd5ee"))
-	map_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # 옵션이 여럿 붙어도 판 폭 안에서 줄바꿈
-	map_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	map_info.visible = false
-	_add(map_info, "map_info")
-	mode_info = S.body_label("", 12, Color("a49cbc"))
-	mode_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mode_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(mode_info, "mode_info")
+	note_box = _panel("note", 21, P.SMALL, 12, 6)
+	status = S.title("", P.FS_M)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note_box.add_child(status)
+	add_child(note_box)
+	start_btn = S.button("시작!", func(): send_room.call({"type": "start"}), "go", P.FS_XL)
+	add_child(start_btn)
 
-	# 방 코드 줄
-	var room_row := HFlowContainer.new()
-	room_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	room_row.add_theme_constant_override("h_separation", 6)
-	room_row.add_theme_constant_override("v_separation", 6) # JS #room-row gap 6 (줄 사이도)
-	room_row.add_child(S.body_label("방", 13, Color("a49cbc"))) # JS #room-row system-ui (방 코드만 disp)
-	code_label = S.glow_label("", 19, Color.WHITE, 4)
-	code_label.add_theme_font_override("font", S.spaced(3)) # JS #room-row .code letter-spacing 3px
-	room_row.add_child(code_label)
-	room_text = S.body_label("", 13, Color("a49cbc"))
-	room_row.add_child(room_text)
-	public_btn = S.pad(S.button("공개로", func(): Store.send_room({"type": "setPublic", "on": not Store.room.get("public", false)}), "ghost", 13), ROW_BTN_PAD[0], ROW_BTN_PAD[1])
-	room_row.add_child(public_btn)
-	room_row.add_child(S.pad(S.button("링크 복사", _copy_link, "ghost", 13), ROW_BTN_PAD[0], ROW_BTN_PAD[1]))
-	room_row.add_child(S.pad(S.button("방 나가기", func(): Store.leave(), "ghost", 13), ROW_BTN_PAD[0], ROW_BTN_PAD[1]))
-	_add(room_row, "room")
-	room_link = S.body_label("", 11, Color("7d7896"))
-	room_link.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	room_link.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_add(room_link, "room_link")
-
-	var keys_row := HBoxContainer.new()
-	keys_row.add_theme_constant_override("separation", 10) # JS .keys 버튼 사이 (설정 586+46 → 조작법 642)
-	keys_row.add_child(S.pad(S.button("설정", func(): open_settings.emit(), "ghost", 13), KEYS_BTN_PAD[0], KEYS_BTN_PAD[1]))
-	var keys_btn := S.pad(S.button("조작법", func(): keys_text.visible = not keys_text.visible, "ghost", 13), KEYS_BTN_PAD[0], KEYS_BTN_PAD[1])
-	keys_row.add_child(keys_btn)
-	keys_row.add_child(S.pad(S.button("성능 보고 복사", func(): R.request_copy(), "ghost", 13), KEYS_BTN_PAD[0], KEYS_BTN_PAD[1])) # W48 (F4 도 같음)
-	_add(keys_row, "keys")
-	keys_text = S.body_label("WASD 이동 · Space 점프 (공중에서 한 번 더) · Shift 대시 · F 스킬 · R 필살기 · 좌클릭 평타 · 우클릭 아이템 · Q/E 방향 · G 이모트 · V 시점 · H 조작법", 12, Color("cdd5ee"))
-	keys_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	keys_text.visible = false
-	_add(keys_text, "keys_text")
-
+	# 덮는 종이: 기술 설명 · 조작법
+	skill_card = _panel("pane", 41, P.BIG, 20, 14)
+	skill_text = RichTextLabel.new()
+	skill_text.bbcode_enabled = true
+	skill_text.add_theme_color_override("default_color", P.INK)
+	S.body(skill_text)
+	skill_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skill_card.add_child(skill_text)
+	help_card = _panel("pane", 43, P.BIG, 20, 14)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 8)
+	hv.add_child(S.title("조작법", P.FS_L))
+	help_grid = GridContainer.new()
+	help_grid.columns = 2
+	help_grid.add_theme_constant_override("h_separation", 24)
+	help_grid.add_theme_constant_override("v_separation", 4)
+	help_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hv.add_child(help_grid)
+	var rep := S.button("성능 보고 복사", func(): R.request_copy(), "ghost", P.FS_S) # F4 도 같음
+	rep.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hv.add_child(rep)
+	help_card.add_child(hv)
+	for c in [skill_card, help_card]:
+		c.visible = false
+		c.gui_input.connect(func(e): # 종이를 누르면 닫힘
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				_sheet(null))
+		add_child(c)
+	picked = P.CHAR_FALLBACK
+	layout(P.BASE)
 	Store.joined.connect(func(_r, _re): _on_joined())
 
 
-# 줄 하나 더함 + 그 위 틈 (JS margin-top). 줄이 숨으면 틈도 숨음
-func _add(c: Control, gap_key: String) -> void:
-	var sp := Control.new()
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sp.custom_minimum_size.y = GAP[gap_key][0]
-	col.add_child(sp)
-	col.add_child(c)
-	gaps[gap_key] = sp
-	sp.visible = c.visible
-	c.visibility_changed.connect(func(): sp.visible = c.visible)
+func _panel(kind: String, seed: int, scale: Array, h: float, v: float) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", S.paper(kind, seed, scale).pad(h, v))
+	return pc
 
 
-# W35: 카드가 열린 채 카드 밖 (이름 칸·시작 등) 을 누르면 닫음. 그 클릭은 막지 않고 그대로 통과
+func _tool(text: String, cb: Callable, kind := "ghost") -> Button:
+	var b := S.button(text, cb, kind, P.FS_S)
+	add_child(b)
+	return b
+
+
+func _cell(id: String, soon: bool) -> void:
+	var b := Cell.new()
+	b.box = S.paper("off" if soon else "pane", hash(id) % 97, P.MID)
+	b.box.ink = P.INK_SOFT if soon else P.INK
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, b.box)
+	b.focus_mode = Control.FOCUS_NONE
+	b.disabled = soon
+	b.pressed.connect(func(): _choose(id))
+	add_child(b)
+	card_btns[id] = b
+	if not soon:
+		var t := TextureRect.new()
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(t)
+		arts[id] = t
+	var l := S.title(C.CHAR_NAMES[id], P.FS_L, P.INK_SOFT if soon else P.INK)
+	if not soon: # 이름표 종이 (망점 위에 글을 바로 안 얹음)
+		l.add_theme_stylebox_override("normal", S.paper("pane", 17, P.SMALL).pad(12, 2))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
+	caps[id] = l
+	if soon:
+		var s := S.stamp("준비 중", P.BLUE)
+		s.back = P.GREY
+		b.add_child(s)
+		stamps[id] = s
+
+
+# ---------- 놓기 ----------
+
+# 화면 크기에 맞춰 쪽 자리·칸 자리 (오른쪽 끝, 세로 가운데). 테스트도 부름
+func layout(view: Vector2) -> void:
+	view_was = view
+	k = P.fit(view)
+	size = Vector2(P.LOBBY_W, P.LOBBY_H) * k
+	position = Vector2(view.x - size.x - P.LOBBY_RIGHT * k, maxf((view.y - size.y) * 0.5, 0.0)).round()
+	var r := P.at(P.LOBBY_CODE, k)
+	code_stamp.fs = P.fs(P.FS_XL, k)
+	code_stamp.position = r.position
+	r = P.at(P.LOBBY_TOOLS, k)
+	var gap := 8.0 * k
+	var bh := (r.size.y - gap) * 0.5
+	for y in tools.size():
+		var row: Array = tools[y]
+		var w: float = (r.size.x - gap * (row.size() - 1)) / row.size()
+		for x in row.size():
+			var b: Button = row[x]
+			b.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
+			S.pad(b, 4, 2)
+			b.position = r.position + Vector2(x * (w + gap), y * (bh + gap))
+			b.size = Vector2(w, bh)
+	_place_cells()
+	# 이름·색
+	r = P.at(P.LOBBY_ME, k)
+	name_edit.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
+	for st in ["normal", "focus", "read_only"]:
+		name_edit.get_theme_stylebox(st).pad(10 * k, 2 * k)
+	name_edit.position = r.position
+	name_edit.size = Vector2(176 * k, r.size.y)
+	swatches.position = r.position + Vector2(192 * k, 0)
+	swatches.size = Vector2(r.size.x - 192 * k, r.size.y)
+	team_note.position = swatches.position
+	team_note.size = swatches.size
+	team_note.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
+	colors_key = ""
+	# 방장 줄
+	r = P.at(P.LOBBY_ROOM, k)
+	room_row.position = r.position
+	room_row.size = r.size
+	people_box.position = r.position
+	people_box.size = r.size
+	people.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
+	var x := P.LOBBY_ROOM_PAD.x
+	var ry := P.LOBBY_ROOM_PAD.y
+	for it in [[room_labels[0], 26, P.FS_S], [bot_minus, 36, P.FS_M], [bot_count, 28, P.FS_L], [bot_plus, 36, P.FS_M], [null, 14, 0], [level_btns.easy, 60, P.FS_S], [level_btns.normal, 60, P.FS_S], [level_btns.hard, 72, P.FS_S], [null, 14, 0], [room_labels[1], 40, P.FS_S], [team_btn, 50, P.FS_S]]:
+		if it[0] != null:
+			var c: Control = it[0]
+			c.add_theme_font_size_override("font_size", P.fs(it[2], k))
+			S.pad(c, 3, 2)
+			c.position = Vector2(x, ry) * k
+			c.size = Vector2(it[1] * k, r.size.y - ry * 2.0 * k)
+		x += it[1] + (8.0 if it[0] != null else 0.0)
+	r = P.at(P.LOBBY_NOTE, k)
+	note_box.position = r.position
+	note_box.size = r.size
+	status.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
+	r = P.at(P.LOBBY_START, k)
+	start_btn.position = r.position
+	start_btn.size = r.size
+	start_btn.add_theme_font_size_override("font_size", P.fs(P.FS_XL * 1.2, k))
+	# 덮는 종이
+	for it in [[skill_card, P.LOBBY_SKILL], [help_card, P.LOBBY_CELLS.merge(P.LOBBY_SOON)]]:
+		r = P.at(it[1], k)
+		it[0].position = r.position
+		it[0].size = r.size
+	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k))
+
+
+# 캐릭터 칸: 고른 칸이 넓고 두 칸 사이가 사선
+func _place_cells() -> void:
+	var r := P.at(P.LOBBY_CELLS, k)
+	var i := maxi(P.PLAYABLE.find(picked), 0)
+	var cut: float = r.size.x * (P.LOBBY_PICK[0] if i == 0 else 1.0 - P.LOBBY_PICK[0])
+	_pair(P.PLAYABLE, r, cut, r.size.x * P.LOBBY_PICK[1])
+	_pair(P.SOON, P.at(P.LOBBY_SOON, k), r.size.x * 0.46, -r.size.x * P.LOBBY_PICK[1] * 0.3)
+	for id in card_btns:
+		var b: Cell = card_btns[id]
+		var cap: Label = caps[id]
+		var soon := P.SOON.has(id)
+		cap.add_theme_font_size_override("font_size", P.fs(P.FS_M if soon else P.FS_L, k))
+		cap.reset_size()
+		cap.visible = soon or id != picked
+		cap.position = Vector2(12 * k, b.size.y - cap.size.y - 14 * k) if not soon else Vector2(16 * k, (b.size.y - cap.size.y) * 0.5)
+		if soon:
+			var s: Control = stamps[id]
+			s.fs = P.fs(P.FS_S, k)
+			s.position = Vector2(b.size.x - s.size.x - 18 * k, (b.size.y - s.size.y) * 0.5)
+		else:
+			var mine: bool = id == picked
+			var a: TextureRect = arts[id]
+			a.position = Vector2(8, 10) * k if mine else Vector2(10, 14) * k
+			a.size = b.size - Vector2(16, 18 if mine else 44) * k
+			b.box.fill = my_col if mine else P.PAPER
+			b.box.dots = {"color": P.INK if mine else P.GREY, "from": 0.45, "step": P.DOTS[0], "r1": P.DOTS[2]}
+			b.queue_redraw()
+	var sel: Cell = card_btns[P.PLAYABLE[i]]
+	stage_3d.position = sel.position + Vector2(8, 8) * k
+	stage_3d.size = sel.size - Vector2(16, 14) * k
+	cap_name.text = C.CHAR_NAMES[P.PLAYABLE[i]]
+	cap_name.add_theme_font_size_override("font_size", P.fs(P.FS_L, k))
+	cap_skill.text = "%s %s · %s %s" % [_key("skill"), C.SKILL_NAMES[P.PLAYABLE[i]], _key("ult"), C.ULT_NAMES[P.PLAYABLE[i]]]
+	cap_skill.add_theme_font_size_override("font_size", P.fs(P.FS_BODY, k))
+	cap_box.reset_size()
+	cap_box.position = Vector2(sel.position.x + 14 * k, sel.position.y + sel.size.y - cap_box.size.y - 12 * k)
+	skill_btn.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
+	S.pad(skill_btn, 4, 2)
+	skill_btn.size = P.LOBBY_SKILL_BTN * k
+	skill_btn.position = sel.position + Vector2(sel.size.x - skill_btn.size.x - (30 if i == 0 else 14) * k, 12 * k)
+
+
+# 나란한 두 칸: cut = 가르는 자리 (가운데 높이), lean = 위가 오른쪽으로 기운 만큼 (− 면 왼쪽)
+func _pair(ids: Array, r: Rect2, cut: float, lean: float) -> void:
+	var g := P.LOBBY_GUTTER * k * 0.5
+	var h := absf(lean) * 0.5
+	var a: Cell = card_btns[ids[0]]
+	var b: Cell = card_btns[ids[1]]
+	a.position = r.position
+	a.size = Vector2(cut + h - g, r.size.y)
+	a.box.slant_r = lean
+	b.position = r.position + Vector2(cut - h + g, 0)
+	b.size = Vector2(r.size.x - cut + h - g, r.size.y)
+	b.box.slant_l = lean
+
+
+func _key(id: String) -> String:
+	return Keys.key_label(str(PlayerInput.binds.get(id, "")))
+
+
+# ---------- 동작 ----------
+
+# 덮는 종이 하나만 (null = 다 닫음)
+func _sheet(which) -> void:
+	for c in [skill_card, help_card]:
+		c.visible = c == which
+	if which == skill_card:
+		skill_text.text = skill_bb(picked, k)
+	elif which == help_card:
+		_fill_help()
+
+
+func skill_bb(ch: String, kk: float) -> String:
+	var row := func(key: String, nm: String, d: String) -> String:
+		return "\n[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]\n%s\n" % [S.FONT_PATH, P.fs(P.FS_L, kk), P.RED.to_html(false), key, nm, d]
+	return "[font=%s][font_size=%d]%s[/font_size][/font]\n%s%s" % [S.FONT_PATH, P.fs(P.FS_XL, kk), C.CHAR_NAMES[ch],
+		row.call(_key("skill"), C.SKILL_NAMES[ch], C.SKILL_DESC.get(ch, "")), row.call(_key("ult"), C.ULT_NAMES[ch], C.ULT_DESC.get(ch, ""))]
+
+
+func _fill_help() -> void:
+	for c in help_grid.get_children():
+		c.free()
+	for h in HELP:
+		var ids: Array = h[1]
+		help_grid.add_child(S.title(Keys.group_label(PlayerInput.binds, ids) if ids.size() > 1 else _key(ids[0]), P.fs(P.FS_M, k), P.RED))
+		help_grid.add_child(S.note(h[0], P.fs(P.FS_BODY + 1, k)))
+
+
+# 종이 밖을 누르면 닫음 (그 클릭은 막지 않음)
 func _input(e: InputEvent) -> void:
-	if skill_card == null or not skill_card.visible or not (e is InputEventMouseButton) or not e.pressed:
+	if not (e is InputEventMouseButton) or not e.pressed or not is_visible_in_tree():
 		return
-	var p := get_global_mouse_position()
-	if not skill_card.get_global_rect().has_point(p):
-		_toggle_card(false)
+	for c in [skill_card, help_card]:
+		if c != null and c.visible and not c.get_global_rect().has_point(get_global_mouse_position()):
+			_sheet.call_deferred(null)
 
 
-func _toggle_card(on = null) -> void:
-	var show: bool = (not skill_card.visible) if on == null else bool(on)
-	skill_card.visible = show
-	skill_btn.text = "스킬 닫기" if show else "스킬 보기" # JS toggleCharCard
-	if show and not S.reduced():
-		S.slide_in(skill_card, -30.0)
+# 들어오면: 기억한 이름·색·캐릭터를 서버에. 이제 못 고르는 캐릭터를 기억하고 있으면 닌자로
+func _on_joined() -> void:
+	var nm := str(Prefs.get_value("name", ""))
+	if nm != "":
+		send_room.call({"type": "setName", "name": nm})
+	var col = Prefs.get_value("color")
+	if col != null:
+		send_room.call({"type": "setColor", "color": int(col)})
+	send_room.call({"type": "setChar", "char": char_pref()})
+
+
+static func char_pref() -> String:
+	var ch := str(Prefs.get_value("char", P.CHAR_FALLBACK))
+	return ch if P.PLAYABLE.has(ch) else P.CHAR_FALLBACK
+
+
+func _submit_name() -> void:
+	var t := name_edit.text.strip_edges()
+	Prefs.set_value("name", t)
+	if t != str(Store.me().get("nick", "")):
+		send_room.call({"type": "setName", "name": t})
+
+
+# 캐릭터 고르기 ('준비 중' 은 아무것도 안 보냄)
+func _choose(c: String) -> void:
+	if not P.PLAYABLE.has(c):
+		return
+	Prefs.set_value("char", c)
+	send_room.call({"type": "setChar", "char": c})
 
 
 func _link() -> String:
@@ -353,124 +438,13 @@ func _link() -> String:
 	return str(Store.room.get("link", "")) if Store.room.get("link") else "%s?room=%s" % [Net.url.replace("ws://", "http://").replace("wss://", "https://").trim_suffix("/") + "/", code]
 
 
-func _tex_rect() -> TextureRect:
-	var t := TextureRect.new()
-	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
-
-
-func _card(text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.toggle_mode = true
-	b.text = text
-	b.custom_minimum_size = Vector2(72, 66)
-	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.expand_icon = true
-	S.style_button(b, "ghost", 12)
-	b.pressed.connect(cb)
-	cards.add_child(b)
-	return b
-
-
-func _select(label_text: String, ids: Array, name_of: Callable, on_pick: Callable) -> OptionButton:
-	# 이름표와 고르기를 한 묶음으로 (줄이 넘어가도 둘이 떨어지지 않게)
-	var pair := HBoxContainer.new()
-	pair.add_theme_constant_override("separation", 3)
-	pair.add_child(S.body_label(label_text, 13, Color("b9b0d2"))) # JS #bot-btns label system-ui
-	var o := OptionButton.new()
-	o.focus_mode = Control.FOCUS_NONE
-	o.add_theme_font_size_override("font_size", 13)
-	# JS select: 13px, padding 2 4, 바탕 rgba(0,0,0,.45) + 1px gb — 기본 테마 (넓은 여백·회색) 대신
-	for stn in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var ob := StyleBoxFlat.new()
-		ob.bg_color = Color(0, 0, 0, 0.45) if stn != "hover" else Color(0.08, 0.05, 0.14, 0.7)
-		ob.set_border_width_all(1)
-		S.theme_border(ob, 0.22 if stn != "hover" else 0.55)
-		ob.content_margin_left = 4
-		ob.content_margin_right = 4
-		ob.content_margin_top = 2
-		ob.content_margin_bottom = 2
-		o.add_theme_stylebox_override(stn, ob)
-	o.add_theme_constant_override("arrow_margin", 3)
-	o.add_theme_constant_override("h_separation", 2)
-	o.fit_to_longest_item = false # 고도는 가장 긴 글을 기본 글자 크기 (16) 로 재서 넓음 → 직접 (JS select 폭)
-	var longest := 0.0
-	for i in ids.size():
-		o.add_item(name_of.call(ids[i]), i)
-		o.set_item_metadata(i, ids[i])
-		longest = maxf(longest, S.FONT.get_string_size(str(name_of.call(ids[i])), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
-	o.custom_minimum_size.x = ceilf(longest) + SELECT_EXTRA
-	o.item_selected.connect(func(i): on_pick.call(o.get_item_metadata(i)))
-	pair.add_child(o)
-	settings_box.add_child(pair)
-	return o
-
-
-func _check(text: String, on_toggle: Callable) -> CheckBox:
-	var b := CheckBox.new()
-	b.text = text
-	S.body(S.style_check(b, 13))
-	b.toggled.connect(on_toggle)
-	settings_box.add_child(b)
-	return b
-
-
-# 들어오면: 기억한 이름·색·캐릭터를 서버에 (JS main.js welcome)
-func _on_joined() -> void:
-	var nm := str(Prefs.get_value("name", ""))
-	if nm != "":
-		Store.send_room({"type": "setName", "name": nm})
-	var col = Prefs.get_value("color")
-	if col != null:
-		Store.send_room({"type": "setColor", "color": int(col)})
-	var ch = Prefs.get_value("char")
-	if ch != null and C.CHARACTERS.has(ch):
-		Store.send_room({"type": "setChar", "char": ch})
-
-
-func _submit_name() -> void:
-	var t := name_edit.text.strip_edges()
-	Prefs.set_value("name", t)
-	if t != str(Store.me().get("nick", "")):
-		Store.send_room({"type": "setName", "name": t})
-
-
-func _choose(c: String) -> void:
-	if rolling:
-		return
-	Prefs.set_value("char", c)
-	picked_at = Time.get_ticks_msec()
-	Store.send_room({"type": "setChar", "char": c})
-
-
-# '랜덤': 불이 카드 사이를 돌다 멈춤 (ui_calc.random_reel — JS rollRandom)
-func _roll_random() -> void:
-	if rolling:
-		return
-	var reel := U.random_reel(Array(C.CHARACTERS), Store.me().get("char"), func(): return randf())
-	rolling = true
-	for st in reel.steps:
-		get_tree().create_timer(st.at / 1000.0).timeout.connect(func(): _light(st.char))
-	get_tree().create_timer(C.CHAR_RANDOM_MS / 1000.0 + 0.05).timeout.connect(func():
-		rolling = false
-		_choose(reel.pick))
-
-
-func _light(c: String) -> void:
-	for id in card_btns:
-		card_btns[id].set_pressed_no_signal(id == c)
-
-
 func _copy_link() -> void:
 	DisplayServer.clipboard_set(_link())
+	copied_at = Time.get_ticks_msec()
+	copy_btn.text = "복사됨!"
 
 
-# 대기실 밖 단계의 상태 한 줄 (판 중에 들어온 사람도 이 판을 봄): 끝났으면 '종료', 카운트다운·진행 중은 그대로 말함
-# (예전엔 전부 '라운드 N 종료' 라 진행 중인 판도 끝난 것처럼 보였음)
+# 대기실 밖 단계의 상태 한 줄 (판 중에 들어온 사람도 이 쪽을 봄): 끝났으면 '종료', 카운트다운·진행 중은 그대로 말함
 static func phase_status(phase: String, n: int) -> String:
 	match phase:
 		"countdown":
@@ -480,228 +454,121 @@ static func phase_status(phase: String, n: int) -> String:
 	return "라운드 %d 종료" % n
 
 
-# 매 프레임 (ui.gd 가 부름): 스냅샷을 보고 판 내용 맞춤
+# 해설 칸 글
+static func status_text(st: Dictionary, host: bool) -> String:
+	if str(st.get("phase", "")) != "lobby":
+		return phase_status(str(st.get("phase", "")), int(st.get("round", {}).get("n", 0)))
+	if not st.get("canStart", false):
+		return "둘은 있어야 붙지" if host else "사람을 기다리는 중"
+	return "%d명 모임" % st.get("players", []).size() if host else "방장이 시작하면 바로 한판"
+
+
+# 스냅샷을 보고 내용 맞춤 (ui.gd 가 부름)
 func refresh(st: Dictionary) -> void:
 	var me := Store.me()
 	var host: bool = st.get("hostId") == Store.my_id
-	var n: int = st.players.size()
-	var max_p: int = int(C.MAX_PLAYERS)
-	var text := ""
-	if st.phase == "lobby":
-		if not st.get("canStart", false):
-			text = "플레이어 대기 중 (%d명, 최소 %d명)%s" % [n, int(C.MIN_PLAYERS), " · 혼자면 '봇 추가'" if host else ""]
-		elif host:
-			text = "%d명 접속 (최대 %d명) · 더 기다리거나 시작" % [n, max_p]
-		else:
-			text = "%d명 접속. 호스트가 시작하길 기다리는 중" % n
-	else:
-		if str(st.phase) == "over":
-			var wt = st.round.get("winnerTeam")
-			var names := []
-			for wid in st.round.get("winnerIds", []):
-				var wp := Store.player(wid)
-				if not wp.is_empty():
-					names.append(str(wp.get("nick", "")) if str(wp.get("nick", "")) != "" else str(wp.get("name", "?")))
-			text = "라운드 %d 종료\n승자: %s" % [int(st.round.n), ("%s팀" % TEAM_KO.get(str(wt), "")) if wt != null and str(wt) != "" else (", ".join(names) if not names.is_empty() else "무승부")] # JS: 승자 줄
-		else:
-			text = phase_status(str(st.phase), int(st.round.n))
-	status.text = text
-	var small := U.small(get_viewport_rect().size)
-	hint.visible = st.phase == "lobby" and str(Prefs.get_value("tutorial", "")) != "done" and not small # JS: 대기실에서만, 작은 창이면 숨김
-	if small != small_was:
-		small_was = small
-		_small_sizes(small)
-	_key_texts(bool(st.get("itemsEnabled", C.ITEMS_ENABLED)))
-	start_btn.visible = host and st.get("canStart", false)
-	start_btn.text = "재시작 (Enter)" if st.phase == "over" else "시작 (Enter)"
-	settings_wrap.visible = host
-	var mp = st.get("map")
-	map_info.visible = mp is Dictionary and not host
-	if mp is Dictionary:
-		var ch := str(mp.get("choice", "random"))
-		map_info.text = "맵: %s · 모드: %s%s" % ["무작위" if ch == "random" or not C.MAPS.has(ch) else str(C.MAPS[ch].name), str(C.MODE_NAMES.get(str(st.get("mode", "")), st.get("mode", ""))), U.room_opts(st)]
-	team_note.visible = bool(st.get("teamMode", false))
-	add_bot.disabled = n >= min(C.MAX_PLAYERS, C.SPAWN_POINTS.size())
-	remove_bot.disabled = not st.players.any(func(p): return p.get("isBot", false))
-	_set_select(mode_sel, st.get("mode", "survival"))
-	_set_select(level_sel, st.get("botLevel", "normal"))
-	if st.has("map"):
-		_set_select(map_sel, st.map.choice)
-	sky_box.set_pressed_no_signal(bool(st.get("skyStairs", false)))
-	hp_box.set_pressed_no_signal(bool(st.get("hpMode", false)))
-	events_box.set_pressed_no_signal(bool(st.get("roundEvents", false)))
-	items_box.set_pressed_no_signal(bool(st.get("fieldItems", false)))
-	mode_info.text = _mode_desc(str(st.get("mode", "survival")))
-	mode_info.visible = not small # JS 작은 창: 모드 설명은 고르는 칸으로
-	room_link.text = _link()
-	room_link.visible = not small
+	var players: Array = st.get("players", [])
+	if is_inside_tree() and get_viewport_rect().size != view_was:
+		layout(get_viewport_rect().size)
+	var code := str(Store.room.get("code", ""))
+	if code_stamp.text != code: # 같은 글을 다시 넣으면 다시 그림 → 구운 판이 스냅샷마다 다시 구워짐
+		code_stamp.text = code
+	if copy_btn.text != "링크 복사" and Time.get_ticks_msec() - copied_at > COPIED_MS:
+		copy_btn.text = "링크 복사"
+	public_btn.disabled = not host
+	public_btn.text = "비공개로" if Store.room.get("public", false) else "공개로"
+	status.text = status_text(st, host)
+	var can: bool = host and st.get("canStart", false)
+	start_btn.visible = host
+	start_btn.disabled = not can
+	start_btn.text = "한 번 더!" if str(st.get("phase", "")) == "over" else "시작!"
+	note_box.size.x = (P.LOBBY_NOTE.size.x if host else P.LOBBY_W) * k
+	# 방장 줄 / 온 사람
+	room_row.visible = host
+	people_box.visible = not host
+	people.text = " · ".join(players.map(func(p): return str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", "?"))))
+	var bots := players.filter(func(p): return p.get("isBot", false)).size()
+	bot_count.text = str(bots)
+	bot_plus.disabled = players.size() >= int(C.MAX_PLAYERS)
+	bot_minus.disabled = bots == 0
+	S.choose(level_btns, str(st.get("botLevel", "normal")), P.fs(P.FS_S, k), Vector2(3, 2))
+	var team := bool(st.get("teamMode", false))
+	if (team_btn.text == "켬") != team:
+		S.set_toggle(team_btn, team)
+		S.pad(team_btn, 3, 2)
 	# 캐릭터
 	var ch := str(me.get("char", ""))
-	if not rolling:
-		_light(ch)
-	stage_who.text = C.CHAR_NAMES.get(ch, "")
-	var my_col := Coords.color(C.PLAYER_PALETTE[int(me.get("color", me.get("slot", 0))) % C.PLAYER_PALETTE.size()])
-	# 초상 (Portrait — 다 그려지기 전·헤드리스면 null → 색 상자 그대로). 카드 = 내 색 128 온몸, 큰 캐릭터 = 256 온몸
-	# 큰 캐릭터: 도는 3D (그래픽 낮춤이면 정지 초상 — JS 와 같게)
+	if not P.PLAYABLE.has(ch):
+		ch = char_pref()
+	my_col = Coords.color(C.PLAYER_PALETTE[int(me.get("color", me.get("slot", 0))) % C.PLAYER_PALETTE.size()])
+	var ck := [ch, my_col, k, PlayerInput.binds.get("skill"), PlayerInput.binds.get("ult")]
+	if ck != cells_key:
+		cells_key = ck
+		picked = ch
+		_place_cells()
+		if skill_card.visible:
+			skill_text.text = skill_bb(picked, k)
+	_arts(ch)
+	if not name_edit.has_focus() and name_edit.text != str(me.get("nick", "")): # 같은 글을 다시 넣어도 LineEdit 는 다시 그림 (W16)
+		name_edit.text = str(me.get("nick", ""))
+	_render_colors(st, me)
+
+
+# 고른 칸 = 도는 3D 몸 (그래픽 낮춤이면 초상), 나머지 = 초상
+func _arts(ch: String) -> void:
 	var low := bool(View.settings.get("lowGfx", false))
 	stage_3d.visible = not low
-	var stage_wait := false # W42: 큰 캐릭터 몸 만들기 (~10ms) 차례가 아님 → 다음 갱신에 (그동안 초상도 안 줄 세움)
+	var wait := false # W42: 큰 몸 만들기 (~10ms) 차례가 아님 → 다음 갱신에
 	if not low:
 		if not stage_3d.call("pending", ch, my_col):
 			stage_3d.call("show_char", ch, my_col)
-		elif (Gate.entered or Gate.no_split("portrait")) and Gate.ok("ui.stage"): # W45: 방 입장 첫 바퀴 (맵·지형·무대) 가 끝난 뒤에
+		elif (Gate.entered or Gate.no_split("portrait")) and Gate.ok("ui.stage"): # W45: 방 입장 첫 바퀴가 끝난 뒤에
 			var tg := Gate.t()
 			stage_3d.call("show_char", ch, my_col)
 			Gate.done("ui.stage", tg)
 		else:
-			stage_wait = true
-	var live: bool = not low and (stage_wait or stage_3d.call("active"))
-	var big: Texture2D = Portrait.tex(ch, my_col, 256, true) if not live else null
-	stage_img.texture = big
-	stage_img.visible = not live
-	stage_box.color = Color(0, 0, 0, 0) # 3D·초상 그리기 전엔 빈칸 (색 상자 안 씀)
-	for id in C.CHARACTERS:
-		var b: Button = card_btns[str(id)]
-		var t := Portrait.tex(str(id), my_col, 128, true)
-		if b.icon != t:
-			b.icon = t
-	if ch != "":
-		# JS fillCharCard: 이름 22 (작은 창 18) · 소개 13 #ddd8ee · 표 [키 (gl) | 이름 / 설명 #c4bdd8], 키는 설정 따라
-		var gl := S.g().lerp(Color.WHITE, 0.5).to_html(false)
-		var nm_fs := 18 if small else 22
-		var fs := 12 if small else 13
-		var row := func(k: String, nm: String, d: String) -> String:
-			return "[cell padding=0,1,10,1][font=%s][color=#%s]%s[/color][/font][/cell][cell][font=%s][color=#f4f6ff]%s[/color][/font]\n[color=#c4bdd8]%s[/color][/cell]" % [S.FONT_PATH, gl, k, S.FONT_PATH, nm, d]
-		skill_text.text = "[font=%s][font_size=%d]%s[/font_size][/font]\n[font_size=%d][color=#ddd8ee]%s[/color][/font_size]\n[font_size=%d][table=2]%s%s[/table][/font_size]" % [S.FONT_PATH, nm_fs, C.CHAR_NAMES[ch], fs, C.CHAR_INTRO.get(ch, ""), fs,
-			row.call(Keys.key_label(str(PlayerInput.binds.get("skill", "KeyF"))), C.SKILL_NAMES[ch], C.SKILL_DESC.get(ch, "")),
-			row.call(Keys.key_label(str(PlayerInput.binds.get("ult", "KeyR"))), C.ULT_NAMES[ch], C.ULT_DESC.get(ch, ""))]
-	if not name_edit.has_focus() and name_edit.text != str(me.get("nick", "")): # 같은 글을 다시 넣어도 LineEdit 는 다시 그림 (W16)
-		name_edit.text = str(me.get("nick", ""))
-	_render_colors(st, me)
-	# 방 코드
-	code_label.text = str(Store.room.get("code", ""))
-	room_text.text = "· %s · %s" % [str(Store.room.get("name", "")), "공개 (목록에 보임)" if Store.room.get("public", false) else "비공개"]
-	public_btn.visible = host
-	public_btn.text = "비공개로" if Store.room.get("public", false) else "공개로"
-	_place()
+			wait = true
+	var live: bool = not low and (wait or stage_3d.call("active"))
+	for id in arts:
+		var a: TextureRect = arts[id]
+		a.visible = not (live and id == ch)
+		if a.visible:
+			var t: Texture2D = Portrait.tex(id, my_col, P.CHAR_ART_PX, true)
+			if a.texture != t:
+				a.texture = t
 
 
-# 폭: 오른쪽에 붙임 (lobby_dock). 보이는 첫 프레임부터 (스냅샷이 오기 전에도) — 첫 1~2초 왼쪽에 좁게 붙던 것
-func _place() -> void:
-	var vw := get_viewport_rect().size
-	var dock := U.lobby_dock(vw.x)
-	custom_minimum_size.x = dock.w
-	size.x = dock.w
-	position.x = dock.left
-	# JS #center: 가운데 + 28px, 최대 높이 100vh − 92px (넘치면 판 안에서 스크롤) — 예전엔 높이 제한이 없어 960×540 에서 아래로 넘침
-	var pad: float = pane_box.content_margin_top + pane_box.content_margin_bottom
-	# (계산은 ui_calc lobby_scroll_h·lobby_y — tests/test_ui.gd 가 960×540·1280×720 에서 판이 화면 안·핑 칸 아래임을 고정)
-	scroll.custom_minimum_size.y = U.lobby_scroll_h(vw.y, col.get_combined_minimum_size().y, pad)
-	reset_size()
-	size.x = dock.w
-	position.y = U.lobby_y(vw.y, size.y)
-	start_btn.custom_minimum_size.x = (dock.w - pane_box.content_margin_left - pane_box.content_margin_right) * 0.92 # JS width 92%
-
-
-# 작은 창 (JS @media): 판 여백 6 12 6 18, 상태 16, 큰 캐릭터 최소 120·이름 16, 카드 62 (얼굴 30·이름 11·간격 4), 시작 22px·padding 6
-func _small_sizes(small: bool) -> void:
-	pane_box.content_margin_top = 6 if small else 10
-	pane_box.content_margin_bottom = 6 if small else 10
-	pane_box.content_margin_left = 18 if small else 22
-	pane_box.content_margin_right = 12 if small else 16
-	stage.custom_minimum_size = Vector2(120 if small else 130, 120 if small else 200)
-	stage_box.custom_minimum_size.y = 90 if small else 120
-	stage_who.add_theme_font_size_override("font_size", 16 if small else 22)
-	cards.add_theme_constant_override("h_separation", 4 if small else 5)
-	cards.add_theme_constant_override("v_separation", 4 if small else 5)
-	for id in card_btns:
-		card_btns[id].custom_minimum_size = CARD[1] if small else CARD[0]
-		card_btns[id].add_theme_font_size_override("font_size", 11 if small else 12)
-	start_btn.add_theme_font_size_override("font_size", 22 if small else 30)
-	start_btn.custom_minimum_size.y = 36 if small else 56
-	status.add_theme_font_size_override("font_size", 15 if small else 18) # JS #center-text 15px !important (작은 창)
-	var sp: Array = SET_PAD[1] if small else SET_PAD[0]
-	var swb: StyleBoxFlat = settings_wrap.get_theme_stylebox("panel")
-	swb.content_margin_left = sp[0]
-	swb.content_margin_right = sp[0]
-	swb.content_margin_top = sp[1]
-	swb.content_margin_bottom = sp[1]
-	for k in gaps:
-		gaps[k].custom_minimum_size.y = GAP[k][1] if small else GAP[k][0]
-
-
-func _process(_d: float) -> void:
-	if visible:
-		_place()
-
-
-func _set_select(o: OptionButton, id) -> void:
-	for i in o.item_count:
-		if o.get_item_metadata(i) == id and o.selected != i:
-			o.select(i)
-
-
-func _mode_desc(mode: String) -> String:
-	match mode:
-		"master":
-			return "블록 마스터: 한 명이 하늘에서 블록만 떨어뜨리고, 나머지는 %d초 버티기 (각자 도생, 죽으면 마스터 편, 마스터는 판마다 돌아감)" % int(C.MASTER_TIME_MS / 1000)
-		"kills":
-			return "킬 점수전: 죽어도 %d초 뒤 부활. 킬 +1 · 자멸 -1, %d분 또는 목표 킬 (인원따라)" % [int(C.KILLS_RESPAWN_MS / 1000), int(C.KILLS_TIME_MS / 60000)]
-	return "생존: 마지막까지 살아남은 사람이 승"
-
-
-# 색 칸: 팔레트, 남이 쓰는 색은 흐리게·못 누름, 내 색은 빛 테두리 (팀전은 팀 색이라 숨김)
+# 색 칸: 내 색은 크게, 남이 쓰는 색은 바랜 채 못 누름. 팀전은 팀 색이라 숨김
 func _render_colors(st: Dictionary, me: Dictionary) -> void:
 	var used := {}
-	for p in st.players:
+	for p in st.get("players", []):
 		if p.get("id") != Store.my_id and p.get("color") != null:
 			used[int(p.color)] = true
-	var key := "%s|%s|%s" % [str(used.keys()), str(me.get("color")), str(st.get("teamMode", false))]
+	var team := bool(st.get("teamMode", false))
+	var key := "%s|%s|%s|%s" % [str(used.keys()), str(me.get("color")), team, k]
 	if key == colors_key:
 		return
 	colors_key = key
-	for c in swatches.get_children():
-		c.queue_free()
-	swatches.visible = not st.get("teamMode", false)
-	swatches.add_child(S.body_label("색", 13, Color("a49cbc")))
-	for i in C.PLAYER_PALETTE.size():
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(18, 18)
-		b.focus_mode = Control.FOCUS_NONE
-		var s := StyleBoxFlat.new()
-		s.bg_color = Coords.color(C.PLAYER_PALETTE[i])
-		s.skew = Vector2(S.SKEW, 0)
+	swatches.visible = not team
+	team_note.visible = team
+	var n := swatch_btns.size()
+	var step := swatches.size.x / n
+	for i in n:
+		var b: Button = swatch_btns[i]
 		var mine: bool = me.get("color") != null and int(me.color) == i
-		if mine:
-			S.theme_border(s)
-		else:
-			s.border_color = Color(1, 1, 1, 0.22)
-		s.set_border_width_all(2)
-		for stn in ["normal", "hover", "pressed", "disabled"]:
-			b.add_theme_stylebox_override(stn, s)
+		var w := step * (1.12 if mine else 0.7)
+		b.size = Vector2(w, w * 1.15)
+		b.position = Vector2(step * (i + 0.5) - w * 0.5, (swatches.size.y - b.size.y) * 0.5)
 		b.disabled = used.has(i)
-		b.modulate.a = 0.28 if used.has(i) else 1.0
-		var idx := i
-		b.pressed.connect(func():
-			Prefs.set_value("color", idx)
-			Store.send_room({"type": "setColor", "color": idx}))
-		swatches.add_child(b)
+		b.z_index = 1 if mine else 0
+		var c := Coords.color(C.PLAYER_PALETTE[i])
+		for sn in ["normal", "hover", "pressed", "disabled"]:
+			var sb = S.paper("flat", i, [3.0 if mine else 2.0, Vector2.ZERO]).pad(0, 0) # 여백이 있으면 버튼 최소 폭이 칸보다 커져 옆 색을 덮음
+			sb.fill = c.lerp(P.GREY, 0.78) if used.has(i) else c
+			sb.ink = P.INK_SOFT if used.has(i) else P.INK
+			b.add_theme_stylebox_override(sn, sb)
 
 
-# 대기실 '처음이면' 한 줄·'조작법' 글: 지금 키 설정 이름으로 (JS data-key / data-keys, refreshKeyLabels)
-func _key_texts(items: bool) -> void:
-	var b: Dictionary = PlayerInput.binds
-	var k := func(id): return Keys.key_label(str(b.get(id, "")))
-	var move := Keys.group_label(b, ["fwd", "left", "back", "right"])
-	hint.text = "처음이면  %s 이동 · %s 점프 (공중에서 한 번 더) · %s 대시 · %s 밀기 · %s 스킬 · %s 필살기 — 밀어서 떨어뜨리기" % [move, k.call("jump"), k.call("dash"), k.call("attack"), k.call("skill"), k.call("ult")]
-	var t := "%s 이동 · %s 점프 (공중에서 한 번 더) · %s 대시 · %s 캐릭터 스킬 · %s 필살기 (때리거나 맞으면 게이지가 참)\n%s 평타 (가까운 상대를 바라보는 쪽으로 밀어냄)\n" % [move, k.call("jump"), k.call("dash"), k.call("skill"), k.call("ult"), k.call("attack")]
-	if items:
-		t += "%s 든 아이템 쓰기 — 아이템은 하나만 들 수 있음 (들고 있으면 다른 걸 못 주움)\n  투사체(빨간 공) · 설치 블록(노란 상자, 조준한 곳에 1×2 를 떨어뜨림, %s 방향) · 폭탄(검은 공, 블록을 부숨)\n" % [k.call("item"), Keys.group_label(b, ["rotL", "rotR"])]
-	t += "맞을수록 머리 위 피해 % 가 쌓이고 더 멀리 날아감 (대난투식)\n"
-	if items:
-		t += "먹자마자 효과: 초록 = 점프력 상승 · 흰 고리 = 유령화 (블록 통과, 안 깔림) · 노랑 번개 = 이속 증가\n"
-	t += "블록 마스터의 마스터: %s 이동 · %s 회전 · %s 낙하\n" % [Keys.group_label(b, ["pieceUp", "pieceDown", "pieceLeft", "pieceRight"]), Keys.group_label(b, ["rotL", "rotR"]), k.call("drop")]
-	t += "공중에서 떨어지면서 위에서 공중 평타를 맞히면 치명타 (피해 ×%s, 더 멀리)\n" % (str(int(C.CRIT_DAMAGE_MULT)) if float(C.CRIT_DAMAGE_MULT) == floorf(C.CRIT_DAMAGE_MULT) else str(C.CRIT_DAMAGE_MULT))
-	t += "상대를 블록에 깔리게(압사) 하거나 밖으로 떨어뜨리면(낙사) 승리. 블록이 쌓이면 용암이 올라온다 — 위로!\n"
-	t += "판 중에는 %s 를 누르고 있으면 조작법이 보임 · %s 1인칭 ↔ 3인칭 · 키는 설정에서 바꿈" % [k.call("help"), k.call("view")]
-	keys_text.text = t
+func _process(_d: float) -> void:
+	if visible and is_inside_tree() and get_viewport_rect().size != view_was:
+		layout(get_viewport_rect().size)

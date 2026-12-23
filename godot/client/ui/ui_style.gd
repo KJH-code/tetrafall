@@ -1,18 +1,21 @@
-# G4 화면 모양 '빛 사선' (JS client/index.html 의 메뉴·대기실·창 CSS): 어두운 반투명 판 + 테마 빛 테두리·왼쪽 빛 띠,
-# 평행사변형 버튼 (StyleBoxFlat.skew), 주 버튼은 하양→빛 채움, 글자 빛 (외곽선 + 그림자). 판 중 HUD 는 밝은 예전 모양 (노랑·남색)
-# 빛 색: 테마 (config TITLE_THEMES[id].edge·glow). 3D 메뉴·대기실 장면 (다음 단계) 이 View.ui_theme 를 정하면 그것, 없으면 자수정
+# 화면 공용 부품 (메뉴·대기실·창): 만화 말칸 — 흰 종이 + 굵은 먹 테 + 단단한 그림자, 조금 비뚤게 (2026-12-23 재혁, docs/remake/design.md 8절).
+# 새 판은 S.paper(종류, seed), 도장은 S.stamp. 색·수치는 paper_config.gd, 그리기는 paper_box.gd·paper_kit.gd.
+# pane()·hud_box()·glow_label()·g() 와 INK~GOOD 색은 아직 옛 모습인 판 중 HUD·결과 판 (ui/hud*.gd·results.gd·report_ui.gd — U2 가 바꿈) 만 씀:
+# 그쪽이 StyleBoxFlat 으로 받고 밝은 글자를 올려서, 비치지 않는 먹판으로 둠
 extends RefCounted
 
 const C := preload("res://core/config.gd")
 const Coords := preload("res://core/coords.gd")
+const P := preload("res://ui/paper_config.gd")
+const Box := preload("res://ui/paper_box.gd")
+const Kit := preload("res://ui/paper_kit.gd")
 const FONT := preload("res://assets/fonts/ui_font.tres")
-# 본문 글꼴 (JS body system-ui 자리 — 설명·표 숫자·안내·키 칸 이름·체크 글 등): Noto Sans KR Regular 부분 집합 (tools/subset-body-font.mjs) + 대체 Black Han Sans·DejaVu 기호.
-# 제목·버튼·이름·큰 숫자 (JS var(--disp)) 는 FONT 그대로
+# 본문 글꼴 (설명·표 숫자·안내 등): Noto Sans KR Regular 부분 집합 (tools/subset-body-font.mjs) + 대체 Black Han Sans·DejaVu 기호. 제목·버튼·이름·큰 숫자는 FONT
 const BODY := preload("res://assets/fonts/body_font.tres")
 const BODY_PATH := "res://assets/fonts/body_font.tres"
 const FONT_PATH := "res://assets/fonts/ui_font.tres"
 
-# JS index.html :root 토큰
+# 판 중 HUD·결과 판 색 (어두운 칸 위 밝은 글)
 const INK := Color("060913")
 const PANEL := Color("151d38")
 const PANEL2 := Color("0a0f22")
@@ -23,21 +26,11 @@ const ACCENT_D := Color("8a5c00")
 const HOT := Color("ff4426")
 const GOOD := Color("36d07a")
 const SKEW := 0.18 # 평행사변형 기울기 (판 중 HUD 칸들) — StyleBoxFlat 기울기 = 높이 × 이 값
-const SKEW_BTN := 0.27 # 창 버튼 (JS --par 9px / 버튼 높이 ~33px)
-const SKEW_BIG := 0.29 # 메뉴 큰 버튼 (JS clip-path 18px / 높이 62px)
-const CUT := 20 # 빛 판 잘린 모서리 (JS --cut2: 오른쪽 위·왼쪽 아래 20px)
-const BIG_TXT_GLOW := [14, 0.22] # 큰 버튼 글자 넓은 빛 [그림자 외곽선 굵기, 진하기] (W8)
-const LOGO_SLANT := 0.355 # 로고 기울기 (JS font-style: italic (브라우저 가짜 기울임 ¼) + skewX(-6deg) tan 0.105)
-# 로고 빛 겹 [외곽선 굵기, 색 (g = 테마 빛, g2 = 넓은 빛, w = 흰), 진하기] — JS text-shadow 0 0 4px #fff, 18px g, 46px g2, 90px g2 50% 를 겹겹이
-const LOGO_GLOW := [[9, "g", 0.4], [4, "w", 0.7]] # 가까운 빛만 외곽선 (W8: 넓은 빛 44·30·18 외곽선 겹은 흐리지 못해 얇은 띠로 보여 → LOGO_BLUR)
-# 로고 흐린 빛 [CSS 흐림 px, 색, 세기 (더하기 섞기라 색 × 세기, 1 넘어도 됨)] (ui/text_glow.gd 가 한 번 구움): JS 0 0 18px g, 46px g2, 90px g2 50%. 그래픽 낮춤 (JS body.low-gfx h2) 은 14px g 하나
-const LOGO_BLUR := [[18, "g", 0.6], [46, "g2", 0.5], [90, "g2", 0.45]]
-const LOGO_BLUR_LOW := [[14, "g", 1.0]]
 
-# 테마 빛 색을 쓴 것 기억 (판 테마가 바뀌면 restyle 이 그 자리에서 다시 칠함 — 타이틀·대기실 맵 테마 View.ui_theme). [WeakRef, 종류, 인자]
+# 강조색을 쓴 것 기억 (restyle 이 그 자리에서 다시 칠함). [WeakRef, 종류, 인자]
 const Opts_ := preload("res://core/opts.gd")
 static var _reg: Array = []
-# (W16) 구운 판 (ui/baked_panel.gd) 이 다시 굽는 때: 빛 색이 바뀐 횟수 · 등장 애니가 도는 동안 (ms 시각까지)
+# (W16) 구운 판 (ui/baked_panel.gd) 이 다시 굽는 때: 다시 칠한 횟수 · 등장 애니가 도는 동안 (ms 시각까지)
 static var style_gen := 0
 static var anim_until := 0
 
@@ -66,51 +59,17 @@ static func _keep(o: Object, kind: String, arg = null) -> void:
 		_reg_limit = maxi(REG_MIN, _reg.size() * 2)
 
 
-# View.ui_theme 가 바뀌면 (ui.gd 가 부름): 기억한 판·버튼·글자 빛·글자 칸·체크 상자를 새 테마 색으로
+# 기억한 테를 지금 강조색으로 다시 칠함
 static func restyle() -> void:
 	style_gen += 1
-	var gc := g()
 	var live: Array = []
 	for r in _reg:
 		var o = r[0].get_ref()
 		if o == null:
 			continue
 		live.append(r)
-		match r[1]:
-			"pane":
-				o.border_color = alpha(gc, 0.55)
-				o.shadow_color = alpha(gc, 0.18)
-			"btn":
-				var fresh := button_box(r[2][0], r[2][1], false)
-				o.bg_color = fresh.bg_color
-				o.border_color = fresh.border_color
-				o.shadow_color = fresh.shadow_color
-			"btn_font":
-				if r[2] == "ghost" or r[2] == "big":
-					o.add_theme_color_override("font_outline_color", alpha(gc, 0.6))
-				if r[2] == "big":
-					o.add_theme_color_override("font_shadow_color", alpha(g2(), BIG_TXT_GLOW[1]))
-			"glow":
-				o.add_theme_color_override("font_outline_color", alpha(gc, 0.75))
-				o.add_theme_color_override("font_shadow_color", alpha(g2(), 0.5))
-			"edit":
-				o.border_color = gc if r[2] else alpha(gc, 0.22)
-			"check":
-				_check_icons(o)
-			"tint":
-				o.add_theme_color_override("font_color", gc.lerp(r[2][0], r[2][1]))
-			"layer":
-				o.add_theme_color_override("font_outline_color", alpha(_glow_col(r[2][0]), r[2][1]))
-			"streak":
-				o.texture = _streak_tex()
-			"glowtex":
-				o.self_modulate = gain(_glow_col(r[2][0]), r[2][1])
-			"under":
-				o.border_color = alpha(gc, 0.55)
-			"border":
-				o.border_color = alpha(gc, r[2])
-			"border_bg":
-				o.bg_color = gc
+		if r[1] == "border":
+			o.border_color = alpha(g(), r[2])
 	_reg = live
 
 
@@ -119,340 +78,116 @@ static func theme_id() -> String:
 	return str(t) if t != null and C.TITLE_THEMES.has(str(t)) else "crystal"
 
 
-# 테마 빛 색: g = 테두리·글자 빛 (edge), g2 = 넓은 빛 (glow)
+# 강조색 (예전 테마 빛 색 자리 — 네온을 없애 맵 테마와 무관하게 원색 둘)
 static func g() -> Color:
-	return Coords.color(C.TITLE_THEMES[theme_id()].edge)
+	return P.YELLOW
 
 
 static func g2() -> Color:
-	return Coords.color(C.TITLE_THEMES[theme_id()].glow)
-
-
-# 더하기 섞기 빛 색: rgb × k (1 넘어도 됨), 불투명
-static func gain(c: Color, k: float) -> Color:
-	return Color(c.r * k, c.g * k, c.b * k, 1.0)
+	return P.ORANGE
 
 
 static func alpha(c: Color, a: float) -> Color:
 	return Color(c.r, c.g, c.b, a)
 
 
-# 글자색 = 테마 빛 색을 mix 쪽으로 amount 만큼 (테마가 바뀌면 restyle 이 다시 칠함)
-static func tint(c: Control, mix: Color = Color.WHITE, amount := 0.5) -> Control:
-	c.add_theme_color_override("font_color", g().lerp(mix, amount))
-	_keep(c, "tint", [mix, amount])
-	return c
-
-
-# 테두리 = 테마 빛 색 (투명도 a), 테마가 바뀌면 다시 칠함
 static func theme_border(s: StyleBoxFlat, a := 1.0) -> StyleBoxFlat:
 	s.border_color = alpha(g(), a)
 	_keep(s, "border", a)
 	return s
 
 
-# 빛 판: 어두운 유리 + 빛 테두리 + 왼쪽 빛 띠 (#center·#results·창). JS --cut2: 오른쪽 위·왼쪽 아래 20px 잘린 모서리 (둥글기 1단 = 깎은 모서리),
-# 빛은 판 안쪽으로만 (inset) — 예전엔 바깥 그림자 14px 로 판 밖이 빛났음
+# ---------- 말칸 ----------
+
+# 종이 판. kind: "pane"·"mine"·"go"·"danger"·"off"·"stamp" (+ "on"·"dup"·"note"·"flat" — paper_config KINDS). seed 가 같으면 비뚤어진 모양도 같음.
+# scale = [테, 그림자] (P.BIG·MID·SMALL)
+static func paper(kind := "pane", seed := 0, scale: Array = P.MID) -> StyleBox:
+	var k: Array = P.KINDS.get(kind, P.KINDS.pane)
+	var b := Box.new()
+	b.kind = kind
+	b.fill = k[0]
+	b.ink = k[1]
+	b.ink_w = scale[0]
+	b.shadow = scale[1] if k[3] else Vector2.ZERO
+	b.seed_n = seed
+	b.pad(16, 12)
+	return b
+
+
+static func stamp(text: String, color := P.RED) -> Control:
+	var s := Kit.Stamp.new()
+	s.color = color
+	s.text = text
+	return s
+
+
+# 옛 결과 판·보고 판 (밝은 글자를 올리는 곳) 바탕: 비치지 않는 먹판 + 종이색 테
 static func pane(strip := true) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	_keep(s, "pane")
-	s.bg_color = Color(0.09, 0.06, 0.17, 0.88)
-	s.border_color = alpha(g(), 0.55)
-	s.set_border_width_all(1)
-	if strip:
-		s.border_width_left = 5
-	s.shadow_size = 0
-	s.corner_radius_top_right = CUT
-	s.corner_radius_bottom_left = CUT
-	s.corner_detail = 1
-	s.anti_aliasing = true
+	s.bg_color = P.INK
+	s.border_color = P.PAPER
+	s.set_border_width_all(4)
 	s.set_content_margin_all(16)
-	s.content_margin_left = 22
+	s.content_margin_left = 22 if strip else 16
 	return s
 
 
-# 메뉴 펼친 세부 (JS #rooms .open): rgba(4,3,10,.78) + 안쪽 1px gb (22%) + 잘린 모서리, padding 12 18, margin 6px 10px 0
-static func open_pane() -> StyleBoxFlat:
+# 판 중 HUD 칸 (밝은 글자): 먹판, accent_left 면 왼쪽 노랑 띠
+static func hud_box(accent_left := false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color8(4, 3, 10, 199)
-	s.set_border_width_all(1)
-	theme_border(s, 0.22)
-	s.corner_radius_top_right = CUT
-	s.corner_radius_bottom_left = CUT
-	s.corner_detail = 1
-	s.anti_aliasing = true
-	s.content_margin_left = 18
-	s.content_margin_right = 18
-	s.content_margin_top = 12
-	s.content_margin_bottom = 12
-	s.expand_margin_left = -10 # margin 0 10px (판보다 양쪽 10 안)
-	s.expand_margin_right = -10
-	return s
-
-
-# 공개 방 한 줄 (JS #room-list .room): rgba(255,255,255,.035) + 안쪽 1px gc (10%), padding 8 12, 9px 사선
-static func room_row() -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(1, 1, 1, 0.035)
-	s.set_border_width_all(1)
-	theme_border(s, 0.1)
-	s.skew = Vector2(0.17, 0)
-	s.anti_aliasing = true
+	s.bg_color = P.INK
+	if accent_left:
+		s.border_width_left = 4
+		s.border_color = P.YELLOW
 	s.content_margin_left = 12
 	s.content_margin_right = 12
-	s.content_margin_top = 8
-	s.content_margin_bottom = 8
+	s.content_margin_top = 3
+	s.content_margin_bottom = 3
 	return s
 
 
-# 가장자리 어둡게 (CSS radial-gradient(ellipse at cx% cy%, inner 0 inner_stop, outer 100%)): 화면 전체 TextureRect
-static func radial_shade(center: Vector2, inner_stop: float, inner: Color, outer: Color) -> TextureRect:
-	var t := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = center
-	gt.fill_to = Vector2(1.0, 1.0) # 가장 먼 모서리까지 (farthest-corner)
-	var gr := Gradient.new()
-	gr.set_color(0, inner)
-	gr.set_offset(0, inner_stop)
-	gr.set_color(1, outer)
-	gt.gradient = gr
-	t.texture = gt
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_SCALE
-	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
+# ---------- 버튼 ----------
+
+# 글자 크기 → 말칸 굵기
+static func scale_of(size: int) -> Array:
+	return P.BIG if size >= P.FS_XL * 0.7 else (P.MID if size >= P.FS_M else P.SMALL)
 
 
-# 글꼴 변형: 기울임 (FontVariation 변환 — CSS italic·skewX), 자간 (letter-spacing px)
-static func slanted(slant: float) -> FontVariation:
-	var f := FontVariation.new()
-	f.base_font = FONT
-	f.variation_transform = Transform2D(Vector2(1.0, slant), Vector2(0.0, 1.0), Vector2.ZERO) # 고도 문서의 기울임 꼴 (x 축 = (1, slant))
-	return f
+# kind = "ghost" (흰 종이) | "go" (노랑, 주 버튼) | "big" (메뉴) | "on" (고른 칸, 먹) | "leave" (흰 종이 + 빨강 글) | "armed" (빨강) | "dup" (겹친 키). state = normal·hover·pressed·disabled
+static func button_box(kind: String, state: String, _keep_it := true, seed := 0, scale: Array = P.SMALL) -> StyleBox:
+	var pk: String = P.BUTTONS.get(kind, "pane")
+	var b: StyleBox = paper("off" if state == "disabled" else pk, seed, scale)
+	if state == "hover":
+		b.fill = P.HOVER.get(pk, b.fill)
+	b.pressed = state == "pressed"
+	return b.pad(14, 5)
 
 
-static var _spaced := {}
-static func spaced(px: int, body := false) -> FontVariation:
-	var k := "%d%s" % [px, "b" if body else ""]
-	if not _spaced.has(k):
-		var f := FontVariation.new()
-		f.base_font = BODY if body else FONT
-		f.spacing_glyph = px
-		_spaced[k] = f
-	return _spaced[k]
-
-
-static func _glow_col(kind: String) -> Color:
-	return Color.WHITE if kind == "w" else (g2() if kind == "g2" else g())
-
-
-# 빛 겹 하나 (글자는 투명, 외곽선만 빛 색 · 진하기)
-static func glow_layer(l: Label, kind: String, a: float) -> void:
-	l.add_theme_color_override("font_outline_color", alpha(_glow_col(kind), a))
-	_keep(l, "layer", [kind, a])
-
-
-# 흐린 빛 판 색 (테마가 바뀌면 다시 칠함)
-static func glow_tex_tint(t: CanvasItem, kind: String, a: float) -> void:
-	t.self_modulate = gain(_glow_col(kind), a)
-	_keep(t, "glowtex", [kind, a])
-
-
-# 로고 가운데 빛 줄 (JS h2::after: 3px, 투명 → g 30% → 흰 50% → g 70% → 투명, 흐림 1px, 진하기 .7)
-static func _streak_tex() -> GradientTexture2D:
-	var gt := GradientTexture2D.new()
-	gt.width = 256
-	gt.height = 4
-	var gr := Gradient.new()
-	gr.offsets = PackedFloat32Array([0.0, 0.3, 0.5, 0.7, 1.0])
-	gr.colors = PackedColorArray([alpha(g(), 0.0), alpha(g(), 0.7), Color(1, 1, 1, 0.7), alpha(g(), 0.7), alpha(g(), 0.0)])
-	gt.gradient = gr
-	return gt
-
-
-static func streak() -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = _streak_tex()
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_SCALE
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_keep(t, "streak")
-	return t
-
-
-# 메뉴 이름 칸 (JS .nick input): 테두리 없이 아래 2px 빛 줄 (ga 55%), 바탕 rgba(0,0,0,.35), padding 4 8
-static func underline_edit(e: LineEdit) -> void:
-	for st in ["normal", "focus"]:
-		var s := StyleBoxFlat.new()
-		s.bg_color = Color(0, 0, 0, 0.35)
-		s.border_width_bottom = 2
-		s.border_color = alpha(g(), 0.55)
-		_keep(s, "under")
-		s.content_margin_left = 8
-		s.content_margin_right = 8
-		s.content_margin_top = 4
-		s.content_margin_bottom = 4
-		e.add_theme_stylebox_override(st, s)
-
-
-# 움직임 줄이기·그래픽 낮춤 (등장 애니 끔)
-static func reduced() -> bool:
-	return bool(View.settings.get("reducedMotion", false)) or bool(View.settings.get("lowGfx", false))
-
-
-# 옆에서 미끄러져 들어옴 (JS dock-in .22s 30px · slide-left .18s -30px): 위치는 컨테이너·_place 가 정해서 투명도 + 잠깐 옆으로 비킴 (그리기 변환)
-static func slide_in(c: CanvasItem, dx: float) -> void:
-	_anim(0.22)
-	c.modulate.a = 0.0
-	var tw := c.create_tween()
-	tw.tween_property(c, "modulate:a", 1.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-
-
-# 아래쪽 둥근 빛 (JS radial-gradient(ellipse at 50% 88%, g 42%, transparent 60%)): 칸을 채우는 TextureRect
-static func radial_glow(center: Vector2, reach: float, a: float) -> TextureRect:
-	var t := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = center
-	gt.fill_to = center + Vector2(reach, 0.0)
-	var gr := Gradient.new()
-	gr.set_color(0, alpha(g(), a))
-	gr.set_color(1, alpha(g(), 0.0))
-	gt.gradient = gr
-	t.texture = gt
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_SCALE
-	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
-
-
-# 슬라이더 (CSS accent-color: g): 지난 칸 = 빛 색, 남은 칸 = 어두운 회색, 손잡이 = 빛 색 원
-static func style_slider(sl: HSlider) -> void:
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(1, 1, 1, 0.18)
-	track.set_corner_radius_all(3)
-	track.content_margin_top = 3
-	track.content_margin_bottom = 3
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = g()
-	fill.set_corner_radius_all(3)
-	fill.content_margin_top = 3
-	fill.content_margin_bottom = 3
-	_keep(fill, "border_bg")
-	sl.add_theme_stylebox_override("slider", track)
-	sl.add_theme_stylebox_override("grabber_area", fill)
-	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
-	var n := 16
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var gc := g()
-	for y in n:
-		for x in n:
-			var d := Vector2(x + 0.5 - n / 2.0, y + 0.5 - n / 2.0).length()
-			img.set_pixel(x, y, Color(gc.r, gc.g, gc.b, clampf(n / 2.0 - d, 0.0, 1.0)))
-	var tex := ImageTexture.create_from_image(img)
-	sl.add_theme_icon_override("grabber", tex)
-	sl.add_theme_icon_override("grabber_highlight", tex)
-
-
-# 등장 애니: 나타남 (JS open-down .22s ease-out — 위치는 컨테이너가 정해 투명도만)
-static func pop_down(c: CanvasItem) -> void:
-	_anim(0.22)
-	c.modulate.a = 0.0
-	var tw := c.create_tween()
-	tw.tween_property(c, "modulate:a", 1.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-
-
-# 버튼: kind = "ghost" (빛 테두리만) | "go" (하양→빛 채움, 주 버튼) | "big" (메뉴 큰 버튼). state = normal·hover·pressed·disabled
-static func button_box(kind: String, state: String, keep := true) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	if keep:
-		_keep(s, "btn", [kind, state])
-	s.skew = Vector2(SKEW_BIG if kind == "big" else SKEW_BTN, 0)
-	s.anti_aliasing = true
-	var gc := g()
-	match kind:
-		"go":
-			s.bg_color = gc.lerp(Color.WHITE, 0.55 if state != "hover" else 0.7)
-			s.border_color = Color.WHITE
-			s.set_border_width_all(1)
-			s.shadow_color = alpha(gc, 0.6)
-			s.shadow_size = 10 if state != "hover" else 16
-		"big":
-			# JS button.big: 테두리 안쪽 1px ga (hover·열림은 g) 만 여기. 세로 그라데이션 바탕·안쪽 빛·왼쪽 아래 빛 세모·반짝임은 ui/big_btn.gd (W8 — 예전엔 가운데 색 한 장 + 사선 전체 4px 띠)
-			s.bg_color = Color(0, 0, 0, 0)
-			s.border_color = alpha(gc, 0.55) if state == "normal" else gc
-			s.set_border_width_all(1)
-			s.shadow_size = 0
-		"leave": # JS button.leave: rgba(40,6,4,.55) + 안쪽 1px rgba(255,90,70,.75)
-			s.bg_color = Color8(40, 6, 4, 140) if state == "normal" else Color8(70, 14, 8, 190)
-			s.border_color = Color8(255, 90, 70, 191)
-			s.set_border_width_all(1)
-		"armed": # JS .leave.armed: #ffd0c4 → #ff5a3a 채움 (가운데 색)
-			s.bg_color = Color("ffd0c4").lerp(Color("ff5a3a"), 0.5)
-			s.border_color = Color("ff5a3a")
-			s.set_border_width_all(1)
-		"dup": # 겹친 키 (JS .kb-btn.dup: 안쪽 2px hot)
-			s.bg_color = Color(0.04, 0.02, 0.09, 0.6) if state == "normal" else alpha(gc.darkened(0.6), 0.85)
-			s.border_color = HOT
-			s.set_border_width_all(2)
-		_:
-			s.bg_color = Color(0.04, 0.02, 0.09, 0.6) if state == "normal" else alpha(gc.darkened(0.6), 0.85)
-			s.border_color = alpha(gc, 0.55)
-			s.set_border_width_all(1)
-	if state == "disabled":
-		s.bg_color = Color(0.2, 0.2, 0.22, 0.5)
-		s.border_color = Color(0.4, 0.4, 0.45, 0.5)
-		s.shadow_size = 0
-	if state == "pressed":
-		s.expand_margin_top = -2
-	s.content_margin_left = 16
-	s.content_margin_right = 16
-	s.content_margin_top = 6
-	s.content_margin_bottom = 6
-	return s
+static func button_color(kind: String) -> Color:
+	return P.RED if kind == "leave" else (P.KINDS[P.BUTTONS.get(kind, "pane")][2] as Color)
 
 
 static func style_button(b: Button, kind := "ghost", size := 16) -> Button:
-	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var key: String = "normal" if st == "focus" else str(st)
-		b.add_theme_stylebox_override(st, button_box(kind, key))
-	var fg: Color = Color("12081c") if kind == "go" else ({"leave": Color("ffd6cc"), "armed": Color("3a0a00"), "dup": Color("ffb0a4")}.get(kind, Color.WHITE))
-	b.add_theme_color_override("font_color", fg)
-	b.add_theme_color_override("font_hover_color", fg)
-	b.add_theme_color_override("font_pressed_color", fg)
-	b.add_theme_color_override("font_focus_color", fg)
-	b.add_theme_color_override("font_disabled_color", Color(0.7, 0.7, 0.75))
+	var seed := absi(hash(b.text)) % 997
+	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		var key: String = "normal" if st == "focus" else ("pressed" if st == "hover_pressed" else str(st))
+		b.add_theme_stylebox_override(st, button_box(kind, key, false, seed, scale_of(size)))
+	var fg := button_color(kind)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, fg)
+	b.add_theme_color_override("font_disabled_color", P.INK_SOFT)
 	b.add_theme_font_size_override("font_size", size)
-	_keep(b, "btn_font", kind)
-	if kind == "leave":
-		b.add_theme_color_override("font_outline_color", Color8(255, 80, 60, 110))
-		b.add_theme_constant_override("outline_size", 4)
-	elif kind != "go" and kind != "armed":
-		b.add_theme_color_override("font_outline_color", alpha(g(), 0.6))
-		b.add_theme_constant_override("outline_size", 4)
-		if kind == "big": # JS --gtxt 의 넓은 빛 (0 0 20px g2 60%): 흐림 대신 굵은 그림자 외곽선 옅게 (W8)
-			b.add_theme_color_override("font_shadow_color", alpha(g2(), BIG_TXT_GLOW[1]))
-			b.add_theme_constant_override("shadow_outline_size", int(BIG_TXT_GLOW[0]))
-			b.add_theme_constant_override("shadow_offset_x", 0)
-			b.add_theme_constant_override("shadow_offset_y", 0)
-	else:
-		b.add_theme_constant_override("outline_size", 0)
+	b.add_theme_constant_override("outline_size", 0)
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 
 
-# 버튼 안 여백 (JS padding 세로 v · 가로 h): 모든 상태 stylebox 에
-static func pad(b: Button, h: int, v: int) -> Button:
-	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var sb = b.get_theme_stylebox(st)
-		if sb is StyleBoxFlat:
-			sb.content_margin_left = h
-			sb.content_margin_right = h
-			sb.content_margin_top = v
-			sb.content_margin_bottom = v
+# 버튼 안 여백 (가로 h · 세로 v): 모든 상태에
+static func pad(b: Control, h: float, v: float) -> Control:
+	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		var sb = b.get_theme_stylebox(st) if b.has_theme_stylebox_override(st) else null
+		if sb is Box:
+			sb.pad(h, v)
 	return b
 
 
@@ -463,20 +198,64 @@ static func button(text: String, cb: Callable, kind := "ghost", size := 16) -> B
 	return style_button(b, kind, size)
 
 
-# 글자 빛 (CSS text-shadow 빛): 외곽선을 빛 색으로 + 그림자
+# 켬/끔 버튼 (체크 상자 자리): 켜면 먹 바탕. toggled 신호로 알림, 밖에서 맞출 땐 set_toggle
+static func toggle(cb: Callable, size := P.FS_S, words := ["끔", "켬"]) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.set_meta("words", words)
+	b.set_meta("size", size)
+	b.toggled.connect(func(on):
+		_show_toggle(b)
+		cb.call(on))
+	_show_toggle(b)
+	return b
+
+
+static func _show_toggle(b: Button) -> void:
+	var on := b.button_pressed
+	b.text = str(b.get_meta("words")[1 if on else 0])
+	if b.get_meta("kind", "") != ("on" if on else "ghost"):
+		b.set_meta("kind", "on" if on else "ghost")
+		style_button(b, "on" if on else "ghost", b.get_meta("size"))
+		b.add_theme_stylebox_override("pressed", button_box("on", "normal", false, 3)) # 눌린 채 (켬) 로 있어도 내려앉지 않음
+		b.add_theme_stylebox_override("hover_pressed", button_box("on", "hover", false, 3))
+
+
+static func set_toggle(b: Button, on: bool) -> void:
+	if b.button_pressed != on:
+		b.set_pressed_no_signal(on)
+	_show_toggle(b)
+
+
+# 여럿 중 하나 (난이도·화질·탭): 고른 것만 먹 바탕. 모양이 바뀔 때만 다시 칠함
+static func choose(btns: Dictionary, picked, size := P.FS_S, pad_hv := Vector2(10, 4)) -> void:
+	for k in btns:
+		var kind := "on" if k == picked else "ghost"
+		var b: Button = btns[k]
+		if b.get_meta("kind", "") != kind:
+			b.set_meta("kind", kind)
+			style_button(b, kind, size)
+			pad(b, pad_hv.x, pad_hv.y)
+
+
+# ---------- 글 ----------
+
+# 결과 판 큰 글 (어두운 판 위): 먹 외곽선만, 빛 없음
 static func glow_label(text: String, size := 20, color := Color.WHITE, glow := 6) -> Label:
-	var l := Label.new()
-	_keep(l, "glow")
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", alpha(g(), 0.75))
+	var l := label(text, size, color)
+	l.add_theme_color_override("font_outline_color", P.INK)
 	l.add_theme_constant_override("outline_size", glow)
-	l.add_theme_color_override("font_shadow_color", alpha(g2(), 0.5))
-	l.add_theme_constant_override("shadow_outline_size", glow * 2)
-	l.add_theme_constant_override("shadow_offset_x", 0)
-	l.add_theme_constant_override("shadow_offset_y", 0)
 	return l
+
+
+# 종이 위 제목 (Black Han Sans, 먹)
+static func title(text: String, size := P.FS_M, color := P.INK) -> Label:
+	return label(text, size, color)
+
+
+# 종이 위 본문 (Noto, 먹). 짧게 쓸 것
+static func note(text: String, size := P.FS_BODY, color := P.INK) -> Label:
+	return body_label(text, size, color)
 
 
 # 본문 글꼴로 (JS system-ui 자리): Label·CheckBox·Button 은 font, RichTextLabel 은 normal_font
@@ -499,88 +278,149 @@ static func label(text: String, size := 14, color := DIM) -> Label:
 	return l
 
 
-# 글자 칸: 어두운 바탕 + 빛 테두리 (포커스면 게임 키를 막는 건 ui.gd 가 한 곳에서 — PlayerInput.ui_blocking)
+static var _spaced := {}
+static func spaced(px: int, body := false) -> FontVariation:
+	var k := "%d%s" % [px, "b" if body else ""]
+	if not _spaced.has(k):
+		var f := FontVariation.new()
+		f.base_font = BODY if body else FONT
+		f.spacing_glyph = px
+		_spaced[k] = f
+	return _spaced[k]
+
+
+# 글자 칸: 종이 + 먹 테 (그림자 없음), 커서가 들어가면 내 것 노랑. 포커스면 게임 키를 막는 건 ui.gd 가 한 곳에서 (PlayerInput.ui_blocking)
 static func line_edit(placeholder: String, size := 16, max_len := 0) -> LineEdit:
 	var e := LineEdit.new()
 	e.placeholder_text = placeholder
 	if max_len > 0:
 		e.max_length = max_len
 	e.add_theme_font_size_override("font_size", size)
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0, 0, 0, 0.45)
-	s.border_color = alpha(g(), 0.22)
-	s.set_border_width_all(1)
-	s.set_content_margin_all(6)
-	e.add_theme_stylebox_override("normal", s)
-	_keep(s, "edit", false)
-	var f: StyleBoxFlat = s.duplicate()
-	f.border_color = g()
-	_keep(f, "edit", true)
-	e.add_theme_stylebox_override("focus", f)
+	for c in ["font_color", "caret_color", "font_selected_color"]:
+		e.add_theme_color_override(c, P.INK)
+	e.add_theme_color_override("selection_color", P.ORANGE)
+	e.add_theme_color_override("font_placeholder_color", P.INK_SOFT)
+	var seed := absi(hash(placeholder)) % 997
+	for st in [["normal", "flat"], ["focus", "note"], ["read_only", "off"]]:
+		e.add_theme_stylebox_override(st[0], paper(st[1], seed, P.SMALL).pad(10, 5))
 	return e
 
 
-# 판 중 HUD (밝은 예전 모양): 남색 판 + 노랑 띠
-static func hud_box(accent_left := false) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.03, 0.05, 0.1, 0.8)
-	s.skew = Vector2(SKEW * 0.6, 0)
-	if accent_left:
-		s.border_width_left = 4
-		s.border_color = ACCENT
-	s.content_margin_left = 12
-	s.content_margin_right = 12
-	s.content_margin_top = 3
-	s.content_margin_bottom = 3
-	return s
+# 슬라이더: 먹 줄 + 지난 칸 주황, 손잡이 = 먹 테 두른 노랑 네모
+static func style_slider(sl: HSlider) -> void:
+	for it in [["slider", P.PAPER], ["grabber_area", P.ORANGE], ["grabber_area_highlight", P.ORANGE]]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = it[1]
+		s.border_color = P.INK
+		s.set_border_width_all(2)
+		s.content_margin_top = 5
+		s.content_margin_bottom = 5
+		sl.add_theme_stylebox_override(it[0], s)
+	for it in [["grabber", P.YELLOW], ["grabber_highlight", P.MINE], ["grabber_disabled", P.GREY]]:
+		sl.add_theme_icon_override(it[0], _knob(it[1]))
 
 
-# 체크 상자: 기본 테마 표시가 어두운 판에서 안 보여서 직접 그림 (빈 칸 = 빛 테두리, 켬 = 빛 채움 + 하얀 속)
-const CHECK_PX := 15 # JS input[type=checkbox] 15×15 (margin 3 3 3 4)
-
-
-static func _check_icon(on: bool, off_alpha := 1.0) -> ImageTexture:
-	var n := CHECK_PX
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var gc := g()
-	for y in n:
-		for x in n:
-			var edge: bool = x < 2 or y < 2 or x >= n - 2 or y >= n - 2
-			if edge:
-				img.set_pixel(x, y, alpha(gc, off_alpha))
-			elif on:
-				var inner: bool = x >= 4 and y >= 4 and x < n - 4 and y < n - 4
-				img.set_pixel(x, y, Color.WHITE if inner else alpha(gc, 0.85))
-			else:
-				img.set_pixel(x, y, Color(0, 0, 0, 0.45))
+static func _knob(c: Color) -> ImageTexture:
+	var img := Image.create(14, 24, false, Image.FORMAT_RGBA8)
+	img.fill(P.INK)
+	img.fill_rect(Rect2i(3, 3, 8, 18), c)
 	return ImageTexture.create_from_image(img)
 
 
-static func _check_icons(c: CheckBox) -> void:
-	c.add_theme_icon_override("unchecked", _check_icon(false))
-	c.add_theme_icon_override("checked", _check_icon(true))
-	c.add_theme_icon_override("unchecked_disabled", _check_icon(false, 0.35))
-	c.add_theme_icon_override("checked_disabled", _check_icon(true, 0.35))
+# 체크 상자 (연습 창): 먹 테 종이 네모, 켜면 먹으로 채운 속
+const CHECK_PX := 18
+
+
+static func _check_icon(on: bool, ink := P.INK) -> ImageTexture:
+	var img := Image.create(CHECK_PX, CHECK_PX, false, Image.FORMAT_RGBA8)
+	img.fill(ink)
+	img.fill_rect(Rect2i(3, 3, CHECK_PX - 6, CHECK_PX - 6), P.PAPER)
+	if on:
+		img.fill_rect(Rect2i(5, 5, CHECK_PX - 10, CHECK_PX - 10), P.RED)
+	return ImageTexture.create_from_image(img)
 
 
 static func style_check(c: CheckBox, size := 13) -> CheckBox:
-	_check_icons(c)
-	_keep(c, "check")
+	c.add_theme_icon_override("unchecked", _check_icon(false))
+	c.add_theme_icon_override("checked", _check_icon(true))
+	c.add_theme_icon_override("unchecked_disabled", _check_icon(false, P.INK_SOFT))
+	c.add_theme_icon_override("checked_disabled", _check_icon(true, P.INK_SOFT))
 	c.add_theme_font_size_override("font_size", size)
-	c.add_theme_color_override("font_color", TEXT)
-	c.add_theme_color_override("font_hover_color", Color.WHITE)
-	c.add_theme_color_override("font_pressed_color", Color.WHITE)
-	c.add_theme_constant_override("h_separation", 7) # JS 체크 오른쪽 margin 3 + label gap 4
-	var sb := StyleBoxEmpty.new() # JS 체크 margin 3 3 3 4 → 왼쪽 4, 위아래 3 (높이 = 글 17 + 4 = 21, 기본 테마 25)
-	sb.content_margin_left = 4
-	sb.content_margin_right = 0
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		c.add_theme_color_override(k, P.INK)
+	c.add_theme_constant_override("h_separation", 8)
+	var sb := StyleBoxEmpty.new()
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 2
 	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
 		c.add_theme_stylebox_override(st, sb)
 	c.focus_mode = Control.FOCUS_NONE
 	return c
+
+
+# 고르기 목록·숫자 칸 (연습 창)
+static func style_option(o: OptionButton, size := P.FS_BODY) -> OptionButton:
+	o.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	style_button(o, "ghost", size)
+	pad(o, 10, 3)
+	o.add_theme_color_override("font_color", P.INK)
+	var pop := o.get_popup()
+	pop.add_theme_stylebox_override("panel", paper("flat", 5, P.SMALL).pad(8, 8))
+	var hv := StyleBoxFlat.new()
+	hv.bg_color = P.YELLOW
+	pop.add_theme_stylebox_override("hover", hv)
+	for k in ["font_color", "font_hover_color"]:
+		pop.add_theme_color_override(k, P.INK)
+	pop.add_theme_font_size_override("font_size", size)
+	return o
+
+
+# 스크롤 막대: 바탕 없이 먹 막대만
+static func style_scroll(s: ScrollContainer) -> void:
+	var bar := s.get_v_scroll_bar()
+	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	for st in [["grabber", P.INK], ["grabber_highlight", P.RED], ["grabber_pressed", P.RED]]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = st[1]
+		b.content_margin_left = P.SCROLL_W * 0.5
+		b.content_margin_right = P.SCROLL_W * 0.5
+		bar.add_theme_stylebox_override(st[0], b)
+	bar.custom_minimum_size.x = P.SCROLL_W
+
+
+# 숫자 칸 (연습 창 피해 %)
+static func style_spin(s: SpinBox) -> SpinBox:
+	var e := s.get_line_edit()
+	for st in [["normal", "flat"], ["focus", "note"], ["read_only", "off"]]:
+		e.add_theme_stylebox_override(st[0], paper(st[1], 7, P.SMALL).pad(8, 3))
+	for c in ["font_color", "caret_color", "font_selected_color"]:
+		e.add_theme_color_override(c, P.INK)
+	for c in ["up_icon_modulate", "up_hover_icon_modulate", "up_pressed_icon_modulate", "down_icon_modulate", "down_hover_icon_modulate", "down_pressed_icon_modulate"]:
+		s.add_theme_color_override(c, P.INK)
+	return s
+
+
+# ---------- 움직임 ----------
+
+# 움직임 줄이기·그래픽 낮춤 (등장 애니 끔)
+static func reduced() -> bool:
+	return bool(View.settings.get("reducedMotion", false)) or bool(View.settings.get("lowGfx", false))
+
+
+# 옆에서 미끄러져 들어옴 (JS dock-in .22s 30px · slide-left .18s -30px): 위치는 컨테이너·_place 가 정해서 투명도 + 잠깐 옆으로 비킴 (그리기 변환)
+static func slide_in(c: CanvasItem, dx: float) -> void:
+	_anim(0.22)
+	c.modulate.a = 0.0
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+# 등장 애니: 나타남 (JS open-down .22s ease-out — 위치는 컨테이너가 정해 투명도만)
+static func pop_down(c: CanvasItem) -> void:
+	_anim(0.22)
+	c.modulate.a = 0.0
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 
 
 # 매 프레임 쓰는 글자 색·크기 (W12 성능): 같은 값이면 안 씀 — add_theme_*_override 는 같은 값이어도 '테마 바뀜' 알림 →

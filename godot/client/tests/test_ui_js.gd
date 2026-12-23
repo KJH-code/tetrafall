@@ -43,9 +43,10 @@ func test_net_ping_levels() -> void:
 	var ok := U.net_look("ok")
 	var w := U.net_look("warn")
 	var b := U.net_look("bad")
-	check(ok.fg == Color("9fabcd") and is_equal_approx(ok.bg.a, 0.6), "보통: 흐린 글 + rgba(8,12,26,.6)")
-	check(w.fg == Color("1a1300") and w.bg.r > 0.99 and w.bg.g > 0.8 and w.bg.b < 0.4, "warn 노랑 %s" % w.bg)
-	check(b.fg == Color.WHITE and b.bg.r > 0.8 and b.bg.g < 0.2, "bad 빨강 %s" % b.bg)
+	const P := preload("res://ui/paper_config.gd")
+	check(ok == {"fg": P.INK, "bg": P.PAPER}, "보통: 먹 글 + 종이 %s" % str(ok))
+	check(w == {"fg": P.INK, "bg": P.YELLOW}, "warn 노랑 %s" % str(w))
+	check(b == {"fg": P.PAPER, "bg": P.RED}, "bad 빨강 %s" % str(b))
 
 
 # 전환 슬래시 시간 곡선 (main.js playWipe: 띠 cubic-bezier(.6,0,.3,1), 페이드 ease-out) — CSS 곡선 값 (브라우저 계산과 같은 식)

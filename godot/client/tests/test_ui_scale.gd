@@ -149,16 +149,16 @@ func test_settings_row() -> void:
 	check(s.scale_btns.keys() == ["자동", "80%", "100%", "125%", "150%", "200%"], "칸 %s" % str(s.scale_btns.keys()))
 	View.settings.uiScale = 1.25 # (set_setting 은 설정 파일을 씀 → 값만)
 	s._show_scale()
-	check(s.scale_btns["125%"].get_meta("kind") == "go" and s.scale_btns["자동"].get_meta("kind") == "ghost", "고른 칸 = 주 버튼")
+	check(s.scale_btns["125%"].get_meta("kind") == "on" and s.scale_btns["자동"].get_meta("kind") == "ghost", "고른 칸 = 먹 버튼")
 	View.settings.uiScale = "auto"
 	s._show_scale()
-	check(s.scale_btns["자동"].get_meta("kind") == "go" and s.scale_btns["125%"].get_meta("kind") == "ghost", "자동으로 바꾸면 그 칸")
+	check(s.scale_btns["자동"].get_meta("kind") == "on" and s.scale_btns["125%"].get_meta("kind") == "ghost", "자동으로 바꾸면 그 칸")
 	check(_src("res://ui/settings.gd").contains("[\"uiScale\", \"auto\"]"), "기본값 = 자동")
 	# W49: 세 탭 (일반·모션·조작 키) — 한 번에 하나만 보여 가장 큰 탭 높이만 차지 (예전엔 한 화면에 다 있어 실제 글꼴로 960×540 에서 35px 넘쳤음)
-	check(s.TABS.map(func(t): return t[0]) == ["general", "motion", "keys"] and s.TAB_NAT == 300.0, "탭 셋·탭 내용 높이 300")
+	check(s.TABS.map(func(t): return t[0]) == ["general", "motion", "keys"] and s.TAB_NAT == 356.0, "탭 셋·탭 내용 높이 356")
 	s._fit_tabs()
 	var h_small: float = s.box.get_combined_minimum_size().y
-	check(h_small <= 540.0 - s.CHROME_PAD, "설정 창 최소 높이 %.0f (540 높이 창 안 — 탭 내용 300 + 제목·탭 줄·버튼 줄)" % h_small)
+	check(h_small <= 540.0 - s.CHROME_PAD, "설정 창 최소 높이 %.0f (540 높이 창 안 — 탭 내용은 창에 맞춰 줄임 + 제목·탭 줄·버튼 줄)" % h_small)
 	var keep_binds: Dictionary = PlayerInput.binds
 	if PlayerInput.binds.is_empty():
 		PlayerInput.binds = Keys.default_binds() # (테스트: 자동 로드가 키를 아직 안 읽었으면)

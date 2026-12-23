@@ -3,7 +3,14 @@
 extends RefCounted
 
 const C := preload("res://core/config.gd")
+const U := preload("res://ui/ui_calc.gd")
 const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
+const PaperBox := preload("res://ui/paper_box.gd")
+const VIEWS := [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)] # UI 좌표 크기 (1920 은 UI 배율 100% 로 고정한 큰 창)
+
+const Prefs := preload("res://ui/ui_prefs.gd")
+const Keys := preload("res://core/keys.gd")
 
 var errors: Array = []
 
@@ -61,8 +68,39 @@ func test_score_band_rebuilds_only_on_change() -> void:
 	Store.room = keep[1]
 
 
-func _sb(c: Control, st := "normal") -> StyleBoxFlat:
-	return c.get_theme_stylebox(st) as StyleBoxFlat
+func _sb(c: Control, st := "normal") -> StyleBox:
+	return c.get_theme_stylebox(st)
+
+
+# 버튼 글이 종이 모양 (모서리가 어긋난 네모) 안에 다 들어오는지
+func _button_text_in(b: Button) -> bool:
+	var sb = _sb(b)
+	var font := b.get_theme_font("font")
+	var z := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(b))
+	var h := font.get_ascent(_fs(b)) * 0.8 # 한글 글자 높이 (위아래 빈 곳 빼고)
+	var poly: PackedVector2Array = sb.outline(Rect2(Vector2.ZERO, b.size)) if sb is PaperBox else PackedVector2Array([Vector2.ZERO, Vector2(b.size.x, 0), b.size, Vector2(0, b.size.y)])
+	var mid := b.size * 0.5
+	for s in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		if not Geometry2D.is_point_in_polygon(mid + s * Vector2(z.x, h) * 0.5, poly):
+			return false
+	return true
+
+
+# 한 줄 글 칸 (Label·LineEdit) 이 자기 폭 안에 들어오는지
+func _line_in(c: Control, text: String) -> bool:
+	var sb := _sb(c)
+	return c.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(c)).x <= c.size.x - sb.get_margin(SIDE_LEFT) - sb.get_margin(SIDE_RIGHT)
+
+
+func _rect(c: Control) -> Rect2:
+	return Rect2(c.position, c.size)
+
+
+# 겹치면 안 되는 칸들이 서로 안 겹침 (그림자·먹 테 두께만큼은 봐줌)
+func _apart(list: Array, what: String) -> void:
+	for i in list.size():
+		for j in range(i + 1, list.size()):
+			check(not _rect(list[i]).grow(-1.0).intersects(_rect(list[j]).grow(-1.0)), "%s: %d·%d 칸이 겹침 %s %s" % [what, i, j, str(_rect(list[i])), str(_rect(list[j]))])
 
 
 func _fs(c: Control, nm := "font_size") -> int:
@@ -74,135 +112,207 @@ func _m(s: StyleBox) -> Array:
 	return [int(s.content_margin_left), int(s.content_margin_top), int(s.content_margin_right), int(s.content_margin_bottom)]
 
 
-# 메뉴 (JS #rooms): 로고 clamp(64, 9.2vw, 124) · 작은 창 clamp(48, 9vh, 80), 부제 15/13, 큰 버튼 30·62 / 24·46, 아래 줄 24·50 / 20·38, 간격 10/7
-func test_menu_sizes() -> void:
+# 메뉴: 세 크기에서 버튼·로고·이름 칸이 화면 안, 서로 안 겹치고 글이 종이 밖으로 안 나감. 방 만들기가 가장 크고 (한 번에 눈에 들어옴) 자리가 어긋남 (가운데 정렬 카드 나열 아님)
+func test_menu_paper_fits() -> void:
 	var m = _make("res://ui/menu.gd")
-	m.set_anchors_preset(Control.PRESET_TOP_LEFT) # 화면 가득 앵커면 크기를 못 정함
-	m.size = Vector2(960, 540)
-	m._layout()
-	check(_fs(m.logo) == 48, "960 로고 %d (JS clamp(48, 9vh=48.6, 80))" % _fs(m.logo))
-	check(_fs(m.sub) == 13 and m.col.get_theme_constant("separation") == 7, "960 부제 13 · 간격 7")
-	for id in m.bigs:
-		check(_fs(m.bigs[id]) == 24 and m.bigs[id].custom_minimum_size.y == 46, "960 큰 버튼 %s 24px·46" % id)
-	for b in m.mrow_btns:
-		check(_fs(b) == 20 and b.custom_minimum_size.y == 38, "960 아래 줄 버튼 20px·38")
-	m.size = Vector2(1280, 720)
-	m._layout()
-	check(_fs(m.logo) == 117, "1280 로고 %d (JS 9.2vw = 117.8)" % _fs(m.logo))
-	check(_fs(m.sub) == 15 and m.col.get_theme_constant("separation") == 10, "1280 부제 15 · 간격 10")
-	for id in m.bigs:
-		check(_fs(m.bigs[id]) == 30 and m.bigs[id].custom_minimum_size.y == 62, "1280 큰 버튼 %s 30px·62" % id)
-	for b in m.mrow_btns:
-		check(_fs(b) == 24 and b.custom_minimum_size.y == 50, "1280 아래 줄 버튼 24px·50")
-	check(is_equal_approx(_sb(m.bigs.values()[0]).skew.x, S.SKEW_BIG), "큰 버튼 사선 %s (JS 18px / 62)" % S.SKEW_BIG)
+	for view in VIEWS:
+		m.layout(view)
+		var screen := Rect2(Vector2.ZERO, view)
+		var list: Array = m.bigs.values() + [m.nick_box, m.tag]
+		for c in list:
+			check(screen.encloses(_rect(c)), "%s 화면 안: %s %s" % [str(view), c.name, str(_rect(c))])
+		_apart(list, "메뉴 %s" % str(view))
+		for id in m.bigs:
+			check(_button_text_in(m.bigs[id]), "%s 버튼 '%s' 글이 종이 안" % [str(view), m.bigs[id].text])
+		var logo := Rect2(m.logo.position, m.logo.custom_minimum_size) # (트리 밖이라 size 는 옛 최소 크기에 걸림)
+		check(screen.encloses(logo) and logo.end.y <= m.bigs.create.position.y + 2.0, "%s 로고 자리: %s → 버튼 %s" % [str(view), str(logo), str(m.bigs.create.position)])
+		for id in m.panes: # 말풍선: 버튼 오른쪽, 화면 안
+			check(m.panes[id].position.x > m.bigs[id].position.x + m.bigs[id].size.x and screen.encloses(_rect(m.panes[id])), "%s 말풍선 %s: %s" % [str(view), id, str(_rect(m.panes[id]))])
+	var areas: Array = m.bigs.values().map(func(b): return b.size.x * b.size.y)
+	check(areas[0] == areas.max() and areas.count(areas[0]) == 1, "방 만들기가 혼자 가장 큼 %s" % str(areas))
+	check(m.bigs.values().map(func(b): return b.position.x).max() > m.bigs.values().map(func(b): return b.position.x).min(), "버튼 왼쪽 끝이 어긋남")
+	check(m.bigs.keys() == ["create", "code", "list", "practice", "settings"], "메뉴 버튼 %s" % str(m.bigs.keys()))
 	m.free()
 
 
-# 메뉴 큰 버튼 꾸밈 (W8, ui/big_btn.gd = JS #rooms button.big): 평행사변형이 칸 안 (clip-path 18px), 왼쪽 빛 띠는 왼쪽 아래 세모만,
-# 반짝임 5.5초 중 70% 쉼 → -60% 에서 130% 로, 아래 줄 버튼 사이가 겹치지 않음 (StyleBoxFlat skew 넘침을 expand_margin 으로 되돌림)
-func test_menu_big_button_look() -> void:
-	var Big = load("res://ui/big_btn.gd")
-	var p: PackedVector2Array = Big.shape(600, 62, 18)
-	check(p[0] == Vector2(18, 0) and p[1] == Vector2(600, 0) and p[2] == Vector2(582, 62) and p[3] == Vector2(0, 62), "평행사변형 %s" % str(p))
-	var t: PackedVector2Array = Big.strip(62, 18)
-	check(t.size() == 3 and is_equal_approx(t[0].y, 62.0 * (1.0 - 4.0 / 18.0)) and t[1] == Vector2(4, 62) and t[2] == Vector2(0, 62), "빛 띠 세모 %s" % str(t))
-	check(Big.sheen_x(0.0) == null and Big.sheen_x(5500.0 * 0.69) == null, "반짝임 앞 70% 는 쉼")
-	check(is_equal_approx(Big.sheen_x(5500.0 * 0.7), -0.6) and is_equal_approx(Big.sheen_x(5500.0 * 0.85), 0.35), "반짝임 -60% → 130%")
+# 켜자마자 눌림: 타이틀·처음 묻기 없이 메뉴가 바로 보이고, 방 만들기는 클릭 한 번 (펼치는 단계 없음), 코드·공개 방만 말풍선
+func test_menu_one_click_create() -> void:
 	var m = _make("res://ui/menu.gd")
-	m.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	m.size = Vector2(1280, 720)
-	m._layout()
-	var b: Button = m.bigs.values()[0]
-	var sb: StyleBoxFlat = b.get_theme_stylebox("normal")
-	check(is_equal_approx(sb.expand_margin_left, -S.SKEW_BIG * 31.0) and is_equal_approx(sb.expand_margin_right, -S.SKEW_BIG * 31.0), "큰 버튼 사선 넘침 되돌림 %s" % sb.expand_margin_left)
-	check(sb.bg_color.a == 0.0 and sb.border_width_left == 1, "큰 버튼 stylebox 는 1px 테두리만 (바탕은 big_btn)")
-	check(b.get_node_or_null("BigBack") != null and b.get_node("BigBack").show_behind_parent, "큰 버튼 뒤 겹")
-	var mb: Button = m.mrow_btns[0]
-	check(is_equal_approx(mb.get_theme_stylebox("hover").expand_margin_left, -S.SKEW_BIG * 25.0), "아래 줄 버튼 사선 넘침 되돌림")
-	check(b.get_theme_constant("shadow_outline_size") == int(S.BIG_TXT_GLOW[0]), "큰 버튼 글자 넓은 빛")
+	check(m.visible and m.panes.values().all(func(p): return not p.visible), "처음엔 말풍선이 다 접힘")
+	m.press("create")
+	check(m.panes.values().all(func(p): return not p.visible) and m.msg.text == m.OFFLINE_TEXT, "방 만들기는 바로 (여기선 연결 없음 글): '%s'" % m.msg.text)
+	m.press("code")
+	check(m.panes.code.visible and not m.panes.list.visible, "코드 말풍선")
+	m.press("list")
+	check(m.panes.list.visible and not m.panes.code.visible, "하나만 펼침")
+	m.press("list")
+	check(not m.panes.list.visible, "다시 누르면 접힘")
 	m.free()
+	var ui_src := FileAccess.get_file_as_string("res://ui/ui.gd") + FileAccess.get_file_as_string("res://main.gd") + FileAccess.get_file_as_string("res://title/title.gd")
+	check(not ui_src.contains("title_on") and not ui_src.contains("title_scene.gd\")"), "켤 때 타이틀이 없음")
 
 
-# 로고 흐린 빛 (W8, ui/text_glow.gd = JS h2 text-shadow 18·46·90px): 흐림은 크기 그대로·멀리 번짐·넓을수록 더 멀리, 굽기는 트리 밖이면 안 함.
-# 세기는 JS 스샷 (자수정 메뉴 로고 위 23px 픽셀 68,18,79) 에 맞춘 값
-func test_logo_blur_glow() -> void:
-	var TG = load("res://ui/text_glow.gd")
-	check(TG.halvings(9.0) == 4 and TG.halvings(23.0) == 5 and TG.halvings(45.0) == 6, "반씩 줄이는 횟수 %d·%d·%d" % [TG.halvings(9.0), TG.halvings(23.0), TG.halvings(45.0)])
-	var img := Image.create(128, 64, false, Image.FORMAT_RGB8)
-	img.fill_rect(Rect2i(60, 28, 8, 8), Color.WHITE)
-	var near: Image = TG.blur(img, 9.0)
-	var far: Image = TG.blur(img, 45.0)
-	check(near.get_size() == img.get_size() and far.get_size() == img.get_size(), "흐려도 크기 그대로")
-	check(img.get_pixel(64, 12).r == 0.0 and near.get_pixel(64, 12).r > 0.0, "흐리면 글자 밖으로 번짐")
-	check(far.get_pixel(20, 32).r > near.get_pixel(20, 32).r, "넓은 흐림이 더 멀리")
-	check(S.LOGO_BLUR.size() == 3 and S.LOGO_BLUR[2][0] == 90 and S.LOGO_BLUR_LOW.size() == 1, "로고 빛 겹: 보통 18·46·90, 그래픽 낮춤 14 하나")
-	check(S.LOGO_GLOW.size() == 2, "굵은 외곽선 빛 겹은 뺌 (9·4 만)")
-	var gc: Color = S.gain(Color(1, 0.5, 0.2), 0.5)
-	check(is_equal_approx(gc.r, 0.5) and is_equal_approx(gc.b, 0.1) and gc.a == 1.0, "더하기 빛 색 = rgb × 세기")
+# 공개 방 말풍선: 방 수만큼 길어지고 (MENU_LIST 높이까지), 줄 글은 사람·봇 (난이도)·팀전
+func test_menu_room_list() -> void:
+	var keep = Store.rooms_list
 	var m = _make("res://ui/menu.gd")
-	m.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	m.size = Vector2(1280, 720)
-	m._layout()
-	check(m.blur_rects.is_empty(), "트리 밖이면 굽지 않음")
+	var room := func(i: int) -> Dictionary: return {"code": "AB%02d" % i, "name": "방%d" % i, "humans": 1.0, "bots": 2.0, "max": 8.0, "botLevel": "hard", "teamMode": i == 1}
+	var hs := []
+	for n in [0, 2, 30]:
+		Store.rooms_list = {"rooms": range(n).map(room), "count": float(n), "max": 100.0}
+		m._render_list()
+		check(m.list_box.get_child_count() == n, "방 %d줄" % n)
+		hs.append(m._list_h())
+	check(hs[0] < hs[1] and hs[1] < hs[2] and is_equal_approx(hs[2], P.MENU_LIST.size.y), "말풍선 높이 %s" % str(hs))
+	check(m.count_label.text == "지금 열린 방 30개", m.count_label.text)
+	check(m.room_line(room.call(0)) == "1/8명 + 봇 2 (어려움)" and m.room_line(room.call(1)) == "1/8명 + 봇 2 (어려움) · 팀전", "방 줄 '%s'" % m.room_line(room.call(1)))
+	check(m.room_line({"humans": 3.0, "bots": 0.0, "max": 8.0}) == "3/8명", "봇이 없으면 안 적음")
 	m.free()
+	Store.rooms_list = keep
 
 
-# 대기실 판 (JS #center): 작은 창·1280 줄 사이·카드·시작·방 설정·버튼 여백·고르기 칸 폭 — 960×540 에서 '링크 복사'·'방 나가기' 줄이 판 안에 들어오게 고친 값
-func test_lobby_sizes() -> void:
+func _lobby_state(n: int, extra := {}) -> Dictionary:
+	var ps := []
+	for i in n:
+		var p := _player(i + 1, i, 0)
+		p["char"] = "ninja"
+		p["isBot"] = i > 0
+		ps.append(p)
+	var st := {"phase": "lobby", "mode": "survival", "hostId": 1, "canStart": n > 1, "botLevel": "normal", "players": ps, "round": {"n": 0}}
+	st.merge(extra, true)
+	return st
+
+
+# 대기실: 세 크기에서 쪽이 화면 안 (스크롤 칸이 없고 시작 버튼이 다 보임), 칸끼리 안 겹치고 글이 종이 안. 체크 상자·고르기 목록 (모드·맵) 0
+func test_lobby_paper_fits() -> void:
+	var keep := [Store.my_id, Store.room, Store.state, Store._players_by_id, View.settings.get("lowGfx")]
+	View.settings["lowGfx"] = true # 트리 밖 — 3D 몸 대신 초상
 	var l = _make("res://ui/lobby.gd")
-	l._small_sizes(true)
-	check(_m(l.pane_box) == [18, 6, 12, 6], "작은 창 판 여백 %s (JS 6 12 6 18)" % str(_m(l.pane_box)))
-	check(_fs(l.status) == 15, "작은 창 상태 %d (JS 15px !important)" % _fs(l.status))
-	check(l.card_btns.tank.custom_minimum_size == Vector2(62, 49), "작은 창 카드 %s (JS 62×49)" % str(l.card_btns.tank.custom_minimum_size))
-	check(_fs(l.start_btn) == 22, "작은 창 시작 22px")
-	check(_m(l.settings_wrap.get_theme_stylebox("panel")) == [10, 5, 10, 5], "작은 창 방 설정 판 padding 5 10")
-	var small_gaps := {}
-	for k in l.gaps:
-		small_gaps[k] = int(l.gaps[k].custom_minimum_size.y)
-	check(small_gaps.pick == 5 and small_gaps.name == 4 and small_gaps.swatches == 2 and small_gaps.start == 7 and small_gaps.settings == 8 and small_gaps.room == 6 and small_gaps.keys == 4, "작은 창 줄 사이 %s" % str(small_gaps))
-	l._small_sizes(false)
-	check(_m(l.pane_box) == [22, 10, 16, 10], "1280 판 여백 %s (JS 10 16 10 22)" % str(_m(l.pane_box)))
-	check(_fs(l.status) == 18 and _fs(l.start_btn) == 30, "1280 상태 18 · 시작 30")
-	check(l.card_btns.tank.custom_minimum_size == Vector2(72, 63), "1280 카드 %s (JS 72×63)" % str(l.card_btns.tank.custom_minimum_size))
-	check(_m(l.settings_wrap.get_theme_stylebox("panel")) == [12, 7, 12, 7], "1280 방 설정 판 padding 7 12")
-	check(int(l.gaps.pick.custom_minimum_size.y) == 7 and int(l.gaps.start.custom_minimum_size.y) == 12 and int(l.gaps.settings.custom_minimum_size.y) == 12, "1280 줄 사이")
-	# 두 크기 같은 값: 방 설정·방 코드 줄 버튼 13px padding 3 11, 체크 15px (높이 21), 고르기 칸 폭 = JS select (모드 89 · 봇 63 · 맵 103), 이름 칸 높이 26
-	for b in [l.add_bot, l.remove_bot, l.public_btn]:
-		check(_fs(b) == 13 and _m(_sb(b)) == [11, 3, 11, 3], "버튼 %s 13px · padding 3 11 (%s)" % [b.text, str(_m(_sb(b)))])
-	check([int(l.mode_sel.custom_minimum_size.x), int(l.level_sel.custom_minimum_size.x), int(l.map_sel.custom_minimum_size.x)] == [89, 63, 103], "고르기 칸 폭 %s (JS 89·63·103)" % str([l.mode_sel.custom_minimum_size.x, l.level_sel.custom_minimum_size.x, l.map_sel.custom_minimum_size.x]))
-	check(not l.mode_sel.fit_to_longest_item, "고르기 칸 폭은 직접 (고도 기본은 글자 16 으로 재서 넓음)")
-	# 높이는 글꼴 줄 높이 (17) + 여백 — 트리 밖에선 글꼴 줄 높이가 달라 여백으로 봄 (화면에선 체크 21 · 이름 칸 26, out-W4 덤프)
-	check(_m(l.sky_box.get_theme_stylebox("normal")) == [4, 2, 0, 2] and l.sky_box.get_theme_icon("unchecked").get_size() == Vector2(15, 15), "체크 15px · margin 2 0 2 4 (높이 17 + 4 = JS 21)")
-	check(_m(_sb(l.name_edit)) == [6, 5, 6, 4], "이름 칸 padding %s (17 + 9 = JS 26)" % str(_m(_sb(l.name_edit))))
-	# 필드 아이템 체크 (c10): 다른 체크와 같은 모양·같은 줄 (방 설정 묶음 맨 끝), 글은 본문 글꼴
-	check(l.items_box is CheckBox and l.items_box.text == "필드 아이템", "필드 아이템 체크")
-	check(_m(l.items_box.get_theme_stylebox("normal")) == _m(l.sky_box.get_theme_stylebox("normal")) and l.items_box.get_theme_icon("unchecked").get_size() == l.sky_box.get_theme_icon("unchecked").get_size() and l.items_box.get_theme_icon("checked").get_size() == l.sky_box.get_theme_icon("checked").get_size(), "필드 아이템 체크 모양 = 하늘 계단 체크")
-	check(_fs(l.items_box) == _fs(l.sky_box) and l.items_box.get_theme_font("font") == l.sky_box.get_theme_font("font"), "필드 아이템 체크 글 = 하늘 계단 체크 글")
-	check(l.items_box.get_parent() == l.settings_box and l.items_box.get_index() == l.settings_box.get_child_count() - 1 and l.events_box.get_index() == l.items_box.get_index() - 1, "방 설정 묶음 끝 (돌발 이벤트 다음)")
-	check(not l.items_box.button_pressed, "처음엔 꺼짐")
+	Store.my_id = 1
+	Store.room = {"code": "WXYZ"}
+	for host in [true, false]:
+		for view in VIEWS:
+			var st := _lobby_state(8, {"hostId": 1 if host else 2})
+			Store.state = st
+			Store._players_by_id = {1: st.players[0]}
+			l.layout(view)
+			l.refresh(st)
+			var tag := "%s %s" % [str(view), "방장" if host else "손님"]
+			check(Rect2(Vector2.ZERO, view).encloses(_rect(l)), "%s 쪽이 화면 안: %s" % [tag, str(_rect(l))])
+			var page := Rect2(Vector2.ZERO, l.size)
+			var row: Control = l.room_row if host else l.people_box
+			var list: Array = [l.code_stamp, l.name_edit, l.swatches, row, l.note_box] + l.tools[0] + l.tools[1] + ([l.start_btn] if host else [])
+			for c in list + l.card_btns.values():
+				check(page.grow(0.5).encloses(_rect(c)), "%s 쪽 안: %s %s" % [tag, c.get_class(), str(_rect(c))])
+			_apart(list + [l.card_btns.ninja, l.card_btns.builder], tag)
+			for b in l.tools[0] + l.tools[1] + [l.bot_minus, l.bot_plus, l.team_btn, l.skill_btn] + l.level_btns.values() + ([l.start_btn] if host else []):
+				check(_button_text_in(b), "%s 버튼 '%s' 글이 종이 안 (%s)" % [tag, b.text, str(b.size)])
+			for b in l.room_row.get_children():
+				check(Rect2(Vector2.ZERO, l.room_row.size).encloses(_rect(b)), "%s 방장 줄 안: %s" % [tag, str(_rect(b))])
+			for i in l.swatch_btns.size(): # 색 칸: 줄 안, 옆 칸을 안 덮음 (내 색만 조금 큼)
+				var b: Control = l.swatch_btns[i]
+				check(Rect2(Vector2.ZERO, l.swatches.size).grow(2.0).encloses(_rect(b)) and b.size.x <= l.swatches.size.x / 14.0 * 1.13, "%s 색 칸 %d: %s" % [tag, i, str(_rect(b))])
+			check(l.start_btn.visible == host and l.room_row.visible == host and l.people_box.visible != host, "%s 방장만 시작·방장 줄" % tag)
+			check(_rect(l.card_btns.ninja).encloses(_rect(l.cap_box)), "%s 고른 칸 이름표가 칸 안: %s" % [tag, str(_rect(l.cap_box))])
+			for id in P.SOON:
+				check(Rect2(Vector2.ZERO, l.card_btns[id].size).encloses(_rect(l.stamps[id])) and not _rect(l.caps[id]).intersects(_rect(l.stamps[id])), "%s '%s' 도장이 칸 안" % [tag, id])
+	# 같은 스냅샷이면 아무것도 다시 안 칠함 (구운 판이 초당 30번 다시 구워지던 것) — stylebox 를 새로 만들면 버튼이 다시 그려짐
+	var boxes := func() -> Array: return l.find_children("*", "Button", true, false).map(func(b): return b.get_theme_stylebox("normal"))
+	var was: Array = boxes.call()
+	l.refresh(Store.state)
+	check(boxes.call() == was, "같은 스냅샷 → stylebox 그대로")
+	for cls in ["CheckBox", "CheckButton", "OptionButton", "ScrollContainer"]:
+		check(l.find_children("*", cls, true, false).is_empty(), "대기실에 %s 없음" % cls)
+	var texts := " ".join(l.find_children("*", "Button", true, false).map(func(b): return b.text)) + " ".join(l.find_children("*", "Label", true, false).map(func(b): return b.text))
+	for w in ["모드", "맵", "하늘 계단", "체력전", "돌발", "필드 아이템", "랜덤"]:
+		check(not texts.contains(w), "대기실에 '%s' 글 없음" % w)
 	l.free()
+	Store.my_id = keep[0]
+	Store.room = keep[1]
+	Store.state = keep[2]
+	Store._players_by_id = keep[3]
+	View.settings["lowGfx"] = keep[4]
 
 
-# 플레이어 관리 (JS #host-players): 제목·팀전 줄은 표 밖 (grid-column 1 / -1), 작은 창 글 12·버튼 11 padding 2 7·판 8 10·간격 4 5, 1280 13·12·2 9·10 14 10 18·5 7
-func test_host_players_sizes() -> void:
+# 고르기: 닌자·탱크만 setChar 를 보냄. '준비 중' 은 눌러도 아무것도 안 보내고, 예전에 고른 캐릭터를 기억하고 있어도 닌자로 들어감. 고른 칸이 넓음
+func test_lobby_soon_chars_send_nothing() -> void:
+	var keep = Prefs._load().duplicate()
+	var l = _make("res://ui/lobby.gd")
+	var sent: Array = []
+	l.send_room = func(m: Dictionary): sent.append(m)
+	check(l.card_btns.keys() == ["ninja", "tank", "builder", "hook"], "칸 넷 %s" % str(l.card_btns.keys()))
+	for id in ["builder", "hook"]:
+		check(l.card_btns[id].disabled and l.stamps[id].text == "준비 중", "%s = 준비 중 도장, 못 누름" % id)
+		l.card_btns[id].pressed.emit() # 신호를 억지로 쏴도
+		l._choose(id)
+	check(sent.is_empty(), "준비 중 → 아무것도 안 보냄: %s" % str(sent))
+	Prefs._load()["char"] = "hook" # (파일에는 안 씀)
+	Prefs._load().erase("name")
+	Prefs._load().erase("color")
+	l._on_joined()
+	check(sent == [{"type": "setChar", "char": "ninja"}], "못 고르는 캐릭터 기억 → 닌자: %s" % str(sent))
+	sent.clear()
+	Prefs._load()["char"] = "tank"
+	l._on_joined()
+	check(sent == [{"type": "setChar", "char": "tank"}], "탱크 기억: %s" % str(sent))
+	for id in P.PLAYABLE:
+		l.picked = id
+		l._place_cells()
+		var other: String = "tank" if id == "ninja" else "ninja"
+		check(l.card_btns[id].size.x > l.card_btns[other].size.x * 1.3, "고른 %s 칸이 넓음" % id)
+		check(not l.caps[id].visible and l.caps[other].visible, "안 고른 칸만 작은 이름표")
+	# 두 칸이 겹치는 사선 틈: 클릭은 보이는 모양 안에서만
+	var a: Button = l.card_btns.ninja
+	var b: Button = l.card_btns.tank
+	var gap_x: float = (b.position.x + a.position.x + a.size.x) * 0.5
+	for y in [10.0, a.size.y - 10.0]:
+		check(int(a._has_point(Vector2(gap_x, y) - a.position)) + int(b._has_point(Vector2(gap_x, y) - b.position)) <= 1, "사선 틈에서 둘이 같이 안 눌림 (y %d)" % int(y))
+	l.free()
+	Prefs._data = keep
+
+
+# 방을 만들어도 옵션을 따로 안 보냄 (예전: 돌발 이벤트 켬·기억한 필드 아이템): 메뉴는 welcome 을 기다리지 않고, 대기실은 이름·색·캐릭터만
+func test_create_room_sends_no_options() -> void:
+	var keep = Prefs._load().duplicate()
+	Prefs._load().merge({"roundEvents": true, "fieldItems": true, "name": "가", "color": 3, "char": "ninja"}, true)
+	var m = _make("res://ui/menu.gd")
+	m._create()
+	check(Store.joined.get_connections().filter(func(c): return (c.callable as Callable).get_object() == m).is_empty(), "메뉴가 방 만든 뒤를 기다리는 연결 없음")
+	m.free()
+	var l = _make("res://ui/lobby.gd")
+	var sent: Array = []
+	l.send_room = func(x: Dictionary): sent.append(x)
+	l._on_joined()
+	check(sent.map(func(x): return x.type) == ["setName", "setColor", "setChar"], "들어온 뒤 보내는 것: %s" % str(sent))
+	l.free()
+	for f in ["menu", "lobby", "ui", "ui_calc"]:
+		var src := FileAccess.get_file_as_string("res://ui/%s.gd" % f)
+		for w in ["roundEvents\"", "fieldItems\"", "skyStairs\"", "\"setMode", "\"setMap", "\"hpMode\", \"on"]:
+			check(not src.contains(w), "%s.gd 에 %s 없음" % [f, w])
+	Prefs._data = keep
+
+
+# 플레이어 관리: 사람마다 색·이름·관전·내보내기, 체크 상자 없음 (팀전은 대기실 줄), 여덟 명 + 팀전이어도 대기실 쪽과 안 겹치고 화면 안
+func test_host_players_paper() -> void:
 	var keep = Store.my_id
 	Store.my_id = 1
 	var h = _make("res://ui/host_players.gd")
-	var st := {"teamMode": false, "mode": "survival", "players": [_player(1, 0, 0), _player(2, 1, 0), _player(3, 2, 0), _player(4, 3, 0)]}
-	h.build(st, true)
-	check(_m(h.pane_box) == [10, 8, 10, 8], "작은 창 판 여백 %s (JS 8 10)" % str(_m(h.pane_box)))
-	check(h.grid.get_theme_constant("h_separation") == 5 and h.grid.get_theme_constant("v_separation") == 4, "작은 창 간격 4 5")
-	check(h.head.get_child(0) is Label and h.grid.get_child_count() == 16, "제목·팀전은 표 밖, 표 = 4명 × 4칸 (%d)" % h.grid.get_child_count())
-	var b: Button = h.grid.get_child(2)
-	check(_fs(b) == 11 and _m(_sb(b)) == [7, 2, 7, 2], "작은 창 버튼 11px · padding 2 7")
-	check(_fs(h.grid.get_child(0)) == 12, "작은 창 이름 12px")
-	var w: float = h.get_combined_minimum_size().x
-	check(w <= 190.0, "작은 창 판 폭 %d (JS 177, 예전 265)" % w)
-	h.build(st, false)
-	check(_m(h.pane_box) == [18, 10, 14, 10], "1280 판 여백 %s (JS 10 14 10 18)" % str(_m(h.pane_box)))
-	b = h.grid.get_child(2)
-	check(_fs(b) == 12 and _m(_sb(b)) == [9, 2, 9, 2] and _fs(h.grid.get_child(0)) == 13, "1280 버튼 12px · padding 2 9 · 이름 13")
-	check(h.get_combined_minimum_size().x <= 226.0, "1280 판 폭 %d (JS 213)" % h.get_combined_minimum_size().x)
+	h.build(_lobby_state(4), 1.0)
+	check(h.grid.columns == 4 and h.grid.get_child_count() == 16 and not h.shuffle.visible, "4명 × 4칸 (%d)" % h.grid.get_child_count())
+	check(h.title.text == "모인 사람 4/8", h.title.text)
+	check(h.find_children("*", "CheckBox", true, false).is_empty(), "체크 상자 없음")
+	var kicks: Array = h.grid.find_children("*", "Button", true, false).filter(func(b): return b.text == "내보내기")
+	check(kicks.size() == 3, "나 빼고 셋만 내보내기 (%d)" % kicks.size())
+	h.build(_lobby_state(8, {"teamMode": true}), 1.0)
+	check(h.shuffle.visible and h.grid.columns == 5, "팀전이면 팀 칸·팀 섞기")
+	var l = _make("res://ui/lobby.gd")
+	for view in VIEWS:
+		var k: float = P.fit(view)
+		h.build(_lobby_state(8, {"teamMode": true}), k)
+		l.layout(view)
+		var r := Rect2(h.position, h.get_combined_minimum_size())
+		check(r.end.x < l.position.x and r.end.y < view.y - U.NET_RIGHT, "%s 여덟 명 판 %s 가 대기실 쪽 (x %d) 왼쪽" % [str(view), str(r), int(l.position.x)])
+	l.free()
 	h.free()
 	Store.my_id = keep
 
@@ -218,47 +328,110 @@ func test_results_sizes() -> void:
 	r.free()
 
 
-# 설정 창 (JS #settings .box padding 20 28 22 32, h3 30px, 키 칸 13px · padding 2 9 · 9.5em)
-func test_settings_sizes() -> void:
+# 설정 창: 종이 한 장, 체크 상자·고르기 목록 0, 켬/끔 버튼이 값대로, 960×540 안
+func test_settings_paper() -> void:
 	var s = _make("res://ui/settings.gd")
-	check(_m(s.box.get_theme_stylebox("panel")) == [32, 20, 28, 22], "설정 판 여백 %s" % str(_m(s.box.get_theme_stylebox("panel"))))
-	var kb: Button = s.key_btns.values()[0]
-	check(_fs(kb) == 13 and _m(_sb(kb)) == [9, 2, 9, 2] and kb.custom_minimum_size.x == 124, "키 칸 13px · padding 2 9 · 폭 124")
-	check(_fs(s.leave_btn) == 16, "아래 버튼 16px")
+	check(_sb(s.box, "panel") is PaperBox, "종이 판")
+	for cls in ["CheckBox", "CheckButton", "OptionButton"]:
+		check(s.find_children("*", cls, true, false).is_empty(), "설정에 %s 없음" % cls)
+	check(s.checks.keys() == ["shadows", "outline", "adaptRes", "reducedMotion"], "켬/끔 넷 %s" % str(s.checks.keys()))
+	var keep = View.settings.get("shadows")
+	for on in [true, false]:
+		View.settings["shadows"] = on
+		S.set_toggle(s.checks.shadows, on)
+		check(s.checks.shadows.text == ("켬" if on else "끔"), "그림자 %s → %s" % [str(on), s.checks.shadows.text])
+	View.settings["shadows"] = keep
+	check(s.box.get_combined_minimum_size().x <= 960.0 and s.box.get_combined_minimum_size().y <= 540.0, "960×540 안: %s" % str(s.box.get_combined_minimum_size()))
 	s.free()
 
 
-# 튜토리얼 띠 (JS #tut-band): 진행 칸 padding 9 18 9 16 · 문구 19px padding 9 26 · 해냄 9 20, 겹침 −12, 사선 12px
-func test_tutorial_band_sizes() -> void:
+# 튜토리얼 띠: 진행 (노랑)·문구 (종이)·해냄 (연노랑) 말칸
+func test_tutorial_band_paper() -> void:
 	var t = _make("res://ui/tutorial_ui.gd")
-	check(t.band.get_theme_constant("separation") == -12, "칸끼리 −12 겹침")
-	var pb: StyleBoxFlat = t.prog.get_parent().get_theme_stylebox("panel")
-	check(_m(pb) == [16, 9, 18, 9] and is_equal_approx(pb.skew.x, 0.29), "진행 칸 padding %s" % str(_m(pb)))
-	check(_fs(t.txt, "normal_font_size") == 19 and _fs(t.prog) == 19, "문구·진행 19px")
-	check(_m(t.ok_lab.get_parent().get_theme_stylebox("panel")) == [20, 9, 20, 9], "해냄 칸 padding 9 20")
-	check(_m(t.txt.get_parent().get_theme_stylebox("panel")) == [26, 9, 26, 9], "문구 칸 padding 9 26")
+	for c in [t.prog, t.txt, t.ok_lab]:
+		check(_sb(c.get_parent(), "panel") is PaperBox, "띠 칸 = 말칸")
+	check(_sb(t.prog.get_parent(), "panel").fill == P.YELLOW and _sb(t.txt.get_parent(), "panel").fill == P.PAPER, "진행 = 노랑, 문구 = 종이")
+	check(t.panes.keys() == ["pick", "done"], "처음 묻기 없음 %s" % str(t.panes.keys()))
 	t.free()
 
 
-# 연습 창 (JS #practice): left 14 top 70, 폭 252, padding 12 16, 잘린 모서리 16, 제목 18px, 안내 칸 12px padding 3 10
-func test_practice_sizes() -> void:
+# 연습 창: 종이 판, 캐릭터는 고를 수 있는 것만, 맵 고르기·체크 상자 없음
+func test_practice_paper() -> void:
 	var p = _make("res://ui/practice.gd")
-	var wb: StyleBoxFlat = p.win.get_theme_stylebox("panel")
-	check(p.win.position == Vector2(14, 70) and p.win.custom_minimum_size.x == 252, "연습 창 자리·폭")
-	check(_m(wb) == [16, 12, 16, 12] and wb.corner_radius_top_right == 16 and wb.corner_radius_bottom_left == 16, "연습 창 padding %s · 모서리 16" % str(_m(wb)))
-	check(_fs(p.hint) == 12 and _m(_sb(p.hint)) == [10, 3, 10, 3] and p.hint.position == Vector2(14, 70), "Tab 안내 칸")
+	check(p.win.position == Vector2(14, 70) and _sb(p.win, "panel") is PaperBox and _sb(p.hint) is PaperBox and p.hint.position == Vector2(14, 70), "연습 창·Tab 안내 자리")
+	check(p.char_sel.item_count == P.PLAYABLE.size(), "캐릭터 %d개" % p.char_sel.item_count)
+	check(p.find_children("*", "CheckBox", true, false).is_empty() and p.win.find_children("*", "OptionButton", true, false).size() == 1, "고르기 칸은 캐릭터 하나")
 	p.free()
 
 
-# 접속 표시 (JS #net: 세로 gap 4, #netPing 12px padding 2 12, #netWarn 15px padding 4 16)
-func test_net_sizes() -> void:
+# 접속 표시: 핑 (종이)·알림 (빨강) 작은 말칸
+func test_net_paper() -> void:
 	var u = load("res://ui/ui.gd").new()
 	var nb: VBoxContainer = u.make_net()
-	check(nb.get_theme_constant("separation") == 4, "핑·알림 사이 4")
-	check(_fs(u.ping) == 12 and _m(_sb(u.ping)) == [12, 2, 12, 2], "핑 칸 12px · padding 2 12")
-	check(_fs(u.net_warn) == 15 and _m(_sb(u.net_warn)) == [16, 4, 16, 4], "알림 칸 15px · padding 4 16")
+	check(_sb(u.ping) is PaperBox and _sb(u.net_warn).fill == P.RED and _fs(u.ping) == P.FS_MIN and _fs(u.net_warn) == P.FS_S, "핑·알림 칸")
 	nb.free()
 	u.free()
+
+
+# 새로 만드는 판에 비치는 바탕·글자 빛·기울인 StyleBoxFlat 이 없음 (먹 테 종이만). 아직 옛 모양인 파일은 U2 가 바꾸고 이 목록에서 뺌
+const OLD_LOOK := ["hud.gd", "hud_extra.gd", "kills_hud.gd", "results.gd", "awards_calc.gd", "report_ui.gd", "perf.gd", "emote_wheel.gd", "bolt_alert.gd", "bomb_alert.gd", "screen_edge.gd", "big_btn.gd", "text_glow.gd"]
+
+
+func test_no_glow_glass_skew() -> void:
+	var seen := 0
+	var rgba := RegEx.create_from_string("Color8?\\([^()]*,[^()]*,[^()]*, ?(0?\\.[0-9]*[1-9][0-9]*|[2-9]|[1-9][0-9])\\)") # Color(r, g, b, 0.x) · Color8(…, 2~99). 완전 투명 (바탕 없음) 은 괜찮음
+	for dir in ["res://ui/", "res://title/title.gd"]:
+		for f in (DirAccess.get_files_at(dir) if dir.ends_with("/") else [""]):
+			if (dir + f).get_extension() != "gd" or f in OLD_LOOK:
+				continue
+			seen += 1
+			var n := 0
+			for line in FileAccess.get_file_as_string(dir + f).split("\n"):
+				n += 1
+				var code: String = line.get_slice("#", 0)
+				for w in [".skew", "tex_glow", "glow_layer", "text_glow.gd", "big_btn.gd", "radial_", "shadow_outline_size", "BLEND_MODE_ADD", "corner_radius"]:
+					check(not code.contains(w), "%s:%d 에 %s" % [f, n, w])
+				check(rgba.search(code) == null, "%s:%d 비치는 색: %s" % [f, n, code.strip_edges()])
+	check(seen >= 15, "ui 스크립트 %d개" % seen)
+
+
+# 말칸: 같은 씨앗이면 같은 모양 (다시 그려도 안 흔들림), 씨앗이 다르면 다름, 꼭짓점은 칸에서 JITTER 안쪽까지만
+func test_paper_box_shape() -> void:
+	var r := Rect2(0, 0, 200, 60)
+	var a = S.paper("pane", 3)
+	check(a.corners(r) == S.paper("pane", 3).corners(r) and a.corners(r) != S.paper("pane", 4).corners(r), "씨앗으로 정해지는 어긋남")
+	for seed in 20:
+		for q in S.paper("pane", seed).corners(r):
+			check(minf(absf(q.x), absf(q.x - 200.0)) <= P.JITTER + 0.01 and minf(absf(q.y), absf(q.y - 60.0)) <= P.JITTER + 0.01, "어긋남 ≤ JITTER: %s" % str(q))
+	for kind in P.KINDS:
+		check(S.paper(kind).fill.a == (0.0 if kind == "stamp" else 1.0), "%s 바탕은 안 비침 (도장은 테두리만)" % kind)
+
+
+# 화면 전환: 덮는 순간엔 칸들이 화면을 다 덮고 (모서리·가운데 다), 처음·끝엔 화면 밖
+func test_wipe_panels_cover() -> void:
+	var W = load("res://ui/wipe.gd")
+	for kind in P.WIPE:
+		var plan: Dictionary = U.wipe_plan(kind)
+		var n: int = P.WIPE[kind][0]
+		check((P.WIPE[kind][1] as Array).size() == n, "%s 칸 수 = 색 수" % kind)
+		for vp in VIEWS:
+			var hold: float = plan.ms * U.C.UI_WIPE[kind].hold
+			for i in n:
+				check(W.shift(i, plan.coverMs, plan.coverMs, plan.ms, hold) == 0.0, "덮는 순간 제자리")
+				check(absf(W.shift(i, 0.0, plan.coverMs, plan.ms, hold)) == 1.0 and is_equal_approx(absf(W.shift(i, plan.ms, plan.coverMs, plan.ms, hold)), 1.0), "처음·끝은 화면 밖")
+			for x in 40:
+				for y in [0.0, 0.5, 1.0]:
+					var q := Vector2(vp.x * x / 39.0, vp.y * y)
+					var hit := range(n).any(func(i): return Geometry2D.is_point_in_polygon(q, W.panel(i, n, vp, 0.0)) or range(n).any(func(j): return _near_poly(q, W.panel(j, n, vp, 0.0), P.WIPE_GUTTER)))
+					check(hit, "%s %s 안 덮인 곳 %s" % [kind, str(vp), str(q)])
+
+
+# 점이 다각형에서 d 안쪽 (칸 사이 흰 틈 — 그 동안 종이 바탕이 덮음)
+func _near_poly(p: Vector2, poly: PackedVector2Array, d: float) -> bool:
+	for i in poly.size():
+		if Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()]).distance_to(p) <= d:
+			return true
+	return false
 
 
 # 본문 글꼴 부분 집합 (tools/subset-body-font.mjs) 에 스크립트 글의 글자가 다 있음 — 게임 문구를 바꾸고 도구를 안 돌리면 여기서 걸림
@@ -294,50 +467,38 @@ func test_body_font_subset_has_script_chars() -> void:
 	check(bytes < 512 * 1024, "본문 글꼴 %dKB (목표 0.5MB 이하)" % (bytes / 1024))
 
 
-# JS 에서 system-ui 인 자리만 본문 글꼴 (설명·표 숫자·안내·체크 글·이름표), 제목·버튼·이름·방 코드는 그대로 Black Han Sans
-func test_body_font_where_js_system_ui() -> void:
-	var keep = Store.my_id
-	Store.my_id = 1
-	var l = _make("res://ui/lobby.gd")
+# 글꼴: 제목·버튼·이름은 Black Han Sans, 긴 설명·표 글만 본문 고딕
+func test_body_font_where() -> void:
 	var bf := func(c: Control, nm := "font") -> bool: return c.get_theme_font(nm) == S.BODY
-	check(bf.call(l.room_text) and bf.call(l.mode_info) and bf.call(l.keys_text) and bf.call(l.sky_box) and bf.call(l.hint), "대기실: 방 이름·모드 설명·조작법·체크 글·첫 안내 = 본문")
-	check(not bf.call(l.code_label) and not bf.call(l.add_bot) and not bf.call(l.status) and not bf.call(l.stage_who), "대기실: 방 코드·버튼·상태·큰 캐릭터 이름 = 제목 글꼴")
-	check(bf.call(l.skill_text, "normal_font"), "스킬 카드 설명 = 본문 (이름·키는 [font])")
-	l.free()
-	var h = _make("res://ui/host_players.gd")
-	h.build({"teamMode": false, "mode": "survival", "players": [_player(1, 0, 0), _player(2, 1, 0)]}, false)
-	check(bf.call(h.grid.get_child(0)) and not bf.call(h.head.get_child(0)), "플레이어 관리: 이름 = 본문, 제목 = 제목 글꼴")
-	h.free()
-	var s = _make("res://ui/settings.gd")
-	check(bf.call(s.dup_label) and bf.call(s.checks.values()[0]) and not bf.call(s.key_btns.values()[0]), "설정: 안내·체크 = 본문, 키 칸 = 제목 글꼴")
-	s.free()
-	var p = _make("res://ui/practice.gd")
-	check(bf.call(p.hint) and bf.call(p.checks.values()[0]), "연습: Tab 안내·체크 = 본문")
-	p.free()
-	Store.my_id = keep
-
-
-# W35: 대기실 큰 캐릭터 칸이 클릭을 삼키지 않음 → 누르면 스킬 카드 열림, 카드를 누르거나 카드 밖을 누르면 닫힘
-func test_lobby_stage_click_opens_skill_card() -> void:
 	var l = _make("res://ui/lobby.gd")
-	check(l.stage_box.mouse_filter == Control.MOUSE_FILTER_PASS, "큰 캐릭터 칸은 클릭을 위로 올림 (PASS)")
-	var node: Node = l.stage_box
-	while node != l.stage and node != null:
-		check(node == l.stage_box or (node is Control and (node as Control).mouse_filter != Control.MOUSE_FILTER_STOP), "stage 까지 길에 클릭을 삼키는 칸 없음 (%s)" % node.name)
-		node = node.get_parent()
-	for c in l.stage_box.get_children():
-		if c != l.skill_btn and c != l.stage_3d: # stage_3d 는 _ready 에서 IGNORE (트리 밖이라 안 불림 — ui_check 가 실제로 확인)
-			check((c as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "큰 캐릭터 칸 자식은 클릭 무시 (%s)" % c.name)
+	check(bf.call(l.skill_text, "normal_font") and bf.call(l.cap_skill), "대기실: 기술 설명 = 본문")
+	check(not bf.call(l.bot_plus) and not bf.call(l.status) and not bf.call(l.cap_name) and not bf.call(l.start_btn), "대기실: 버튼·상태·이름 = 제목 글꼴")
+	l.free()
+	var s = _make("res://ui/settings.gd")
+	check(bf.call(s.dup_label) and bf.call(s.gfx_help) and not bf.call(s.key_btns.values()[0]) and not bf.call(s.checks.shadows), "설정: 안내 = 본문, 키 칸·켬/끔 = 제목 글꼴")
+	s.free()
+
+
+# 덮는 종이 (기술 설명·조작법): 버튼으로 열고, 종이를 누르면 닫힘, 한 번에 하나, 대기실이 숨으면 닫힘
+func test_lobby_sheets() -> void:
+	var l = _make("res://ui/lobby.gd")
+	check(l.stage_3d.mouse_filter == Control.MOUSE_FILTER_IGNORE and l.cap_box.mouse_filter == Control.MOUSE_FILTER_IGNORE, "3D 몸·이름표가 칸 클릭을 안 삼킴")
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
-	l.stage.gui_input.emit(press)
-	check(l.skill_card.visible and l.skill_btn.text == "스킬 닫기", "큰 캐릭터 클릭 → 스킬 카드 열림")
+	l.skill_btn.pressed.emit()
+	check(l.skill_card.visible and l.skill_text.text.contains(C.SKILL_DESC.ninja) and l.skill_text.text.contains(C.ULT_DESC.ninja), "기술 설명 종이")
 	l.skill_card.gui_input.emit(press)
-	check(not l.skill_card.visible and l.skill_btn.text == "스킬 보기", "카드를 누르면 닫힘")
-	l._toggle_card(true)
-	l._toggle_card()
-	check(not l.skill_card.visible, "토글 다시 → 닫힘")
+	check(not l.skill_card.visible, "종이를 누르면 닫힘")
+	var keep_binds: Dictionary = PlayerInput.binds
+	PlayerInput.binds = Keys.default_binds() # (러너는 키 설정을 안 읽음)
+	l._sheet(l.help_card)
+	check(l.help_card.visible and l.help_grid.get_child_count() == l.HELP.size() * 2, "조작법 종이 %d칸" % l.help_grid.get_child_count())
+	l._sheet(l.skill_card)
+	check(l.skill_card.visible and not l.help_card.visible, "한 번에 하나")
+	PlayerInput.binds = keep_binds
+	l.visible = false
+	check(not l.skill_card.visible, "대기실이 숨으면 닫힘")
 	l.free()
 
 
