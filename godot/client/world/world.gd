@@ -20,6 +20,7 @@ const SkyAids := preload("res://world/sky_aids.gd")
 const ItemsView := preload("res://world/items_view.gd")
 const GhostAim := preload("res://world/ghost_aim.gd")
 const Scenery := preload("res://world/scenery.gd")
+const Labels := preload("res://world/labels.gd")
 const RoofView := preload("res://world/roof_view.gd") # 옥상 맵 (W1)
 const LP := preload("res://world/lobby_preview.gd")
 const Prof := preload("res://core/prof.gd") # 성능 구간 재기 (--perf-log 만)
@@ -708,12 +709,13 @@ func _process(dt: float) -> void:
 	var st := Store.state
 	# 방 밖 (메뉴): 판 노드를 숨김 (크기 안 정한 바닥·절벽 상자가 원점 카메라 앞을 가르던 것). 하늘·빛 (G3Env)·효과는 그대로
 	var live: bool = not st.is_empty() and st.has("field")
-	if _asleep(not is_visible_in_tree(), dt):
+	if _asleep(is_inside_tree() and not is_visible_in_tree(), dt):
 		if not _no_sched():
 			_sched_tick(live, st) # 몸 자료·스크립트 미리 읽기는 숨어서도
 		return
 	var roof_on: bool = live and RoofView.is_roof(st)
-	roof_view.visible = roof_on and (_entered or not Gate.on())
+	if roof_view != null:
+		roof_view.visible = roof_on and (_entered or not Gate.on())
 	for n in [scenery, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim]:
 		n.visible = live and ((_entered and (_tail >= 2 or Gate.no_split("tail"))) or not Gate.on()) and ((n != hazard_view and n != ghost_aim) or n.visible) and (n != scenery or dark == null) # 어두운 무대면 떠 있는 섬·먼 배경 숨김
 	if not live and vm != null:
@@ -937,6 +939,7 @@ func _process(dt: float) -> void:
 	rig.place(dt, bodies.shown, solid_at)
 	Prof.lap("world 카메라")
 	bodies.thin_labels(rig.cam, sky_on)
+	Labels.paper(bodies.nodes)
 	Prof.lap("world 이름표")
 	if vm != null: # 1인칭 팔·무기: 살아 있고 1인칭 (몸을 숨긴 때) 만
 		var mine = bodies.nodes.get(Store.my_id, {}).get("body") if Store.my_id != null else null

@@ -157,8 +157,6 @@ func step(dt: float) -> void:
 		var yaw: float = -PI / 2.0 + float(q.spot.yaw)
 		q.body.position = Co.gpos(g)
 		q.body.rotation.y = Co.rot_y(yaw)
-		if q.shade and q.inked and still:
-			continue
 		q.body.pose({"id": ID0 - i, "alive": true, "x": g.x, "y": g.y, "z": g.z, "yaw": yaw, "emote": C.EMOTE_CHAR if taunting(i, (t - q.since) * 1000.0) and not q.shade else -1.0}, now)
 		if q.shade and (not q.inked or not q.body.has_method("silhouette")):
 			q.inked = true

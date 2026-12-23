@@ -5,6 +5,7 @@
 #   close    멀쩡·금·구멍 난간 가까이, 구멍에서 거리 내려다보기
 #   crumble  무너지기 3초 전·0.4초 전·무너지는 중·무너진 뒤
 #   brk      난간이 부서지는 순간 연속 3장
+#   count    사람 없는 판 전체와 도시 + 크레인만의 그리기 수 (사진 없음)
 #   duel     look-fight.jpg 와 나란히 볼 판 장면
 #   stage    메뉴·대기실 무대 (world/roof_stage.gd)
 # 끝 줄 '화풍 사진: …', 스크립트 오류가 있으면 종료 코드 1
@@ -12,10 +13,12 @@ extends "res://tools/print_shot.gd"
 
 const RV := preload("res://world/roof_view.gd")
 const STAGE := "res://world/roof_stage.gd"
+const FIRST := 200 # 첫 장면은 몸·도시를 나눠 짓는 입장 몫까지 기다림
+var first := true
 
 
 func _init() -> void:
-	what = ["size", "close", "crumble", "brk", "duel", "stage"]
+	what = ["size", "close", "crumble", "brk", "count", "duel", "stage"]
 
 
 # 가짜 옥상: states = {난간 번호: "0"|"2"} 를 덮음
@@ -53,14 +56,16 @@ func _roof(n: int, roof: Dictionary, players: Array, pieces: Array, stack: Dicti
 	store._on_state({"phase": "playing", "mode": "survival", "comic": true, "time": time, "recvAt": float(Time.get_ticks_msec()), "gridVersion": ver, "grid": Array(g), "roof": roof,
 		"field": {"w": n, "d": n, "h": h}, "map": {"id": MAP, "choice": MAP}, "players": players, "pieces": pieces, "items": [], "events": events,
 		"lava": {"active": false, "z": C.LAVA_START_Z}, "round": {"n": 1, "winnerId": null}})
-	for i in frames:
+	var wait := frames + (FIRST if first else 0)
+	first = false
+	for i in wait:
 		cam.make_current()
 		await process_frame
 
 
 func _men(n: int) -> Array:
 	var c := n / 2.0
-	return [_man(1, "ninja", c - 1.4, c - 0.6, 0.3, {"damage": 37.0, "name": "재혁"}), _man(2, "tank", c + 1.2, c + 0.3, PI + 0.2, {"damage": 124.0, "name": "범준"}), _man(3, "ninja", c - 2.4, c + 2.0, -0.6, {"damage": 12.0, "name": "봇 두부"})]
+	return [_man(1, "ninja", c - 1.4, c - 0.6, 0.3, {"damage": 37.0, "name": "봇 만두"}), _man(2, "tank", c + 1.2, c + 0.3, PI + 0.2, {"damage": 124.0, "name": "봇 단무지"}), _man(3, "ninja", c - 2.4, c + 2.0, -0.6, {"damage": 12.0, "name": "봇 두부"})]
 
 
 func _do_size() -> void:
@@ -135,13 +140,40 @@ func _do_brk() -> void:
 	await _shot("break-4-after.png")
 
 
+# 그리기 수: 사람 없는 판 전체 (가장 큰 판, 금·구멍·무너지기 예고까지) → 도시·크레인 메시만 남긴 것과 다 끈 것의 차이
+func _do_count() -> void:
+	for n: int in [10, 19]:
+		var q := n / 2
+		await _roof(n, fake_roof(n, {4: "2", 7: "0"}, 0, 2000.0), [], [_piece(1, "T", [[q, q, 6], [q + 1, q, 6], [q - 1, q, 6], [q, q - 1, 6]], 0, 1000.0)], {"L": [[2, q, 0], [2, q + 1, 0], [2, q + 2, 0], [3, q + 2, 0]], "J": [[n - 3, q, 0], [n - 3, q + 1, 0], [n - 3, q + 1, 1]]})
+		_aim(Vector3(n * 0.5, -n * 0.42, n * 1.02), Vector3(n * 0.5, n * 0.46, 0), 55.0)
+		await _frames(6)
+		print("그리기 수 %d칸, 사람 없음: %s" % [n, _info()])
+		_aim(Vector3(n * 0.5 - 1.2, 1.6, 2.7), Vector3(n * 0.5 + 0.4, n * 0.8, 1.1), 65.0)
+		await _frames(6)
+		print("그리기 수 %d칸 눈높이, 사람 없음: %s" % [n, _info()])
+		var v = world.roof_view
+		v.city.visible = false
+		v.body.visible = false
+		await _frames(4)
+		print("그리기 수 %d칸 눈높이, 도시·크레인·우리 건물 끔: %s" % [n, _info()])
+		v.city.visible = true
+		v.body.visible = true
+
+
+func _frames(k: int) -> void:
+	for i in k:
+		cam.make_current()
+		await process_frame
+
+
 func _do_duel() -> void:
 	var n := 12
-	await _roof(n, fake_roof(n, {RV.rail_index(2, n - 1, n, n): "2"}), [_man(1, "ninja", 5.2, 4.6, 0.2, {"damage": 37.0, "name": "재혁"}), _man(2, "tank", 7.3, 5.2, PI - 0.3, {"damage": 124.0, "name": "범준"}), _man(3, "ninja", 3.4, 8.6, -0.8, {"z": 1.0, "damage": 12.0, "name": "봇 두부"})],
+	var rf := fake_roof(n, {RV.rail_index(2, n - 1, n, n): "2"})
+	rf.props = [{"k": "ac", "x": 1, "y": 4, "w": 1, "d": 2, "h": 1}, {"k": "stair", "x": 9, "y": 8, "w": 2, "d": 2, "h": 2}]
+	await _roof(n, rf, [_man(1, "ninja", 5.2, 5.6, 0.2, {"damage": 37.0, "name": "봇 만두"}), _man(2, "tank", 7.2, 6.2, PI - 0.3, {"damage": 124.0, "name": "봇 단무지"}), _man(3, "ninja", 3.4, 8.6, -0.8, {"z": 1.0, "damage": 12.0, "name": "봇 두부"})],
 		[_piece(1, "T", [[8, 8, 4], [9, 8, 4], [7, 8, 4], [8, 7, 4]], 0, 1200.0)],
-		{"L": [[2, 8, 0], [3, 8, 0], [4, 8, 0], [4, 8, 1]], "J": [[10, 8, 0], [10, 8, 1], [9, 8, 0]], "S": [[1, 6, 0], [1, 5, 0], [1, 6, 1]]})
-	_aim(Vector3(5.4, -0.4, 1.3), Vector3(6.5, 5.0, 1.75), 50.0)
-	world.roof_view.frame.visible = true
+		{"L": [[2, 8, 0], [3, 8, 0], [4, 8, 0], [4, 8, 1]], "J": [[8, 9, 0], [7, 9, 0]]}, 140)
+	_aim(Vector3(5.6, 1.15, 1.3), Vector3(6.3, 6.0, 1.7), 52.0)
 	await _shot("duel.png")
 	print("옥상 사진 판: %s" % _info())
 

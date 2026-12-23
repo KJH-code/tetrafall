@@ -164,6 +164,13 @@ static func cells_of(roof: Dictionary, f: Vector3i, rail_h := 2) -> Dictionary:
 
 # ---- 만들기
 func _ready() -> void:
+	_build()
+	visible = _on
+
+
+func _build() -> void:
+	if brick.multimesh != null:
+		return
 	_rng.seed = 7
 	var R: Dictionary = WC.ROOF
 	var solid := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": R.ink_px, "dots": R.dots})
@@ -190,7 +197,6 @@ func _ready() -> void:
 	_mm(bits, bm.mesh(), solid, true)
 	for n in [wire, strip]:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	visible = false
 
 
 func _mm(n: MultiMeshInstance3D, mesh: Mesh, mat: Material, colors := false, custom := false) -> void:
@@ -367,17 +373,20 @@ static func prop_parts(q: Dictionary) -> City.Parts:
 						var a := TAU * b / 3.0 + i
 						var u := along * cos(a) + Vector3(0, 0, sin(a))
 						p.plate(o + out * s * 0.056 + u * 0.14, u * 0.12, u.cross(out).normalized() * 0.05, out * s, k)
-			for i in 5: # 윗면 살
-				p.plate(c + along * (i - 2) * 0.3 + Vector3(0, 0, h + 0.004), along * 0.05, out * half * 0.7, Vector3(0, 0, 1), dk)
+			for i in n * 2 + 1: # 윗면 살
+				p.plate(c + along * (i - n) * 0.3 + Vector3(0, 0, h + 0.004), along * 0.05, out * half * 0.7, Vector3(0, 0, 1), dk)
 		"stair":
 			var k := Co.color(K.stair)
 			p.box(c + Vector3(0, 0, (h - 0.16) / 2.0), Vector3(w - 0.12, d - 0.12, h - 0.16), k, Basis(), ["-z"])
 			p.box(c + Vector3(0, 0, h - 0.08), Vector3(w, d, 0.16), Co.color(WC.ROOF.cope))
-			for s: float in [-1.0, 1.0]: # 문 (앞뒤), 창 (양옆)
+			var dh := minf(1.46, h - 0.24) / 2.0 # 문 높이 절반
+			for s: float in [-1.0, 1.0]: # 문 (앞뒤), 창 (양옆 — 2칸 높이일 때만)
 				var y := d / 2.0 + s * (d / 2.0 - 0.06 + 0.02)
-				p.plate(Vector3(w * 0.5, y - s * 0.012, 0.76), Vector3(0.5, 0, 0), Vector3(0, 0, 0.76), Vector3(0, s, 0), ink)
-				p.plate(Vector3(w * 0.5, y, 0.74), Vector3(0.44, 0, 0), Vector3(0, 0, 0.7), Vector3(0, s, 0), Co.color(K.door))
-				p.plate(Vector3(w * 0.5 + 0.28 * s, y + s * 0.01, 0.72), Vector3(0.05, 0, 0), Vector3(0, 0, 0.05), Vector3(0, s, 0), Co.color(WC.ROOF.stripe[0]))
+				p.plate(Vector3(w * 0.5, y - s * 0.012, dh + 0.03), Vector3(w * 0.25, 0, 0), Vector3(0, 0, dh + 0.03), Vector3(0, s, 0), ink)
+				p.plate(Vector3(w * 0.5, y, dh + 0.01), Vector3(w * 0.22, 0, 0), Vector3(0, 0, dh - 0.03), Vector3(0, s, 0), Co.color(K.door))
+				p.plate(Vector3(w * (0.5 + 0.14 * s), y + s * 0.01, dh), Vector3(0.05, 0, 0), Vector3(0, 0, 0.05), Vector3(0, s, 0), Co.color(WC.ROOF.stripe[0]))
+				if h < 1.6:
+					continue
 				var x := w / 2.0 + s * (w / 2.0 - 0.06 + 0.012)
 				p.plate(Vector3(x, d * 0.5, 1.2), Vector3(0, 0.36, 0), Vector3(0, 0, 0.26), Vector3(s, 0, 0), ink)
 				p.plate(Vector3(x + s * 0.01, d * 0.5, 1.2), Vector3(0, 0.3, 0), Vector3(0, 0, 0.2), Vector3(s, 0, 0), Co.color(WC.ROOF.window))
@@ -446,6 +455,7 @@ func update(st: Dictionary, dt: float) -> void:
 	if not on:
 		clear()
 		return
+	_build()
 	_t += dt
 	var f: Dictionary = st.field
 	var fs := Vector3i(int(f.w), int(f.d), int(f.get("h", C.GRID_H)))
@@ -799,7 +809,7 @@ func _chips(c: Vector2i, dir: Vector2, n: int, k: float) -> void:
 		var v := o * _rng.randf_range(R.bit_v[0], R.bit_v[1]) * k + Vector2(cos(a), sin(a)) * 1.6 * k
 		_bits.append({"p": Vector3(c.x + _rng.randf(), c.y + _rng.randf(), _rng.randf_range(0.2, 1.7 if bar else 1.0)), "v": Vector3(v.x, v.y, _rng.randf_range(R.bit_up[0], R.bit_up[1]) * k),
 			"r": Vector3(_rng.randf_range(-9, 9), _rng.randf_range(-9, 9), _rng.randf_range(-9, 9)), "a": Vector3.ZERO, "t": 0.0,
-			"s": Vector3(0.06, 0.06, _rng.randf_range(0.5, 0.95)) if bar else Vector3(0.3, 0.17, 0.14) * _rng.randf_range(0.6, 1.25),
+			"s": Vector3(0.06, 0.06, _rng.randf_range(0.5, 0.95)) if bar else Vector3(R.bit_s[0], R.bit_s[1], R.bit_s[2]) * _rng.randf_range(0.6, 1.3),
 			"c": Co.color(R.fence if bar else (R.brick if i % 3 else R.cope))})
 
 

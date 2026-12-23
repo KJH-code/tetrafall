@@ -292,7 +292,7 @@ func test_press_cfg_tables() -> void:
 		check(OutFar.thickness_k(3.0, WC.outline_far_cfg(k)) == 1.0, "가까운 몸 외곽선 굵기 그대로 (%d단계)" % k)
 		check(not OutFar.far_state(3.0, 70.0, false, false, WC.outline_far_cfg(k)) and not ShadowCalc.far_off(3.0, 70.0, false, false, WC.shadow_cfg(k)), "가까운 몸은 껍질·그림자 그대로 (%d단계)" % k)
 		check(PoseLod.interval_ms(3.0, true, false, WC.pose_lod_cfg(WC.POSE_LOD, k)) == PoseLod.interval_ms(3.0, true, false, WC.POSE_LOD), "가까운 몸 자세 주기 그대로 (%d단계)" % k)
-	check(not OutFar.far_state(12.0, 70.0, false) and OutFar.far_state(12.0, 70.0, false, false, WC.outline_far_cfg(1)), "12m 몸: 평소엔 껍질 있음, 1 단계는 뗌")
+	check(not OutFar.far_state(30.0, 70.0, false) and OutFar.far_state(30.0, 70.0, false, false, WC.outline_far_cfg(1)), "30m 몸: 평소엔 껍질 있음, 1 단계는 뗌")
 	check(not ShadowCalc.far_off(16.0, 70.0, false) and ShadowCalc.far_off(16.0, 70.0, false, false, WC.shadow_cfg(2)), "16m 몸: 평소엔 그림자, 2 단계는 끔")
 	check(OutFar.far_state(12.0, 70.0, false, true, WC.outline_far_cfg(2)) == false, "내 몸은 늘 껍질 있음")
 	check(PoseLod.interval_ms(8.0, true, false, WC.pose_lod_cfg(WC.POSE_LOD, 1)) > PoseLod.interval_ms(8.0, true, false, WC.POSE_LOD), "8m 몸: 1 단계는 자세를 드물게")

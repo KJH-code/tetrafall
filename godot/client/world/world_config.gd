@@ -42,6 +42,8 @@ const HAZARD_SURF := [0.35, 0.35] # 위험 표면 거칠기, 반사 세기
 const HAZARD_LIGHT_DECAY := 1.4 # 위험 빛 거리 감쇠 지수 (hazard.js new THREE.PointLight(…, LAVA_LIGHT_RANGE, 1.4)). 세기·색은 three 값 그대로 툰 셰이더 전역 값으로 (OmniLight 안 씀)
 const HAZARD_GLOW := [0.4, 0.2] # 위험 표면 스스로 빛남 (용암, 물·기타)
 const FOAM_ALPHA := 0.85 # 닿는 곳 거품 띠 진하기
+# 종이 이름표 (world/labels.gd paper): h 높이 · pad 글자 옆 · tab 색 딱지 폭 · ink 먹 테 · skew 모서리 어긋남 · font 글자 크기 (글자 px — 화면에선 약 0.8배, 먼 사람은 LABEL_FAR_SCALE 배)
+const LABEL_PAPER := {"h": 40.0, "pad": 9.0, "tab": 15.0, "ink": 3.6, "skew": 2.6, "font": 27}
 const LABEL_LIFT := 0.2 # 이름표를 머리 위로 더 (두 줄 글자 가운데 자리)
 const LABEL_LIGHTEN := 0.35 # 이름표 글자 색을 몸 색보다 밝게
 # 이름표 그리기 순서 (c6): 반투명 효과보다 뒤에 그려 효과와 겹쳐도 이름·% 가 위에. 외곽선·HP 막대 뒤판은 이 값 - 1 (= 10).
@@ -56,7 +58,8 @@ const LABEL_PRIORITY := 11
 #   me_r·me_alpha·me_lift 3인칭의 나: 안쪽 흰 테 (반지름 × me_r, 흰색 알파, 색 고리보다 이만큼 위)
 #   step 기둥 꼭대기가 발보다 이만큼 넘게 높으면 머리 위 지붕으로 보고 발 아래 칸을 찾음 · phases 그리는 판 단계
 #   key 표준 재질 모양 (warm_scan.gd STD_KEYS 안의 것 — 빛 안 받음·반투명·정점 색·깊이 검사, 떨어지는 블록 그림자 칸과 같은 모양) · order 그리기 순서 (이름표 외곽선 10 아래, 바닥 표시 8 아래)
-const FOOT_RING := {"r": 0.42, "inner": 0.72, "alpha": 0.85, "lift": 0.04, "disp_k": 0.3, "segs": 32, "fade": 0.12, "fade_min": 0.45, "me_r": 0.78, "me_alpha": 0.6, "me_lift": 0.005,
+#   on: 거짓 = 안 그림 (2026-12-23 인쇄 만화: 평소 화면에 고리·빛을 안 깖 — 누가 누구인지는 몸 색과 종이 이름표로)
+const FOOT_RING := {"on": false, "r": 0.42, "inner": 0.72, "alpha": 0.85, "lift": 0.04, "disp_k": 0.3, "segs": 32, "fade": 0.12, "fade_min": 0.45, "me_r": 0.78, "me_alpha": 0.6, "me_lift": 0.005,
 	"step": 0.5, "phases": ["countdown", "playing"], "key": [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], "order": 7}
 # ---- 옥상 맵 (W1 2026-12-23, docs/remake/design.md '옥상 맵'). 그리기 world/roof_view.gd · 배경 world/roof_city.gd · 메뉴·대기실 world/roof_stage.gd. 색 0xRRGGBB
 #   색은 세 덩어리 (하늘 노랑·주황 / 도시 보라 / 바닥 크림), 소품은 사람보다 눈에 안 띄게 원색에서 채도를 한 칸 낮춤
@@ -71,7 +74,7 @@ const ROOF := {
 	"depth": 15.0, "floor": 0.6, # 옥상에서 거리까지 · 바닥판 두께
 	"warn_tint": [1.0, 0.42, 0.36], "warn_hz": [1.2, 3.5], "shake": [0.015, 0.075], "shake_hz": 17.0, "tilt": 0.05, # 무너지기 전 떨림 (칸, 처음 → 끝) · 빠르기 · 기울기 (라디안)
 	"fall_ms": 1500.0, "fall_g": 22.0, "fall_wait": 260.0, "fall_spin": 2.4, # 떨어지는 줄: 보이는 시간 · 중력 (칸/초²) · 칸마다 늦게 떨어지는 폭 (ms) · 도는 빠르기 (라디안/초)
-	"bits": 120, "bit_n": 13, "bit_ms": 1400.0, "bit_g": 20.0, "bit_v": [3.0, 7.0], "bit_up": [1.5, 5.5], "crack_n": 4, "wobble_ms": 260.0, "wobble": 0.09, # 부서진 벽돌: 한꺼번에 최대 · 한 칸에 몇 개 · 보이는 시간 · 중력 · 나가는 속도 · 위 속도 / 금 갈 때 조각 수 · 흔들림
+	"bits": 140, "bit_n": 18, "bit_s": [0.42, 0.24, 0.2], "bit_ms": 1400.0, "bit_g": 20.0, "bit_v": [3.0, 7.0], "bit_up": [1.5, 5.5], "crack_n": 4, "wobble_ms": 260.0, "wobble": 0.09, # 부서진 벽돌: 한꺼번에 최대 · 한 칸에 몇 개 · 보이는 시간 · 중력 · 나가는 속도 · 위 속도 / 금 갈 때 조각 수 · 흔들림
 	"ink_px": 1.8, "dots": 1.0}
 # 메뉴·대기실 옥상 무대 (world/roof_stage.gd, docs/remake/look-menu.jpg). 자리는 판 가운데 줄 기준 게임 좌표 (x 오른쪽, y 안쪽, z 위)
 #   cam 자리·보는 곳 · spots 메뉴의 닌자·탱크 [캐릭터, x, y, yaw 더하기, 색] · shade 뒤의 먹 실루엣 [캐릭터, x, y, z, yaw 더하기] · row 대기실 줄: 한 줄 사람 수 · 가운데 x · 사이 · y · 뒷줄 y·높이·밀림
