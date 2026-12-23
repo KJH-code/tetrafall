@@ -20,6 +20,8 @@ const SkyAids := preload("res://world/sky_aids.gd")
 const ItemsView := preload("res://world/items_view.gd")
 const GhostAim := preload("res://world/ghost_aim.gd")
 const Scenery := preload("res://world/scenery.gd")
+const Labels := preload("res://world/labels.gd")
+const RoofView := preload("res://world/roof_view.gd") # 옥상 맵 (W1)
 const LP := preload("res://world/lobby_preview.gd")
 const Prof := preload("res://core/prof.gd") # 성능 구간 재기 (--perf-log 만)
 const Hitch := preload("res://core/hitch.gd")
@@ -53,6 +55,7 @@ var sky_aids: Node3D
 var items_view: Node3D
 var ghost_aim: Node3D
 var scenery: Node3D
+var roof_view: Node3D # 옥상 맵: 난간·소품·무너지는 줄·도시 (맵이 옥상일 때만 보임)
 var marks: Node3D # 판 쪽 연출 (잔상 줄·예고 칸·블록 출렁·솟는 땅·압사 납작 몸)
 var light_fx: Node3D # 판 빛 무리·빛 터짐 (game-light.js 3D 부분)
 var shots: Node3D # 폭탄·포탄·음표·표창·조준점·화살·조종 줄
@@ -154,6 +157,9 @@ func _ready() -> void:
 	rig = CamRig.new()
 	ghost_aim = GhostAim.new()
 	scenery = Scenery.new()
+	roof_view = RoofView.new()
+	roof_view.floor_mesh = grid_view.floor_mesh
+	roof_view.grid_fn = grid
 	hazard_view.scenery = scenery # 먼 섬 잠김 테 (far_objects)
 	hazard_view.bodies = bodies # 잠기는 몸
 	marks = Marks.new()
@@ -163,7 +169,7 @@ func _ready() -> void:
 	body_fx = BodyFx.new()
 	rig.ghost_aim = ghost_aim
 	rig.bodies = bodies # c8-fix F3: 클로즈업 대상 몸의 가까운 몸 깎기를 끔 (cam_rig.close_uncut)
-	for n in [scenery, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root]:
+	for n in [scenery, roof_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root]:
 		add_child(n)
 	fx_root.name = "Fx"
 	post.add_to_group("print_post")
@@ -227,6 +233,7 @@ func _ready() -> void:
 			Store.send_room({"type": "hpMode", "on": true}))
 	Store.game_event.connect(bodies.on_event)
 	Store.game_event.connect(_light_event)
+	Store.game_event.connect(roof_view.on_event)
 	marks.solid = solid_at
 	marks.bodies = bodies
 	shots.solid = solid_at
@@ -371,7 +378,8 @@ func apply_theme_step(map_id: String) -> bool:
 # C7: 낭떠러지 테 (world/edge_look.gd) — 바닥 판·지형 재질에 판 크기와 띠 색을 넣음. 테마 적용 직후 (재질이 새로 생김) 와 판 크기가 바뀔 때.
 # 대기실 미리보기·튜토리얼도 같은 길. 판 크기가 아직 0 이면 꺼진 채 (예전 화소)
 func _edge_look() -> void:
-	EdgeLook.apply(grid_view.floor_mesh.material_override, grid_view.terrain_mmi.material_override, C.WORLD_MAP_THEME.get(theme_id), field.x, field.y)
+	var on := 0 if theme_id == WC.ROOF_MAP else 1 # 옥상은 난간·빗금 띠가 가장자리를 말해 줌
+	EdgeLook.apply(grid_view.floor_mesh.material_override, grid_view.terrain_mmi.material_override, C.WORLD_MAP_THEME.get(theme_id), field.x * on, field.y * on)
 
 
 # 맵 적용 둘째·셋째 단계 (apply_theme_step)
@@ -379,7 +387,7 @@ func _apply_theme_late(map_id: String) -> bool:
 	var tid = C.WORLD_MAP_THEME.get(map_id)
 	var low := bool(View.settings.get("lowGfx", false))
 	if _theme_stage == 1:
-		if g3_has("hazard_material"):
+		if g3_has("hazard_material") and map_id != WC.ROOF_MAP: # 옥상엔 용암이 없음
 			hazard_view.set_g3(G3, tid, low) # 위험 액체 (B3): 필드 판 + 지평선 바다, 물들임
 		_theme_stage = 2
 		return true
@@ -675,10 +683,39 @@ func solid_at(x: float, y: float, z: float) -> bool:
 	return i < g.size() and g[i] != 0
 
 
+# 메뉴·대기실 (title.gd 가 옥상 무대를 그림) 에서는 판이 숨어 있음 → 몸·격자·1인칭 팔·효과를 다 멈춤. 깨어나면 입장처럼 한 조각씩 다시 지음. 돌려줌: 자는 중
+var _sleeping := false
+var _roof_skip_ver := 0
+
+
+func _asleep(hide: bool, dt: float) -> bool:
+	if hide != _sleeping:
+		_sleeping = hide
+		for n in [scenery, roof_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root, vm, bblocks]:
+			if n != null:
+				n.process_mode = Node.PROCESS_MODE_DISABLED if hide else Node.PROCESS_MODE_INHERIT
+		_entered = false
+		_tail = 0
+		entry_frames = 0
+		Gate.entered = true
+		if hide:
+			hazard_view.clear()
+			if vm != null:
+				vm.update(null, false, dt)
+	return hide
+
+
 func _process(dt: float) -> void:
 	var st := Store.state
 	# 방 밖 (메뉴): 판 노드를 숨김 (크기 안 정한 바닥·절벽 상자가 원점 카메라 앞을 가르던 것). 하늘·빛 (G3Env)·효과는 그대로
 	var live: bool = not st.is_empty() and st.has("field")
+	if _asleep(is_inside_tree() and not is_visible_in_tree(), dt):
+		if not _no_sched():
+			_sched_tick(live, st) # 몸 자료·스크립트 미리 읽기는 숨어서도
+		return
+	var roof_on: bool = live and RoofView.is_roof(st)
+	if roof_view != null:
+		roof_view.visible = roof_on and (_entered or not Gate.on())
 	for n in [scenery, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim]:
 		n.visible = live and ((_entered and (_tail >= 2 or Gate.no_split("tail"))) or not Gate.on()) and ((n != hazard_view and n != ghost_aim) or n.visible) and (n != scenery or dark == null) # 어두운 무대면 떠 있는 섬·먼 배경 숨김
 	if not live and vm != null:
@@ -740,10 +777,24 @@ func _process(dt: float) -> void:
 			_shadow_reach = -1.0
 		built_version = -2
 	Prof.lap("world 섬·대기실 ·판 크기 변경")
-	if _lobby_dark(st, fs):
+	if WC.LOBBY_DARK_ON and _lobby_dark(st, fs):
 		_entry_wait()
 		return
 	Prof.lap("world 섬·대기실 ·어두운 무대")
+	if roof_view.stale(st) and not Gate.ok("world.scenery"):
+		_entry_wait()
+		return
+	var trf := Gate.t()
+	var roof_built: bool = roof_view.stale(st)
+	roof_view.low = bool(View.settings.get("lowGfx", false))
+	roof_view.update(st, dt)
+	roof_view.visible = roof_on and (_entered or not Gate.on())
+	if roof_built:
+		Gate.done("world.scenery", trf)
+	if roof_view.skip_ver != _roof_skip_ver:
+		_roof_skip_ver = roof_view.skip_ver
+		built_version = -2
+	Prof.lap("world 옥상")
 	var sc_low := bool(View.settings.get("lowGfx", false))
 	var sc_id = C.WORLD_MAP_THEME.get(theme_id)
 	if scenery.stale(sc_id, fs.x, fs.y, sc_low) or scenery.building():
@@ -771,6 +822,12 @@ func _process(dt: float) -> void:
 	if bblocks != null:
 		bblocks.update(st)
 		grid_view.skip = bblocks.skip()
+	if not roof_view.skip.is_empty():
+		var sk: Dictionary = roof_view.skip
+		if not grid_view.skip.is_empty() and not is_same(grid_view.skip, sk):
+			sk = sk.duplicate()
+			sk.merge(grid_view.skip)
+		grid_view.skip = sk
 	var gkey = preview.key if preview != null else Store.grid_version
 	var g := grid()
 	var grid_ran := false
@@ -852,13 +909,17 @@ func _process(dt: float) -> void:
 	var me := Store.me()
 	pieces_view.update(st, Store.my_id, me, rig.sky_blend)
 	Prof.lap("world 떨어지는 칸")
-	hazard_view.update(st, Store.grid, Store.grid_version, me, dt)
+	if not roof_on:
+		hazard_view.update(st, Store.grid, Store.grid_version, me, dt)
+	elif hazard_view.visible: # 용암이 차던 판에서 옥상으로
+		hazard_view.clear()
+		hazard_view.visible = false
 	Prof.lap("world 위험")
 	if tail_on and _tail == 1: # 효과·위험·떨어지는 칸까지 하고 다음 프레임에 나머지 (카메라 자리·이름표·1인칭 팔)
 		_tail = 2
 		_entry_wait()
 		return
-	grid_view.cliff.visible = scenery.theme_id == null and (hazard_view.G3 != null or not hazard_view.visible) # 테마 섬이 있으면 상자 절벽 대신 · 단순 위험 표면은 반투명이라 절벽이 비침 (G3 재질은 깊이로 가림)
+	grid_view.cliff.visible = not roof_on and scenery.theme_id == null and (hazard_view.G3 != null or not hazard_view.visible) # 테마 섬이 있으면 상자 절벽 대신 · 단순 위험 표면은 반투명이라 절벽이 비침 (G3 재질은 깊이로 가림)
 	items_view.update(st, dt, now)
 	hand_aim.update(st, me, str(View.mode), rig.spectating(), now) # now = Net.now_ms() (판 시계)
 	Prof.lap("world 아이템")
@@ -878,6 +939,7 @@ func _process(dt: float) -> void:
 	rig.place(dt, bodies.shown, solid_at)
 	Prof.lap("world 카메라")
 	bodies.thin_labels(rig.cam, sky_on)
+	Labels.paper(bodies.nodes)
 	Prof.lap("world 이름표")
 	if vm != null: # 1인칭 팔·무기: 살아 있고 1인칭 (몸을 숨긴 때) 만
 		var mine = bodies.nodes.get(Store.my_id, {}).get("body") if Store.my_id != null else null

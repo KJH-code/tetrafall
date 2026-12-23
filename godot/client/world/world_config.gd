@@ -42,6 +42,8 @@ const HAZARD_SURF := [0.35, 0.35] # 위험 표면 거칠기, 반사 세기
 const HAZARD_LIGHT_DECAY := 1.4 # 위험 빛 거리 감쇠 지수 (hazard.js new THREE.PointLight(…, LAVA_LIGHT_RANGE, 1.4)). 세기·색은 three 값 그대로 툰 셰이더 전역 값으로 (OmniLight 안 씀)
 const HAZARD_GLOW := [0.4, 0.2] # 위험 표면 스스로 빛남 (용암, 물·기타)
 const FOAM_ALPHA := 0.85 # 닿는 곳 거품 띠 진하기
+# 종이 이름표 (world/labels.gd paper): h 높이 · pad 글자 옆 · tab 색 딱지 폭 · ink 먹 테 · skew 모서리 어긋남 · font 글자 크기 (글자 px — 화면에선 약 0.8배, 먼 사람은 LABEL_FAR_SCALE 배)
+const LABEL_PAPER := {"h": 40.0, "pad": 9.0, "tab": 15.0, "ink": 3.6, "skew": 2.6, "font": 27}
 const LABEL_LIFT := 0.2 # 이름표를 머리 위로 더 (두 줄 글자 가운데 자리)
 const LABEL_LIGHTEN := 0.35 # 이름표 글자 색을 몸 색보다 밝게
 # 이름표 그리기 순서 (c6): 반투명 효과보다 뒤에 그려 효과와 겹쳐도 이름·% 가 위에. 외곽선·HP 막대 뒤판은 이 값 - 1 (= 10).
@@ -56,8 +58,43 @@ const LABEL_PRIORITY := 11
 #   me_r·me_alpha·me_lift 3인칭의 나: 안쪽 흰 테 (반지름 × me_r, 흰색 알파, 색 고리보다 이만큼 위)
 #   step 기둥 꼭대기가 발보다 이만큼 넘게 높으면 머리 위 지붕으로 보고 발 아래 칸을 찾음 · phases 그리는 판 단계
 #   key 표준 재질 모양 (warm_scan.gd STD_KEYS 안의 것 — 빛 안 받음·반투명·정점 색·깊이 검사, 떨어지는 블록 그림자 칸과 같은 모양) · order 그리기 순서 (이름표 외곽선 10 아래, 바닥 표시 8 아래)
-const FOOT_RING := {"r": 0.42, "inner": 0.72, "alpha": 0.85, "lift": 0.04, "disp_k": 0.3, "segs": 32, "fade": 0.12, "fade_min": 0.45, "me_r": 0.78, "me_alpha": 0.6, "me_lift": 0.005,
+#   on: 거짓 = 안 그림 (2026-12-23 인쇄 만화: 평소 화면에 고리·빛을 안 깖 — 누가 누구인지는 몸 색과 종이 이름표로)
+const FOOT_RING := {"on": false, "r": 0.42, "inner": 0.72, "alpha": 0.85, "lift": 0.04, "disp_k": 0.3, "segs": 32, "fade": 0.12, "fade_min": 0.45, "me_r": 0.78, "me_alpha": 0.6, "me_lift": 0.005,
 	"step": 0.5, "phases": ["countdown", "playing"], "key": [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], "order": 7}
+# ---- 옥상 맵 (W1 2026-12-23, docs/remake/design.md '옥상 맵'). 그리기 world/roof_view.gd · 배경 world/roof_city.gd · 메뉴·대기실 world/roof_stage.gd. 색 0xRRGGBB
+#   색은 세 덩어리 (하늘 노랑·주황 / 도시 보라 / 바닥 크림), 소품은 사람보다 눈에 안 띄게 원색에서 채도를 한 칸 낮춤
+const ROOF_MAP := "roof" # 서버 맵 id
+const ROOF := {
+	"brick": 0xc47a68, "brick_dark": 0xa86156, "cope": 0xd9cdb8, "fence": 0x4f8f66, "ink": 0x2a2440, "rubble": 0xc9bba6,
+	"stripe": [0xf0c93a, 0x2a2440], "warn": [0xe5402f, 0xf3e7d2],
+	"body": 0x6b5a94, "body_band": 0xb9a9c0, "window": 0xd8c07a, # 우리 건물 벽
+	"brick_in": 0.03, "cope_h": 0.12, "fence_at": 0.24, "fence_top": 1.96, "post": 0.05, # 벽돌 한 칸 안쪽으로 들어간 양 · 갓돌 높이 · 철망 자리 (칸 안쪽 변에서) · 윗대 높이 · 기둥 굵기 (칸)
+	"mesh_cells": 5.0, "mesh_px": [1.5, 0.03], "mesh_a": 0.95, # 철망: 칸마다 마름모 수 · 줄 굵기 (px 와 칸 폭 중 굵은 쪽) · 진하기
+	"stripe_w": 0.34, # 구멍 끝 빗금 띠 폭 (칸)
+	"depth": 15.0, "floor": 0.6, # 옥상에서 거리까지 · 바닥판 두께
+	"warn_tint": [1.0, 0.42, 0.36], "warn_hz": [1.2, 3.5], "shake": [0.015, 0.075], "shake_hz": 17.0, "tilt": 0.05, # 무너지기 전 떨림 (칸, 처음 → 끝) · 빠르기 · 기울기 (라디안)
+	"fall_ms": 1500.0, "fall_g": 22.0, "fall_wait": 260.0, "fall_spin": 2.4, # 떨어지는 줄: 보이는 시간 · 중력 (칸/초²) · 칸마다 늦게 떨어지는 폭 (ms) · 도는 빠르기 (라디안/초)
+	"bits": 140, "bit_n": 18, "bit_s": [0.42, 0.24, 0.2], "bit_ms": 1400.0, "bit_g": 20.0, "bit_v": [3.0, 7.0], "bit_up": [1.5, 5.5], "crack_n": 4, "wobble_ms": 260.0, "wobble": 0.09, # 부서진 벽돌: 한꺼번에 최대 · 한 칸에 몇 개 · 보이는 시간 · 중력 · 나가는 속도 · 위 속도 / 금 갈 때 조각 수 · 흔들림
+	"ink_px": 1.8, "dots": 1.0}
+# 메뉴·대기실 옥상 무대 (world/roof_stage.gd, docs/remake/look-menu.jpg). 자리는 판 가운데 줄 기준 게임 좌표 (x 오른쪽, y 안쪽, z 위)
+#   cam 자리·보는 곳 · spots 메뉴의 닌자·탱크 [캐릭터, x, y, yaw 더하기, 색] · shade 뒤의 먹 실루엣 [캐릭터, x, y, z, yaw 더하기] · row 대기실 줄: 한 줄 사람 수 · 가운데 x · 사이 · y · 뒷줄 y·높이·밀림
+const STAGE := {"w": 16, "d": 13, "fov": 42.0, "cam": {"menu": [Vector3(0.0, -0.7, 0.82), Vector3(0.0, 4.3, 1.36)], "lobby": [Vector3(0.0, -2.1, 0.82), Vector3(0.0, 4.2, 2.2)]}, # 대기실은 더 물러나 올려다봄: 왼쪽 위 명단 칸 (8명이면 화면 높이의 절반 가까이) 아래로 머리가 옴
+	 "sway": [0.05, 0.02, 9.0],
+	"spots": [["tank", -0.42, 4.3, 0.3, 0x2f5fd0], ["ninja", 1.12, 4.0, -0.12, 0xe5402f]], "shade": [["hook", 2.85, 6.9, 1.0, 0.1], ["builder", 4.3, 7.5, 1.0, -0.35]],
+	"row": {"n": 4, "x": -1.9, "gap": 0.95, "y": 4.2, "back_y": 5.75, "back_z": 0.75, "back_dx": 0.28, "yaw": 0.12},
+	"sat": 0.8, # 블록 더미 채도 배율 (사람보다 눈에 안 띄게)
+	"towers": [[-1.6, 27.0, 11.0, 10.2, 0.02], [-11.5, 34.0, 9.0, 8.4, 0.35], [7.0, 31.0, 5.0, 7.2, 0.3], [15.5, 30.0, 7.0, 10.5, 0.12]], # 사람 뒤를 받치는 큰 건물 [x, y, 한 변, 꼭대기, 색 단계]
+	"taunt_ms": [5200.0, 4100.0], "bench": 0xb7a9b8,
+	"blocks": {"menu": {"L": [[2, 7, 0], [3, 7, 0], [4, 7, 0]], "J": [[5, 8, 0], [5, 9, 0], [5, 9, 1]], "O": [[-3, 7, 0], [-2, 7, 0], [-3, 7, 1], [-2, 7, 1]], "S": [[-5, 8, 0], [-4, 8, 0], [-4, 9, 0]]},
+		"lobby": {"O": [[-6, 8, 0], [-5, 8, 0], [-6, 8, 1], [-5, 8, 1]], "L": [[1, 8, 0], [2, 8, 0], [3, 8, 0], [3, 8, 1]], "J": [[5, 7, 0], [5, 8, 0], [5, 8, 1]]}},
+	"props": [{"k": "ac", "x": -2, "y": 10, "w": 2, "d": 1, "h": 1}, {"k": "stair", "x": -7, "y": 9, "w": 2, "d": 2, "h": 2}], "cloth": [Vector3(-0.4, 9.4, 0), Vector3(4.6, 9.7, 0), 2.35]}
+const ROOF_PROP := {"ac": 0x9ea3b2, "ac_dark": 0x74778e, "stair": 0xb7aac0, "door": 0x5f7f8f, "tank": 0x5b94a0, "tank_dark": 0x40627a, "frame": 0x8c7d86, "step": 0xb08f66, "step_dark": 0x8d7053, "inset": 0.03}
+# 도시 배경 (메시 하나 + 거리 판): near·mid·far = 둘레 줄 [판 끝에서 거리 (칸), 폭, 건물 수, 꼭대기 높이 (옥상 바닥 = 0), 한 변, 색 단계 0~1]
+const CITY := {"seed": 11, "street": 0xa58fae, "road": 0x8a78a0, "mark": 0xd9cbd0, "tones": [0x574d92, 0x6b528c, 0x95637c, 0xc9805c], "window": 0xd8c07a, "roof_green": 0x7d9d8c, "roof_gray": 0x9a8fb0,
+	"near": [9.0, 7.0, 13, [-7.5, -2.5], [6.0, 9.0], 0.1], "mid": [21.0, 9.0, 15, [1.0, 11.0], [8.0, 13.0], 0.25], "far": [40.0, 16.0, 20, [6.0, 19.0], [8.0, 15.0], 0.72],
+	"crane": 0xe3ad34, "crane_at": [13.0, 27.0], "wire": 0x2a2440, "wire_r": 0.035, "chimney": [0xb0625a, 0xd9cdb8], "win": [0.5, 0.72, 1.5, 1.9], "win_fill": 0.42,
+	"cloth": [0xd9cdb8, 0x7f9cb4, 0xc98a7c, 0xc9b26a], "car": [0xc98a7c, 0x7f9cb4, 0xc9b26a, 0xd9cdb8], "ink_px": 1.2, "dots": 0.7, "shade_up": 0.42, "size": 170.0}
+const LOBBY_DARK_ON := false # 대기실 어두운 무대 (lobby_dark.gd): 끔 — 대기실은 옥상 무대 (roof_stage.gd)
 const CAM_CLIP := [0.05, 900.0] # 카메라 가까운·먼 자름
 const BLOCK_ROUGH := [0.9, 0.6] # 쌓인 칸, 떨어지는 칸 거칠기
 const ITEM_GLOW := 0.4 # 아이템 스스로 빛남
@@ -99,9 +136,10 @@ const ADAPT := {"min": 0.6, "hz_min": 30.0, "hz_max": 60.0, "window": 20, "trim"
 	# W45 몸 압박: 해상도 바닥 → MSAA 낮춤 (cut_windows) 에서도 느리면 press_windows 창마다 한 단계씩 (press_max 단까지): 1 = 먼 몸 외곽선 앞당김 + 먼 몸 자세 LOD 한 단계 (BODY_PRESS), 2 = 먼 몸 그림자 거리 줄임. 판이 끝나면 되돌림. press_max 0 = 끔 (--no-body-pressure)
 	"press_windows": 9, "press_max": 2}
 # ---- 외곽선 거리 (W31, 외곽선 껍질 = next_pass 로 몸이 한 번 더 그려짐): 거리는 시야각 70° 기준으로 맞춘 값 (시야각을 넓히면 같은 거리가 더 작게 보이므로 거리 × tan(fov/2)/tan(35°)).
+#   2026-12-23 인쇄 만화: 먹선이 화풍의 뼈대라 사람 먹선은 판 안에서 안 뗌 — gone 을 가장 큰 판 대각선 (27칸) + 카메라 거리, 넓은 시야각 환산 (× 1.7) 보다 크게 (예전 16)
 #   taper_from~gone: 이 사이에서 외곽선 굵기가 1 → min_k 배로 줄어듦 (셰이더, 화면 일정 굵기라 먼 몸은 상대적으로 굵었음) · gone 넘으면 껍질을 아예 뗌 (그리기·삼각형 한 벌 줄음), hyst: 켜고 끄는 문턱 여유 (m)
 #   gone 은 몸 자세 LOD 둘째 단 (POSE_LOD.far2 = 10m) 보다 멀게 (그 안은 자세도 매 프레임 가까이 있는 몸). 8명 판 필드 대각선 27m 라 20m 로 두면 3인칭에서 거의 안 떼짐 (재연 전후 삼각형 같음). min_k 0.25 × 굵기 1.6px = 0.4px 이라 떼는 순간 눈에 안 띔. 내 몸·대기실·1인칭·초상은 늘 가까워서 (taper_from 안) 그대로
-const OUTLINE_FAR := {"taper_from": 8.0, "gone": 16.0, "min_k": 0.25, "hyst": 1.0}
+const OUTLINE_FAR := {"taper_from": 8.0, "gone": 60.0, "min_k": 0.25, "hyst": 1.0}
 # ---- 해 그림자 비용 (W32, 해 그림자 패스 = 3D 삼각형의 38%): 몸 그림자만 줄임 (블록·지형 그림자는 그대로). 순수 계산 world/shadow_calc.gd, 적용 chars/body.gd set_shadow_off + world/bodies.gd
 #   far: 카메라 거리 (시야각 70° 기준 환산, 외곽선 거리와 같은 식) 가 이 값 넘으면 그 몸의 그림자를 끔 (hyst: 켜고 끄는 문턱 ±m). 몸 자세 LOD 첫 단 10m · 외곽선 껍질 떼는 16m 보다 멀게
 #   (큰 판 대각선 27m 의 가장 먼 모퉁이까지 가는 3인칭에선 거의 안 걸림 — 전체 보기·하늘 시점에서만 이득) · view_pad: 몸도 그 몸 그림자 자리도 시야 밖일 때 (공 반지름 m, 몸 크기 + 그림자 길이 여유) 끔
@@ -130,7 +168,7 @@ static var batch_twin_on: bool = not Opts.args().has("--no-batch-twin") # W37: �
 static var level := "high"
 # W45 몸 압박 (적응형 해상도가 바닥·MSAA 낮춤에서도 느릴 때의 다음 수단, 먼 몸만 — 가까운 몸·내 몸·1인칭은 그대로). 단계는 adapt_calc.gd Ctl.press (1·2), 수치:
 #   outline: 외곽선 굵기 줄기 시작 / 껍질 떼는 거리 (시야각 70° 환산 m, OUTLINE_FAR 의 8·16 보다 가깝게) · pose: 먼 몸 자세 LOD 거리를 이 배율로 당김 (10m 밖 30Hz → 6m 밖, 18m 밖 15Hz → 10.8m 밖) · shadow_far: 먼 몸 그림자 끄는 거리 (SHADOW.far 22 보다 가깝게)
-const BODY_PRESS := {"outline_from": 5.0, "outline_gone": 10.0, "pose_k": 0.6, "shadow_far": 14.0}
+const BODY_PRESS := {"outline_from": 5.0, "outline_gone": 24.0, "pose_k": 0.6, "shadow_far": 14.0}
 # 몸 압박 단계 (0 = 평소) 에 맞는 외곽선 거리 값 (OUTLINE_FAR 모양). 순수 계산
 static func outline_far_cfg(press: int) -> Dictionary:
 	if press < 1:

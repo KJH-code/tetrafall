@@ -67,7 +67,7 @@ func test_far_off_hysteresis() -> void:
 	check(SC.far_off(far, 70.0, true) and not SC.far_off(far - h - 0.1, 70.0, true), "끈 몸은 far − hyst 안으로 와야 다시 켬")
 	check(not SC.far_off(500.0, 70.0, true, true), "내 몸은 늘 켬")
 	check(SC.far_off(far + h + 1.0, 70.0, false) and not SC.far_off(far + h + 1.0, 30.0, false), "시야각 반영 (좁게 보면 같은 거리가 가까움)")
-	check(far > float(WC.OUTLINE_FAR.gone) and far > float(WC.POSE_LOD.far2), "그림자 끄는 거리는 외곽선 떼는 거리·몸 자세 둘째 단보다 멀다")
+	check(far > float(WC.POSE_LOD.far2), "그림자 끄는 거리는 몸 자세 둘째 단보다 멀다") # (외곽선은 이제 판 안에서 안 뗌 — W1)
 	var st := false
 	var flips := 0
 	for i in 200:

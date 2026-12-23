@@ -100,7 +100,7 @@ static func terrain_steps(world) -> Array:
 
 # world = 판 (World: field·column_top·solid_at). 없으면 (테스트·도구가 Bodies 만 씀) 안 그림
 func update(world, st: Dictionary, my_id, hide_me: bool, sky: bool, shown: Dictionary, colors: Dictionary) -> void:
-	if world == null or not world.has_method("column_top") or not world.has_method("solid_at"):
+	if not WC.FOOT_RING.on or world == null or not world.has_method("column_top") or not world.has_method("solid_at"):
 		show_rings([])
 		return
 	var step := float(WC.FOOT_RING.step)
