@@ -97,6 +97,10 @@ public sealed partial class Game
                     m ??= new Mods();
                     m.kbDealt *= Lv(C.CARD_MAGNET_KB, c.lv);
                     break;
+                case "balloon":
+                    m ??= new Mods();
+                    m.kbDealt *= Lv(C.CARD_BALLOON_KB, c.lv);
+                    break;
             }
         }
         p.mods = m;
@@ -291,6 +295,9 @@ public sealed partial class Game
         airDamp *= p.balloonAir;
     }
 
+    // 풍선에 매달려 떠 있으면 버둥거려 방향을 잘 못 틂 (물리와 스냅샷 pr.sp 가 같이 씀)
+    static double BalloonSteer(Player p) => p.balloons > 0 && !p.grounded ? C.CARD_BALLOON_STEER : 1;
+
     void PopBalloons(Player p)
     {
         p.balloons = 0;
@@ -308,7 +315,7 @@ public sealed partial class Game
                 var head = Aabb(p);
                 head.z0 = head.z1;
                 head.z1 += C.CARD_BALLOON_HEAD;
-                if (time >= p.balloonUntil || OverlappingSolid(head).Count > 0) PopBalloons(p);
+                if (time >= p.balloonUntil || p.z < C.CARD_BALLOON_POP_Z || OverlappingSolid(head).Count > 0) PopBalloons(p);
             }
             if (p.duckIn != null)
             {

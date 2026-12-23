@@ -85,7 +85,8 @@ public sealed partial class Game
         (p.amp != null ? C.BARD_AMP_MOVE_MULT : 1) *
         (time < p.slowUntil ? 1 - C.BARD_SLOW : 1) *
         (p.dive != null ? C.BARD_DIVE_MOVE_MULT : 1) *
-        (p.mods != null ? p.mods.walk : 1);
+        (p.mods != null ? p.mods.walk : 1) *
+        BalloonSteer(p);
 
     // 스냅샷 players[].pr: 받은 번호 + 클라가 그 뒤 입력을 다시 돌리는 데 필요한 값 (번호를 보낸 사람만)
     public void WritePr(JsonOut o, Player p)

@@ -74,6 +74,7 @@ public sealed partial class Game
                     (time < p.slowUntil ? 1 - C.BARD_SLOW : 1) * // 둔화
                     (p.dive != null ? C.BARD_DIVE_MOVE_MULT : 1); // 기타 꽂기 낙하 중
                 if (p.mods != null) speed *= p.mods.walk;
+                if (p.balloons > 0) speed *= BalloonSteer(p);
                 ix = mv.x * speed;
                 iy = mv.y * speed;
             }

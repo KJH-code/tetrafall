@@ -386,12 +386,15 @@ public class CardTests
 
     // ---------- 풍선 ----------
     [Theory]
-    [InlineData(0, 0, 1)]
-    [InlineData(1, 3000, 0.25)]
-    [InlineData(2, 4000, 0.1)]
-    public void Balloons_lift_the_target(int lv, double ms, double air)
+    [InlineData(0, 0, 1, 1)]
+    [InlineData(1, 3000, 0.5, 1.35)]
+    [InlineData(2, 4000, 0.3, 1.65)]
+    public void Balloons_lift_the_target(int lv, double ms, double air, double kb)
     {
         var (g, a, t) = Duel();
+        Give(g, a, "balloon", lv);
+        Assert.Equal(BASE * kb, Launch(g, a, t), 9);
+        (g, a, t) = Duel();
         Give(g, a, "balloon", lv);
         var (g0, d0) = g.ComicGravity(t);
         for (int i = 1; i <= 4; i++)
@@ -420,6 +423,43 @@ public class CardTests
         (t.vz, t.grounded) = (9, false);
         Run(g, 400);
         Assert.Equal(0, t.balloons);
+    }
+
+    // 재혁 (2026-12-23) '둥실': 중력이 많이 줄어 높이 뜨고, 뜬 동안 버둥거려 방향을 잘 못 틀고, 지붕 밖 아래로 내려가면 펑 터져 뚝 떨어짐
+    [Fact]
+    public void Balloons_float_flail_and_pop_below_the_roof()
+    {
+        Assert.Equal(new[] { 0.6, 0.42, 0.3 }, C.CARD_BALLOON_GRAV);
+
+        double Step(int n, bool ground) // 한 틱 앞으로 걷기
+        {
+            var (g, _, t) = Duel();
+            (t.z, t.grounded) = (ground ? t.z : 4, ground);
+            (t.balloons, t.balloonUntil, t.balloonAir) = (n, g.time + 3000, 1);
+            (t.yaw, t.input.fwd) = (0, 1);
+            double x = t.x, mult = g.WalkMult(t);
+            g.IntegratePlayer(t, 0.02);
+            Assert.Equal(mult * C.MOVE_SPEED * 0.02, t.x - x, 9); // 클라 예측이 받는 sp 와 물리가 같음
+            return mult;
+        }
+        Assert.Equal(1, Step(0, false), 9);
+        Assert.Equal(C.CARD_BALLOON_STEER, Step(1, false), 9);
+        Assert.Equal(C.CARD_BALLOON_STEER, Step(3, false), 9);
+        Assert.Equal(1, Step(3, true), 9); // 땅에 서 있으면 평소대로
+
+        var (g, _, t) = Duel();
+        Place(t, -3, 9.5);
+        (t.z, t.vz, t.grounded, t.balloons, t.balloonUntil) = (0.5, 0, false, 3, g.time + 3000);
+        double slow = g.ComicGravity(t).grav;
+        for (int i = 0; i < 200 && t.balloons > 0; i++)
+        {
+            Assert.True(t.z > C.CARD_BALLOON_POP_Z - 0.5);
+            Run(g, 34);
+        }
+        Assert.Equal(0, t.balloons);
+        Assert.True(t.alive && t.z > C.COMIC_VOID_Z);
+        Assert.True(Events(g).Has("balloon", e => e.Num("n") == 0));
+        Assert.Equal(slow / 0.3, g.ComicGravity(t).grav, 9);
     }
 
     // ---------- 화분 ----------
@@ -501,7 +541,7 @@ public class CardTests
     public void Mods_are_null_without_multiplier_cards()
     {
         var (g, a, _) = Duel();
-        foreach (var id in new[] { "duck", "pot", "echo", "balloon", "plant", "swap" }) Give(g, a, id);
+        foreach (var id in new[] { "duck", "pot", "echo", "plant", "swap" }) Give(g, a, id);
         Assert.Null(a.mods);
         Give(g, a, "fist");
         Assert.NotNull(a.mods);

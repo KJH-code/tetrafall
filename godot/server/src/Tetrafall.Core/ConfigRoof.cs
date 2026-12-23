@@ -65,8 +65,10 @@ public static partial class C
     public static readonly double[] CARD_ECHO_K = { 0.7, 1 };
     // 거꾸로 주먹: 주는 넉백 (방향은 늘 반대)
     public static readonly double[] CARD_MAGNET_KB = { 1.35, 1.7 };
-    // 풍선 주먹: 풍선 수마다 중력 · 가는 시간 · 공중 넉백 감쇠
-    public static readonly double[] CARD_BALLOON_GRAV = { 0.85, 0.72, 0.6 }, CARD_BALLOON_MS = { 3000, 4000 }, CARD_BALLOON_AIR = { 0.25, 0.1 };
+    // 풍선 주먹: 풍선 수마다 중력 (둥실 뜸) · 가는 시간 · 공중 넉백 감쇠 · 주는 넉백
+    public static readonly double[] CARD_BALLOON_GRAV = { 0.6, 0.42, 0.3 }, CARD_BALLOON_MS = { 3000, 4000 }, CARD_BALLOON_AIR = { 0.5, 0.3 }, CARD_BALLOON_KB = { 1.35, 1.65 };
+    public const double CARD_BALLOON_STEER = 0.4; // 떠 있는 동안 버둥거려 걷는 힘이 이만큼만
+    public const double CARD_BALLOON_POP_Z = -0.3; // 지붕 밖에서 이보다 내려가면 펑 터지고 뚝 떨어짐
     public const double CARD_BALLOON_HEAD = 0.05; // 머리 위 이만큼 안에 블록이 있으면 터짐
     // 화분 배달: 몇 개 · 맞고 몇 ms 뒤 · 화분 사이 · 몇 칸 위에서 · 한 칸 떨어지는 ms · 한 사람당 쿨 · 아직 경직이면 풀릴 때까지 이만큼은 더 기다림
     public static readonly double[] CARD_PLANT_N = { 1, 3 };
