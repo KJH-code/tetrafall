@@ -533,4 +533,59 @@ public class MatchTests
         Assert.Null(g.match);
         Assert.Equal("playing", g.phase);
     }
+
+    // ---------- 매치 시뮬 (Sim --match on) ----------
+    [Fact]
+    public void Match_sim_is_seeded_and_independent_of_workers()
+    {
+        var o = Sim.BotSim.ParseArgs(new[] { "--match", "on", "--rounds", "4", "--players", "2", "--seed", "7", "--workers", "1" });
+        string One(int workers)
+        {
+            o.workers = workers;
+            var s = Sim.MatchSim.Summarize(Sim.MatchSim.RunParallel(Sim.MatchSim.Plan(o), o));
+            o.workers = 1; // summary.json 의 옵션 줄은 같게
+            return Sim.MatchSim.SummaryJson(null, o, s);
+        }
+        string a = One(1);
+        Assert.Equal(a, One(3));
+        var row = JsonDocument.Parse(a).RootElement.GetProperty("summary").GetProperty("byN").GetProperty("2");
+        Assert.Equal(4, row.Num("matches"));
+        Assert.InRange(row.Num("minRounds"), 5, 9); // 먼저 5승, 둘이면 무승부 없이 많아야 9판
+    }
+
+    [Fact]
+    public void Match_sim_counts_comebacks_cards_and_timeouts()
+    {
+        static Sim.SimRound R(int win, string? fresh = null) => new()
+        {
+            lenMs = 1000,
+            winSeats = new() { win },
+            cards = new[] { new List<string>(), fresh != null ? new List<string> { fresh } : new() },
+            fresh = new[] { new List<string>(), fresh != null ? new List<string> { fresh } : new() },
+        };
+        var job = new Sim.MatchJob(0, 2, 1, new[] { "ninja", "tank" });
+        var s = Sim.MatchSim.Summarize(new()
+        {
+            new() { job = job, rounds = { R(0), R(0), R(1, "duck"), R(1) }, winSeat = 1, trailed = { 1 } }, // 두 승 뒤졌다가 우승
+            new() { job = job, rounds = { R(0), R(0) }, winSeat = 0, trailed = { 1 } },
+            new() { job = job, rounds = { R(0) }, timeout = true }, // 그만둔 매치: 끝난 판만 세고 역전·길이에서는 뺌
+        });
+        var r = s.byN[2];
+        Assert.Equal((3, 1, 7, 2, 1), (r.matches, r.timeouts, r.rounds, r.trailers, r.comebacks));
+        Assert.Equal(1, s.Timeouts);
+        Assert.Equal(2.0, s.next["duck"].Ratio, 9); // 한 판 나와 이김 ÷ 기대 0.5
+        Assert.Equal(5 / 3.5, r.chars["ninja"].Ratio, 9);
+        Assert.Contains("50.0%", Sim.MatchSim.Format(s));
+    }
+
+    [Fact]
+    public void Match_sim_option_is_off_by_default_and_rejects_nonsense()
+    {
+        Assert.False(Sim.BotSim.ParseArgs(Array.Empty<string>()).match);
+        var o = new JsonOut();
+        Sim.BotSim.ParseArgs(new[] { "--match", "off" }).Write(o);
+        Assert.DoesNotContain("match", o.ToString());
+        foreach (var bad in new[] { "--match yes", "--match on --mode kills", "--match on --hp on", "--match on --balance on" }) Assert.Throws<ArgumentException>(() => Sim.BotSim.ParseArgs(bad.Split(' ')));
+        Assert.Throws<ArgumentException>(() => Sim.MatchSim.Plan(Sim.BotSim.ParseArgs(new[] { "--match", "on", "--chars", "bard" })));
+    }
 }

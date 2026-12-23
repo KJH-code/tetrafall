@@ -27,6 +27,7 @@ public sealed class SimOptions
     public bool events; // --events on (돌발 이벤트 — 고도 판 전용, tools/sim.js 에 없음)
     public bool items; // --items on (필드 아이템 방 옵션 — 고도 판 전용, tools/sim.js 에 없음)
     public Tune? tune; // --tune (판별 캐릭터 조정 Tune.cs — 고도 판 전용, tools/sim.js 에 없음)
+    public bool match; // --match on (만화 판 매치 시뮬 MatchSim.cs — 고도 판 전용. rounds = 매치 수)
     public bool balance; // --balance on (방 밸런스 표 ConfigBalance.cs 로 — 고도 판 전용, 기본 off)
 
     // --balance on 이면 방 밸런스 표 위에 --tune 을 덮음 (같은 캐릭터·키면 --tune 이 이김). 끄면 --tune 그대로.
@@ -81,6 +82,7 @@ public sealed class SimOptions
         if (items) o.P("items", true); // 켰을 때만
         if (tune != null) tune.Write(o.Key("tune")); // --tune 을 줬을 때만
         if (balance) o.P("balance", true); // 켰을 때만 (끄면 summary.json 이 예전과 같게)
+        if (match) o.P("match", true); // 켰을 때만
         o.EndObj();
     }
 }
@@ -94,7 +96,7 @@ public static class BotSim
     public const double SIM_ROUND_CAP_MS = 10 * 60 * 1000; // 이보다 길면 무승부로 끊고 '시간 초과'
     static readonly double TICK = 1000 / C.TICK_RATE;
 
-    static uint HashSeed(params object[] parts)
+    internal static uint HashSeed(params object[] parts)
     {
         uint h = 2166136261;
         string s = string.Join("|", parts.Select(x => x is double d ? JsNumber.ToJs(d) : x.ToString()));
@@ -122,7 +124,7 @@ public static class BotSim
         return outp;
     }
 
-    // on/off 옵션 (--sky·--hp·--events·--items·--balance) 값: 둘만 받고 나머지 (true·ON·1·오타) 는 ArgumentException.
+    // on/off 옵션 (--sky·--hp·--events·--items·--balance·--match) 값: 둘만 받고 나머지 (true·ON·1·오타) 는 ArgumentException.
     // 예전엔 "on" 이 아니면 조용히 off 라, 켰다고 생각한 측정이 실제로는 끈 채 돌 수 있었음
     public static bool OnOff(string opt, string v) => v switch
     {
@@ -160,6 +162,7 @@ public static class BotSim
                 case "--items": o.items = OnOff(a, V()); break;
                 case "--tune": o.tune = Tune.Parse(V()); break;
                 case "--balance": o.balance = OnOff(a, V()); break;
+                case "--match": o.match = OnOff(a, V()); break;
                 default: throw new ArgumentException($"모르는 옵션 {a}");
             }
         }
@@ -169,6 +172,8 @@ public static class BotSim
         foreach (var c in o.chars) if (!C.CHARACTERS.Contains(c)) throw new ArgumentException($"--chars {c}: {string.Join(",", C.CHARACTERS)} 중");
         if (o.mode != null && !C.MODE_NAMES.ContainsKey(o.mode)) throw new ArgumentException($"--mode {o.mode}: {string.Join(",", C.MODE_NAMES.Keys)} 중");
         if (!C.BOT_LEVELS.ContainsKey(o.level)) throw new ArgumentException($"--level {o.level}: {string.Join(",", C.BOT_LEVELS.Keys)} 중");
+        // 매치는 옥상 하나·생존 규칙 하나라 이 옵션들이 뜻이 없음 → 조용히 무시하지 않고 막음
+        if (o.match && (o.mode != null || o.hp || o.hpMult != null || o.events || o.items || o.balance || o.@base != null)) throw new ArgumentException("--match on 은 --mode·--hp·--hp-mult·--events·--items·--balance·--base 와 같이 못 씀");
         return o;
     }
 
@@ -299,7 +304,7 @@ public static class BotSim
         static void WriteCauses(JsonOut o, Dictionary<string, double> c) => o.Obj().P("crush", c["crush"]).P("fall", c["fall"]).P("lava", c["lava"]).EndObj();
     }
 
-    static double Median(List<double> a)
+    internal static double Median(List<double> a)
     {
         if (a.Count == 0) return 0;
         var s = a.OrderBy(x => x).ToList();
@@ -352,8 +357,8 @@ public static class BotSim
     }
 
     // ---- 화면 표 (JS formatSim) ----
-    static string Pct(double a, double b) => b != 0 ? $"{JsNumber.ToFixed((a / b) * 100, 1)}%" : "-";
-    static string Sec(double ms) => $"{JsNumber.ToFixed(ms / 1000, 1)}초";
+    internal static string Pct(double a, double b) => b != 0 ? $"{JsNumber.ToFixed((a / b) * 100, 1)}%" : "-";
+    internal static string Sec(double ms) => $"{JsNumber.ToFixed(ms / 1000, 1)}초";
 
     // 한글은 두 칸
     static int Len(string s)
@@ -367,7 +372,7 @@ public static class BotSim
         return n;
     }
 
-    static string Table(List<string> head, List<List<string>> rows)
+    internal static string Table(List<string> head, List<List<string>> rows)
     {
         var w = head.Select((h, i) => Math.Max(Len(h), rows.Select(r => Len(r[i])).DefaultIfEmpty(int.MinValue).Max())).ToList();
         string Line(List<string> r) => string.Join("  ", r.Select((c, i) => c + new string(' ', w[i] - Len(c)))).TrimEnd();
