@@ -81,19 +81,13 @@ test('start-lan-compat·forward·mobile .bat: 렌더러만 다름', () => {
   assert.ok(readme(TARGETS.win).includes('start-lan-forward.bat'), 'README 안내');
 });
 
-// W19 새 Blender 탱크 시험: 클라를 --ext 로 켬, 기본 start-lan 은 그대로
-test('start-lan-ext .bat/.sh: 클라 --ext', () => {
-  const s = bat('start-lan-ext.bat');
-  const lines = s.split('\r\n');
-  assert.ok(/^[\x00-\x7f]*$/.test(s) && s.endsWith('\r\n'), 'ASCII·CRLF');
-  assert.ok(!/\(\r\n/.test(s), '괄호 블록 없음');
-  const at = lines.findIndex((l) => l.startsWith('start ""'));
-  assert.equal(lines[at], 'start "" "%~dp0tetrafall.exe" -- --ext');
-  assert.ok(at > lines.indexOf(':run') && lines[at + 1] === 'Tetrafall.Server.exe' && lines[at + 2] === 'pause', 'GPU 등록 → 클라 → 서버');
-  const sh = TARGETS.linux.scripts['start-lan-ext.sh'];
-  assert.ok(sh.startsWith('#!/bin/sh') && sh.includes('tetrafall.x86_64 -- --ext') && sh.includes('exec ./Tetrafall.Server'));
-  assert.ok(!bat('start-lan.bat').includes('--ext'), '기본 start-lan 은 그대로');
-  assert.ok(readme(TARGETS.win).includes('start-lan-ext.bat'), 'README 안내');
+// Z1: 받은 사람이 처음 보는 글이 지금 게임과 맞는지
+test('README: 지금 게임 (매치·카드·조작) 을 알려 주고 옛 탱크 모델 시험 파일은 없음', () => {
+  for (const t of [TARGETS.win, TARGETS.linux]) {
+    const txt = readme(t);
+    for (const w of ['먼저 5승', '카드 12장', '닌자·탱크', 'Shift 대시']) assert.ok(txt.includes(w), w);
+    assert.ok(!txt.includes('start-lan-ext') && !Object.keys(t.scripts).some((f) => f.includes('-ext')));
+  }
 });
 
 // W32 하이브리드 GPU: .bat 이 고성능으로 등록하는 exe 이름 = 묶음에 실제로 들어가는 윈도우 클라 exe = 내보내기 프리셋 이름 (이름이 어긋나면 등록이 헛돎).
