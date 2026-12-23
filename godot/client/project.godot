@@ -103,3 +103,27 @@ g3_hz_ld={
 "type": "float",
 "value": 1.4
 }
+pr_dot={
+"type": "vec4",
+"value": Vector4(6.5, 0.650261, 0.09, 480)
+}
+pr_tone={
+"type": "vec4",
+"value": Vector4(0.42, 0.46, 0.85, 0.154545)
+}
+pr_fade={
+"type": "vec4",
+"value": Vector4(10, 22, 0.63707, 1.2)
+}
+pr_shade={
+"type": "vec3",
+"value": Vector3(0.231373, 0.184314, 0.478431)
+}
+pr_lit={
+"type": "vec3",
+"value": Vector3(1.1218128, 1.0984551, 1.2278193)
+}
+pr_mode={
+"type": "float",
+"value": 0.0
+}

@@ -11,8 +11,9 @@ const Cells := preload("res://world/cells.gd")
 const WC := preload("res://world/world_config.gd")
 const GridView := preload("res://world/grid_view.gd")
 const PiecesView := preload("res://world/pieces_view.gd")
-const LandingRim := preload("res://world/landing_rim.gd")
 const EdgeLook := preload("res://world/edge_look.gd")
+const PR := preload("res://core/print_config.gd") # 인쇄 만화 수치
+const PrintPost := preload("res://world/print_post.gd") # 색 어긋남·종이 알갱이
 const HazardView := preload("res://world/hazard_view.gd")
 const Bodies := preload("res://world/bodies.gd")
 const SkyAids := preload("res://world/sky_aids.gd")
@@ -40,6 +41,7 @@ const BBLOCKS := "res://world/bblocks.gd"
 const FX := "res://fx/fx.gd" # G5 효과 (있으면 fx_root 에 붙이고 setup(rig): 카메라 흔들림·KO 줌은 rig.hook)
 const G3_PATH := "res://shaders/g3.gd" # G3 툰·테마 (있으면 하늘·빛·안개·블록 재질을 G3 가 맡음)
 
+var post := PrintPost.new() # 후처리 한 장 (묶음 "print_post")
 var env := Environment.new()
 var sky_mat := ProceduralSkyMaterial.new()
 var sun := DirectionalLight3D.new()
@@ -103,6 +105,8 @@ const VIEWMODEL := "res://chars/viewmodel.gd"
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and is_instance_valid(bolt_fx) and bolt_fx.get_parent() == null:
 		bolt_fx.free()
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(post) and post.get_parent() == null:
+		post.free()
 
 
 func _exit_tree() -> void:
@@ -162,6 +166,9 @@ func _ready() -> void:
 	for n in [scenery, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root]:
 		add_child(n)
 	fx_root.name = "Fx"
+	post.add_to_group("print_post")
+	post.set_on(PrintPost.wanted(bool(View.settings.get("lowGfx", false))))
+	add_child(post)
 	if ResourceLoader.exists(FX):
 		var fx = load(FX).new()
 		fx_root.add_child(fx)
@@ -183,7 +190,7 @@ func _ready() -> void:
 		light_fx.queue_free()
 		light_fx = G3.game_light(self)
 	if G3 != null:
-		grid_view.set_material(grid_material(G3))
+		grid_view.set_material(grid_material(G3), G3.print_piece_mesh())
 		grid_view.make_mat = func(c: Color): return G3.toon_material(c)
 		bodies.make_mat = grid_view.make_mat
 		marks.make_mat = grid_view.make_mat
@@ -247,6 +254,7 @@ func _ready() -> void:
 				G3.set_low(self, View.settings.lowGfx) # B3: 이미 만든 지형·칸·위험 재질·튀어나온 조각·판 빛·그림자를 곧바로
 			set_shadows(shadows_wanted())
 			set_msaa(View.settings.lowGfx)
+			post.set_on(PrintPost.wanted(bool(View.settings.lowGfx)))
 			apply_theme(str(theme_id)) # 지형 셰이더·튀어나온 조각도 낮춤으로
 		elif k == "shadows": # 설정 '그림자'·'외곽선' (W12: 예전엔 듣는 쪽이 없어 체크가 아무것도 안 바꿈)
 			set_shadows(shadows_wanted())
@@ -271,9 +279,9 @@ func set_msaa(low: bool) -> void:
 		get_viewport().msaa_3d = msaa_for(low)
 
 
-# 쌓인 칸 (건축·던진 칸 — 격자 칸) 재질: render.js blockMeshes = 위험 물들임 받음 (hazard.js tint), 외곽선 없음 (noOutline)
+# 모양 없는 쌓인 칸 (지형·건축 칸) 재질: 안쪽 판 없는 상자
 static func grid_material(g3) -> Material:
-	return g3.toon_material(Color.WHITE, {"vertex_color": true, "hz_tint": true, "outline": false})
+	return g3.print_piece_material({"ink": PR.INK_PX.stack, "panel": false})
 
 
 static func msaa_for(low: bool, web: bool = Opts.web()) -> Viewport.MSAA:
@@ -320,8 +328,7 @@ func apply_theme_step(map_id: String) -> bool:
 	theme = Cells.theme_of(map_id)
 	theme_id = map_id
 	grid_view.set_theme(theme)
-	pieces_view.piece_colors = Cells.piece_colors(theme)
-	pieces_view.set_floor_luma(LandingRim.floor_luma(theme)) # C7: 착지 예고 테 색을 바닥 밝기로 고름
+	pieces_view.piece_colors = G3.PIECE_COLORS if G3 != null else Cells.piece_colors(theme)
 	hazard_view.set_theme(theme)
 	built_version = -2 # 칸 색이 바뀜 → 다시 깖
 	if G3 != null:
@@ -377,17 +384,14 @@ func _apply_theme_late(map_id: String) -> bool:
 		_theme_stage = 2
 		return true
 	_theme_stage = 0
-	if g3_has("piece_mesh"):
-		# 테트리미노 칸 (B3 PieceLook): 떨어지는 칸·쌓인 칸 모양·재질·조각 색, 빛 테두리 = GAME_LIGHT 안 rim (그래픽 낮춤이면 0)
-		light_fx.low = low
-		var rim: float = light_fx.rim
-		var pm: Mesh = G3.piece_mesh(tid, low)
-		var cols: Dictionary = G3.piece_colors(tid)
-		hook_fx.g3 = G3 # W35 갈고리 덩어리가 맵 테마 칸 모습·돌·모래 재질을 씀
-		hook_fx.theme_id = tid
-		hook_fx.low = low
-		pieces_view.set_look(pm, [G3.piece_material(tid, low, {"rim": rim}), G3.piece_material(tid, low, {"rim": rim, "transparent": true, "opacity": 1.0})], cols, G3.piece_mesh(tid, true))
-		grid_view.set_piece_look(pm, G3.piece_material(tid, low, {"rim": rim, "outline": false}), cols, G3.piece_mesh(tid, true)) # 쌓인 칸은 외곽선 없음 (render.js landed noOutline)
+	# 테트리미노 칸 (원색 상자): 떨어지는 칸·쌓인 칸 모양·재질·조각 색
+	light_fx.low = low
+	hook_fx.g3 = G3 # W35 갈고리 덩어리가 같은 칸 모습을 씀
+	hook_fx.theme_id = tid
+	hook_fx.low = low
+	var pm: Mesh = G3.print_piece_mesh(low)
+	pieces_view.set_look(pm, [G3.print_piece_material(), G3.print_piece_material({"transparent": true})], G3.PIECE_COLORS)
+	grid_view.set_piece_look(pm, G3.print_piece_material({"ink": PR.INK_PX.stack}), G3.PIECE_COLORS)
 	return false
 
 

@@ -9,6 +9,7 @@ const WC := preload("res://world/world_config.gd")
 const PiecesView := preload("res://world/pieces_view.gd")
 const CellLod := preload("res://world/cell_lod.gd")
 const CrateLook := preload("res://world/crate_look.gd")
+const PR := preload("res://core/print_config.gd")
 
 var mmi := MultiMeshInstance3D.new()
 var floor_mesh := MeshInstance3D.new()
@@ -118,9 +119,11 @@ func set_terrain_look(mesh: Mesh, mat: Material, custom) -> void:
 		terrain_mmi.material_override = mat
 
 
-# G3 툰 재질로 바꿈 (인스턴스 색 COLOR 를 곱하는 재질)
-func set_material(m: Material) -> void:
+# G3 블록 칸 재질·모양으로 바꿈 (인스턴스 색 COLOR 를 곱하는 재질)
+func set_material(m: Material, mesh: Mesh = null) -> void:
 	mmi.material_override = m
+	if mesh != null:
+		mmi.multimesh.mesh = mesh
 
 
 func set_theme(theme: Dictionary) -> void:
@@ -128,7 +131,7 @@ func set_theme(theme: Dictionary) -> void:
 	piece_colors = Cells.piece_colors(theme)
 	var fl: Dictionary = theme.get("floor", {})
 	_paint(floor_mesh, Co.color(fl.get("a", C.TERRAIN_COLOR)))
-	_paint(cliff, Co.color(theme.get("terrain", {}).get("side", fl.get("rim", WC.CLIFF_COLOR))))
+	_paint(cliff, Co.color(theme.get("terrain", {}).get("side", fl.get("rim", PR.FLOOR.rim))))
 
 
 func _paint(n: MeshInstance3D, c: Color) -> void:
@@ -186,6 +189,14 @@ func regroup(force := false) -> void:
 	lod_far = far.size()
 
 
+# 쌓인 칸 색: 떨어질 때와 같은 원색 (체크 명암·어둡게 하기 없음 — 칸은 먹선이 가름). 유령 투하 칸은 그 사람 색
+static func shape_color(v: int, colors: Dictionary) -> Color:
+	if v >= Cells.GHOST_BASE:
+		return Co.color(C.PLAYER_PALETTE[(v - Cells.GHOST_BASE) % C.PLAYER_PALETTE.size()])
+	var i := v - Cells.SHAPE_BASE
+	return Co.color(colors[Cells.SHAPE_NAMES[i]] if i >= 0 and i < Cells.SHAPE_NAMES.size() else Cells.cell_color(v, colors))
+
+
 func rebuild(grid: PackedByteArray, w: int, d: int, h: int) -> void:
 	var mm := mmi.multimesh
 	var cells := PackedInt32Array()
@@ -227,11 +238,7 @@ func rebuild(grid: PackedByteArray, w: int, d: int, h: int) -> void:
 		_pxf.append(pxf)
 		if proxy_on:
 			qm.set_instance_transform(k, pxf)
-		var c := Co.color(Cells.cell_color(grid[i], piece_colors))
-		if (x + y + z) % 2:
-			c = c * WC.CHECKER
-			c.a = 1.0
-		_pcol[k] = c
+		_pcol[k] = shape_color(grid[i], piece_colors)
 	_lod_cam = Vector3(INF, INF, INF)
 	regroup(true)
 	crate_cells = crates
@@ -254,8 +261,7 @@ func rebuild(grid: PackedByteArray, w: int, d: int, h: int) -> void:
 		var z := i / (w * d)
 		mm.set_instance_transform(k, Transform3D(Basis(), Co.gxyz(x + 0.5, y + 0.5, z + 0.5)))
 		var v: int = grid[i]
-		var c := Co.color(terrain_color if v == Cells.TERRAIN and terrain_color != null else Cells.cell_color(v, piece_colors))
-		if (x + y + z) % 2:
-			c = c * WC.CHECKER
-			c.a = 1.0
-		mm.set_instance_color(k, c)
+		if v == Cells.TERRAIN:
+			mm.set_instance_color(k, Co.color(terrain_color if terrain_color != null else PR.CONCRETE))
+		else:
+			mm.set_instance_color(k, shape_color(v, piece_colors))

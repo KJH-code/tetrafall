@@ -23,6 +23,7 @@ var sky_t := 0.0
 var sky_k := -1.0
 var base: Dictionary = {} # 테마 하늘 원래 값
 var base_key = null
+const ENABLED := false # 인쇄 만화 (P1): 판 빛 (빛 무리·터짐·비네트·색 보정·하늘 어둡게) 을 끔. 부르는 쪽 때문에 노드와 함수는 남김
 var env_root: Node3D # G3Env 를 가진 world
 var lut: ImageTexture3D = null # 지금 프리셋의 색 보정 (grade_lut, 처음 쓸 때 만듦)
 var _keep_n := -1 # 지난 프레임 빛 무리 그대로 쓸 수 있음 (그때 수, -1 = 아니)
@@ -74,7 +75,7 @@ func set_preset(n: String) -> void:
 
 
 func is_on() -> bool:
-	return not low and preset_name != "off"
+	return ENABLED and not low and preset_name != "off"
 
 
 var rim: float:
@@ -238,6 +239,8 @@ func _env() -> Node3D:
 
 # 하늘·배경·안개: 원래 값 × (1 − (1 − dim) k) 에 채도 + sat k (three offsetHSL, 선형 색에서)
 func _paint_sky(k: float) -> void:
+	if not ENABLED: # 하늘은 망점 한 가지 (G3.apply_theme) — 낮출 색이 없음
+		return
 	var env := _env()
 	if env == null:
 		return

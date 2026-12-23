@@ -1,23 +1,12 @@
-// 툰 재질 공통 (toon.gdshader 불투명 · toon_alpha.gdshader 투명 이 include). JS client/toon.js = three MeshToonMaterial + 3단 명암 TOON_GRADIENT.
-// G3 가 가짐 (godot/PLAN.md 7절).
+// 툰 재질 공통 (toon.gdshader 불투명 · toon_alpha.gdshader 투명 이 include) — 인쇄 만화 (docs/remake/design.md 4절).
+// 빛: 해 하나. 다 밝은 곳 = 바탕색 × pr_lit, 그늘 = 바탕색 × pr_shade (보라), 그 사이는 망점 크기로만 (print_dots.gdshaderinc). 하늘빛·해 색·안개·림 빛은 안 씀
+// 면은 늘 각지게: 법선을 화면 미분으로 다시 만듦 (꼭짓점 법선은 먹선 껍질·그림자 어긋남에만)
 //
 // 색 공간 (고도 4.7 Compatibility, drivers/gles3/shaders/scene.glsl 읽음): 셰이더가 내는 ALBEDO·EMISSION 은 sRGB 로 보고 선형으로 바꾼 뒤 빛을 셈하고
-// 끝에 sRGB 로 바꿈 (source_color 값은 그대로 sRGB). 그런데 그림자 있는 해는 '더하기 패스' 라 바탕 패스 (EMISSION·환경빛) 와 따로 sRGB 로 바꿔 더함
-// → three (선형으로 다 더하고 한 번 sRGB) 와 다름. 그래서 해가 있으면 하늘빛·발광까지 light() 안에서 선형으로 다 더하고 (ALBEDO = 1, EMISSION = 0)
-// 고도가 한 번만 sRGB 로 바꾸게 함. 판 장면의 빛은 해 하나 + 하늘빛 (render.js) — 빛이 여럿이면 하늘빛이 겹쳐 더해짐 (해 없음이면 EMISSION 쪽)
-// 직접 빛: 면 방향·빛 방향 내적을 3단으로 끊음 (three getGradientIrradiance: u = NdotL*0.5+0.5 → [110,175,255]/255, 가장 가까운 점), 그림자는 ATTENUATION
-// 하늘빛 (three HemisphereLight): 위·아래 색을 법선 높이로 섞음. 해·하늘빛 색·세기는 전역 값 g3_* (선형, g3.gd set_sun·set_hemi)
-// three 확산은 색 × 빛 / PI (BRDF_Lambert, 빛 세기는 three 값 그대로)
+// 끝에 sRGB 로 바꿈 (source_color 값은 그대로 sRGB). 그림자 있는 해는 '더하기 패스' 라 바탕 패스 (EMISSION·환경빛) 와 따로 sRGB 로 바꿔 더함
+// → 해가 있으면 다 light() 안에서 (ALBEDO = 1, EMISSION = 0) 한 번만 바뀌게. 점 광원은 안 받음
 
-global uniform vec3 g3_hemi_sky;
-global uniform vec3 g3_hemi_ground;
-global uniform float g3_hemi_energy;
-global uniform vec3 g3_sun; // 해 색 × 세기 (선형)
-global uniform float g3_sun_on; // 1 = 해 있음 (light() 가 다 그림), 0 = EMISSION 이 하늘빛만
-// 안개 (three Fog: 카메라 깊이로 smoothstep(near, far) 만큼 안개 색과 선형으로 섞음). far <= 0 이면 없음
-global uniform vec3 g3_fog_color;
-global uniform float g3_fog_near;
-global uniform float g3_fog_far;
+global uniform float g3_sun_on; // 1 = 해 있음 (light() 가 다 그림), 0 = 해 없는 장면 (EMISSION 이 평평한 색)
 
 // 위험에 잠긴 블록 물들임 (JS hazard.js tint: 블록·바닥 재질만, hz_tint 켠 재질). g3_hz = (표면 z, 깊이당 섞기, 닿는 선 띠 세기, 켬)
 global uniform vec4 g3_hz;
@@ -25,12 +14,7 @@ global uniform vec3 g3_hz_tint; // 선형
 global uniform vec3 g3_hz_band; // 선형
 global uniform float g3_hz_mode; // 1 = 띠가 빛남 (용암·에너지), 0 = 띠가 어두워짐 (젖음)
 uniform bool hz_tint = false;
-// 재질별 빛 덮어쓰기 (1인칭 팔: JS viewmodel 은 테마와 상관없이 늘 노을 빛) — 켜면 전역 하늘빛·해 색 대신 이것 (선형, 해 = 색 × 세기). 해 방향은 장면 해 그대로
-uniform bool local_light = false;
-uniform vec3 local_hemi_sky = vec3(1.0);
-uniform vec3 local_hemi_ground = vec3(0.5);
-uniform float local_hemi_energy = 1.0;
-uniform vec3 local_sun = vec3(1.0);
+uniform bool local_light = false; // 제 장면을 가진 몸 (1인칭 팔·초상·대기실 큰 캐릭터, G3.toon_local_light): 가까운 몸 깎기를 안 받음
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -41,26 +25,20 @@ uniform vec3 emissive : source_color = vec3(0.0);
 uniform float emissive_energy = 1.0;
 uniform vec3 toon_steps = vec3(0.43137, 0.68627, 1.0); // g3_config.TOON_STEPS
 #include "res://shaders/hz_light.gdshaderinc"
+#include "res://shaders/print_dots.gdshaderinc"
+uniform float dots = 1.0; // 망점 세기 (0 = 그늘이 평평)
+uniform bool dot_world = false; // 점을 면에 붙임 (판에 박힌 것). 기본은 물체 원점의 화면 자리
 uniform bool use_vertex_color = false;
 uniform bool vertex_color_linear = false; // COLOR 가 이미 선형 (world/scenery.gd 꼭짓점 색)
-uniform bool no_fog = false;
 // 피부 조각 (batch.gd: UV2.x = 1 인 정점, 정점 색 재질만): 색을 skin_tint 로 섞고 (a = 섞는 양), 발광은 emissive 대신 skin_emissive (JS render.js bodyMat 효과: 경직 깜빡·발광)
 uniform vec3 skin_emissive : source_color = vec3(0.0);
-uniform vec4 skin_tint : source_color = vec4(0.0); // JS fog: false (먼 배경)
+uniform vec4 skin_tint : source_color = vec4(0.0); 
 uniform float color_glow = 0.0; // 제 색으로 빛남 (JS 결정·버섯 갓: 발광 += 색 × glow, 인스턴스 색 포함)
-// W19 외부 (Blender) 모델: 몸 색 칸을 플레이어 색으로 '곱함' (칠해 둔 그늘·무늬가 남음 — 기본 false = 예전처럼 바꿔 칠함),
-// 림 빛 (가장자리 밝게, 세기 0 = 없음 — 스매시 레전드 식 부드러운 테두리)
+// W19 외부 (Blender) 모델: 몸 색 칸을 플레이어 색으로 '곱함' (기본 false = 바꿔 칠함)
 uniform bool skin_multiply = false;
-// W34 몸 색 칸 마스크 텍스처 (tools/blender relod.py·maskbake.py): 켜면 꼭짓점 UV2.x 대신 알베도와 같은 UV 의 이 그림 (R, 칸 = 1) 이 피부 정도 — 판 LOD 에서 꼭짓점 단위 경계가 알베도와 어긋나던 것을 텍셀 단위로
+// W34 몸 색 칸 마스크 텍스처: 켜면 꼭짓점 UV2.x 대신 알베도와 같은 UV 의 이 그림 (R, 칸 = 1) 이 피부 정도
 uniform bool use_skin_mask = false;
 uniform sampler2D skin_mask_tex : hint_default_black, filter_linear_mipmap, repeat_disable;
-uniform float rim_strength = 0.0;
-uniform float rim_power = 3.0;
-// c7-u1 림 틴트: x = 림 색을 플레이어 색 (skin_tint.rgb) 쪽으로 섞는 양, y = 림 배율 더하기 (0, 0 = 예전 림 그대로). 난전에서 몸 가장자리로 누구 편인지 읽히게
-uniform vec2 rim_tint = vec2(0.0);
-// 림 틴트는 면 자체가 눈에서 비껴 선 곳 (실루엣 가장자리) 에만: 면 법선 (화면 미분) 과 눈 방향의 내적이 x 이하면 다 걸리고 y 이상이면 안 걸림 (그 사이 부드럽게).
-// 보간 법선이 엉킨 면 (얇은 천의 안쪽 겹 — 법선이 비스듬해 림이 통째로 켜짐) 이 플레이어 색으로 물들지 않게. 예전 림 (제 색) 은 안 거름
-uniform vec2 rim_gate = vec2(0.35, 0.65);
 // c8-u3 가까운 몸 깎기: 눈에서 x m 안의 화소는 다 버리고 y m 까지 점점 덜 버림 (디더 — 반투명 아님, 버린 화소는 깊이도 안 씀). y = 0 이면 끔 (기본).
 // 1인칭·관전 카메라 바로 앞을 지나는 남의 몸이 화면을 통째로 덮던 것 → 그 화소만 빠져 뒤 (바닥·이름표) 가 보임. 값은 몸 재질에만 (chars/external.gd Ext.look, g3_config NEAR_CUT)
 uniform vec2 near_cut = vec2(0.0);
@@ -69,8 +47,13 @@ uniform vec2 near_cut = vec2(0.0);
 uniform float near_keep = 1.0;
 
 varying vec3 world_n;
-varying vec3 v_base; // 선형 바탕색
-varying vec3 v_amb; // 선형: 하늘빛 + 발광 (빛 방향 없는 몫)
+varying vec3 v_wp; // 월드 자리
+varying flat vec2 v_org; // 물체 원점의 화면 자리 (-1~1)
+varying vec3 v_clip; // 이 점의 화면 자리 (x, y, w)
+varying vec3 v_base; // 바탕색 (sRGB)
+varying vec3 v_amb; // 선형: 발광 (빛과 상관없는 몫)
+varying float v_rho; // 망점 문턱 반지름
+varying float v_flat; // 1 = 멀어서 점 대신 평평한 색
 
 vec3 g3_lin(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -96,10 +79,25 @@ void g3_hz_apply(float gz, inout vec3 base, inout vec3 amb) {
 	}
 }
 
-// 하늘빛 (선형): 월드 법선 wn (고도 좌표)
-vec3 toon_hemi(vec3 wn) {
-	float up = dot(normalize(wn), vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5;
-	return mix(g3_hemi_ground, g3_hemi_sky, up) * g3_hemi_energy;
+// 바탕색 (sRGB) 과 발광에 위험 빛·잠긴 물들임을 얹음 — 위험이 없으면 아무 일도 안 함
+void g3_hazard(vec3 wp, vec3 wn, inout vec3 base, inout vec3 amb) {
+	if (g3_hz_lp.w > 0.0) amb += g3_lin(base) * g3_hz_light(wp, wn);
+	if (hz_tint && g3_hz.w > 0.5) {
+		vec3 b = g3_lin(base);
+		g3_hz_apply(wp.y, b, amb);
+		base = g3_srgb(b);
+	}
+}
+
+// 보이는 쪽을 보는 면 법선 (뷰 공간): dx·dy = 뷰 공간 자리의 화면 미분
+vec3 pr_facet(vec3 dx, vec3 dy, vec3 view) {
+	vec3 n = normalize(cross(dx, dy));
+	return dot(n, view) < 0.0 ? -n : n;
+}
+
+// 해가 없는 장면에서만 (light() 가 안 불림): 반쯤 밝은 평평한 색
+vec3 pr_unlit(vec3 base, vec3 amb) {
+	return min(base * mix(pr_shade, pr_lit, 0.7), vec3(1.0)) + g3_srgb(amb);
 }
 
 // 화소마다 고른 난수 0~1 (interleaved gradient noise) — 가까운 몸 깎기 디더. 4×4 격자 (Bayer) 는 방충망처럼 줄무늬가 보여서 안 씀
@@ -107,10 +105,14 @@ float near_ign(vec2 p) {
 	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
-// TOON_CUSTOM: 셰이더가 vertex()·fragment() 를 직접 씀 (terrain.gdshader) — v_base·v_amb·world_n·ALBEDO·FOG·EMISSION 을 아래처럼 채우고 light() 는 이것
+// TOON_CUSTOM: 셰이더가 vertex()·fragment() 를 직접 씀 (piece·floor·terrain·bblock) — NORMAL·v_base·v_amb·v_rho·v_flat·ALBEDO·EMISSION 을 아래처럼 채우고 light() 는 이것
 #ifndef TOON_CUSTOM
 void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 o = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
+	v_org = o.xy / max(o.w, 0.1);
+	v_clip = (PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyw;
 #ifdef TOON_DOUBLE
 	// c7-fix F4: 엔진은 해 그림자를 받는 자리를 꼭짓점 법선 쪽으로 띄움 (normal bias). 법선이 안쪽을 보는 겹 (구운 갈고리 코트 겉) 을 바깥에서 보면 거꾸로 띄워져
 	// 제 그림자에 묻힘 (코트 전체가 검게 가라앉고 사선 줄무늬) → 엔진에 넘기는 꼭짓점 법선만 눈 쪽으로 돌려 둠. 그늘·하늘빛은 안 돌린 world_n 으로 fragment() 가 따로 셈
@@ -141,47 +143,19 @@ void fragment() {
 	if (use_vertex_color && !vertex_color_linear) c *= COLOR;
 	float sk = skin_tint.a * skin_k;
 	c.rgb = skin_multiply ? c.rgb * mix(vec3(1.0), skin_tint.rgb, sk) : mix(c.rgb, skin_tint.rgb, sk);
-	vec3 base = g3_lin(c.rgb);
-	if (use_vertex_color && vertex_color_linear) base *= COLOR.rgb;
-	vec3 wn = world_n;
-	float ndv = dot(normalize(NORMAL), normalize(VIEW)); // 림: 면이 눈을 보는 정도
-#ifdef TOON_DOUBLE
-	// 양면 (toon_double.gdshader): 그늘·하늘빛·위험 빛·림을 '보이는 쪽 면' 기준으로 (c7-fix F8·F4).
-	// 보이는 쪽이 꼭짓점 법선의 반대쪽인가 (inner) 를 면 법선 (화면 미분 — 늘 눈 쪽으로 돌릴 수 있음) 으로 가름: 천 안쪽 면, 그리고 안을 보게 감긴 겹을 바깥에서 볼 때 (구운 갈고리 코트 겉 —
-	// 안감처럼 법선·감긴 방향이 다 안쪽). 앞·뒷면 판정 (FRONT_FACING) 은 감긴 방향이 뒤집힌 겹에서 거꾸로고, 보간 법선·눈 방향 내적 (예전 식) 은 앞면 가장자리 화소까지 뒤집었음.
-	// 엔진이 뒷면에서 뒤집어 준 NORMAL 은 안 씀 (vertex() 가 꼭짓점 법선을 눈 쪽으로 돌려 놔서 보간 값이 가장자리에서 엉킴) — world_n 에서 다시 만들어 NORMAL 에 넣음 → light() 의 ndl 도 이 법선
-	vec3 nv = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	vec3 dn = cross(dFdx(VERTEX), dFdy(VERTEX));
-	bool inner = dot(nv, dn) * dot(dn, VIEW) < 0.0;
-	if (inner) {
-		wn = -wn;
-		nv = -nv;
-	}
-	NORMAL = nv;
-	ndv = inner ? 1.0 : dot(nv, normalize(VIEW)); // 안쪽 면엔 림 없음 — 림은 겉 가장자리에만 (안쪽 면은 법선이 비스듬해 림이 통째로 켜져 플레이어 색으로 물듦)
-#endif
-	vec3 hemi = toon_hemi(wn);
-	if (local_light) {
-		float lup = dot(normalize(wn), vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5;
-		hemi = mix(local_hemi_ground, local_hemi_sky, lup) * local_hemi_energy;
-	}
-	v_base = base;
-	v_amb = base * hemi / PI + g3_lin(mix(emissive, skin_emissive, skin_k)) * emissive_energy + base * color_glow;
-	v_amb += base * g3_hz_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, wn);
-	if (rim_strength > 0.0) {
-		vec3 rc = base; // rim_tint = 0 이면 예전 림 그대로 (제 색)
-		if (rim_tint.x != 0.0 || rim_tint.y != 0.0) {
-			vec3 fn = cross(dFdx(VERTEX), dFdy(VERTEX));
-			float fl = length(fn);
-			float gate = fl > 0.0 ? 1.0 - smoothstep(rim_gate.x, rim_gate.y, abs(dot(fn / fl, normalize(VIEW)))) : 0.0;
-			rc = mix(base, mix(base, g3_lin(skin_tint.rgb), rim_tint.x) * (1.0 + rim_tint.y), gate);
-		}
-		v_amb += rc * rim_strength * pow(1.0 - clamp(ndv, 0.0, 1.0), rim_power);
-	}
-	if (hz_tint) g3_hz_apply((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y, v_base, v_amb);
+	if (use_vertex_color && vertex_color_linear) c.rgb = g3_srgb(g3_lin(c.rgb) * COLOR.rgb);
+	vec3 n = pr_facet(dFdx(VERTEX), dFdy(VERTEX), VIEW);
+	vec3 wn = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	NORMAL = n;
+	v_base = c.rgb;
+	v_amb = g3_lin(mix(emissive, skin_emissive, skin_k)) * emissive_energy;
+	if (color_glow > 0.0) v_amb += g3_lin(v_base) * color_glow;
+	g3_hazard(v_wp, wn, v_base, v_amb);
+	float s = pr_step(VIEWPORT_SIZE.y);
+	v_rho = dot_world ? pr_world_rho(pr_face(v_wp, wn), pr_surf(VIEWPORT_SIZE.y)) : pr_screen_rho((v_clip.xy / v_clip.z - v_org) * 0.5 * VIEWPORT_SIZE, s);
+	v_flat = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
 	ALBEDO = vec3(1.0);
-	if (g3_fog_far > 0.0 && !no_fog) FOG = vec4(g3_fog_color, smoothstep(g3_fog_near, g3_fog_far, -VERTEX.z)); // 고도가 선형으로 섞음 (더하기 패스는 1 - a 를 곱함)
-	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : g3_srgb(v_amb);
+	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 #ifdef TOON_ALPHA
 	ALPHA = c.a; // 투명 재질만 (ALPHA 를 쓰면 고도는 투명으로 보고 그림자를 안 드리움)
 #endif
@@ -189,10 +163,8 @@ void fragment() {
 #endif
 
 void light() {
-	float ndl = dot(NORMAL, LIGHT); // 양면 (TOON_DOUBLE) 은 fragment() 가 NORMAL 을 보이는 쪽 면의 법선으로 넣어 둠 (c7-fix F8: 여기서 또 뒤집지 않음)
-	float u = ndl * 0.5 + 0.5;
-	float g = u < 1.0 / 3.0 ? toon_steps.x : (u < 2.0 / 3.0 ? toon_steps.y : toon_steps.z);
-	// three 는 그림자 지도에 뒷면을 그려서 (shadowSide) 해 반대쪽 면은 제 그림자를 안 받고 3단 중 어두운 단만 — 고도는 그 면도 그림자라 어두워짐 → 그 면은 그림자 무시
-	float att = ndl > 0.0 ? ATTENUATION : 1.0;
-	DIFFUSE_LIGHT += v_base * g * att * (local_light ? local_sun : g3_sun) / PI + v_amb; // 선형 (고도가 sRGB 로)
+	if (LIGHT_IS_DIRECTIONAL) {
+		float m = pr_light(max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION, v_rho, v_flat, dots);
+		DIFFUSE_LIGHT += g3_lin(min(v_base * mix(pr_shade, pr_lit, m), vec3(1.0))) + v_amb; // 선형 (고도가 sRGB 로)
+	}
 }
