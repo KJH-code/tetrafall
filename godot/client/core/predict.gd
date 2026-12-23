@@ -9,6 +9,7 @@ const Sim := preload("res://core/sim_move.gd")
 const PRED := {
 	"melt_ms": 100.0, # 작은 어긋남을 이만큼에 녹임
 	"snap": 0.6, # 칸. 이보다 크게 어긋나면 바로 맞춤
+	"lunge": 1.2, # 칸. 내 평타가 나가며 한 걸음 내딛는 스냅샷이면 (탱크 어깨 박치기 0.8칸) 이만큼까지는 녹임 — 뚝 끊기지 않게
 	"hand_ms": 150.0, # 예측 ↔ 보간을 갈아탈 때 (판 시작·끝) 이만큼에 옮김
 	"hand_snap": 2.0, # 칸. 갈아탈 때 이보다 멀면 바로
 	"frame_steps": 3, # 한 프레임에 만드는 입력 수 상한 (서버 CMD_QUEUE_MAX — 더 보내도 버려짐)
@@ -132,7 +133,7 @@ func on_state(st: Dictionary, p: Dictionary, grid: PackedByteArray, recv: float,
 	_n = n
 	if active:
 		var d := Vector3(cur.x - next.x, cur.y - next.y, cur.z - next.z)
-		_fix(d, "새 판" if fresh else _snap_event(st, int(p.id)), recv)
+		_fix(d, "새 판" if fresh else _snap_event(st, int(p.id)), recv, float(PRED.lunge if _has_event(st, "swing", int(p.id)) else PRED.snap))
 	else:
 		active = true
 		_hand = null
@@ -144,11 +145,11 @@ func on_state(st: Dictionary, p: Dictionary, grid: PackedByteArray, recv: float,
 
 
 # 어긋남 d (예전 자리 − 새 자리): 작으면 녹이고, 크거나 why 가 있으면 바로 맞춤
-func _fix(d: Vector3, why: String, now: float) -> void:
+func _fix(d: Vector3, why: String, now: float, snap: float) -> void:
 	var l := d.length()
 	if l < float(PRED.tiny):
 		return
-	if why == "" and l >= float(PRED.snap):
+	if why == "" and l >= snap:
 		why = "큼"
 	if trace != null:
 		trace.append({"at": now, "d": l, "why": why})
@@ -156,6 +157,13 @@ func _fix(d: Vector3, why: String, now: float) -> void:
 		_errs.clear()
 	else:
 		_errs.append([d, now, float(PRED.melt_ms)])
+
+
+static func _has_event(st: Dictionary, type: String, id: int) -> bool:
+	for e in st.get("events", []):
+		if str(e.get("type", "")) == type and e.get("who") != null and int(e.who) == id:
+			return true
+	return false
 
 
 static func _snap_event(st: Dictionary, id: int) -> String:
