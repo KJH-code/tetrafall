@@ -196,7 +196,7 @@ public sealed partial class Game
         Log($"  [붕괴] 바깥 {ring + 1}줄째 무너짐 @ {FmtTime(Elapsed())} (남은 {W - 2 * edge}×{D - 2 * edge})");
     }
 
-    // 기둥 맨 아래 n 칸을 빼고 위 칸을 그만큼 내림
+    // 기둥 맨 아래 n 칸을 빼고 위 칸을 그만큼 내림. 탱크 R 로 솟은 땅의 표도 같이 (안 그러면 가라앉을 때 못 찾아 블록이 남음)
     void DropColumn(int x, int y, int n)
     {
         for (int z = 0; z < H; z++)
@@ -204,6 +204,7 @@ public sealed partial class Game
             grid[Idx(x, y, z)] = z + n < H ? grid[Idx(x, y, z + n)] : (byte)0;
             gridPiece[Idx(x, y, z)] = z + n < H ? gridPiece[Idx(x, y, z + n)] : 0;
         }
+        foreach (var q in quakes) q.cells = q.cells.Where(c => c[0] != x || c[1] != y || c[2] >= n).Select(c => c[0] == x && c[1] == y ? new[] { x, y, c[2] - n } : c).ToList();
     }
 
     // 무너지기 시작한 뒤 쌓인 기둥이 ROOF_SINK_H 에 닿으면 맨 아래 층을 지워 다 같이 한 칸 내려앉음 (킬 점수전 SinkIfTall 과 같은 뜻):

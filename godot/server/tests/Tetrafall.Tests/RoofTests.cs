@@ -266,6 +266,42 @@ public class RoofTests
         Assert.Equal((2, 1, 5), (g.edge, g.ColumnTop(2, 3), (int)g.GridAt(2, 3, 0)));
     }
 
+    // 탱크 R 로 솟은 땅이 걸친 소품 위에 있을 때 그 줄이 무너져도, 가라앉을 때 다 없어짐
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void Raised_ground_on_a_fallen_prop_still_sinks_back(int n)
+    {
+        var g = Roof(n);
+        foreach (var p in g.Players()) Place(p, g.W / 2.0, g.D / 2.0);
+        (int x, int y)? stay = null; // 무너지는 줄에 걸친 소품의 안쪽 칸 (위 칸만 내려앉는 자리)
+        for (int ring = 0; ring < g.CrumbleMax() && stay == null; ring++)
+        {
+            var q = g.props.FirstOrDefault(q => q.w * q.d > 1 && Enumerable.Range(q.x, q.w).Any(x => x == ring || x == g.W - 1 - ring) != Enumerable.Range(q.x, q.w).All(x => x == ring || x == g.W - 1 - ring) && q.y > ring && q.y + q.d <= g.D - 1 - ring);
+            double at = C.CRUMBLE_START_BY_COUNT[n >= 6 ? "6" : n >= 4 ? "4" : "2"] + ring * C.CRUMBLE_EVERY_MS;
+            if (q == null)
+            {
+                Run(g, at + 100 - g.Elapsed());
+                continue;
+            }
+            stay = (q.x <= ring ? q.x + 1 : q.x, q.y);
+            Run(g, at - 500 - g.Elapsed());
+            var tank = g.players[1];
+            Place(tank, stay.Value.x + 0.5 + (q.x <= ring ? 1 : -1) * (C.TANK_SLAM_RANGE + C.TANK_RING_WIDTH / 2), q.y + 0.5);
+            g.TankRing(tank);
+            Assert.Equal(Pieces.CELL.BUILD, g.GridAt(stay.Value.x, stay.Value.y, q.h));
+            Run(g, 700);
+            Assert.DoesNotContain(q, g.props);
+            Assert.Equal(Pieces.CELL.BUILD, g.GridAt(stay.Value.x, stay.Value.y, 0)); // 같이 내려앉음
+        }
+        Assert.NotNull(stay);
+        Run(g, C.TANK_RING_MS);
+        Assert.Empty(g.quakes);
+        Assert.Equal(0, g.grid.Count(c => c == Pieces.CELL.BUILD));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(6)]

@@ -181,7 +181,7 @@ public sealed partial class Game
             FillSky();
             return;
         }
-        int autos = pieces.Count(pc => pc.controller == null && pc.thrownBy == null); // 던진 블록은 안 셈
+        int autos = pieces.Count(pc => pc.controller == null && pc.thrownBy == null && !IsPot(pc)); // 던진 블록·화분은 안 셈
         if (autos >= TargetConcurrent()) return;
         SpawnAuto(); // 자리가 없으면 다음 간격에 다시
         nextSpawnAt = time + AutoSpawnDelayMs();
@@ -275,7 +275,7 @@ public sealed partial class Game
     {
         Log($"  [블록] {piece.shape} 폐기 ({reason})");
         RemovePiece(piece);
-        nextSpawnAt = Math.Max(nextSpawnAt, time + (mode == "master" ? C.MASTER_NEXT_PIECE_MS : AutoSpawnDelayMs()));
+        if (!IsPot(piece)) nextSpawnAt = Math.Max(nextSpawnAt, time + (mode == "master" ? C.MASTER_NEXT_PIECE_MS : AutoSpawnDelayMs()));
         if (piece.controller != null) controlItemNextAt = time + C.CONTROL_ITEM_RESPAWN_MS;
     }
 
@@ -462,7 +462,7 @@ public sealed partial class Game
         ClearLayers();
         if (mode == "kills") SinkIfTall();
         foreach (var pc in pieces) UpdateLanding(pc);
-        if (piece.thrownBy == null && !piece.sky && mode != "master") nextSpawnAt = Math.Max(nextSpawnAt, time + AutoSpawnDelayMs()); // 던진 블록은 자동 블록 간격에 안 끼어듦
+        if (piece.thrownBy == null && !piece.sky && !IsPot(piece) && mode != "master") nextSpawnAt = Math.Max(nextSpawnAt, time + AutoSpawnDelayMs()); // 던진 블록·화분은 자동 블록 간격에 안 끼어듦
         if (wasControlled)
         {
             controlItemNextAt = time + C.CONTROL_ITEM_RESPAWN_MS;

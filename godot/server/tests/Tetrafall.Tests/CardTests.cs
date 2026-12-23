@@ -297,6 +297,29 @@ public class CardTests
         }
     }
 
+    // 때린 사람도 같이 떨어지는 중이면 안 바꾸고 횟수도 안 씀 (오리 튜브 차례). 그 사람이 지붕으로 돌아오면 그때 바꿈
+    [Fact]
+    public void Swap_waits_while_the_hitter_is_falling_too()
+    {
+        foreach (bool duck in new[] { false, true })
+        {
+            var (g, a, t) = Duel("tank", "builder", 3);
+            Give(g, t, "swap");
+            if (duck) Give(g, t, "duck");
+            Place(a, -3, 7, 0, -2);
+            Place(t, -2, 5, 0, -1.55);
+            a.grounded = t.grounded = false;
+            (t.lastHit, t.hitAt) = (new LastHit { by = 1, kind = "push", name = a.name }, g.time);
+            g.Tick(TICK);
+            Assert.Equal((-2.0, 1), (t.x, t.cards[0].left));
+            Assert.Equal((duck, duck ? 0 : 1), (t.vz > 0, t.cards[^1].left));
+            if (duck) continue;
+            Place(a, 9, 9.5);
+            g.Tick(TICK);
+            Assert.Equal((9.0, -2.0, 0), (t.x, a.x, t.cards[0].left));
+        }
+    }
+
     // 둘 다 바꿔치기 2단: 서로 바꾸다가 횟수가 다하면 끝. 바꿔치기가 오리 튜브보다 먼저
     [Fact]
     public void Swap_wars_end_and_swap_goes_before_duck()
@@ -515,6 +538,42 @@ public class CardTests
         Place(t, 2, 15);
         Run(g, 1500);
         Assert.True(a.alive && g.pieces.Count == 0 && g.ColumnTop(pc.px, pc.py) == 0);
+    }
+
+    // 화분은 자동 블록 수에도 간격에도 안 끼어듦: 떨어지는 중에도 보통 블록이 제때 나오고, 착지하거나 깨져도 다음 블록이 안 밀림
+    [Theory]
+    [InlineData("land")]
+    [InlineData("own")]
+    [InlineData("pot")]
+    public void Pots_do_not_hold_back_normal_blocks(string end)
+    {
+        var (g, a, t) = Duel("tank", "builder", 3);
+        Give(g, a, "plant", 2);
+        if (end == "pot") Give(g, t, "pot", 2);
+        g.ApplyKnockback(t, 1, 0, 4, 2, 300, 5, new Src(1, "charge"));
+        for (int i = 0; i < 90 && g.pieces.Count < 3; i++)
+        {
+            Place(t, 12.5, 9.5);
+            g.Tick(TICK);
+        }
+        Assert.Equal(3, g.pieces.Count); // 화분 셋이 떠 있음
+        double due = g.time + 2.5 * TICK, later = g.time + 60000;
+        g.nextSpawnAt = due;
+        while (g.time < due) g.Tick(TICK);
+        Assert.Contains(g.pieces, pc => pc.ghostBy == null);
+        g.pieces.RemoveAll(pc => pc.ghostBy == null);
+        g.nextSpawnAt = later;
+        Place(t, end == "pot" ? 12.5 : 2, end == "pot" ? 9.5 : 15);
+        if (end == "own") Place(a, 12.5, 9.5);
+        g.nextSpawnAt = g.time + 100; // 곧 나올 차례인데 그 사이 화분이 끝남
+        double want = g.nextSpawnAt;
+        while (g.pieces.Any(pc => pc.ghostBy != null) && g.nextSpawnAt <= want)
+        {
+            g.nextSpawnAt = want = g.time + 100; // 보통 블록은 안 나오게 붙들어 둠
+            g.Tick(TICK);
+        }
+        Assert.Equal(want, g.nextSpawnAt, 9);
+        Assert.DoesNotContain(g.pieces, pc => pc.ghostBy != null);
     }
 
     // ---------- 뽑기·표 ----------

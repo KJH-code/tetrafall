@@ -34,6 +34,10 @@ public sealed partial class Game
 {
     readonly List<EchoHit> echoes = new();
     readonly List<PlantDrop> plants = new();
+    readonly HashSet<int> pots = new(); // 떨어지는 화분 (블록 id)
+
+    // 화분인가: 유령 투하와 같은 모양이지만 자동 블록 수·간격에 안 끼어듦 (화분 카드가 판 전체의 블록을 줄이지 않게)
+    bool IsPot(Piece piece) => pots.Contains(piece.id);
 
     static double Lv(double[] table, int lv) => table[Math.Min(lv, table.Length) - 1];
 
@@ -111,6 +115,7 @@ public sealed partial class Game
     {
         echoes.Clear();
         plants.Clear();
+        pots.Clear();
     }
 
     // 판 시작·연습 제자리: 횟수를 다시 채우고 붙은 것을 뗌
@@ -240,10 +245,13 @@ public sealed partial class Game
         p.track.Clear(); // 되감기가 옮기기 전 자리와 섞이지 않게
     }
 
+    // 지붕 밖에서 떨어지는 중 (바닥보다 아래): 자리를 바꿔 봐야 둘 다 죽음
+    static bool Falling(Player p) => !p.grounded && p.z < 0;
+
     bool SwapVoid(Player p)
     {
         if (Own(p, "swap") is not { left: > 0 } c || time - p.hitAt > C.CARD_SWAP_HIT_MS) return false;
-        if (GetPlayer(p.lastHit?.by) is not { } a || a == p || !OnField(a)) return false;
+        if (GetPlayer(p.lastHit?.by) is not { } a || a == p || !OnField(a) || Falling(a)) return false;
         UseCharge(c, p, a);
         (p.x, a.x) = (a.x, p.x);
         (p.y, a.y) = (a.y, p.y);
@@ -398,6 +406,7 @@ public sealed partial class Game
         if (pieces.Any(pc => pc.pz >= pz && pc.cells.Any(c => pc.px + c[0] == x && pc.py + c[1] == y))) return; // 바로 위에 다른 블록이 오는 중
         AddPiece(new Piece { shape = "ghost", cells = new[] { new[] { 0, 0 } }, px = x, py = y, pz = pz, landZ = top, fits = true }, pc =>
         {
+            pots.Add(pc.id);
             pc.phase = "falling";
             pc.ghostBy = by.id;
             pc.ghostSlot = by.slot;
