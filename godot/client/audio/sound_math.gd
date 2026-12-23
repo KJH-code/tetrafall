@@ -102,9 +102,9 @@ static func comic_event(t: Dictionary, e: Dictionary) -> String:
 	return str(t.events.get(kind, ""))
 
 
-# 둘만 멈칫하는 시간 (초): 서버 ConfigComic.cs COMIC_STOP_MS·COMIC_STOP_MULT·COMIC_STOP_MAX_MS 와 같은 값 (표의 stop)
-static func stop_sec(t: Dictionary, kind: String, crit: bool) -> float:
-	return minf(float(t.stop[kind]) * (float(t.stop.mult) if crit else 1.0), float(t.stop.max)) / 1000.0
+# 둘만 멈칫하는 시간 (초). boosts = 곱하는 번수 (치명 1 + 카운터 1): 서버 ConfigComic.cs COMIC_STOP_MS·COMIC_STOP_MULT·COMIC_STOP_MAX_MS 와 같은 값 (표의 stop)
+static func stop_sec(t: Dictionary, kind: String, boosts := 0) -> float:
+	return minf(float(t.stop[kind]) * pow(float(t.stop.mult), boosts), float(t.stop.max)) / 1000.0
 
 
 # 카드에 따른 높낮이 (스냅샷 players[].cards = [[id, 단, 남은 횟수]…], map = {카드: [1단, 2단]})

@@ -10,6 +10,7 @@ const SM := preload("res://audio/sound_math.gd")
 
 const PAN_STEPS := 10 # 좌우 칸: -1 ~ 1 을 0.1 씩 (21 버스)
 const VOICES := 32 # 버스마다 동시에
+const LIMIT_DB := -1.0 # 다 섞은 소리의 최고값 (Master)
 const BAKED := "res://audio/baked/"
 const COMIC := "comic/" # res://audio/comic/ (파일 이름 앞에 붙여 구분)
 
@@ -41,6 +42,10 @@ func _ready() -> void:
 	lowpass.cutoff_hz = 20000
 	AudioServer.add_bus_effect(sfx_bus, lowpass)
 	_bus("SFXDirect", "Master")
+	if not _has_limiter(): # 한 방 + 꼬리음 + 비명이 여럿 겹쳐도 안 깨지게 마지막에 최고값만 누름
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = LIMIT_DB
+		AudioServer.add_bus_effect(0, lim)
 	for i in PAN_STEPS * 2 + 1:
 		var pan := float(i - PAN_STEPS) / PAN_STEPS
 		if i == PAN_STEPS:
@@ -70,6 +75,13 @@ func _process(_dt: float) -> void:
 		set_process(false)
 		return
 	stream(warm.pop_back())
+
+
+static func _has_limiter() -> bool:
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectHardLimiter:
+			return true
+	return false
 
 
 func _poly(bus: String) -> AudioStreamPlayer:

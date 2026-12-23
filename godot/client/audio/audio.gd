@@ -20,6 +20,7 @@ var music: MusicNode
 var voice: Voice
 var table := {} # comic.json
 var last_hit := {} # 맞은 사람 id → {at ms, crit, star} (바로 앞 맞음)
+var last_counter := {} # 맞은 사람 id → 카운터 맞은 ms (멈칫이 더 김)
 var pots: Array = [] # 떨어지는 중인 화분 [{x, y, until ms}] — 그 칸에 블록이 내려앉으면 쨍그랑
 var last_countdown := -1
 var last_danger = null
@@ -138,6 +139,7 @@ func _on_state(st: Dictionary, prev: Dictionary) -> void:
 		voice.clear()
 		pots.clear()
 		last_hit.clear()
+		last_counter.clear()
 	if pph == "countdown" and ph == "playing":
 		sfx.play("go")
 	if pph == "playing" and ph == "over" and st.get("practice") == null:
@@ -357,6 +359,8 @@ func _on_event(e: Dictionary) -> void:
 		"respawn":
 			if _mine(e) and Store.state.get("practice") == null:
 				sfx.play("go")
+		"counter":
+			last_counter[int(e.target)] = Time.get_ticks_msec()
 		"launch": # 같은 묶음의 맞음 이벤트 (치명·표창) 를 먼저 다 본 뒤
 			_launch.call_deferred(e)
 		"stomp", "fart", "echo":
@@ -408,9 +412,9 @@ func _launch(e: Dictionary) -> void:
 	var h: Dictionary = last_hit.get(int(e.who), {})
 	if not h.is_empty() and Time.get_ticks_msec() - h.at > SAME_HIT_MS:
 		h = {}
-	var crit: bool = h.get("crit", false)
-	var wait := SM.stop_sec(table, "launch", crit) + _others_wait(e, "who") + (C.STAR_FLY_MS / 1000.0 if h.get("star", false) else 0.0)
-	sfx.play(SM.comic_event(table, e) + (".crit" if crit else ""), 0.0 if _mine(e) else _dist_p(p), _pos(p), 1.0, wait)
+	var boosts := int(h.get("crit", false)) + int(Time.get_ticks_msec() - int(last_counter.get(int(e.who), -SAME_HIT_MS)) < SAME_HIT_MS)
+	var wait := SM.stop_sec(table, "launch", boosts) + _others_wait(e, "who") + (C.STAR_FLY_MS / 1000.0 if h.get("star", false) else 0.0)
+	sfx.play(SM.comic_event(table, e) + (".crit" if boosts > 0 else ""), 0.0 if _mine(e) else _dist_p(p), _pos(p), 1.0, wait)
 	_scream("hit", p, wait)
 
 

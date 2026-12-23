@@ -211,7 +211,7 @@ func test_comic_hit_keys() -> void:
 	check(SM.comic_hit(t, "ninja", {"crit": true, "finish": true}) == "hit.slip.crit", "치명이 먼저")
 	check(SM.comic_hit(t, "hunter", {"kind": "melee"}) == "hit.fist.mid", "표에 없는 캐릭터 = 맨주먹")
 	check(SM.comic_hit(t, null, {}) == "hit.fist.mid", "때린 사람 모름")
-	check(is_equal_approx(SM.stop_sec(t, "launch", false), 0.15) and is_equal_approx(SM.stop_sec(t, "launch", true), 0.225), "날리기 멈칫 150 / 치명 225ms")
+	check(is_equal_approx(SM.stop_sec(t, "launch"), 0.15) and is_equal_approx(SM.stop_sec(t, "launch", 1), 0.225) and is_equal_approx(SM.stop_sec(t, "launch", 2), 0.24), "날리기 멈칫 150 / 치명 225 / 치명 + 카운터 240ms (상한)")
 	check(is_equal_approx(SM.card_rate([["bean", 1.0, -1.0]], t.voice.card), 1.3) and is_equal_approx(SM.card_rate([["bean", 2.0, -1.0], ["fist", 1.0, -1.0]], t.voice.card), 1.45), "콩알 비명 높이")
 	check(SM.card_rate(null, t.voice.card) == 1.0, "카드 없음")
 	for last in [-1, 0, 1, 2]:
@@ -376,6 +376,12 @@ func test_comic_events_play() -> void:
 		var want := "hit.%s.%s" % ["can" if row[0] == 1 else "fist", "crit" if row[1] else "heavy"]
 		check(au.sfx.recent == [want, "tail.crit" if row[1] else "tail"], "한 방 %s" % str(au.sfx.recent))
 	check(au.voice.waiting[0].pitch > 1.3, "콩알 카드면 비명이 높음 %s" % au.voice.waiting[0].pitch)
+	au.last_hit.clear()
+	au.last_counter.clear()
+	au._on_event({"type": "counter", "by": 1, "target": 2})
+	var at := Time.get_ticks_msec() / 1000.0
+	au._launch({"type": "launch", "who": 2, "by": 1, "power": 9.0, "dx": 1.0, "dy": 0.0})
+	check(absf(au.voice.waiting[0].at - at - 0.225) < 0.03 and au.sfx.recent[-1] == "tail.crit", "카운터도 멈칫 1.5배 %s" % str(au.voice.waiting))
 	# 낙사 = 긴 비명, 새 판이면 기다리던 것 버림
 	au._on_event({"type": "death", "who": 2, "cause": "fall"})
 	check(au.voice.waiting.size() == 1 and au.voice.waiting[0].kind == "fall", "낙사 비명")
