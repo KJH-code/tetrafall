@@ -134,8 +134,8 @@ public class CardTests
 
     [Theory]
     [InlineData(0, 1, 1, 1)]
-    [InlineData(1, 0.45, 0.95, 0)]
-    [InlineData(2, 0.3, 0.9, 0)]
+    [InlineData(1, 0.4, 0.95, 0)]
+    [InlineData(2, 0.25, 0.9, 0)]
     public void Weight_barely_flies(int lv, double taken, double walk, double airJumps)
     {
         var (g, a, t) = Duel();
@@ -266,8 +266,10 @@ public class CardTests
         for (int i = 0; i < uses; i++)
         {
             Fall(1000);
-            Assert.Equal((9.0, 21.0), (t.x, a.x));
-            Assert.True(a.z < -1.4 && t.z >= 0 && t.vz <= 0 && a.airJumps == 1);
+            Assert.Equal((9.0, 19 + C.CARD_SWAP_OUT), (t.x, a.x)); // 상대는 지붕 바로 밖으로 당겨짐
+            Assert.Equal((C.CARD_SWAP_Z, 0.0, 1, false), (a.z, a.vz, a.airJumps, a.grounded)); // 돌아올 틈
+            Assert.True(t.z >= 0 && t.vz <= 0);
+            Assert.Equal((C.CARD_SWAP_DIZZY_MS, C.CARD_SWAP_DMG * (i + 1)), (Math.Round(t.stunUntil - g.time, 6), t.damage)); // 쓴 사람도 값을 치름
             Assert.Equal((uses - i - 1, 2, "swap"), (t.cards[0].left, a.lastHit!.by, a.lastHit.kind));
             Assert.True(Events(g).Has("cardUse", e => e.Str("card") == "swap" && e.Num("with") == 1));
         }
@@ -297,6 +299,38 @@ public class CardTests
         }
     }
 
+    // 맞은 뒤 땅을 밟기 전이면 얼마나 오래 떠 있어도 됨 (풍선에 매달려 천천히 떨어짐). 한 번이라도 밟으면 그때부터는 2초
+    [Fact]
+    public void Swap_works_however_slowly_the_victim_falls()
+    {
+        foreach (bool touched in new[] { false, true })
+        {
+            var (g, a, t) = Duel("tank", "builder", 3);
+            Give(g, t, "swap");
+            Give(g, a, "balloon", 2);
+            Place(t, 17, 9.5);
+            for (int i = 0; i < 3; i++) g.ApplyKnockback(t, 1, 0, 3, 3, 300, 1, new Src(1, "push"), false, new KbOpts(true, false, true));
+            Assert.True(g.ApplyKnockback(t, 1, 0, 14, 4, 300, 5, new Src(1, "charge")));
+            double hit = g.time;
+            while (t.x < 19.5) g.Tick(TICK);
+            if (touched)
+            {
+                Place(t, 15, 9.5);
+                g.Tick(TICK);
+                Assert.True(t.grounded);
+            }
+            Place(t, 20.5, 9.5, 0, t.z);
+            t.grounded = false;
+            for (int i = 0; i < 400 && t.alive && t.x > 19; i++)
+            {
+                if (g.time - hit < C.CARD_SWAP_HIT_MS) t.z = Math.Max(t.z, 0.5); // 2초를 넘겨 떠 있음
+                g.Tick(TICK);
+            }
+            Assert.True(g.time - hit > C.CARD_SWAP_HIT_MS);
+            Assert.Equal((!touched, !touched ? 0 : 1), (t.alive, t.cards[0].left));
+        }
+    }
+
     // 때린 사람도 같이 떨어지는 중이면 안 바꾸고 횟수도 안 씀 (오리 튜브 차례). 그 사람이 지붕으로 돌아오면 그때 바꿈
     [Fact]
     public void Swap_waits_while_the_hitter_is_falling_too()
@@ -316,7 +350,7 @@ public class CardTests
             if (duck) continue;
             Place(a, 9, 9.5);
             g.Tick(TICK);
-            Assert.Equal((9.0, -2.0, 0), (t.x, a.x, t.cards[0].left));
+            Assert.Equal((9.0, -C.CARD_SWAP_OUT, 0), (t.x, a.x, t.cards[0].left));
         }
     }
 

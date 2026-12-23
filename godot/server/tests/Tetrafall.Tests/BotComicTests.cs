@@ -37,6 +37,7 @@ public class BotComicTests
             Assert.False(r.timeout);
             Assert.True(r.winSeat >= 0 && r.rounds.Count >= 5);
             Assert.True(r.rounds[^1].cards.Sum(c => c.Count) >= 5);
+            Assert.All(r.rounds, x => Assert.InRange(x.lenMs, 0, 150000)); // 좁아진 뒤에도 끝나는 힘이 있음
         });
     }
 
@@ -96,6 +97,38 @@ public class BotComicTests
                 g.Tick(TICK);
             }
             Assert.Equal(2, g.edge);
+            Assert.True(p.alive && g.InXY((int)p.x, (int)p.y), $"시드 {seed}: ({p.x:F1}, {p.y:F1})");
+        }
+    }
+
+    // 5×5 에서 3×3 으로 줄어들 때도 바깥 칸에 서 있던 봇은 안으로 들어옴
+    [Fact]
+    public void Bots_step_into_the_last_three_by_three()
+    {
+        for (uint seed = 1; seed <= 12; seed++)
+        {
+            var g = Bots(seed, "ninja", "tank", "ninja", "tank", "ninja", "tank");
+            g.StartRound();
+            g.nextSpawnAt = double.PositiveInfinity;
+            var ps = g.Players().ToList();
+            foreach (var q in ps.Skip(2)) g.Kill(q, "fall");
+            int last = g.CrumbleMax() - 1;
+            double at = g.CrumbleAt(last) - C.CRUMBLE_WARN_MS;
+            var (p, o) = (ps[0], ps[1]);
+            o.shieldUntil = double.PositiveInfinity;
+            while (g.Elapsed() < at) // 그때까지 5×5 의 바깥 줄에 세워 둠
+            {
+                Place(p, last + 0.5, last + 0.5 + seed % 5);
+                Place(o, g.W / 2.0, g.D / 2.0);
+                g.Tick(TICK);
+            }
+            Assert.Equal(5, g.W - 2 * g.edge);
+            for (double t = 0; t < C.CRUMBLE_WARN_MS + 1000; t += TICK)
+            {
+                Place(o, g.W / 2.0, g.D / 2.0);
+                g.Tick(TICK);
+            }
+            Assert.Equal(3, g.W - 2 * g.edge);
             Assert.True(p.alive && g.InXY((int)p.x, (int)p.y), $"시드 {seed}: ({p.x:F1}, {p.y:F1})");
         }
     }

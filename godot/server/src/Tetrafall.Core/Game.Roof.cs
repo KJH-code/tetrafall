@@ -26,6 +26,7 @@ public sealed partial class Game
     public List<RoofProp> props = new();
     int crumbleWarned = -1; // 마지막으로 알린 줄
     double sinkVersion = -1; // 기둥 높이를 마지막으로 본 gridVersion
+    double lateSinkAt; // 다 무너진 뒤 한 층 더 내려앉을 수 있는 때
     double propsVersion = -1; // 소품을 마지막으로 맞춘 gridVersion
 
     // ---------- 만들기 ----------
@@ -65,6 +66,7 @@ public sealed partial class Game
     {
         crumbleWarned = -1;
         sinkVersion = -1;
+        lateSinkAt = 0;
         rails = new byte[2 * (W - 1) + 2 * (D - 1)];
         foreach (var (x, y) in RimCells()) if (!IsGap(x, y)) SetRail(x, y);
         props = PropsFor(W, D);
@@ -158,14 +160,33 @@ public sealed partial class Game
 
     // ---------- 붕괴 ----------
     // 남길 수 있는 만큼 다 무너뜨리면 멈추는 줄 수
-    public int CrumbleMax() => Math.Max(0, (Math.Min(W, D) - C.CRUMBLE_MIN) / 2);
+    public int CrumbleMax() => RowsTo(C.CRUMBLE_LATE_MIN);
+
+    // min 칸보다 좁아지지 않게 무너뜨릴 수 있는 줄 수
+    int RowsTo(int min) => Math.Max(0, (Math.Min(W, D) - min) / 2);
+
+    // ring 번째 줄이 무너지는 판 시각: CRUMBLE_MIN 까지는 CRUMBLE_EVERY_MS 마다, 그 뒤는 CRUMBLE_LATE_EVERY_MS 마다
+    public double CrumbleAt(int ring)
+    {
+        int late = Math.Max(0, ring + 1 - RowsTo(C.CRUMBLE_MIN));
+        return ByCount(C.CRUMBLE_START_BY_COUNT, roundPlayerCount) + (ring - late) * C.CRUMBLE_EVERY_MS + late * C.CRUMBLE_LATE_EVERY_MS;
+    }
 
     // 다음 줄이 무너지기까지 ms (더 안 무너지거나 매치 판이 아니면 null)
-    double? CrumbleLeft() => mode == "practice" || phase != "playing" || edge >= CrumbleMax() ? null
-        : roundStartTime + ByCount(C.CRUMBLE_START_BY_COUNT, roundPlayerCount) + edge * C.CRUMBLE_EVERY_MS - time;
+    double? CrumbleLeft() => mode == "practice" || phase != "playing" || edge >= CrumbleMax() ? null : roundStartTime + CrumbleAt(edge) - time;
 
     // 곧 무너질 줄까지의 ms (CRUMBLE_WARN_MS 안일 때만)
     public double? CrumbleWarn() => CrumbleLeft() is { } left && left <= C.CRUMBLE_WARN_MS ? Math.Max(0, left) : null;
+
+    // 다 무너진 뒤의 넉백 배율: 다음 줄이 무너질 차례였던 때부터 천천히 커짐
+    public double LateKb() => mode == "practice" ? 1 : 1 + Math.Max(0, Elapsed() - CrumbleAt(CrumbleMax())) / 1000 * C.LATE_KB_PER_SEC;
+
+    void LateHit(Player t)
+    {
+        if (t.hitFixed || LateKb() is var k && k == 1) return;
+        t.kbx *= k;
+        t.kby *= k;
+    }
 
     void UpdateCrumble()
     {
@@ -208,11 +229,17 @@ public sealed partial class Game
     }
 
     // 무너지기 시작한 뒤 쌓인 기둥이 ROOF_SINK_H 에 닿으면 맨 아래 층을 지워 다 같이 한 칸 내려앉음 (킬 점수전 SinkIfTall 과 같은 뜻):
-    // 좁아진 옥상에 블록이 천장까지 차면 깊은 구덩이에 서로 갇혀 판이 안 끝남
+    // 좁아진 옥상에 블록이 천장까지 차면 깊은 구덩이에 서로 갇혀 판이 안 끝남. 다 무너지고도 오래 가는 판은 ROOF_SINK_LATE_H 까지 천천히 더 낮춤
     void SinkRoof()
     {
-        if (edge == 0 || sinkVersion == gridVersion) return;
+        bool late = LateKb() > 1 && time >= lateSinkAt;
+        if (edge == 0 || (sinkVersion == gridVersion && !late)) return;
         while (MaxColumnTop() >= C.ROOF_SINK_H) DropLayers(new List<int> { 0 });
+        if (late && MaxColumnTop() >= C.ROOF_SINK_LATE_H)
+        {
+            DropLayers(new List<int> { 0 });
+            lateSinkAt = time + C.ROOF_SINK_LATE_MS;
+        }
         if (sinkVersion != gridVersion) foreach (var pc in pieces) UpdateLanding(pc);
         sinkVersion = gridVersion;
     }

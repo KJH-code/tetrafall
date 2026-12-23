@@ -10,6 +10,7 @@ public sealed partial class Player
     public double balloonUntil, balloonAir = 1; // 풍선이 가는 때 · 공중 넉백 감쇠 배율
     public double stompReadyAt; // 스프링 신발: 다음 밟기
     public double plantReadyAt; // 화분 배달: 이 사람 머리 위로 다음 화분
+    public bool hitAir; // 마지막으로 맞은 뒤 아직 발이 땅에 안 닿음
     public XY? duckIn; // 오리 튜브로 튀어 오르는 중: 안쪽 방향 (건물 벽에 막혀도 바닥 높이를 넘으면 다시 밈)
 }
 
@@ -126,6 +127,7 @@ public sealed partial class Game
         p.balloonUntil = p.stompReadyAt = p.plantReadyAt = 0;
         p.balloonAir = 1;
         p.duckIn = null;
+        p.hitAir = false;
         p.hitAt = double.NegativeInfinity;
     }
 
@@ -162,7 +164,7 @@ public sealed partial class Game
     void CardHitAfter(Player t, Player? by, Src? src, bool launch)
     {
         t.duckIn = null;
-        if (by != null && by != t) t.hitAt = time;
+        if (by != null && by != t) (t.hitAt, t.hitAir) = (time, true);
         if (!CardHit(t, by, src)) return;
         int lv = LvCard(by, "balloon");
         if (lv > 0)
@@ -250,7 +252,7 @@ public sealed partial class Game
 
     bool SwapVoid(Player p)
     {
-        if (Own(p, "swap") is not { left: > 0 } c || time - p.hitAt > C.CARD_SWAP_HIT_MS) return false;
+        if (Own(p, "swap") is not { left: > 0 } c || (!p.hitAir && time - p.hitAt > C.CARD_SWAP_HIT_MS)) return false;
         if (GetPlayer(p.lastHit?.by) is not { } a || a == p || !OnField(a) || Falling(a)) return false;
         UseCharge(c, p, a);
         (p.x, a.x) = (a.x, p.x);
@@ -259,9 +261,23 @@ public sealed partial class Game
         StopMoves(p);
         StopMoves(a);
         if (p.comboHits > 0) EndCombo(p); // 돌아온 자리에서 바로 또 맞지 않게 (콤보 뒤 무적)
+        p.stunUntil = time + C.CARD_SWAP_DIZZY_MS;
+        p.damage += C.CARD_SWAP_DMG;
+        PullToEdge(a);
         a.lastHit = new LastHit { by = p.id, kind = "swap", name = p.name };
-        a.hitAt = p.hitAt = time; // 둘 다 카드가 있으면 다시 바뀌지만 각자 횟수까지
+        a.hitAt = p.hitAt = time;
+        a.hitAir = p.hitAir = true; // 둘 다 카드가 있으면 다시 바뀌지만 각자 횟수까지
         return true;
+    }
+
+    // 바뀐 상대를 지붕 바로 밖 위로 당겨 놓음. 거기가 막혔으면 바꾼 자리 그대로
+    void PullToEdge(Player a)
+    {
+        var (x, y, z) = (a.x, a.y, a.z);
+        a.x = Math.Clamp(x, edge - C.CARD_SWAP_OUT, W - edge + C.CARD_SWAP_OUT);
+        a.y = Math.Clamp(y, edge - C.CARD_SWAP_OUT, D - edge + C.CARD_SWAP_OUT);
+        a.z = C.CARD_SWAP_Z;
+        if (InXY((int)Math.Floor(a.x), (int)Math.Floor(a.y)) || OverlappingSolid(Aabb(a)).Count > 0) (a.x, a.y, a.z) = (x, y, z);
     }
 
     bool DuckVoid(Player p)

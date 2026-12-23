@@ -14,8 +14,12 @@ public static partial class C
     public static readonly Dictionary<string, double> CRUMBLE_START_BY_COUNT = new() { ["2"] = 25000, ["4"] = 22000, ["6"] = 20000 };
     public const double CRUMBLE_EVERY_MS = 5000;
     public const double CRUMBLE_WARN_MS = 3000;
-    public const int CRUMBLE_MIN = 4; // 이만큼 (홀수 판은 +1) 남으면 멈춤
+    public const int CRUMBLE_MIN = 4; // 이만큼 (홀수 판은 +1) 남을 때까지는 CRUMBLE_EVERY_MS 마다
+    public const double CRUMBLE_LATE_EVERY_MS = 25000; // 그 뒤로는 이만큼에 한 줄씩 CRUMBLE_LATE_MIN 까지 (5×5 → 3×3, 4×4 는 그대로)
+    public const int CRUMBLE_LATE_MIN = 3;
+    public const double LATE_KB_PER_SEC = 0.05; // 더 무너질 줄이 없으면, 다음 줄이 무너질 차례였던 때부터 초마다 넉백 배율이 이만큼씩 커짐 (안 끝나는 판 막기). 연타 중간 타는 빼고
     public const double ROOF_SINK_H = 6; // 무너지기 시작한 뒤 기둥이 이만큼 쌓이면 맨 아래 층을 지움 (구덩이에 갇혀 안 끝나는 판 막기)
+    public const double ROOF_SINK_LATE_H = 3, ROOF_SINK_LATE_MS = 1000; // 넉백이 커지기 시작한 뒤에는 (LATE_KB_PER_SEC) 이 높이부터, 이 간격으로 한 층씩 — 4×4 에 쌓인 벽 사이에 갇혀 서로 못 때리지 않게
 
     // ---------- 볼링 (날아가는 사람에게 부딪힘) ----------
     public const double BOWL_MIN_SPEED = 4.5;
@@ -50,7 +54,7 @@ public static partial class C
     public static readonly double[] CARD_SPRING_JUMP = { 10, 11.5 }, CARD_STOMP_R = { 1.6, 2.4 }, CARD_STOMP_DMG = { 5, 8 }, CARD_STOMP_KB = { 4.5, 6 };
     public const double CARD_STOMP_FALL = 9, CARD_STOMP_UP = 5, CARD_STOMP_CD_MS = 500;
     // 10톤 엉덩이: 받는 넉백 · 걷기 (2단 점프 없음)
-    public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.45, 0.3 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
+    public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.4, 0.25 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
     // 방귀 대시: 대시 쿨 ms · 공중 대시 수 · 대시 속도 · 뒤쪽 구름 반경·피해·넉백
     public static readonly double[] CARD_FART_CD_MS = { 700, 450 }, CARD_FART_AIR = { 2, 3 }, CARD_FART_DASH = { 1.2, 1.35 }, CARD_FART_R = { 1.4, 1.9 }, CARD_FART_DMG = { 5, 8 }, CARD_FART_KB = { 7, 9 };
     public const double CARD_FART_BACK = 0.8, CARD_FART_UP = 4;
@@ -74,9 +78,11 @@ public static partial class C
     public static readonly double[] CARD_PLANT_N = { 1, 3 };
     public const double CARD_PLANT_DELAY_MS = 500, CARD_PLANT_GAP_MS = 250, CARD_PLANT_UP = 5, CARD_PLANT_STEP_MS = 240, CARD_PLANT_CD_MS = 5000, CARD_PLANT_WAIT_MS = 1500;
     public static readonly string[] CARD_PLANT_SKILLS = { "charge", "slash", "wallkick" }; // 날리기 타가 아니어도 화분이 가는 F
-    // 바꿔치기: 판마다 몇 번 · 마지막으로 맞은 지 이 안
+    // 바꿔치기: 판마다 몇 번 · 마지막으로 맞은 지 이 안이거나, 맞은 뒤 아직 발이 땅에 안 닿았으면 (풍선에 매달려 오래 떠도) 됨
     public static readonly double[] CARD_SWAP_USES = { 1, 2 };
     public const double CARD_SWAP_HIT_MS = 2000;
+    // 바뀐 뒤: 상대는 지붕 끝에서 이만큼 안, 이 높이로 당겨 놓고 (공중 점프·대시로 돌아올 틈) · 쓴 사람은 새 자리에서 이만큼 어질어질하고 피해 % 가 늚
+    public const double CARD_SWAP_OUT = 1, CARD_SWAP_Z = 1, CARD_SWAP_DIZZY_MS = 1000, CARD_SWAP_DMG = 20;
 
     // 로그 '킬 …' 에 쓰는 이름 (GameUtil.WEAPON_LOG 에 더함)
     public static readonly Dictionary<string, string> COMIC_WEAPON_LOG = new() { ["bowl"] = "볼링", ["stomp"] = "스프링착지", ["fart"] = "방귀", ["echo"] = "메아리", ["pot"] = "냄비", ["swap"] = "바꿔치기" };
