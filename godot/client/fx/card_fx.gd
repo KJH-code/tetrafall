@@ -118,7 +118,7 @@ func crumble(ring: int) -> void:
 		var t := 0.0
 		while t < l:
 			var p: Vector2 = [Vector2(a + t, a), Vector2(w - a, a + t), Vector2(w - a - t, d - a), Vector2(a, d - a - t)][side]
-			fx.puffs(Vector3(p.x, p.y, 0.05), 1, FXC.CRUMBLE.size, FXC.CRUMBLE.ms, 0.8, 1.0, (n % 5) * 45.0)
+			fx.puffs(Vector3(p.x, p.y, FXC.CRUMBLE.z), 1, FXC.CRUMBLE.size, FXC.CRUMBLE.ms, 0.8, 1.0, (n % 5) * 45.0)
 			t += step
 			n += 1
 

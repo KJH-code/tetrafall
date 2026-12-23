@@ -141,7 +141,10 @@ func test_text_three_max() -> void:
 	check(_words() == ["퍽!"], "내 글자 자리에 남의 글자가 안 겹침 %s" % [_words()])
 	fx.text.pop("와장창!", Vector3(1.5, 1, 1), "ko", {"mine": true})
 	check(_words() == ["와장창!"], "같은 자리면 더 큰 새 글자가 갈아치움 %s" % [_words()])
+	fx.text.pop("콰직!", Vector3(9, 1, 1), "ko", {"mine": true})
+	check(_words() == ["콰직!"], "멀리 떠도 내 글자는 하나씩 %s" % [_words()])
 	_close()
+	check(Text.behind_spot(Vector3(-1, 0, 2), Vector2(1280, 720)).x == 0.0 and Text.behind_spot(Vector3(1, 0, 2), Vector2(1280, 720)).x == 1280.0, "등 뒤에서 맞으면 그쪽 화면 끝")
 
 
 # 화면 시계는 마지막 킬에만 느려짐

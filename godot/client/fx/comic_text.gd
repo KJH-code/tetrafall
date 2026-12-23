@@ -171,6 +171,11 @@ func pop(text: String, at: Vector3, kind: String, o := {}) -> void:
 				best = s
 	if best.on and rank(best.kind, best.mine) > rank(kind, mine):
 		return
+	if mine: # 내 글자는 한 번에 하나 (날리기 '퍽!' 뒤에 바로 '와장창!' 이 겹치지 않게)
+		for s in slots:
+			if s.on and s.mine and rank(s.kind, true) <= rank(kind, true):
+				s.on = false
+				s.node.visible = false
 	var T: Dictionary = FXC.TEXT[kind]
 	best.on = true
 	best.text = text
@@ -182,6 +187,7 @@ func pop(text: String, at: Vector3, kind: String, o := {}) -> void:
 	best.life = float(o.get("ms", T.ms)) / 1000.0
 	best.rot = deg_to_rad(randf_range(FXC.TEXT_TILT[0], FXC.TEXT_TILT[1]))
 	best.k = 1.0 if mine else float(FXC.TEXT_OTHERS)
+	best.node.z_index = 1 if mine else 0 # 내 글자가 남의 글자 위
 	var le: Letters = best.letters
 	le.txt = text
 	le.ink = float(T.ink)
@@ -269,12 +275,18 @@ static func scale_at(age_ms: float, life_ms: float, T: Dictionary) -> float:
 	return k * (lerpf(0.72, 1.0, clampf(left / T.out_ms, 0.0, 1.0)) if left > 0.0 else 0.0)
 
 
+# 카메라 뒤에 있는 것의 화면 자리: 왼쪽·오른쪽 끝 (자르기는 _place)
+static func behind_spot(local: Vector3, vs: Vector2) -> Vector2:
+	return Vector2(vs.x if local.x >= 0.0 else 0.0, vs.y * 0.42)
+
+
 func _place(s: Dictionary) -> void:
 	var n: Node2D = s.node
 	if cam == null or not cam.is_inside_tree():
 		return
 	var gp := Co.gpos(s.at)
-	n.visible = not cam.is_position_behind(gp)
+	var behind := cam.is_position_behind(gp)
+	n.visible = not behind or s.mine # 내 것은 등 뒤에서 맞아도 화면 끝에 보임 (맞은 쪽)
 	if not n.visible:
 		return
 	var T: Dictionary = FXC.TEXT[s.kind]
@@ -285,7 +297,7 @@ func _place(s: Dictionary) -> void:
 	var k := px / FONT_PX
 	var half: float = px * maxf(T.plate, 1.0) * 0.5
 	var pad: float = vs.y * float(FXC.TEXT_EDGE) + half * 0.5
-	var at := cam.unproject_position(gp) - Vector2(0, px * float(T.up))
+	var at := cam.unproject_position(gp) - Vector2(0, px * float(T.up)) if not behind else behind_spot(cam.global_transform.affine_inverse() * gp, vs)
 	n.position = at.clamp(Vector2(pad, pad), vs - Vector2(pad, pad))
 	n.rotation = s.rot
 	n.scale = Vector2.ONE * k * scale_at(s.age * 1000.0, s.life * 1000.0, T)
@@ -302,9 +314,10 @@ func _place_focus() -> void:
 	if cam == null or not cam.is_inside_tree():
 		return
 	var gp := Co.gpos(focus.at)
-	rect.visible = not cam.is_position_behind(gp)
+	rect.visible = true
 	var vs := _screen()
 	var t: float = focus.age / focus.ms
 	var m := rect.material as ShaderMaterial
-	m.set_shader_parameter("at", (cam.unproject_position(gp) / vs).clamp(Vector2(0.15, 0.15), Vector2(0.85, 0.85)))
+	var at := cam.unproject_position(gp) / vs if not cam.is_position_behind(gp) else Vector2(0.5, 0.5)
+	m.set_shader_parameter("at", at.clamp(Vector2(0.15, 0.15), Vector2(0.85, 0.85)))
 	m.set_shader_parameter("grow", 1.0 - t * t * t)

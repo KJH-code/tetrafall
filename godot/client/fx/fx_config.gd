@@ -27,6 +27,7 @@ const HIT := {
 	"crit": {"star": [1.15, 150.0], "lines": [12, 1.15, 200.0], "word": "ko", "focus": true, "mis": [8.0, 230.0], "shake": [0.11, 0.2], "shake_ms": 280.0, "kick": 2.0, "fov": 0.05, "vm": 0.05},
 }
 const HIT_PUSH := 0.32 # 맞은 자리: 맞은 사람 가슴에서 때린 사람 쪽으로 (칸)
+const HIT_NEAR := 1.3 # 1인칭으로 내가 맞았을 때 글자를 때린 사람 쪽으로 띄우는 거리 (칸)
 const HIT_FRONT := 0.55 # 그림을 카메라 쪽으로 당김 (칸) — 몸에 안 가리게
 const OTHERS_MS := 50.0 # 남끼리 맞은 것은 이만큼 늦게 (화면 보간 C.INTERP_DELAY_MS 와 같음 — 테스트)
 const BODY_FLASH_MS := 50.0 # 맞은 몸 흰 번쩍 한 칸 (몸이 스스로 함 — chars/body.gd hit_flash)
@@ -75,8 +76,8 @@ const KO := {"final": [1200.0, 0.25], "star_ms": 1100.0, "star": [4.6, 420.0], "
 
 # 난간·붕괴·볼링·카드
 const RAIL := {"bricks": [7, 6.0, 0.2], "wires": [5, 5.0, 0.4], "puffs": [5, 0.7], "crack_ms": 260.0, "near": 7.0}
-const CRUMBLE := {"every": 1.6, "size": 0.9, "ms": 620.0} # 무너진 줄을 따라 이 간격 (칸) 으로 먼지
-const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [12, 6.0, 0.24], "swap": [6, 0.7], "pop": [0.7, 130.0]}
+const CRUMBLE := {"every": 1.3, "size": 1.5, "ms": 700.0, "z": 0.5} # 무너진 줄을 따라 이 간격 (칸) 으로 먼지, z 높이
+const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [9, 6.0, 0.17], "swap": [6, 0.7], "pop": [0.7, 130.0]}
 
 # 화질별 그림 수 배율 (글자·별은 그대로)
 const LEVELS := {"high": {"mult": 1.0}, "medium": {"mult": 0.8}, "low": {"mult": 0.5}}

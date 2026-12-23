@@ -11,7 +11,7 @@ const N := 12
 const PRE := 500.0 # 이벤트 전에 자세가 자리 잡는 시간 (ms)
 const G := 18.0 # 견본 포물선 중력
 
-var clock := {"ms": 100000.0}
+var clock := {"ms": 0.0}
 var warm := false
 var reduced := false
 
@@ -23,6 +23,7 @@ func _init() -> void:
 
 func _start() -> void:
 	warm = true
+	clock.ms = Time.get_ticks_msec() + 1000.0 # 느린 기계에서도 시각이 뒤로 가지 않게
 	var net = load("res://core/net.gd")
 	net.virt = clock.ms
 	view.settings["reducedMotion"] = reduced
@@ -163,7 +164,7 @@ func _do_crush() -> void:
 
 func _crowd(t: float) -> Array:
 	var out := []
-	var at := [[4.6, 5.0, 0.5], [6.0, 5.5, 3.6], [8.2, 5.2, 2.4], [7.4, 6.4, -0.8], [3.2, 7.6, 0.2], [4.6, 7.9, 3.3], [8.6, 8.4, 3.0], [6.4, 8.8, -1.2]]
+	var at := [[4.0, 4.6, 0.3], [5.4, 4.9, 3.4], [8.6, 4.6, 2.6], [7.2, 5.1, -0.3], [2.6, 7.2, 0.2], [4.0, 7.5, 3.3], [9.4, 7.6, 3.0], [8.0, 7.9, -0.1]]
 	for i in 8:
 		var a: Array = at[i]
 		out.append(_man(i + 1, "tank" if i % 2 else "ninja", a[0], a[1], a[2], {"damage": 20.0 * i, "stunned": t >= 0 and i in [1, 3, 5], "name": "봇 %d" % i}))
@@ -171,7 +172,7 @@ func _crowd(t: float) -> Array:
 
 
 func _do_fight8() -> void:
-	_aim(Vector3(5.6, 0.6, 2.7), Vector3(6.2, 7.0, 0.7), 58.0)
+	_aim(Vector3(6.0, -0.6, 4.6), Vector3(6.0, 6.4, 0.6), 58.0)
 	var evs := []
 	for q in [[1, 2, true, 0.0], [3, 4, false, 0.0], [5, 6, true, 20.0], [7, 8, false, 30.0]]:
 		if q[2]:
@@ -180,8 +181,8 @@ func _do_fight8() -> void:
 	await _play("fight8", _crowd, evs, [50, 120])
 
 
-func _do_quiet() -> void:
-	_aim(Vector3(5.6, 0.6, 2.7), Vector3(6.2, 7.0, 0.7), 58.0)
+func _do_quiet() -> void: # 앞 장면의 먼지가 안 섞이게 따로 찍는 게 좋음 (--what quiet)
+	_aim(Vector3(6.0, -0.6, 4.6), Vector3(6.0, 6.4, 0.6), 58.0)
 	await _play("quiet", func(_t): return _crowd(-1.0), [], [0])
 	var add := additive(root)
 	print("효과 사진 조용한 판: 보이는 가산 재질 %d개 %s" % [add.size(), add])
@@ -199,6 +200,8 @@ static func additive(top: Node) -> Array:
 			continue
 		stack.append_array(n.get_children())
 		var mats := []
+		if n is MultiMeshInstance3D and n.multimesh != null and n.multimesh.visible_instance_count == 0:
+			continue # 켜져 있어도 그릴 것이 없음
 		if n is CanvasItem:
 			mats.append((n as CanvasItem).material)
 		elif n is GeometryInstance3D:

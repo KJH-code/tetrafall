@@ -283,7 +283,7 @@ func smack(id: int, pos: Vector3, dir, g: String, word: String, mine: bool, me_t
 	if word != "":
 		var at := pos
 		if dir != null:
-			at -= Vector3(float(dir.x), float(dir.y), 0.0) * FXC.HIT_PUSH
+			at -= Vector3(float(dir.x), float(dir.y), 0.0) * (FXC.HIT_NEAR if me_t and View.mode == "first" else FXC.HIT_PUSH) # 1인칭으로 맞으면 때린 사람 쪽 눈앞에
 		text.pop(word, at + Vector3(0, 0, 0.35), H.word, {"mine": mine})
 	if mine:
 		if H.focus:
