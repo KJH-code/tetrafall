@@ -70,6 +70,7 @@ var my_col := Color.WHITE
 var cells_key := []
 var colors_key := ""
 var copied_at := -100000.0
+var locked := false # 서버가 아직 우승 표지라 못 바꾸는 동안 (cover_left)
 
 
 func _ready() -> void:
@@ -329,7 +330,9 @@ func _place_cells() -> void:
 			var a: TextureRect = arts[id]
 			a.position = Vector2(8, 10) * k if mine else Vector2(10, 14) * k
 			a.size = b.size - Vector2(16, 18 if mine else 44) * k
-			b.box.fill = my_col if mine else P.PAPER
+			b.disabled = locked
+			b.box.fill = my_col if mine else P.GREY if locked else P.PAPER
+			b.box.ink = P.INK_SOFT if locked and not mine else P.INK
 			b.box.dots = {"color": P.INK if mine else P.GREY, "from": 0.45, "step": P.DOTS[0], "r1": P.DOTS[2]}
 			b.queue_redraw()
 	var sel: Cell = card_btns[P.PLAYABLE[i]]
@@ -454,8 +457,18 @@ static func phase_status(phase: String, n: int) -> String:
 	return "라운드 %d 종료" % n
 
 
+# 우승 표지에서 '대기실로' 를 눌러 먼저 왔는데 서버는 아직 표지인가: 남은 초 (아니면 −1). 그동안 서버가 캐릭터·색·봇·팀 바꾸기를 안 받음
+static func cover_left(st: Dictionary) -> int:
+	var m = st.get("match")
+	if str(st.get("phase", "")) != "over" or not (m is Dictionary) or str(m.get("stage", "")) != "cover":
+		return -1
+	return maxi(1, ceili(float(m.get("left", 0.0) if m.get("left") != null else 0.0) / 1000.0))
+
+
 # 해설 칸 글
 static func status_text(st: Dictionary, host: bool) -> String:
+	if cover_left(st) >= 0:
+		return "곧 바꿀 수 있음 %d" % cover_left(st)
 	if str(st.get("phase", "")) != "lobby":
 		return phase_status(str(st.get("phase", "")), int(st.get("round", {}).get("n", 0)))
 	if not st.get("canStart", false):
@@ -475,7 +488,8 @@ func refresh(st: Dictionary) -> void:
 		code_stamp.text = code
 	if copy_btn.text != "링크 복사" and Time.get_ticks_msec() - copied_at > COPIED_MS:
 		copy_btn.text = "링크 복사"
-	public_btn.disabled = not host
+	locked = cover_left(st) >= 0
+	public_btn.disabled = not host or locked
 	public_btn.text = "비공개로" if Store.room.get("public", false) else "공개로"
 	status.text = status_text(st, host)
 	var can: bool = host and st.get("canStart", false)
@@ -489,19 +503,21 @@ func refresh(st: Dictionary) -> void:
 	people.text = " · ".join(players.map(func(p): return str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", "?"))))
 	var bots := players.filter(func(p): return p.get("isBot", false)).size()
 	bot_count.text = str(bots)
-	bot_plus.disabled = players.size() >= int(C.MAX_PLAYERS)
-	bot_minus.disabled = bots == 0
+	bot_plus.disabled = players.size() >= int(C.MAX_PLAYERS) or locked
+	bot_minus.disabled = bots == 0 or locked
 	S.choose(level_btns, str(st.get("botLevel", "normal")), P.fs(P.FS_S, k), Vector2(3, 2))
 	var team := bool(st.get("teamMode", false))
 	if (team_btn.text == "켬") != team:
 		S.set_toggle(team_btn, team)
 		S.pad(team_btn, 3, 2)
+	for b in level_btns.values() + [team_btn]:
+		b.disabled = locked
 	# 캐릭터
 	var ch := str(me.get("char", ""))
 	if not P.PLAYABLE.has(ch):
 		ch = char_pref()
 	my_col = Coords.color(C.PLAYER_PALETTE[int(me.get("color", me.get("slot", 0))) % C.PLAYER_PALETTE.size()])
-	var ck := [ch, my_col, k, PlayerInput.binds.get("skill"), PlayerInput.binds.get("ult")]
+	var ck := [ch, my_col, k, locked, PlayerInput.binds.get("skill"), PlayerInput.binds.get("ult")]
 	if ck != cells_key:
 		cells_key = ck
 		picked = ch
@@ -509,8 +525,11 @@ func refresh(st: Dictionary) -> void:
 		if skill_card.visible:
 			skill_text.text = skill_bb(picked, k)
 	_arts(ch)
-	if not name_edit.has_focus() and name_edit.text != str(me.get("nick", "")): # 같은 글을 다시 넣어도 LineEdit 는 다시 그림 (W16)
-		name_edit.text = str(me.get("nick", ""))
+	var nk := str(me.get("nick", ""))
+	if nk == "": # 서버가 이름을 아직 모름 (매치 중에 들어옴): 기억해 둔 이름을 지우지 않음
+		nk = str(Prefs.get_value("name", ""))
+	if not name_edit.has_focus() and name_edit.text != nk: # 같은 글을 다시 넣어도 LineEdit 는 다시 그림 (W16)
+		name_edit.text = nk
 	_render_colors(st, me)
 
 
@@ -545,7 +564,7 @@ func _render_colors(st: Dictionary, me: Dictionary) -> void:
 		if p.get("id") != Store.my_id and p.get("color") != null:
 			used[int(p.color)] = true
 	var team := bool(st.get("teamMode", false))
-	var key := "%s|%s|%s|%s" % [str(used.keys()), str(me.get("color")), team, k]
+	var key := "%s|%s|%s|%s|%s" % [str(used.keys()), str(me.get("color")), team, k, locked]
 	if key == colors_key:
 		return
 	colors_key = key
@@ -559,13 +578,14 @@ func _render_colors(st: Dictionary, me: Dictionary) -> void:
 		var w := step * (1.12 if mine else 0.7)
 		b.size = Vector2(w, w * 1.15)
 		b.position = Vector2(step * (i + 0.5) - w * 0.5, (swatches.size.y - b.size.y) * 0.5)
-		b.disabled = used.has(i)
+		var off: bool = used.has(i) or locked and not mine
+		b.disabled = off or locked
 		b.z_index = 1 if mine else 0
 		var c := Coords.color(C.PLAYER_PALETTE[i])
 		for sn in ["normal", "hover", "pressed", "disabled"]:
 			var sb = S.paper("flat", i, [3.0 if mine else 2.0, Vector2.ZERO]).pad(0, 0) # 여백이 있으면 버튼 최소 폭이 칸보다 커져 옆 색을 덮음
-			sb.fill = c.lerp(P.GREY, 0.78) if used.has(i) else c
-			sb.ink = P.INK_SOFT if used.has(i) else P.INK
+			sb.fill = c.lerp(P.GREY, 0.78) if off else c
+			sb.ink = P.INK_SOFT if off else P.INK
 			b.add_theme_stylebox_override(sn, sb)
 
 

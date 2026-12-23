@@ -683,6 +683,11 @@ func above_cards(vp: Vector2) -> float:
 	return (cards_row.position.y if cards_row.visible else vp.y - 14.0 * k) - M.NOTE_UP * k
 
 
+# 유령 투하 쿨 전체 (ms): 만화 판은 짧음
+static func ghost_cd_ms(st: Dictionary) -> float:
+	return M.GHOST_CD_MS if st.get("comic", false) == true else float(C.GHOST_DROP_CD_MS)
+
+
 func _spectate(st: Dictionary, me: Dictionary, vp: Vector2) -> void:
 	var on: bool = not me.is_empty() and not me.get("alive", true) and st.phase == "playing"
 	spec_box.visible = on
@@ -696,7 +701,7 @@ func _spectate(st: Dictionary, me: Dictionary, vp: Vector2) -> void:
 	else:
 		var cd := float(me.ghostCd)
 		ghost_ready = cd == 0.0
-		ghost_fill = 1.0 if ghost_ready else 1.0 - minf(1.0, cd / C.GHOST_DROP_CD_MS)
+		ghost_fill = 1.0 if ghost_ready else 1.0 - minf(1.0, cd / ghost_cd_ms(st))
 		var at: Vector2 = vp / 2.0 if PlayerInput.locked else get_viewport().get_mouse_position()
 		var now := float(Time.get_ticks_msec())
 		var refuse: float = float(r.get("ghost_refuse_at")) if r != null else -1e9

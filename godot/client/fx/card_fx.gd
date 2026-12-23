@@ -4,10 +4,11 @@ extends RefCounted
 
 const FXC := preload("res://fx/fx_config.gd")
 const Co := preload("res://core/coords.gd")
+const Effects := preload("res://fx/effects.gd")
 
 var fx # effects.gd
 var host # fx.gd (_mine·_pl·_later·screen)
-var pots := [] # 떨어지는 화분 {x, y, until}
+var pots := [] # 떨어지는 화분 {x, y, mine, until (ms)}: 난간·사람·판 밖에 떨어지면 착지가 안 오니 지나면 버림
 
 
 func _pop(word: String, at: Vector3, kind: String, mine: bool, o := {}) -> void:
@@ -81,8 +82,11 @@ func on_event(e: Dictionary) -> bool:
 			_pop("pop", p + Vector3(0, 0, 0.4), "big", me, {"tint": FXC.COL.sky})
 		"cardUse":
 			card(e, me)
-		"land": # 기다리던 화분이 떨어짐
-			for c in e.get("cells", []):
+		"land": # 기다리던 화분이 떨어짐 (화분은 한 칸짜리 — 블록이 내려앉은 것은 아님)
+			pots = pots.filter(func(p): return p.until > Effects.now_ms())
+			if (e.get("cells", []) as Array).size() != 1:
+				return false
+			for c in e.cells:
 				for i in pots.size():
 					if int(c[0]) == pots[i].x and int(c[1]) == pots[i].y:
 						var at := Vector3(c[0] + 0.5, c[1] + 0.5, float(c[2]) + 0.3)
@@ -149,7 +153,7 @@ func card(e: Dictionary, me: bool) -> void:
 					fx.puffs(host._at(t, 0.6), _n(FXC.CARD.swap[0]), FXC.CARD.swap[1], 480.0, 2.0)
 			_pop("swap", p + Vector3(0, 0, 1.4), "big", me or host._mine(e, "with"), {"fill": FXC.COL.green})
 		"plant":
-			pots.append({"x": floori(p.x), "y": floori(p.y), "mine": me})
+			pots.append({"x": floori(p.x), "y": floori(p.y), "mine": me, "until": Effects.now_ms() + float(FXC.POT_WAIT_MS)})
 			if pots.size() > 12:
 				pots.pop_front()
 			fx.puffs(p, 2, 0.5, 320.0, 1.0)

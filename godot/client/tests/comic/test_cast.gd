@@ -178,6 +178,43 @@ func test_cards() -> void:
 		b.free()
 
 
+# 풍선이 붙고 터질 때·오리와 냄비를 쓸 때 (맞는 순간·떨어지는 순간): 새 메시·재질·노드 없이 보이는 것만 바뀜
+func test_hits_make_nothing_new() -> void:
+	for ch in CK.CHARS:
+		var b = make(ch)
+		var p := {"id": 3, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "cards": [["duck", 2, 2], ["pot", 2, 2], ["fist", 1, -1]], "bal": 0}
+		b.pose(p, 0.0)
+		var ids := func() -> Array:
+			var o := []
+			for n in b.find_children("*", "", true, false):
+				o.append(n.get_instance_id())
+				if n is MeshInstance3D and n.mesh != null:
+					o.append_array([n.mesh.get_rid(), n.material_override.get_rid() if n.material_override != null else null])
+			return o
+		var was: Array = ids.call()
+		var bare: Array = tris(b)
+		var seen := []
+		for s in [[1, 2, 2], [2, 2, 1], [3, 1, 1], [0, 0, 0], [5, 0, 0]]:
+			p.bal = s[0]
+			p.cards = [["duck", 2, s[1]], ["pot", 2, s[2]], ["fist", 1, -1]]
+			b.pose(p, 16.0)
+			var tags := {}
+			for e in b.cprops:
+				check(e.node.visible, "보이는 것만 cprops 에")
+				tags[e.tag] = tags.get(e.tag, 0) + 1
+			seen.append([range(3).filter(func(i): return tags.has("bal%d" % i)).size(), tags.get("duck", 0), tags.get("pot", 0)])
+			check(b.cbal_batch.mi.visible == (s[0] > 0) and b.drawn.filter(func(dr): return dr.mi == b.cbal_batch.mi).size() == mini(1, s[0]), "%s 풍선 %d: 그리는 목록" % [ch, s[0]])
+		check(seen == [[1, 3, 1], [2, 3, 1], [3, 2, 1], [0, 1, 1], [3, 1, 1]], "%s 풍선·오리 조각 (몸 + 마개)·냄비 %s" % [ch, seen])
+		check(ids.call() == was, "%s 새로 만든 것 없음" % ch)
+		p.bal = 0
+		b.pose(p, 32.0)
+		check(tris(b)[1] == bare[1], "%s 풍선이 다 터지면 메시 수 그대로" % ch)
+		p.cards = [["duck", 1, 1]]
+		b.pose(p, 48.0)
+		check(b.cprops.size() == 2 and b.cparts.size() == 3, "%s 카드가 바뀌면 다시 지음 (%d/%d)" % [ch, b.cprops.size(), b.cparts.size()])
+		b.free()
+
+
 func test_card_shapes() -> void:
 	check(Props.shape(Props.levels([["fist", 1, -1]])).fist == 1.8 and Props.shape(Props.levels([["fist", 2, -1]])).fist == 2.4, "왕주먹 1.8·2.4배")
 	var s := Props.shape(Props.levels([["bean", 1, -1]]))

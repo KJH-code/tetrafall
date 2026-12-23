@@ -277,6 +277,36 @@ func test_rail_and_cards() -> void:
 	_close()
 
 
+# 화분이 난간·사람·판 밖에 떨어지면 착지가 안 옴 → 기다림이 남아 나중에 엉뚱한 블록이 '쨍그랑!' 하지 않게
+func test_plant_wait_ends() -> void:
+	_open()
+	var plant := {"type": "cardUse", "who": 1, "card": "plant", "x": 4.0, "y": 4.0, "z": 0.0}
+	var land := {"type": "land", "cells": [[4, 4, 0]]}
+	fx.on_event(plant)
+	fx.on_event({"type": "land", "cells": [[4, 4, 0], [5, 4, 0], [6, 4, 0], [7, 4, 0]]})
+	check(_words().is_empty() and fx.cards.pots.size() == 1, "네 칸 블록은 화분이 아님 %s" % [_words()])
+	fx.on_event(land)
+	check(_words() == ["쨍그랑!"], "한 칸짜리는 화분")
+	fx.clear()
+	fx.on_event(plant)
+	_step(FXC.POT_WAIT_MS + 50.0)
+	fx.on_event(land)
+	check(_words().is_empty(), "기다림이 지나면 버림 %s" % [_words()])
+	fx.on_event(plant)
+	fx.clear()
+	check(fx.cards.pots.is_empty(), "판이 숨으면 비움")
+	fx.new_round("playing")
+	fx.on_event(plant)
+	fx.new_round("countdown")
+	check(fx.cards.pots.is_empty(), "새 판이면 비움")
+	fx.on_event(plant)
+	fx.new_round("countdown")
+	check(fx.cards.pots.size() == 1, "카운트다운 동안 계속 비우지는 않음")
+	var snd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://audio/comic/comic.json"))
+	check(str(snd).contains("\"plantWaitMs\": %.1f" % FXC.POT_WAIT_MS), "소리와 같은 시간")
+	_close()
+
+
 # 날아가는 몸 (world/body_fx.gd): 멈칫이 끝나면 먼지 → 꼬리 → 벽 '쿵!' → '철퍼덕!'
 class FlyBody:
 	var cfly = {"mode": "fly", "dir": Vector2(1, 0)}

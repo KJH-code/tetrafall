@@ -24,6 +24,7 @@ const TABS := [["general", "일반"], ["motion", "모션"], ["keys", "조작 키
 const VIEWS := {true: "3인칭", false: "1인칭"}
 const MOTION_ORDER := ["gait_new", "dir", "lean", "getup", "weapon", "cloth", "gaze", "land_breath", "hit_dir", "vm_arm", "pop_fix"]
 
+var send_room: Callable = func(m: Dictionary): Store.send_room(m) # 테스트가 바꿔 끼움
 var box: PanelContainer
 var title_box: PanelContainer
 var keys_grid: GridContainer
@@ -50,6 +51,15 @@ var mo_checks := {}
 var mo_status: Label
 var mo_args: Label
 var stack: VBoxContainer
+var key_labels := {} # 행동 id → 이름 글
+var key_heads := {} # 묶음 이름 → [소제목, 옆 빈칸]
+var hidden_keys := [] # 지금 숨긴 행동 (만화 판이면 Keys.CLASSIC_ONLY)
+var kick_row: HBoxContainer # 방장이 판 중에: 사람마다 내보내기 (대기실은 왼쪽 위 표가 함)
+var kick_flow: HFlowContainer
+var kick_btns := {} # 사람 id → Button
+var kick_key := ""
+var kick_id = null # 한 번 눌러 '정말?' 이 된 사람
+var kick_at := -100000.0
 var scale_btns := {} # UI 크기 (UiScale.label) → Button
 
 
@@ -116,6 +126,13 @@ func _ready() -> void:
 	_motion_tab(tab_boxes["motion"])
 	_keys_tab(tab_boxes["keys"])
 
+	kick_row = _row(v, "내보내기")
+	kick_row.visible = false
+	kick_flow = HFlowContainer.new()
+	kick_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kick_flow.add_theme_constant_override("h_separation", 12)
+	kick_flow.add_theme_constant_override("v_separation", 6)
+	kick_row.add_child(kick_flow)
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 12)
 	leave_btn = S.button("방 나가기", _leave, "leave", P.FS_S)
@@ -319,8 +336,11 @@ func _keys_tab(kt: VBoxContainer) -> void:
 	for a in Keys.ACTIONS:
 		if a.group != group:
 			group = a.group
-			keys_grid.add_child(S.title(group, P.FS_S, P.RED))
-			keys_grid.add_child(Control.new())
+			var head := S.title(group, P.FS_S, P.RED)
+			var side := Control.new()
+			keys_grid.add_child(head)
+			keys_grid.add_child(side)
+			key_heads[group] = [head, side]
 		var l := S.note(a.label)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		keys_grid.add_child(l)
@@ -329,6 +349,7 @@ func _keys_tab(kt: VBoxContainer) -> void:
 		b.custom_minimum_size.x = 190
 		b.set_meta("kind", "ghost")
 		key_btns[id] = b
+		key_labels[id] = l
 		keys_grid.add_child(b)
 	dup_label = S.note("", P.FS_BODY, P.RED)
 	dup_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -368,6 +389,8 @@ func _on_shown() -> void:
 	_show_scale()
 	_show_motion()
 	_disarm()
+	kick_id = null
+	_kick_list()
 	_show_binds()
 	_pick_tab(tab if tab != "motion" or Body.use_ext else "general")
 
@@ -393,12 +416,82 @@ func _disarm() -> void:
 func _process(_d: float) -> void:
 	if visible and get_viewport_rect().size.y != fit_h:
 		_fit_tabs()
+	if visible:
+		if kick_id != null and Time.get_ticks_msec() - kick_at > C.LEAVE_CONFIRM_MS:
+			kick_id = null
+		_kick_list()
 	if leave_armed_at > 0.0 and Time.get_ticks_msec() - leave_armed_at > C.LEAVE_CONFIRM_MS:
 		_disarm()
 
 
+# 판 중에 내보낼 수 있는 사람: 방장일 때 나 말고 사람만 (봇은 매치 밖에서만). 대기실·연습 방이면 없음
+static func kick_targets(st: Dictionary, my_id, practice: bool) -> Array:
+	if practice or st.is_empty() or my_id == null or st.get("hostId") != my_id or str(st.get("phase", "")) == "lobby":
+		return []
+	return st.get("players", []).filter(func(p): return p.id != my_id and not p.get("isBot", false) and not p.get("dummy", false))
+
+
+func _kick_list() -> void:
+	var list := kick_targets(Store.state, Store.my_id, bool(Store.room.get("practice", false)))
+	var key := str(list.map(func(p): return [p.id, p.get("nick"), p.get("name")])) + str(kick_id)
+	if key == kick_key:
+		return
+	kick_key = key
+	kick_btns = {}
+	for c in kick_flow.get_children():
+		c.free()
+	for p in list:
+		var id = p.id
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 6)
+		var nm := S.title(str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", "?")), P.FS_S)
+		nm.custom_minimum_size.x = P.SET_KICK_NAME_W
+		nm.clip_text = true
+		cell.add_child(nm)
+		var b := S.pad(S.button("정말?" if kick_id == id else "내보내기", func(): _kick(id), "armed" if kick_id == id else "leave", P.FS_S), 8, 3) as Button
+		b.custom_minimum_size.x = P.SET_KICK_BTN_W
+		cell.add_child(b)
+		kick_btns[id] = b
+		kick_flow.add_child(cell)
+	kick_row.visible = not list.is_empty()
+	_fit_tabs()
+
+
+# 한 번 누르면 '정말?', LEAVE_CONFIRM_MS 안에 한 번 더 누르면 내보냄 (메시지는 대기실 표와 같음)
+func _kick(id) -> void:
+	if kick_id != id:
+		kick_id = id
+		kick_at = Time.get_ticks_msec()
+	else:
+		kick_id = null
+		send_room.call({"type": "kick", "target": id})
+	_kick_list.call_deferred() # 누른 버튼을 그 신호 안에서 지우지 않게
+
+
+# 지금 방이 예전 판 (서버 TF_CLASSIC=1) 인가. 방 밖이면 만화 판으로 봄
+static func classic_room(st: Dictionary) -> bool:
+	return not st.is_empty() and st.get("comic", false) != true
+
+
+# 안 쓰는 키는 줄째로 숨김 (묶음이 다 숨으면 소제목도)
+func _show_rows(classic: bool) -> void:
+	hidden_keys = [] if classic else Keys.CLASSIC_ONLY
+	var used := {}
+	for a in Keys.ACTIONS:
+		var on: bool = not a.id in hidden_keys
+		key_btns[a.id].visible = on
+		key_labels[a.id].visible = on
+		key_labels[a.id].text = _label_of(a.id)
+		if on:
+			used[a.group] = true
+	for g in key_heads:
+		for n in key_heads[g]:
+			n.visible = used.has(g)
+
+
 func _show_binds() -> void:
-	var dup := Keys.conflicts(PlayerInput.binds)
+	_show_rows(classic_room(Store.state))
+	var dup := Keys.conflicts(PlayerInput.binds, hidden_keys)
 	for id in key_btns:
 		var b: Button = key_btns[id]
 		b.text = "키를 누르세요" if listening == id else Keys.key_label(PlayerInput.binds.get(id, ""))
@@ -415,7 +508,7 @@ func _show_binds() -> void:
 func _label_of(id: String) -> String:
 	for a in Keys.ACTIONS:
 		if a.id == id:
-			return a.label
+			return a.get("classic", a.label) if hidden_keys.is_empty() else a.label
 	return id
 
 

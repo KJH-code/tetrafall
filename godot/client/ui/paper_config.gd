@@ -122,6 +122,8 @@ const SET_W := 620.0
 const SCROLL_INSET := Vector2i(12, 4) # 스크롤 칸 안 오른쪽·위아래 여백
 const SCROLL_W := 8.0 # 스크롤 막대 폭
 const SET_LABEL_W := 124.0
+const SET_KICK_NAME_W := 100.0 # 설정 창 '내보내기' 줄: 이름 폭 · 버튼 폭
+const SET_KICK_BTN_W := 92.0
 
 # 하늘 (paper_sky.gdshader — roof_stage.gd 가 없을 때)
 const SKY_BASE := Color("ffd84a")

@@ -91,7 +91,17 @@ func _prof_process(dt: float) -> void:
 		_shown = not _shown
 		if not _shown:
 			clear()
+	new_round(Store.phase())
 	step(minf(0.1, dt) * s)
+
+
+# 새 판 카운트다운이 되는 순간: 앞 판에서 떨어지던 화분은 버림
+var last_phase := ""
+
+func new_round(phase: String) -> void:
+	if phase == "countdown" and last_phase != "countdown":
+		cards.pots.clear()
+	last_phase = phase
 
 
 func clear() -> void:
@@ -99,6 +109,7 @@ func clear() -> void:
 	text.clear()
 	queue.clear()
 	pend.clear()
+	cards.pots.clear()
 
 
 # 한 걸음 (dt = 느린 배율을 곱한 초). 늦춘 것을 내고 그림·글자를 흘림 — 견본 도구 (tools/fx_sheet.gd) 도 이것만 부름

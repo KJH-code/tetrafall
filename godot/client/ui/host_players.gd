@@ -5,6 +5,7 @@ const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
 const P := preload("res://ui/paper_config.gd")
 const Coords := preload("res://core/coords.gd")
+const Lobby := preload("res://ui/lobby.gd")
 
 const TEAM_KO := {"red": "빨강", "blue": "파랑"}
 const TEAM_COL := {"red": P.RED, "blue": P.BLUE}
@@ -43,7 +44,8 @@ func build(st: Dictionary, k: float) -> void:
 	var ps: Array = st.players.duplicate()
 	ps.sort_custom(func(a, b): return a.slot < b.slot)
 	var team := bool(st.get("teamMode", false))
-	var kk := JSON.stringify(ps.map(func(p): return [p.id, p.get("spectator"), p.get("nick"), p.get("team"), p.get("color"), p.get("away")])) + "|%s|%.3f" % [team, k]
+	var locked := Lobby.cover_left(st) >= 0 # 서버가 아직 우승 표지: 팀·관전·봇 내보내기를 안 받음
+	var kk := JSON.stringify(ps.map(func(p): return [p.id, p.get("spectator"), p.get("nick"), p.get("team"), p.get("color"), p.get("away")])) + "|%s|%.3f|%s" % [team, k, locked]
 	if kk == key:
 		return
 	key = kk
@@ -52,12 +54,15 @@ func build(st: Dictionary, k: float) -> void:
 	title.text = "모인 사람 %d/%d" % [ps.size(), int(C.MAX_PLAYERS)]
 	title.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
 	shuffle.visible = team
+	shuffle.disabled = locked
 	shuffle.add_theme_font_size_override("font_size", fs)
 	for c in grid.get_children():
 		c.free() # 바로 지움 (queue_free 면 한 프레임 동안 옛 칸까지 재서 판이 넓어짐)
 	grid.columns = 5 if team else 4
-	var btn := func(t: String, cb: Callable, kind := "ghost") -> Button:
-		return S.pad(S.button(t, cb, kind, fs), 8 * k, 2)
+	var btn := func(t: String, cb: Callable, kind := "ghost", off := locked) -> Button:
+		var b: Button = S.pad(S.button(t, cb, kind, fs), 8 * k, 2)
+		b.disabled = off
+		return b
 	for p in ps:
 		var chip := Panel.new()
 		chip.custom_minimum_size = Vector2(20, 24) * k
@@ -75,12 +80,12 @@ func build(st: Dictionary, k: float) -> void:
 		if team:
 			var t := str(p.get("team", "red"))
 			var tb: Button = btn.call(TEAM_KO.get(t, t), func(): Store.send_room({"type": "setTeam", "target": id, "team": "blue" if t == "red" else "red"}))
-			tb.add_theme_color_override("font_color", TEAM_COL.get(t, P.INK))
+			tb.add_theme_color_override("font_color", TEAM_COL.get(t, P.INK) if not locked else P.INK_SOFT)
 			grid.add_child(tb)
 		var spec_on: bool = p.get("spectator", false)
 		if p.get("isBot", false) and not spec_on: # 봇은 관전할 일이 없음 (내보내기만)
 			grid.add_child(Control.new())
 		else:
 			grid.add_child(btn.call("참가로" if spec_on else "관전으로", func(): Store.send_room({"type": "spectate", "target": id, "on": not spec_on})))
-		grid.add_child(btn.call("내보내기", func(): Store.send_room({"type": "kick", "target": id}), "leave") if p.id != Store.my_id else Control.new())
+		grid.add_child(btn.call("내보내기", func(): Store.send_room({"type": "kick", "target": id}), "leave", locked and p.get("isBot", false)) if p.id != Store.my_id else Control.new())
 	reset_size() # 판 폭 = 내용 (줄어들 때도)

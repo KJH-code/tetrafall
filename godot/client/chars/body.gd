@@ -2695,24 +2695,36 @@ func _cast_key() -> float:
 	return CK.RAG_GROUND_SNAP if cfly != null and cfly.mode != "fly" else 1.0
 
 
-# 카드 (스냅샷 모양 그대로 [[id, 단, 남은 횟수], …]). 같으면 아무것도 안 함. 몸 변화는 배율, 소품은 조각을 뼈에 달아 한 메시로 묶음
+# 카드 (스냅샷 모양 그대로 [[id, 단, 남은 횟수], …]). 같으면 아무것도 안 함. 몸 변화는 배율, 소품은 조각을 뼈에 달아 한 메시로 묶음.
+# 남은 횟수만 바뀌면 (맞는 순간·떨어지는 순간) 새로 안 짓고 보이는 조각만 바꿈
 func set_cards(cards: Array) -> void:
 	if not cast or cards == ccards:
 		return
 	ccards = cards.duplicate(true)
 	clv = Props.levels(cards)
+	var key := ""
+	for id in clv:
+		key += "%s%d%s " % [id, clv[id][0], clv[id][1] >= 0]
+	if key == ccard_key:
+		_card_show()
+		return
+	ccard_key = key
 	cshape = Props.shape(clv)
 	chand = [cshape.fist, 1.0]
 	cshield = cshape.shield
 	_card_build()
 
 
-# 허리에 달린 풍선 수 (스냅샷 bal)
+# 허리에 달린 풍선 수 (스냅샷 bal): 세 개를 미리 만들어 두고 (첫 pose) 보이는 것만 바꿈
 func set_balloons(n: int) -> void:
-	if not cast or n == cbal:
+	if not cast:
+		return
+	if cbals.is_empty():
+		_balloon_build()
+	if n == cbal:
 		return
 	cbal = n
-	_card_build()
+	_balloon_show()
 
 
 # 바꿔치기 가면의 색 (나를 때린 사람)
@@ -2725,43 +2737,105 @@ func card_mask(c: Color) -> void:
 
 
 func _card_build() -> void:
-	for n in cprops:
+	for n in cparts:
 		n.node.free()
-	cprops.clear()
+	cparts.clear()
 	if cprop_batch != null:
 		drawn = drawn.filter(func(dr): return dr.mi != cprop_batch.mi)
 		cprop_batch.free()
 		cprop_batch = null
-	var list: Array = Props.parts(char_id, clv) + Props.balloons(cbal)
-	if list.is_empty():
-		return
-	var mat := cast_material(cmask)
-	var ms := []
+	var list: Array = Props.parts(char_id, clv)
+	if not list.is_empty():
+		var mat := cast_material(cmask)
+		cparts = _hang(list, mat)
+		if batch != null: # 안 묶는 몸 (1인칭) 은 조각 그대로
+			cprop_batch = _prop_batch("G3Props", "", mat, cparts)
+			drawn.append(_prop_dr(cprop_batch))
+			if _sil:
+				silhouette(true)
+	_card_show()
+
+
+# 조각을 뼈에 닮: list = card_props.gd 의 [{at, kit 또는 mesh, tag, p, left}]
+func _hang(list: Array, mat: Material) -> Array:
+	var o := []
 	for e in list:
 		var mi := MeshInstance3D.new()
-		mi.mesh = e.kit.mesh()
+		mi.mesh = e.mesh if e.has("mesh") else e.kit.mesh()
 		mi.material_override = mat
 		mi.set_meta("tf_cast", true)
 		mi.set_meta("tf_prop", true)
 		mi.position = e.p
 		(_n(refs.card[e.at]) as Node3D).add_child(mi)
-		cprops.append({"node": mi, "tag": e.tag, "at": e.p})
-		ms.append(mi)
-	if batch == null: # 안 묶는 몸 (1인칭) 은 조각 그대로
-		return
-	cprop_batch = G3.BATCH.new()
-	cprop_batch.name = "G3Props"
-	frame.add_child(cprop_batch)
-	cprop_batch.build(frame, mat, ms)
+		o.append({"node": mi, "tag": e.tag, "at": e.p, "left": e.left})
+	return o
+
+
+func _prop_batch(title: String, key: String, mat: Material, list: Array):
+	var o = G3.BATCH.new()
+	o.name = title
+	o.cache_key = key
+	frame.add_child(o)
+	o.build(frame, mat, list.map(func(e): return e.node))
+	return o
+
+
+func _prop_dr(b) -> Dictionary:
 	var dr: Dictionary = (drawn[0] as Dictionary).duplicate() if not drawn.is_empty() else {}
-	dr.mi = cprop_batch.mi
-	dr.mat = cprop_batch.mi.material_override
+	dr.mi = b.mi
+	dr.mat = b.mi.material_override
 	dr.solid = dr.mat
 	dr.erase("alpha")
 	dr.prop = true
-	drawn.append(dr)
-	if _sil:
-		silhouette(true)
+	return dr
+
+
+# 남은 횟수에 맞는 조각만 보임. cprops = 지금 보이는 소품 (카드 + 풍선)
+func _card_show() -> void:
+	cprops = []
+	for e in cparts:
+		var l: Array = e.left
+		var on: bool = l.is_empty() or clv[e.tag][1] >= l[0] and clv[e.tag][1] <= l[1]
+		(e.node as Node3D).visible = on
+		if on:
+			cprops.append(e)
+	if cprop_batch != null:
+		cprop_batch.sync()
+	cprops += cbals.slice(0, cbal)
+
+
+# 풍선 셋: 메시는 모든 몸이 나눠 쓰고 (색이 정점에 있음) 몸마다 노드·뼈·재질만. 숨겨 둠
+static var _balloon_meshes := []
+
+func _balloon_build() -> void:
+	if _balloon_meshes.is_empty():
+		_balloon_meshes = Props.balloons(BALLOONS).map(func(e): return {"at": e.at, "mesh": e.kit.mesh(), "tag": e.tag, "p": e.p, "left": []})
+	var mat := cast_material(cmask)
+	cbals = _hang(_balloon_meshes, mat)
+	if batch != null:
+		cbal_batch = _prop_batch("G3Balloons", "cast/balloons", mat, cbals)
+		cbal_batch.ready.connect(func(): cbal_batch.set_process(cbal > 0), CONNECT_ONE_SHOT) # _process 가 있으면 고도가 ready 때 켬
+		cbal_batch.mi.visible = false
+		cbal_dr = _prop_dr(cbal_batch)
+	_balloon_show()
+
+
+func _balloon_show() -> void:
+	for i in cbals.size():
+		cbals[i].node.visible = i < cbal
+	if cbal_batch != null:
+		var on := cbal > 0
+		cbal_batch.sync()
+		cbal_batch.set_process(on)
+		if on != cbal_batch.mi.visible:
+			cbal_batch.mi.visible = on
+			if on:
+				drawn.append(cbal_dr)
+				if _sil:
+					silhouette(true)
+			else:
+				drawn = drawn.filter(func(dr): return dr.mi != cbal_batch.mi)
+	_card_show()
 
 
 # 소품 흔들림: 추·냄비·풍선은 몸이 움직인 만큼 늦게 따라오고, 용수철은 디디면 납작
@@ -2788,14 +2862,10 @@ func _card_motion(dt: float) -> void:
 
 # 풍선은 몸이 어떻게 돌아도 위로: 관절을 다 놓은 뒤에 (앞에서 하면 구르는 몸보다 한 프레임 늦어 발밑에 매달림)
 func _balloons_up() -> void:
-	if cbal == 0:
-		return
 	var sw: float = clampf(cwob.v * 0.05, -0.6, 0.6)
-	for e in cprops:
-		if str(e.tag).begins_with("bal"):
-			var n: Node3D = e.node
-			var i := int(e.tag.right(1))
-			n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), clampf(-BALLOON_TRAIL[0] * cwob.x + sw * 0.25, -BALLOON_TRAIL[1], BALLOON_TRAIL[1]) + 0.1 * sin(ct * 1.3 + i), 0)) # 몸이 엎어져도 풍선은 위로
+	for i in mini(cbal, cbals.size()):
+		var n: Node3D = cbals[i].node
+		n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), clampf(-BALLOON_TRAIL[0] * cwob.x + sw * 0.25, -BALLOON_TRAIL[1], BALLOON_TRAIL[1]) + 0.1 * sin(ct * 1.3 + i), 0)) # 몸이 엎어져도 풍선은 위로
 
 
 # 부모 노드가 기운 만큼 되돌리는 회전 (몸 앞·위 기준). 트리 밖에서도 되게 손으로 올라감
@@ -3144,8 +3214,14 @@ var clv := {} # 카드 id → [단, 남은 횟수]
 var cshape := {"fist": 1.0, "shield": 1.0, "body": 1.0, "head": 1.0, "lift": 0.0}
 var cbal := 0
 var cmask := Color("35b3dc") # 바꿔치기 가면 색 (나를 때린 사람)
-var cprops := [] # [{node, tag, at}]
+const BALLOONS := 3 # 몸에 보이는 풍선은 셋까지 (card_props.gd balloons 의 자리 수)
+var ccard_key := "" # 지금 지어 둔 소품 (카드·단)
+var cprops := [] # 지금 보이는 소품 [{node, tag, at, left}]
+var cparts := [] # 지어 둔 카드 소품 (남은 횟수에 따라 숨은 것도)
 var cprop_batch = null
+var cbals := [] # 풍선 셋 (숨은 것도)
+var cbal_batch = null
+var cbal_dr := {} # 풍선이 보일 때만 drawn 에 넣는 칸
 var cwob := {"x": 0.0, "v": 0.0}
 var cspring := [1.0, 1.0] # 용수철이 눌린 정도 [오른발, 왼발]
 var chand := [1.0, 1.0] # 카드가 바꾼 손 크기 [오른손, 왼손] (왕주먹)

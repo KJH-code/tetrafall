@@ -24,6 +24,7 @@ const FEED := {"top": 54.0, "right": 14.0, "max": 3, "gap": 7.0, "fs": 17.0, "sw
 const COUNT := {"y": 0.27, "fs": 150.0, "go_fs": 120.0, "go_s": 0.7, "pop": 1.5} # 카운트다운·시작 글자
 const COMBO := {"x": 0.83, "y": 0.36, "fs": 52.0, "min": 3} # 이어 때린 수: 화면 오른쪽 (가운데 60% 밖), 3타부터
 const NOTE_UP := 34.0 # '클릭하면 계속' 이 사람 칸 위로 뜬 만큼 (딱지 위)
+const GHOST_CD_MS := 3500.0 # 유령 투하 쿨 (서버 ConfigComic.cs COMIC_GHOST_CD_MS 와 같음)
 const RING := {"r": 25.0, "w": 5.0, "ink": 10.0, "dot": 3.0, "dot_ink": 5.0} # 조준점과 대시 쿨
 
 # ---------- 카드 ----------
