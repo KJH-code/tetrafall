@@ -13,6 +13,7 @@ const C := preload("res://core/config.gd")
 const RM := preload("res://chars/ragdoll_math.gd")
 const Co := preload("res://core/coords.gd")
 const K := preload("res://chars/chars_config.gd")
+const CK := preload("res://chars/cast_config.gd")
 const Motion_ := preload("res://chars/ext_motion.gd") # W44 가상 시계 (재연에서 래그돌 재우기가 같은 시뮬 시간에)
 
 const GROUND := 1
@@ -222,6 +223,9 @@ func capture(b, st: Dictionary, hit, dt: float) -> void:
 	if rag == null:
 		return
 	var m := RM.motor(st)
+	var key = st.get("key") # B1 새 몸: 열쇠 자세를 따르는 정도 (1 = 물리 쉼, 그보다 작으면 땅에 떨어진 몸이 출렁)
+	if key != null:
+		m = {"motor": C.RAGDOLL_MOTOR_ATTACK if float(key) >= 1.0 else CK.RAG_GROUND_MOTOR, "snap": float(key)}
 	var now := Motion_.now_s() * 1000.0
 	var new_hit: bool = hit != null and hit.id != rag.hit_id
 	var wake: bool = m.motor < K.RAGDOLL_WAKE_BELOW or new_hit
