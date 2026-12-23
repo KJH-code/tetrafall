@@ -119,7 +119,7 @@ func test_cam_third_beside_walls() -> void:
 	rig.free()
 
 
-# 평지에 서 있는 나를 평소 각도로 볼 때: 내 키가 화면의 24~30%, 지평선은 화면 위쪽, 발은 화면 안. 시점은 마우스에 안 늦음
+# 평지에 서 있는 나를 평소 각도로 볼 때: 내 키가 화면의 22~30% (V1: 카메라를 옆·위로 옮기며 아래 값 24 → 22), 지평선은 화면 위쪽, 발은 화면 안. 시점은 마우스에 안 늦음
 func test_cam_third_framing() -> void:
 	var rig = CamRig.new()
 	root().add_child(rig)
@@ -140,7 +140,7 @@ func test_cam_third_framing() -> void:
 	var tall: float = at.call(0.0) - at.call(C.PLAYER_HEIGHT)
 	var horizon := 0.5 - 0.5 * tan(-pitch) / half
 	print("   [카메라] 내 키 화면의 %.1f%% · 머리 %.2f · 발 %.2f · 지평선 %.2f" % [tall * 100.0, at.call(C.PLAYER_HEIGHT), at.call(0.0), horizon])
-	check(tall >= 0.24 and tall <= 0.30, "내 키 %.3f" % tall)
+	check(tall >= 0.22 and tall <= 0.30, "내 키 %.3f" % tall)
 	check(at.call(0.0) < 0.95 and at.call(C.PLAYER_HEIGHT) > 0.2, "몸이 화면 안")
 	check(horizon > 0.2 and horizon < 0.5, "지평선 %.2f" % horizon)
 	# 휙 돌려도 (초당 20라디안) 그 프레임에 자리·방향이 다 옴

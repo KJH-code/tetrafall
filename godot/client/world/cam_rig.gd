@@ -361,7 +361,9 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	var wall := Cam.ray(head, right, float(T.side) + float(T.side_margin[0]), block)
 	var side := clampf(wall - float(T.side_margin[0]), 0.0, float(T.side))
 	for a in T.side_diag: # 오른쪽 뒤 모퉁이: 피벗이 그 바로 앞으로 비키면 카메라가 한꺼번에 당겨지므로 덜 비킴
-		side = minf(side, maxf(0.0, Cam.ray(head, right * cos(a) + Cam.orbit_dir(yaw, 0.0) * sin(a), float(T.side_far), block) * cos(a) - float(T.side_margin[0])))
+		var hit := Cam.ray(head, right * cos(a) + Cam.orbit_dir(yaw, 0.0) * sin(a), float(T.side_far), block)
+		if hit < float(T.side_far):
+			side = minf(side, maxf(0.0, hit * cos(a) - float(T.side_margin[0])))
 	if tp_side == null:
 		tp_side = side
 	elif side < tp_side:
@@ -390,7 +392,7 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 		e = Cam.slip(tp_eye, e, dt, swing * float(T.dist), block)
 	tp_eye = e
 	eye = {"x": e.x, "y": e.y, "z": e.z}
-	var vp := maxf(-PI / 2 + 0.05, pitch - float(T.look))
+	var vp := Cam.view_pitch(pitch, tp_up)
 	look.merge({"x": e.x + cos(vp) * cos(yaw), "y": e.y + cos(vp) * sin(yaw), "z": e.z + sin(vp)}, true)
 
 

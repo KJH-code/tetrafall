@@ -38,7 +38,7 @@ static func overview_scale(side: float, base: float) -> float:
 # ---------- 3인칭 카메라 (인쇄 만화 판, 고도 판 전용 수치 — C.TP_* 는 JS 에서 만든 옛 값이라 안 씀) ----------
 # 바라보는 쪽은 마우스 그대로 (늦추지 않음). 부드럽게 하는 것은 자리와 거리뿐
 const TP := {
-	"dist": 4.8, # 피벗에서 카메라까지 (칸)
+	"dist": 4.95, # 피벗에서 카메라까지 (칸)
 	"side": 0.8, # 피벗을 오른쪽으로 (내 몸이 바로 앞 상대를 안 가리게)
 	"up": 1.6, # 피벗 높이 (발에서)
 	"tilt": 0.38, # 카메라가 마우스보다 이만큼 더 위에서 돎 (라디안)
@@ -72,6 +72,7 @@ const TP := {
 	"rate_ms": 25.0, # 몸·시점 빠르기를 고르게 재는 시간 상수
 	# 등 뒤가 막히면 (2칸 높이 벽 등) 피벗을 머리 위로 올려 넘겨다봄 — 머리 속으로 들어가지 않게
 	"raise": 0.85, # 올리는 높이 (칸)
+	"raise_look": 0.17, # 다 올랐을 때 화면이 이만큼 (라디안) 더 아래를 봄 — 내 몸이 화면 밑 (HUD 뒤) 으로 안 빠지게
 	"raise_at": 0.62, # 원하는 거리가 dist × 이것보다 짧아지면
 	"raise_gain": 0.8, # 올려서 이만큼 (칸) 은 멀어질 때만
 	"raise_in": 5.0, # 올리는 빠르기 (칸/초)
@@ -123,6 +124,11 @@ static func orbit_dir(yaw: float, pitch: float) -> Vector3:
 # 피벗을 도는 각: 마우스보다 tilt 만큼 더 위에서 (내려다볼수록 덜)
 static func orbit_pitch(pitch: float, cfg: Dictionary = TP) -> float:
 	return maxf(-PI / 2 + 0.05, pitch - lerpf(float(cfg.tilt), float(cfg.tilt_down[0]), clampf(-pitch / float(cfg.tilt_down[1]), 0.0, 1.0)))
+
+
+# 화면이 보는 각: 마우스보다 look 만큼 아래, 피벗이 올라갔으면 (up 칸) 그만큼 더
+static func view_pitch(pitch: float, up: float, cfg: Dictionary = TP) -> float:
+	return maxf(-PI / 2 + 0.05, pitch - float(cfg.look) - float(cfg.raise_look) * up / float(cfg.raise))
 
 
 # 굵은 길: 카메라 자리의 네 모서리 (r) 로 가는 선 + 가운데 선. 막히면 margin 앞. floor_z 아래로는 안 내려감

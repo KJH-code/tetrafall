@@ -152,6 +152,23 @@ func test_third_person_shows_the_foe() -> void:
 	rig.free()
 
 
+# 쌓인 블록 (3칸 높이) 을 등져 카메라가 올라가도 내 머리·가슴은 화면 아래 칸 (HUD) 위에 있음
+func test_third_person_back_to_wall() -> void:
+	var rig = CamRig.new()
+	for gap in [0.6, 1.5, 2.5]:
+		var wall := func(x: float, _y: float, z: float) -> bool: return z < 0.0 or (x < 7.0 and z < 3.0)
+		var look := {}
+		rig.third_reset()
+		for i in 90:
+			look = {}
+			rig.third_person(1.0 / 60.0, Vector3(7.0 + gap, 7.5, 0.0), 0.0, 0.0, wall, look)
+		var a := _box(rig, look, Vector3(7.0 + gap, 7.5, 0.0), Vector3(1, 0, 0))
+		print("   [카메라] 벽까지 %.1f칸: 카메라 %.1f칸 · 머리 %.2f" % [gap, rig.tp_dist, a.position.y])
+		check(a.position.y < 0.7, "벽까지 %.1f칸 (카메라 %.1f칸): 머리 %.2f" % [gap, rig.tp_dist, a.position.y])
+	rig.cam.free()
+	rig.free()
+
+
 # 몸 (폭 PLAYER_HALF × 2, 키 PLAYER_HEIGHT) 이 화면에서 차지하는 네모 (화면 높이 = 1)
 static func _box(rig, look: Dictionary, at: Vector3, f: Vector3) -> Rect2:
 	var e := Vector3(rig.eye.x, rig.eye.y, rig.eye.z)

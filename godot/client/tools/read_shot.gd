@@ -277,7 +277,7 @@ static func short_of(r: Dictionary) -> Array:
 	var R: Dictionary = PR.READ
 	var out := []
 	if r.edge < float(R.min_edge):
-		out.append("사람 둘레와 배경의 밝기 차 %.2f < %.2f" % [r.edge, R.min_edge])
+		out.append("사람 둘레와 배경의 명암 차 %.2f < %.2f" % [r.edge, R.min_edge])
 	if r.hue < float(R.min_hue):
 		out.append("몸 색과 배경의 색 차 %.2f < %.2f" % [r.hue, R.min_hue])
 	if r.city.mid > r.thing.mid * float(R.max_city):
@@ -321,7 +321,7 @@ func _do_read() -> void:
 			var row := {"n": n, "dir": dir, "edge": worst.edge, "edge_city": worst.city, "hue": worst.hue, "city": city, "thing": thing,
 				"cover": 1.0 - float(count(k, 2)) / maxf(1.0, count(alone, 2)), "tall": float(low_y - top) / img.get_height(), "people": ps.size()}
 			rows.append(row)
-			print("읽힘 %d명 %-5s 둘레 차 %.2f (도시 앞 %.2f) · 몸색 차 %.2f · 도시 점 %.3f/%.3f 밝기 %.2f · 물건 점 %.3f/%.3f 밝기 %.2f · 앞 사람 가림 %d%% · 내 키 %d%%" % [n, dir, row.edge, row.edge_city, row.hue,
+			print("판 사진 %d명 %-5s 둘레 차 %.2f (도시 앞 %.2f) · 몸색 차 %.2f · 도시 점 %.3f/%.3f 명암 %.2f · 물건 점 %.3f/%.3f 명암 %.2f · 앞 사람 가림 %d%% · 내 키 %d%%" % [n, dir, row.edge, row.edge_city, row.hue,
 				city.mid, city.top, city.lum, thing.mid, thing.top, thing.lum, row.cover * 100, row.tall * 100])
 			for e in short_of(row):
 				print("   못 미침: %s" % e)
@@ -367,4 +367,4 @@ func _do_perf() -> void:
 		last = now
 	cpu = _cpu() - cpu
 	t.sort()
-	print("읽힘 프레임 중앙값 %.1f ms · CPU %.1f ms (%s)" % [t[t.size() / 2], cpu * 10.0 / PERF_FRAMES, _info()])
+	print("판 사진 프레임 중앙값 %.1f ms · CPU %.1f ms (%s)" % [t[t.size() / 2], cpu * 10.0 / PERF_FRAMES, _info()])
