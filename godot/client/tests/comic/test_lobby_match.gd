@@ -84,6 +84,25 @@ func test_lobby_is_locked_while_cover_runs() -> void:
 	_clean()
 
 
+# 작은 창에서도 상황 글이 제 칸 안 (두 줄로 접혀도 칸이 화면 밖으로 안 늘어남)
+func test_status_note_stays_in_its_cell() -> void:
+	for vp in [Vector2(960, 540), Vector2(1280, 720)]:
+		var l = Lobby.new()
+		l._ready()
+		l.layout(vp)
+		var st := _st("over", "cover", 9000.0)
+		_put(st)
+		l.refresh(st)
+		var cell: Vector2 = P.LOBBY_NOTE.size * l.k
+		var pad: StyleBox = l.note_box.get_theme_stylebox("panel")
+		var inner := cell - pad.get_minimum_size()
+		var need: Vector2 = l.status.get_theme_font("font").get_multiline_string_size(l.status.text, HORIZONTAL_ALIGNMENT_LEFT, inner.x, l.status.get_theme_font_size("font_size"))
+		check(need.y <= inner.y, "%s: 글 %s 이 칸 %s 를 넘음" % [vp, need, inner])
+		check(l.status.clip_text and l.status.size_flags_vertical & Control.SIZE_FILL != 0, "글이 칸을 못 늘리고, 칸 높이를 다 씀 (아니면 줄이 안 보임)")
+		l.free()
+	_clean()
+
+
 func test_host_can_kick_people_during_the_match() -> void:
 	check(Settings.kick_targets(_st("playing"), 1, false).map(func(p): return p.id) == [2], "사람만 (나·봇 빼고)")
 	check(Settings.kick_targets(_st("over", "pick"), 1, false).size() == 1, "카드 고르는 동안에도")

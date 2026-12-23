@@ -154,6 +154,8 @@ func _ready() -> void:
 	note_box = _panel("note", 21, P.SMALL, 12, 6)
 	status = S.title("", P.FS_M)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.clip_text = true # 줄바꿈 글의 최소 높이가 칸을 화면 밖까지 늘리지 않게 (작은 창에서 '곧 바꿀 수 있음')
+	status.size_flags_vertical = Control.SIZE_FILL
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note_box.add_child(status)
 	add_child(note_box)

@@ -198,8 +198,11 @@ func _show(screen: String) -> void:
 	results.visible = screen == "results"
 	if band_holder != null and screen in ["between", "cover"]: # 쪽이 덮음 — 점수 칸은 치움
 		band_holder.visible = false
-	if screen != "cover" and cover_page != null and not cover_page.closed:
-		cover_page.leave()
+	if screen != "cover" and cover_page != null:
+		if cover_page.closed: # '대기실로' 를 눌러 먼저 감: 표지만 치우고, 서버의 표지가 끝날 때까지 누른 것은 기억
+			cover_page.visible = false
+		else:
+			cover_page.leave()
 	if screen == "menu":
 		hud.score_panel.visible = false
 

@@ -131,3 +131,37 @@ func test_cover_winner_stays_big() -> void:
 		var body: float = Props.shape(Props.levels([["bean", lv, -1]])).body
 		var s: float = Cover.body_cam([["bean", lv, -1]])[1]
 		check(s < 0.9 and s > body, "콩알 %d단: %s 배로 당김 (몸은 %s)" % [lv, s, body])
+
+
+# 우승 표지에서 '대기실로': 서버가 아직 표지여도 표지는 치워지고 대기실이 보임. 서버의 표지가 끝나면 누른 것도 잊음
+func test_leaving_the_cover_shows_the_lobby() -> void:
+	var keep := [Store.my_id, Store.room, Store.state, View.victory_stage]
+	var ui = load("res://ui/ui.gd").new()
+	var parts := ["menu", "lobby", "host_players", "results", "hud", "hud_extra"]
+	for k in parts:
+		ui.set(k, PanelContainer.new() if k in ["lobby", "host_players", "results"] else Control.new())
+	ui.hud.free()
+	ui.hud = preload("res://ui/hud.gd").new()
+	ui.hud._ready()
+	ui.cover_page = preload("res://ui/cover_page.gd").new()
+	Store.my_id = 1
+	Store.room = {"code": "ABCD"}
+	Store.state = {"phase": "over", "comic": true, "match": {"stage": "cover", "winner": 1}, "players": [], "round": {"n": 5}}
+	View.victory_stage = "lobby"
+	check(ui._screen_now() == "cover", "표지: %s" % ui._screen_now())
+	ui._show("cover")
+	ui.cover_page.on = true
+	ui.cover_page.visible = true
+	ui.cover_page.closed = true # '대기실로'
+	check(ui._screen_now() == "lobby", "누르면 대기실")
+	ui._show("lobby")
+	check(ui.lobby.visible and not ui.cover_page.visible, "표지가 대기실을 안 가림")
+	check(ui.cover_page.closed and ui._screen_now() == "lobby", "서버가 아직 표지여도 되돌아가지 않음")
+	ui.cover_page.free()
+	for k in parts:
+		ui.get(k).free()
+	ui.free()
+	Store.my_id = keep[0]
+	Store.room = keep[1]
+	Store.state = keep[2]
+	View.victory_stage = keep[3]
