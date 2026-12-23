@@ -284,6 +284,8 @@ static func short_of(r: Dictionary) -> Array:
 		out.append("도시 점 대비 %.3f > 물건 %.3f × %.2f" % [r.city.mid, r.thing.mid, R.max_city])
 	if r.cover > 0.5:
 		out.append("앞 사람을 %d%% 가림" % (r.cover * 100))
+	if r.tall < float(R.tall[0]) or r.tall > float(R.tall[1]):
+		out.append("내 키 화면의 %.1f%% (기준 %d~%d%%)" % [r.tall * 100, roundi(R.tall[0] * 100), roundi(R.tall[1] * 100)])
 	return out
 
 
@@ -321,7 +323,7 @@ func _do_read() -> void:
 			var row := {"n": n, "dir": dir, "edge": worst.edge, "edge_city": worst.city, "hue": worst.hue, "city": city, "thing": thing,
 				"cover": 1.0 - float(count(k, 2)) / maxf(1.0, count(alone, 2)), "tall": float(low_y - top) / img.get_height(), "people": ps.size()}
 			rows.append(row)
-			print("판 사진 %d명 %-5s 둘레 차 %.2f (도시 앞 %.2f) · 몸색 차 %.2f · 도시 점 %.3f/%.3f 명암 %.2f · 물건 점 %.3f/%.3f 명암 %.2f · 앞 사람 가림 %d%% · 내 키 %d%%" % [n, dir, row.edge, row.edge_city, row.hue,
+			print("판 사진 %d명 %-5s 둘레 차 %.2f (도시 앞 %.2f) · 몸색 차 %.2f · 도시 점 %.3f/%.3f 명암 %.2f · 물건 점 %.3f/%.3f 명암 %.2f · 앞 사람 가림 %d%% · 내 키 %.1f%%" % [n, dir, row.edge, row.edge_city, row.hue,
 				city.mid, city.top, city.lum, thing.mid, thing.top, thing.lum, row.cover * 100, row.tall * 100])
 			for e in short_of(row):
 				print("   못 미침: %s" % e)

@@ -205,5 +205,5 @@ func test_read_shot_measures() -> void:
 	check(p.keys() == [2] and absf(p[2].edge - (luma(PR.PAPER) - luma(Color("5a4a9a")))) < 0.02 and absf(p[2].city - p[2].edge) < 0.02, "둘레 차 %s" % [p])
 	check(absf(p[2].hue - rgb(PR.RED).distance_to(rgb(Color("5a4a9a")))) < 0.02, "몸색 차 %s" % [p])
 	check(RS.dots(img, k, 20).mid < 0.01 and RS.dots(img, k, 21).mid > 0.45, "점 대비: 평평한 곳 0 · 점 찍힌 곳 0.5")
-	var good := {"edge": 0.4, "hue": 0.5, "city": {"mid": 0.02}, "thing": {"mid": 0.1}, "cover": 0.4}
-	check(RS.short_of(good) == [] and RS.short_of(good.merged({"edge": 0.1}, true)).size() == 1 and RS.short_of(good.merged({"city": {"mid": 0.06}}, true)).size() == 1, "기준에 못 미치면 알림")
+	var good := {"edge": 0.4, "hue": 0.5, "city": {"mid": 0.02}, "thing": {"mid": 0.1}, "cover": 0.4, "tall": 0.29}
+	check(RS.short_of(good) == [] and RS.short_of(good.merged({"edge": 0.1}, true)).size() == 1 and RS.short_of(good.merged({"city": {"mid": 0.06}}, true)).size() == 1 and RS.short_of(good.merged({"tall": 0.304}, true)).size() == 1 and RS.short_of(good.merged({"tall": 0.21}, true)).size() == 1, "기준에 못 미치면 알림")
