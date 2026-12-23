@@ -11,6 +11,7 @@ signal covered
 var plan = null
 var t0 := 0.0
 var fired := false
+var waited := 0.0 # 다 덮은 채 판을 기다린 ms (R2)
 var hold_at := -1.0 # 확인용 (자동 조종 --ui-open wipe): 이 시각 (ms) 에 멈춰 둠
 
 
@@ -26,6 +27,8 @@ func play(kind, reduced: bool) -> bool:
 		return false
 	t0 = Time.get_ticks_msec()
 	fired = false
+	waited = 0.0
+	View.covering = true
 	visible = true
 	queue_redraw()
 	return true
@@ -39,16 +42,22 @@ func busy() -> bool:
 	return plan != null
 
 
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
 	if plan == null:
 		return
 	var t := _t()
 	if not fired and t >= plan.coverMs:
 		fired = true
+		View.covering = false
 		covered.emit()
+	elif fired and View.opening and waited < P.WIPE_WAIT_MS: # 판이 아직 지어지는 중: 덮은 채 기다림
+		waited += d * 1000.0
+		t0 += t - plan.coverMs
+		t = plan.coverMs
 	if t >= plan.ms:
 		plan = null
 		visible = false
+		View.covering = false
 		return
 	queue_redraw()
 

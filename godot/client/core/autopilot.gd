@@ -18,6 +18,7 @@
 #   --act-freeze "<동작>/<단계>/<u>;…" (판 중 내 몸 동작을 그 단계에 차례로 --freeze-ms (기본 1500) 씩 멈춰 두고 끝에 --act-shots 폴더에 freeze_<번호>.png — JS 와 같은 순간 대조) ·
 #   --shot-round <N> (N판째 시작 뒤 --shot-after 초에 찍음) · --char2 <id> --char2-at <초> (연습: 판 중 캐릭터 바꾸기) · --tut-skip <초> (튜토리얼: 한 단계에 이만큼 머물면 넘기기 → 끝까지)
 # 돌발 이벤트: --events [on] (방장이 대기실 옵션 '돌발 이벤트' 를 켬 — 블록 폭우·돌풍·보급·저중력·빙판)
+# 들어가기 (R2): --lobby-frames (대기실 프레임 간격 한 줄) · --enter-shots <폴더> (대기실을 떠난 뒤 4.5초를 프레임마다 저장) · --mat-first (판에서 처음 그려진 재질)
 # 필드 아이템: --items [on] (방장이 대기실 옵션 '필드 아이템' 을 켬 — 판마다 아이템 6종이 필드에 나옴)
 # 죽은 방 탈출 (tools/e2e_net.sh): 방 밖으로 나가지면 '방 밖: 이유' 로그, --expect-left 면 이유 있는 left_room 을 받아야 성공. 접속 상태 글이 바뀌면 '접속: …' 로그
 # 화면 범인 찾기: --hide ui|world|audio (그 묶음을 숨기고 찍음) · --dump (찍을 때 보이는 Control·CanvasItem·3D 노드를 화면 사각형과 함께 출력)
@@ -72,6 +73,11 @@ func _ready() -> void:
 		var mfn: Node = load("res://core/mat_first.gd").new()
 		mfn.name = "MatFirst"
 		get_tree().root.add_child.call_deferred(mfn)
+	if args.has("lobby-frames") or args.has("enter-shots"): # 대기실 프레임 간격 · 들어가는 순간을 프레임마다 저장 — core/enter_probe.gd
+		var ep: Node = load("res://core/enter_probe.gd").new()
+		ep.frames_on = args.has("lobby-frames")
+		ep.dir = str(args.get("enter-shots", ""))
+		get_tree().root.add_child.call_deferred(ep)
 	role = str(args.get("auto", "host"))
 	shot_at = str(args.get("shot-at", "game"))
 	start_ms = Net.now_ms()
@@ -536,11 +542,11 @@ func _process(_d: float) -> void:
 		if args.has("mat-first"): # W42: 판에서 처음 그려진 재질 모양 (미리 그리기가 못 덮은 후보) — core/mat_first.gd
 			var mf: Node = get_tree().root.find_child("MatFirst", true, false)
 			if mf != null:
-				print("[재질 처음] 미리 본 것 %d · 판에서 처음 %d" % [mf.pre.size(), mf.game.size()])
+				print("[재질 처음] 미리 본 것 %d · 판에서 처음 %d · 미리 봤는데 판에서 안 쓴 것 %d" % [mf.pre.size(), mf.game.size(), mf.pre.keys().filter(func(k): return not mf.used.has(k)).size()])
 				for l in mf.report():
 					print(l)
 				for k in mf.pre:
-					print("[미리 본] %.1fs | %s" % [mf.pre[k], k])
+					print("[미리 본] %.1fs | %s%s" % [mf.pre[k], k, "" if mf.used.has(k) else " | 판에서 안 씀"])
 		if args.has("sched-log"): # W41: 미리 하기 예산기가 한 일
 			var PS = load("res://world/prewarm_sched.gd")
 			print("[미리하기] 조각 %d · 일한 프레임 %d · 한 프레임 최대 %.1fms · 남은 %d · 끝난 %s" % [PS.main.pieces_run, PS.main.frames_busy, PS.main.worst_frame_ms, PS.main.pending(), str(PS.main.finished.map(func(f): return "%s %d조각 %.0fms" % [f[0], f[1], f[2]]))])

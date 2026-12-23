@@ -12,6 +12,7 @@ const Kit := preload("res://ui/paper_kit.gd")
 const STAGE := "res://world/roof_stage.gd"
 const SKY_LAYER := -1 # 3D 바로 위, 화면 판 (ui 10) 아래
 const STEP_MAX := 0.1
+const HOLD_MAX_MS := 4000.0 # 판이 안 지어져도 (느린 기계·이상한 상태) 무대를 이만큼만 붙듦
 const THEME := "meadow" # 테마를 묻는 옛 곳 (소리 묶음 차례·미리 그리기) 에 줄 값
 
 var stage: Node3D = null
@@ -20,6 +21,7 @@ var screen := "" # 지금 켜 둔 화면 ("" 꺼짐 · "menu" · "lobby")
 var people_key := ""
 var prev_cam: Camera3D = null
 var headless := false
+var hold_ms := -1.0 # 판으로 넘어가려고 무대를 붙들기 시작한 뒤 지난 ms (−1 = 안 붙듦)
 
 
 func _init() -> void:
@@ -43,15 +45,40 @@ static func want(in_room: bool, phase: String, practice: bool) -> String:
 
 func _process(dt: float) -> void:
 	var w := "" if headless else want(Store.in_room(), Store.phase(), bool(Store.room.get("practice", false)) or bool(Store.room.get("tutorial", false)))
-	if w != screen:
+	if hold(w, dt * 1000.0):
+		pass
+	elif w != screen:
 		_drop()
 		if w != "":
 			_make(w)
 	if stage == null:
 		return
-	if screen == "lobby":
+	if screen == "lobby" and w == "lobby":
 		_people(Store.state.get("players", []))
 	stage.call("step", minf(dt, STEP_MAX))
+
+
+# 판으로 넘어갈 때 무대를 붙들어 둠 (R2): 판은 여러 프레임에 나눠 지어지고 그동안 카메라도 원점에 있어, 바로 치우면 빈 하늘·지붕 속 (까만 화면) 이 비침.
+# 판이 다 지어지고 (View.world_ready) 화면 전환이 다 덮은 뒤 (View.covering 이 꺼짐) 에 치움. 돌려줌: 아직 붙드는 중
+func hold(w: String, ms: float) -> bool:
+	if w != "" or screen == "" or stage == null:
+		_hold_end()
+		return false
+	if hold_ms < 0.0:
+		hold_ms = 0.0
+		View.world_ready = false
+		View.opening = true
+		return true
+	hold_ms += ms
+	if hold_ms < HOLD_MAX_MS and (not View.world_ready or View.covering):
+		return true
+	_hold_end()
+	return false
+
+
+func _hold_end() -> void:
+	hold_ms = -1.0
+	View.opening = false
 
 
 func _make(w: String) -> void:
@@ -80,6 +107,7 @@ func _drop() -> void:
 		return
 	screen = ""
 	people_key = ""
+	_hold_end()
 	if stage != null:
 		stage.queue_free()
 	if sky != null:

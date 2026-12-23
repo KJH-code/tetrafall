@@ -135,6 +135,7 @@ const SKY_LINE := Color("cdbfc9")
 # 화면 전환 (만화 칸 가르기): 칸 수·사선 기울기 (화면 높이 배)·칸 사이 흰 틈
 const WIPE := {"short": [3, [YELLOW, PAPER, ORANGE]], "big": [4, [RED, YELLOW, SKY, PAPER]]}
 const WIPE_SLANT := 0.22
+const WIPE_WAIT_MS := 2500.0 # 다 덮은 채 판이 지어지길 기다리는 상한
 const WIPE_GUTTER := 14.0
 const WIPE_INK := 8.0
 
