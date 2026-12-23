@@ -231,7 +231,7 @@ func _do_walk() -> void:
 		var mix := []
 		for k in 8:
 			var q := CM.base(ch).duplicate()
-			var e := {"ch": ch, "deg": 60.0, "expr": "idle", "air": k < 3 or k in [4, 5], "tag": ["오름", "꼭대기", "떨어짐", "착지", "공중제비", "공중 대시", "천천히", "옆걸음"][k]}
+			var e := {"ch": ch, "deg": 60.0, "expr": "idle", "air": k < 3 or k in [4, 5], "tag": ["오름", "정점", "떨어짐", "착지", "공중제비", "공중 대시", "천천히", "옆걸음"][k]}
 			match k:
 				0, 1, 2: CM.air(ch, q, [6.0, 0.0, -7.0][k], 0.1)
 				3: CM.mix(q, CM.wide(ch, "land", CM.LAND), CM.LAND_K[ch])

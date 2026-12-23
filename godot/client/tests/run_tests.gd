@@ -41,6 +41,10 @@ class ErrorLog extends Logger:
 		return out
 
 
+# B1: 옛 몸 (코드 조립·구운 몸·외부 모델) 의 속을 보는 파일 — 닌자·탱크도 옛 몸으로 만들어 봄. 나머지 파일은 새 몸 (chars/cast.gd), 새 몸 자체는 tests/comic/test_cast*.gd
+const OLD_BODY := ["test_chars", "test_baked", "test_baked_look", "test_external", "test_ext_clips", "test_dagger", "test_motion_qa", "test_outline", "test_shadow", "test_w34", "test_w39", "test_w42", "test_w43", "test_w46", "test_w49", "test_w52"]
+
+
 func _initialize() -> void:
 	Body.use_ext = false # 기본 켬이지만 예전 몸 (구운·코드 조립) 테스트는 끈 채로 — 외부 몸 테스트 (test_external·test_ext_clips) 는 스스로 켬
 	Body.use_look = false # c6-u1 화풍 맞추기도 끈 채로 (예전 구운 몸 테스트가 그대로 봄) — test_baked_look 은 스스로 켬
@@ -52,6 +56,8 @@ func _initialize() -> void:
 	for path in files():
 		if only != "" and not path.contains(only):
 			continue
+		Body.use_cast = not (path.get_file().get_basename() in OLD_BODY)
+		Body.use_glb = not Body.use_cast
 		log.take()
 		var script = load(path) if ResourceLoader.exists(path) else null
 		var load_errs := log.take()

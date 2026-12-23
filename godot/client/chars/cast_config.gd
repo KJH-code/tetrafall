@@ -64,12 +64,13 @@ const VM := {
 }
 const VM_STRETCH := 2.4 # 1인칭 팔·차는 다리가 늘어나는 한계
 const VM_LOW := -0.24 # 1인칭 손은 가슴에서 이보다 아래로 안 내려감 (내려치기도 화면 안)
-const VM_LEG := [0.34, 0.42] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이
+const VM_LEG := [0.34, 0.58] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이
 const VM_REST_BLEND := 12.0 # 쉬는 손 ↔ 동작 섞이는 빠르기 (/초)
 # 카드가 바꾸는 몸 (docs/remake/design.md 카드 표) — [1단, 2단] 배율. 보이는 크기만, 부딪히는 상자는 그대로
 const CARD_FIST := [1.8, 2.4]
 const CARD_SHIELD := 1.3
 const CARD_BEAN := [0.62, 0.5]
 const CARD_BEAN_HEAD := 0.85 # 콩알탄이어도 머리는 이만큼 (월드 배율)
-const CARD_SPRING := [0.15, 0.24] # 용수철 높이 (몸 단위)
+const CARD_CAPE := 0.62 # 탱크: 엉덩이 소품 (추·가스통) 이 있으면 망토가 그 위로 걸쳐 들림 (rad)
+const CARD_SPRING := [0.24, 0.36] # 용수철 높이 (몸 단위)
 const CARD_DRAG := 0.16 # 왕주먹이 걸을 때 처지는 손 (땅에 끌림)

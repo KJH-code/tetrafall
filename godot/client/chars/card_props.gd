@@ -73,34 +73,33 @@ static func _fist(o: Array, _tank: bool, two: bool) -> void:
 # 용수철 신발: 발밑 굵은 코일 + 받침
 static func _spring(o: Array, tank: bool, two: bool) -> void:
 	var h: float = K.CARD_SPRING[1 if two else 0]
-	var r := 0.13 if tank else 0.1
+	var r := 0.15 if tank else 0.12
 	for i in 2:
 		var k = _kit()
 		var path := []
 		var rad := []
-		var turns := 3 if two else 2
-		var n := turns * 7
+		var n := (3 if two else 2) * 6 # 한 바퀴 여섯 마디 — 감긴 사이가 벌어져 보이게 굵기는 틈의 반
 		for j in n + 1:
-			var a := TAU * j / 7.0
-			path.append(Vector3(cos(a) * r, sin(a) * r, -0.025 - (h - 0.06) * j / n))
-			rad.append(0.028)
-		k.tube(path, rad, "orange" if two else "sky", 4, 3)
-		k.tube([Vector3(0, 0, -h), Vector3(0, 0, -h + 0.04)], [r * 1.35, r * 1.3], "iron", 9, 3)
+			var a := TAU * j / 6.0
+			path.append(Vector3(cos(a) * r, sin(a) * r, -0.03 - (h - 0.08) * j / n))
+			rad.append(0.026)
+		k.tube(path, rad, "orange" if two else "yellow", 4, 3)
+		k.tube([Vector3(0, 0, -h), Vector3(0, 0, -h + 0.045)], [r * 1.3, r * 1.25], "red", 8, 3)
 		_put(o, "foot_L" if i else "foot_R", k, "spring%d" % i)
 
 
-# 쇠추 방귀… 가 아니라 쇠추: 엉덩이에 '10톤' 추가 덜렁
+# 쇠추: 엉덩이에 '10톤' 추가 덜렁
 static func _weight(o: Array, tank: bool, two: bool) -> void:
 	var k = _kit()
-	var s := 1.3 if two else 1.0
-	k.tube([Vector3(0.02, 0, 0.02), Vector3(-0.06, 0, -0.1)], [0.02, 0.02], "tin2", 5, 3) # 사슬 (한 가닥)
-	k.at(Vector3(-0.1, 0, -0.12))
-	k.tube([Vector3(-0.0, -0.05 * s, -0.02), Vector3(0, -0.045 * s, 0.03), Vector3(0, 0.045 * s, 0.03), Vector3(0, 0.05 * s, -0.02)], [0.02, 0.02, 0.02, 0.02], "tin2", 5, 3)
-	var w := 0.2 * s
-	k.rings([PackedVector3Array([Vector3(-0.1 * s, -w, -0.27 * s), Vector3(0.1 * s, -w, -0.27 * s), Vector3(0.1 * s, w, -0.27 * s), Vector3(-0.1 * s, w, -0.27 * s)]),
-		PackedVector3Array([Vector3(-0.065 * s, -w * 0.6, -0.02), Vector3(0.065 * s, -w * 0.6, -0.02), Vector3(0.065 * s, w * 0.6, -0.02), Vector3(-0.065 * s, w * 0.6, -0.02)])], "iron")
-	_glyphs(k, "10톤", -0.083 * s, -0.165 * s, 0.1 * s, "white")
-	_put(o, "butt", k, "weight", Vector3(-0.03 if tank else 0.0, 0, 0.0))
+	var s := 1.32 if two else 1.0
+	k.tube([Vector3(0.04, 0, 0.03), Vector3(-0.1, 0, -0.05)], [0.022, 0.022], "tin2", 4, 0) # 사슬 (한 가닥)
+	k.at(Vector3(-0.17, 0, -0.06))
+	k.tube([Vector3(0, -0.07 * s, -0.03), Vector3(0, -0.06 * s, 0.05), Vector3(0, 0.06 * s, 0.05), Vector3(0, 0.07 * s, -0.03)], [0.024, 0.024, 0.024, 0.024], "tin2", 4, 0)
+	var w := 0.23 * s
+	k.rings([PackedVector3Array([Vector3(-0.13 * s, -w, -0.33 * s), Vector3(0.11 * s, -w, -0.33 * s), Vector3(0.11 * s, w, -0.33 * s), Vector3(-0.13 * s, w, -0.33 * s)]),
+		PackedVector3Array([Vector3(-0.075 * s, -w * 0.66, -0.02), Vector3(0.075 * s, -w * 0.66, -0.02), Vector3(0.075 * s, w * 0.66, -0.02), Vector3(-0.075 * s, w * 0.66, -0.02)])], "iron")
+	_glyphs(k, "10톤", -0.104 * s, -0.185 * s, 0.17 * s, "white")
+	_put(o, "butt", k, "weight", Vector3(-0.14 if tank else 0.0, 0, 0.04 if tank else 0.0))
 
 
 # 글자 '10톤' 을 네모 띠로 (뒤 −x 를 봄): 먹선 없는 면
@@ -134,18 +133,18 @@ static func _glyphs(k, text: String, x: float, z: float, h: float, col: String) 
 # 방귀 분사: 빵빵한 엉덩이 + 부탄가스통
 static func _fart(o: Array, tank: bool, two: bool) -> void:
 	var k = _kit()
-	var s := 1.28 if two else 1.0
-	var r := (0.21 if tank else 0.15) * s
+	var s := 1.25 if two else 1.0
+	var r := (0.23 if tank else 0.17) * s
 	for i in 2:
-		k.ball(Vector3(-0.0 if tank else 0.03, (1.0 if i else -1.0) * r * 0.78, 0.0), Vector3(r, r * 0.95, r), "pants" if tank else "navy", 8, 3)
+		k.ball(Vector3(-0.08 if tank else 0.0, (1.0 if i else -1.0) * r * 0.78, 0.0), Vector3(r, r * 0.95, r), "pants" if tank else "navy", 8, 3)
 	_put(o, "butt", k, "butt")
 	var c = _kit()
 	for i in 2 if two else 1:
-		var y := ((i - 0.5) * 0.2) if two else 0.0
-		c.at(Vector3(-0.09 if not tank else -0.14, y, 0.17), Vector3(0, -14, 0))
-		c.tube([Vector3(0, 0, -0.13), Vector3(0, 0, 0.13), Vector3(0, 0, 0.17)], [0.082, 0.082, 0.045], "red", 8, 3)
-		c.tube([Vector3(0, 0, -0.045), Vector3(0, 0, 0.045)], [0.086, 0.086], "yellow", 8, 0)
-		c.tube([Vector3(0, 0, 0.17), Vector3(0, 0, 0.215)], [0.022, 0.022], "white", 5, 3)
+		var y := ((i - 0.5) * 0.27) if two else 0.0
+		c.at(Vector3(-0.17 if not tank else -0.34, y, 0.2), Vector3(0, -16, 0)) # 부탄가스통: 빨강 통 + 노란 띠 + 흰 꼭지
+		c.tube([Vector3(0, 0, -0.17), Vector3(0, 0, 0.17), Vector3(0, 0, 0.22)], [0.115, 0.115, 0.06], "red", 8, 3)
+		c.tube([Vector3(0, 0, -0.07), Vector3(0, 0, 0.06)], [0.121, 0.121], "yellow", 8, 0)
+		c.tube([Vector3(0, 0, 0.22), Vector3(0, 0, 0.28)], [0.032, 0.032], "white", 5, 2)
 	_put(o, "butt", c, "butt")
 
 
@@ -163,11 +162,11 @@ static func _duck(o: Array, tank: bool, two: bool, left: int) -> void:
 		rad.append(r * full * (1.0 if full > 0.9 else 0.8 + 0.4 * absf(sin(a * 2.5))))
 	k.tube(path, rad, "yellow", 6, 0)
 	var x := R + 0.03
-	var up := 0.2 * full
-	k.ball(Vector3(x, 0, up), Vector3(0.105, 0.1, 0.105) * (1.12 if two else 1.0), "yellow", 8, 3)
-	k.slab([[x + 0.07, -0.055], [x + 0.17, -0.04], [x + 0.18, 0.0], [x + 0.17, 0.04], [x + 0.07, 0.055]], up - 0.035, up + 0.01, "orange")
+	var up := 0.21 * full
+	k.ball(Vector3(x, 0, up), Vector3(0.14, 0.135, 0.14) * (1.12 if two else 1.0), "yellow", 8, 3)
+	k.slab([[x + 0.1, -0.075], [x + 0.23, -0.055], [x + 0.25, 0.0], [x + 0.23, 0.055], [x + 0.1, 0.075]], up - 0.05, up + 0.005, "orange")
 	for s in [-1.0, 1.0]:
-		k.ball(Vector3(x + 0.065, s * 0.06, up + 0.045), Vector3(0.022, 0.022, 0.026), "ink", 5, 1)
+		k.ball(Vector3(x + 0.1, s * 0.08, up + 0.055), Vector3(0.028, 0.026, 0.034), "ink", 5, 1)
 	k.at(Vector3(-R - 0.06, 0, 0.05), Vector3(0, 34, 0))
 	k.box(Vector3.ZERO, Vector3(0.13, 0.12, 0.05), "yellow", 0.6)
 	# 2단: 남은 두 번 — 튜브 옆 마개 둘
@@ -213,18 +212,19 @@ static func _pot(o: Array, tank: bool, two: bool, left: int) -> void:
 static func _echo(o: Array, tank: bool, two: bool) -> void:
 	var k = _kit()
 	for i in 2 if two else 1:
-		var y := ((i - 0.5) * (0.4 if tank else 0.24)) if two else 0.0
-		k.at(Vector3(0.02, y, -0.02 if tank else -0.05), Vector3(0, 0, (i - 0.5) * 34.0 if two else -12.0))
-		k.tube([Vector3(-0.02, 0, 0), Vector3(0.06, 0, 0), Vector3(0.19, 0, 0), Vector3(0.21, 0, 0)], [0.06, 0.055, 0.15, 0.15], "red", 9, 1)
-		k.tube([Vector3(0.209, 0, 0), Vector3(0.212, 0, 0)], [0.125, 0.12], "ink", 9, 2)
-		k.ball(Vector3(0.2, 0, 0), Vector3(0.05, 0.05, 0.05), "white", 6, 1)
+		var y := ((i - 0.5) * (0.46 if tank else 0.34)) if two else 0.0
+		k.at(Vector3(0.0, y, -0.02 if tank else -0.02), Vector3(0, -8, (i - 0.5) * 40.0 if two else -14.0))
+		k.tube([Vector3(-0.02, 0, 0), Vector3(0.07, 0, 0), Vector3(0.24, 0, 0)], [0.07, 0.065, 0.19], "red", 9, 1) # 나팔
+		k.tube([Vector3(0.225, 0, 0), Vector3(0.265, 0, 0)], [0.2, 0.2], "white", 9, 0) # 흰 테
+		k.tube([Vector3(0.24, 0, 0), Vector3(0.245, 0, 0)], [0.19, 0.185], "yellow", 9, 2)
+		k.ball(Vector3(0.25, 0, 0), Vector3(0.07, 0.07, 0.07), "red", 7, 1)
 	_put(o, "chest", k)
 
 
 # 자석 장갑: 오른손 말굽자석
 static func _magnet(o: Array, _tank: bool, two: bool) -> void:
 	var k = _kit()
-	var s := 1.35 if two else 1.0
+	var s := 1.75 if two else 1.35
 	var a := []
 	var ra := []
 	for i in 7: # 말굽: 열린 쪽이 주먹 앞 (아래팔 방향 −z)
@@ -235,99 +235,106 @@ static func _magnet(o: Array, _tank: bool, two: bool) -> void:
 	for y in [-1.0, 1.0]:
 		k.tube([Vector3(0, y * 0.13 * s, -0.09 * s), Vector3(0, y * 0.13 * s, -0.26 * s)], [0.05 * s, 0.05 * s], "red", 6, 2)
 		k.tube([Vector3(0, y * 0.13 * s, -0.24 * s), Vector3(0, y * 0.13 * s, -0.33 * s)], [0.055 * s, 0.055 * s], "white", 6, 3)
-	_put(o, "hand_R", k, "", Vector3(0.02, 0, -0.05))
+	_put(o, "hand_R", k, "", Vector3(0.03, 0, -0.03))
 
 
 # 풍선 달기 (내 것): 손에 든 풍선 펌프
 static func _pump(o: Array, tank: bool, two: bool) -> void:
 	var k = _kit()
-	k.at(Vector3(0.02, -0.16 if not tank else -0.12, 0.05), Vector3(12, 0, 0))
-	k.tube([Vector3(0, 0, -0.16), Vector3(0, 0, 0.1)], [0.07, 0.07], "sky", 8, 3)
-	k.tube([Vector3(0, 0, 0.1), Vector3(0, 0, 0.22)], [0.02, 0.02], "tin2", 5, 0)
-	k.tube([Vector3(0, -0.09, 0.22), Vector3(0, 0.09, 0.22)], [0.03, 0.03], "red", 6, 3)
-	if two:
-		k.at(Vector3(0.02, -0.16, -0.2))
-		k.ball(Vector3(0, 0, -0.06), Vector3(0.1, 0.1, 0.13), "pink", 8, 3)
-	_put(o, "back" if tank else "waist", k, "", Vector3(0.0, -0.24 if tank else -0.12, -0.2 if tank else 0.0))
+	k.at(Vector3(0.04, 0, 0), Vector3(-10, 0, 0))
+	k.tube([Vector3(0, 0, -0.2), Vector3(0, 0, 0.12)], [0.095, 0.095], "sky", 8, 3)
+	k.tube([Vector3(0, 0, 0.12), Vector3(0, 0, 0.24)], [0.026, 0.026], "tin2", 4, 0)
+	k.tube([Vector3(-0.12, 0, 0.25), Vector3(0.12, 0, 0.25)], [0.036, 0.036], "red", 6, 3)
+	k.tube([Vector3(0.05, 0, -0.17), Vector3(0.17, -0.03, -0.12), Vector3(0.19, -0.04, 0.02)], [0.024, 0.024, 0.02], "ink", 4, 0) # 호스 끝에 부풀다 만 풍선
+	var r := 0.19 if two else 0.13
+	k.ball(Vector3(0.19, -0.04, 0.02 + r), Vector3(r * 0.86, r * 0.86, r), "pink", 8, 3)
+	_put(o, "waist", k, "", Vector3(0.34, -0.42, 0.02) if tank else Vector3(0.06, -0.33, -0.02))
 
 
 # 화분 지게: 등에 화분 + 새싹 (2단은 큰 잎·꽃)
 static func _plant(o: Array, tank: bool, two: bool) -> void:
 	var k = _kit()
-	var x := -0.2 if tank else -0.17
-	var z := 0.02 if tank else -0.1
-	k.at(Vector3(x, 0, z))
-	k.lathe([[-0.13, 0.11], [0.06, 0.165]], "clay", 9)
-	k.lathe([[0.05, 0.19], [0.11, 0.19]], "clay", 9)
-	k.tube([Vector3(0, 0, 0.09), Vector3(-0.01, 0.01, 0.25), Vector3(0.0, -0.01, 0.38 if not two else 0.52)], [0.025, 0.022, 0.018], "leaf", 5, 0)
+	var x := -0.24 if tank else -0.2
+	var z := 0.0 if tank else -0.12
+	k.at(Vector3(x, 0, z), Vector3(0, -12, 0))
+	k.lathe([[-0.16, 0.13], [0.06, 0.19]], "clay", 9, 1)
+	k.lathe([[0.05, 0.225], [0.12, 0.225]], "clay", 9)
 	_put(o, "back", k)
 	var l = _kit()
-	var top := z + (0.36 if not two else 0.5)
-	for i in 4 if two else 2:
-		var a := PI * 0.5 + i * (PI if not two else PI * 0.5) + 0.3
-		var h := top - (0.0 if i < 2 else 0.17)
+	var h := 0.62 if two else 0.46
+	var tip := Vector3(x - 0.3, 0, z + h) # 줄기가 뒤로 휘어 머리·복면 소매 뒤로 나옴
+	l.tube([Vector3(x, 0, z + 0.1), Vector3(x - 0.1, 0.01, z + h * 0.55), tip], [0.034, 0.03, 0.024], "leaf", 5, 0)
+	for i in 5 if two else 3:
+		var a: float = [PI * 0.5, -PI * 0.5, PI, PI * 0.62, -PI * 0.62][i]
 		var d := Vector3(cos(a), sin(a), 0)
 		var sd := Vector3(-sin(a), cos(a), 0)
-		var L := 0.24 if not two else 0.27
-		var c := Vector3(x, 0, h)
-		l.rings([PackedVector3Array([c + sd * 0.012 + Vector3(0, 0, 0.012), c - sd * 0.012 + Vector3(0, 0, 0.012), c - Vector3(0, 0, 0.012)]),
-			PackedVector3Array([c + d * L * 0.5 + sd * 0.085 + Vector3(0, 0, 0.09), c + d * L * 0.5 - sd * 0.085 + Vector3(0, 0, 0.09), c + d * L * 0.5 + Vector3(0, 0, 0.045)]),
-			PackedVector3Array([c + d * L + sd * 0.012 + Vector3(0, 0, 0.05), c + d * L - sd * 0.012 + Vector3(0, 0, 0.05), c + d * L + Vector3(0, 0, 0.03)])], "leaf")
+		var L := 0.3 if i < 3 else 0.26
+		var c := tip if i < 3 else tip.lerp(Vector3(x, 0, z), 0.42)
+		l.rings([PackedVector3Array([c + sd * 0.02 + Vector3(0, 0, 0.015), c - sd * 0.02 + Vector3(0, 0, 0.015), c - Vector3(0, 0, 0.015)]),
+			PackedVector3Array([c + d * L * 0.5 + sd * 0.115 + Vector3(0, 0, 0.13), c + d * L * 0.5 - sd * 0.115 + Vector3(0, 0, 0.13), c + d * L * 0.5 + Vector3(0, 0, 0.07)]),
+			PackedVector3Array([c + d * L + sd * 0.015 + Vector3(0, 0, 0.06), c + d * L - sd * 0.015 + Vector3(0, 0, 0.06), c + d * L + Vector3(0, 0, 0.04)])], "leaf")
 	if two:
-		l.ball(Vector3(x, 0, top + 0.07), Vector3(0.075, 0.075, 0.07), "yellow", 7, 2)
+		l.ball(tip + Vector3(0, 0, 0.1), Vector3(0.085, 0.085, 0.08), "yellow", 7, 2)
 		for i in 5:
 			var a := TAU * i / 5.0
-			l.ball(Vector3(x + cos(a) * 0.1, sin(a) * 0.1, top + 0.06), Vector3(0.055, 0.055, 0.03), "pink", 5, 1)
+			l.ball(tip + Vector3(cos(a) * 0.12, sin(a) * 0.12, 0.09), Vector3(0.07, 0.07, 0.035), "pink", 5, 1)
 	_put(o, "back", l, "leaf")
 
 
-# 바꿔치기 가면: 얼굴에 낙서 종이 (색은 나를 때린 사람 — 재질 색으로 body.gd 가 바꿈). 'dark/player' 정점이 가면 색
+# 바꿔치기 가면: 얼굴에 낙서 종이 + 나를 때린 사람 색으로 칠한 얼굴 ('player' 정점 = 소품 재질의 skin_tint, body.gd card_mask 가 바꿈). 쓰는 동안 자기 눈은 숨김
 static func _swap(o: Array, tank: bool, two: bool) -> void:
 	var k = _kit()
-	var w := 0.25 if not tank else 0.235
-	var h := 0.21 if not tank else 0.2
-	k.at(Vector3(0.115 if not tank else 0.09, 0, 0.02), Vector3(0, 0, 4))
+	var w := 0.32 if not tank else 0.31
+	var h := 0.27 if not tank else 0.24
+	k.at(Vector3(0.12 if not tank else 0.09, 0, 0.0), Vector3(0, 0, 5))
+	var pt := [[-1.0, -0.9], [-0.15, -1.06], [0.95, -0.94], [1.04, 0.1], [0.94, 0.96], [0.0, 1.03], [-1.02, 0.92], [-0.96, 0.0]]
+	var bend := func(y: float, z: float, x: float) -> Vector3: return Vector3(x - 0.09 * absf(y), y * w, z * h) # 얼굴을 따라 살짝 휨
 	var f := []
 	var b := []
-	for q in [[-1.0, -0.9], [-0.15, -1.06], [0.95, -0.94], [1.04, 0.1], [0.94, 0.96], [0.0, 1.03], [-1.02, 0.92], [-0.96, 0.0]]:
-		f.append(Vector3(0.03 - 0.06 * absf(q[0]), q[0] * w, q[1] * h))
-		b.append(Vector3(0.0 - 0.06 * absf(q[0]), q[0] * w, q[1] * h))
-	k.rings([PackedVector3Array(b), PackedVector3Array(f)], "player")
-	# 크레용 낙서 눈·입 (비뚤게)
-	for s in [-1.0, 1.0]:
-		var c := Vector3(0.036, s * w * 0.42, h * (0.24 + 0.08 * s))
-		var ring := []
-		var out := []
-		for j in 8:
-			var a := TAU * j / 7.0
-			var r := w * 0.27 * (1.0 + 0.12 * sin(a * 2.0 + s))
-			ring.append(c + Vector3(0, cos(a) * r * 0.72, sin(a) * r * 0.72))
-			out.append(c + Vector3(-0.002, cos(a) * r, sin(a) * r))
-		k.strip(ring, out, "ink", Vector3(1, 0, 0))
-		k.strip([c + Vector3(0, -0.02, 0.02), c + Vector3(0, 0.02, 0.02)], [c + Vector3(0, -0.02, -0.02), c + Vector3(0, 0.02, -0.02)], "ink", Vector3(1, 0, 0))
+	for q in pt:
+		f.append(bend.call(q[0], q[1], 0.035))
+		b.append(bend.call(q[0], q[1], 0.0))
+	k.rings([PackedVector3Array(b), PackedVector3Array(f)], "white")
+	# 색칠한 얼굴 (때린 사람 색): 종이 안쪽 둥근 판을 띠 하나로
 	var up := []
 	var dn := []
+	for j in 9:
+		var y := lerpf(-0.82, 0.82, j / 8.0)
+		var q := sqrt(maxf(0.05, 1.0 - pow(y / 0.88, 4.0))) * 0.8
+		up.append(bend.call(y, q, 0.04))
+		dn.append(bend.call(y, -q, 0.04))
+	k.strip(up, dn, "player", Vector3(1, 0, 0))
+	# 크레용 눈 (흰 동그라미 + 눈동자, 짝짝이) · 이빨 입
+	for s in [-1.0, 1.0]:
+		var c := Vector3(0.046, s * w * 0.4, h * (0.22 + 0.08 * s))
+		var r: float = w * (0.34 + 0.05 * s)
+		for e in [[1.0, "ink", 0.0, 0.0], [0.8, "white", 0.004, 0.0], [0.34, "ink", 0.008, -0.2]]:
+			var a := []
+			var d := []
+			for j in 5:
+				var g := PI * j / 4.0
+				a.append(c + Vector3(e[2] - 0.05 * absf(cos(g)) * r, -cos(g) * r * e[0] + e[3] * r, sin(g) * r * e[0] + e[3] * r * 0.4))
+				d.append(c + Vector3(e[2] - 0.05 * absf(cos(g)) * r, -cos(g) * r * e[0] + e[3] * r, -sin(g) * r * e[0] + e[3] * r * 0.4))
+			k.strip(a, d, e[1], Vector3(1, 0, 0))
+	var mu := []
+	var md := []
 	for j in 7:
 		var u := j / 6.0
-		var z := -h * 0.42 + (0.03 if j % 2 == 0 else -0.03)
-		up.append(Vector3(0.036, lerpf(-w * 0.6, w * 0.6, u), z + 0.014))
-		dn.append(Vector3(0.036, lerpf(-w * 0.6, w * 0.6, u), z - 0.014))
-	k.strip(up, dn, "ink", Vector3(1, 0, 0))
-	if two: # 2단: 머리에 종이 왕관까지
-		var top := []
-		var bot := []
-		for j in 9:
-			var a := lerpf(-1.15, 1.15, j / 8.0)
-			bot.append(Vector3(-0.24 + cos(a) * 0.27, sin(a) * 0.27, h * 1.0))
-			top.append(Vector3(-0.24 + cos(a) * 0.28, sin(a) * 0.28, h * (1.75 if j % 2 == 0 else 1.3)))
-		var bot2 := []
-		var top2 := []
-		for q in bot:
-			bot2.append(q + Vector3(-0.025, 0, 0))
-		for q in top:
-			top2.append(q + Vector3(-0.025, 0, 0))
+		var z := -0.46 + (0.09 if j % 2 == 0 else -0.09)
+		mu.append(bend.call(lerpf(-0.5, 0.5, u), z + 0.07, 0.047))
+		md.append(bend.call(lerpf(-0.5, 0.5, u), z - 0.07, 0.047))
+	k.strip(mu, md, "ink", Vector3(1, 0, 0))
+	if two: # 2단: 종이 왕관까지
+		var x := -0.12
 		for j in 8:
-			k.rings([PackedVector3Array([bot[j], bot[j + 1], bot2[j + 1], bot2[j]]), PackedVector3Array([top[j], top[j + 1], top2[j + 1], top2[j]])], "yellow", 2)
+			var a0 := lerpf(-1.25, 1.25, j / 8.0)
+			var a1 := lerpf(-1.25, 1.25, (j + 1) / 8.0)
+			var q0 := Vector3(x + cos(a0) * 0.14, sin(a0) * w * 0.86, h * 0.92)
+			var q1 := Vector3(x + cos(a1) * 0.14, sin(a1) * w * 0.86, h * 0.92)
+			var t0 := q0 + Vector3(0.01, 0, h * (0.85 if j % 2 == 0 else 0.4))
+			var t1 := q1 + Vector3(0.01, 0, h * (0.4 if j % 2 == 0 else 0.85))
+			var bk := Vector3(-0.03, 0, 0)
+			k.rings([PackedVector3Array([q0, q1, q1 + bk, q0 + bk]), PackedVector3Array([t0, t1, t1 + bk, t0 + bk])], "yellow", 2)
 	_put(o, "face", k, "mask")
 
 

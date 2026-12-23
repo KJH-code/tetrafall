@@ -7,16 +7,6 @@ const Pose := preload("res://chars/figure_pose.gd")
 var errors: Array = []
 
 
-# 이 파일은 예전 코드 몸 (JS 정답과 비교 — 건축가·갈고리·--no-cast 가 씀). 닌자·탱크 새 몸은 tests/comic/test_cast*.gd
-func _init() -> void:
-	load("res://chars/body.gd").use_cast = false
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		load("res://chars/body.gd").use_cast = true
-
-
 func check(cond: bool, msg: String) -> void:
 	if not cond:
 		errors.append(msg)

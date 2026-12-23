@@ -29,7 +29,8 @@ static func apply(n: Dictionary, name: String, t: float, dt: float, cur: Diction
 		var eye: Node3D = n.eyes[i]
 		var side := 1.0 if i else -1.0
 		var kind: int = E.shut[i]
-		eye.visible = kind == 0
+		var off: bool = n.get("masked", false) # 바꿔치기 가면을 쓰면 자기 눈은 가림
+		eye.visible = kind == 0 and not off
 		eye.scale = Vector3.ONE * float(cur[key])
 		eye.position = (n.eye_at[i] as Vector3) + Vector3(cur.pop, side * cur.pop * 0.25, cur.pop * 0.2)
 		var pu: Node3D = n.pupils[i]
@@ -45,7 +46,7 @@ static func apply(n: Dictionary, name: String, t: float, dt: float, cur: Diction
 		lid.visible = c > 0.0 and kind == 0
 		lid.basis = Basis(Vector3(1, 0, 0), side * deg_to_rad(float(E.lid[i][1]))) * Basis(Vector3(0, 1, 0), lerpf(-1.05, 1.5, c)) # 0 = 위로 젖힘, 1 = 다 덮음
 		var sh: Node3D = n.shut[i]
-		sh.visible = kind != 0
+		sh.visible = kind != 0 and not off
 		sh.basis = Basis(Vector3(1, 0, 0), side * PI * 0.5) if kind == 1 else Basis()
 		sh.scale = Vector3.ONE * (1.1 if kind == 1 else 1.0)
 	var m: Node3D = n.mouth

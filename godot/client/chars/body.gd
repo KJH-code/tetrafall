@@ -2461,6 +2461,7 @@ func _cast_ready() -> void:
 		cn[k] = [_n(refs[k][0]), _n(refs[k][1])]
 	cn.mouth = _n(refs.mouth)
 	cn.parts = _n(refs.parts)
+	cn.masked = false
 	cn.sc = hips.get_parent()
 	cn.shield = _n(refs.get("shield"))
 	cn.eye_at = [cn.eyes[0].position, cn.eyes[1].position]
@@ -2504,6 +2505,10 @@ func silhouette(on: bool) -> void:
 func _cast_event(ty: String, e: Dictionary, mine: bool, hit_me: bool, now: float) -> void:
 	match ty:
 		"hit":
+			if hit_me and e.get("ok", false) and e.get("by") != null and _store() != null: # 바꿔치기 가면 = 나를 때린 사람 색
+				var by: Dictionary = _store().player(int(e.by))
+				if not by.is_empty():
+					card_mask(Color.hex((int(C.PLAYER_PALETTE[int(by.get("color", 0)) % C.PLAYER_PALETTE.size()]) << 8) | 0xff))
 			if e.get("ok", false) and e.get("by") != null and int(e.by) == pid and not e.get("star", false):
 				hold(CK.STOP_MS.single if e.get("crit", false) else CK.STOP_MS.light) # 때린 쪽도 같이 멈칫 (타격 자세 그대로)
 				chold_hit = false
@@ -2585,6 +2590,7 @@ func cast_pose(q: PackedFloat32Array, expr := "") -> void:
 	cq = q
 	if expr != "":
 		ceye.clear()
+		cn.masked = clv.has("swap")
 		Face.apply(cn, expr, 1.0, 10.0, ceye)
 		cface_now = expr
 	_cast_flaps(0.0)
@@ -2615,6 +2621,15 @@ func set_balloons(n: int) -> void:
 		return
 	cbal = n
 	_card_build()
+
+
+# 바꿔치기 가면의 색 (나를 때린 사람)
+func card_mask(c: Color) -> void:
+	cmask = c
+	for n in cprops:
+		((n.node as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("skin_tint", Color(c.r, c.g, c.b, 1.0))
+	if cprop_batch != null:
+		(cprop_batch.mi.material_override as ShaderMaterial).set_shader_parameter("skin_tint", Color(c.r, c.g, c.b, 1.0))
 
 
 func _card_build() -> void:
@@ -2793,6 +2808,7 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	elif expr == "idle" and _cast_danger(p):
 		expr = "scared"
 	cface_now = cface if cface != "" else expr
+	cn.masked = clv.has("swap")
 	Face.apply(cn, cface_now, ct, maxf(dt, 0.004), ceye, Vector2(sin(ct * 0.7) * 0.05, 0.0) if cface_now == "idle" else Vector2.ZERO, 1.0 if cfly != null and cfly.mode == "butt" else 0.0)
 	_cast_flaps(dt)
 	set_cards(p.get("cards", []) if p.get("cards") is Array else [])
@@ -2888,6 +2904,8 @@ func _cast_flaps(dt: float) -> void:
 		var f: Dictionary = refs.flaps[i]
 		var fl := sin(ct * (13.0 + i * 2.0) + i * 1.7) * float(f.flutter) * (0.12 + maxf(0.0, cflap.x) * 0.8 + absf(cflap.z) * 0.6)
 		var a: float = float(f.base) + cflap.x * float(f.lift) + cflap.z * 0.9 + fl + 0.03 * sin(ct * 2.1 + i)
+		if char_id == "tank" and (clv.has("weight") or clv.has("fart")):
+			a += CK.CARD_CAPE
 		(cn.flaps[i] as Node3D).basis = Basis(Vector3(0, 0, 1), -float(f.yaw) + fl * 0.6) * Basis(Vector3(0, 1, 0), a)
 
 
@@ -2933,7 +2951,7 @@ func _cast_apply(_dt: float) -> void:
 	if lift > 0.0:
 		for i in 2:
 			var up := smoothstep(0.0, 0.14, q[(27 if i else 24) + 2]) if cground else 1.0
-			cspring[i] = lerpf(0.72 - clampf(q[48], -0.2, 0.3) * 1.2, 1.12, up)
+			cspring[i] = lerpf(0.84 - clampf(q[48], -0.2, 0.3) * 1.2, 1.12, up)
 			comp = maxf(comp, (1.0 - cspring[i]) * (1.0 - up))
 	(cn.parts as Node3D).position = Vector3(0, 0, -0.8 + (lift * (1.0 - comp) * d.scale * cshape.body))
 	(cn.sc as Node3D).scale = Vector3.ONE * d.scale * cshape.body
@@ -2984,7 +3002,7 @@ var ccards := []
 var clv := {} # 카드 id → [단, 남은 횟수]
 var cshape := {"fist": 1.0, "shield": 1.0, "body": 1.0, "head": 1.0, "lift": 0.0}
 var cbal := 0
-var cmask := Color("e5402f") # 바꿔치기 가면 색 (나를 때린 사람)
+var cmask := Color("35b3dc") # 바꿔치기 가면 색 (나를 때린 사람)
 var cprops := [] # [{node, tag, at}]
 var cprop_batch = null
 var cwob := {"x": 0.0, "v": 0.0}
