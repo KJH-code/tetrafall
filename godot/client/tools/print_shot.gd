@@ -6,7 +6,7 @@
 #   land   착지 2000·1000·300ms 전 + 내 머리 위 위험 (land-2000.png … land-danger.png)
 #   far    22칸 떨어진 몸과 블록 (far22.png)
 #   count  쌓인·떨어지는 블록 10칸과 150칸의 그리기 수
-#   perf   fight8 프레임 간격 중앙값 (ms)
+#   perf   fight8 프레임 간격 중앙값 (ms) + 프레임마다 쓴 CPU 시간 (리눅스만 — 다른 프로그램이 바빠도 덜 흔들림)
 # 끝 줄 '화풍 사진: …', 스크립트 오류가 있으면 종료 코드 1
 extends SceneTree
 
@@ -252,9 +252,19 @@ func _do_count() -> void:
 		print("화풍 사진 블록 %d칸: %s" % [n, _info()])
 
 
+# 이 프로세스가 지금까지 쓴 CPU 시간 (1/100초, 모르면 0)
+func _cpu() -> int:
+	var f := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	if f == null:
+		return 0
+	var v := f.get_line().get_slice(") ", 1).split(" ")
+	return int(v[11]) + int(v[12])
+
+
 func _do_perf() -> void:
 	await _fight8(WARM * 2)
 	var t: Array = []
+	var cpu := _cpu()
 	var last := Time.get_ticks_usec()
 	for i in PERF_FRAMES:
 		cam.make_current()
@@ -262,5 +272,6 @@ func _do_perf() -> void:
 		var now := Time.get_ticks_usec()
 		t.append((now - last) / 1000.0)
 		last = now
+	cpu = _cpu() - cpu
 	t.sort()
-	print("화풍 사진 프레임 중앙값 %.1f ms (%s)" % [t[t.size() / 2], _info()])
+	print("화풍 사진 프레임 중앙값 %.1f ms · CPU %.1f ms (%s)" % [t[t.size() / 2], cpu * 10.0 / PERF_FRAMES, _info()])
