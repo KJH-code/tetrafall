@@ -216,3 +216,15 @@ func test_c8_hint_color_floor() -> void:
 	check(raised >= 2, "어두운 테마 빛 색 (화산·수정 등) 이 올려짐 %d" % raised)
 	check(Tune.HINT_BACK.size() == 2 and Tune.HINT_BACK[0] > 14 and Tune.HINT_BACK[1] > 0.0 and Tune.HINT_BACK[1] <= 0.8, "받침 겹은 빛 겹 (14) 보다 넓고 반투명 %s" % [Tune.HINT_BACK])
 	check(Tune.hint_color(Color.BLACK, 0.6).is_equal_approx(Color(0.6, 0.6, 0.6)) and Tune.hint_color(Color.WHITE) == Color.WHITE, "검정·흰색")
+
+
+# 메뉴·대기실 뒤 그림 (title.gd): 켜자마자 메뉴 그림 (타이틀 없음), 대기실은 온 사람, 판 중·결과·연습 방은 끔
+func test_backdrop_want_and_people() -> void:
+	var T = load("res://title/title.gd")
+	check(T.want(false, "", false) == "menu", "방 밖 = 메뉴")
+	check(T.want(true, "lobby", false) == "lobby", "대기실")
+	for ph in ["countdown", "playing", "over", "ending", "pick", "done"]:
+		check(T.want(true, ph, false) == "", "%s = 판 그림" % ph)
+	check(T.want(true, "lobby", true) == "", "연습 방 = 판 그림")
+	var ps: Array = T.people_of([{"id": 1.0, "slot": 0.0, "char": "tank", "color": 2.0}, {"id": 2.0, "slot": 1.0, "char": "ninja"}, {"id": 3.0, "slot": 2.0, "char": "tank", "spectator": true}])
+	check(ps.size() == 2 and ps[0].id == 1 and ps[0].char == "tank" and ps[0].color is Color and ps[1].char == "ninja" and ps[0].color != ps[1].color, "관전 빼고 두 사람: %s" % str(ps))

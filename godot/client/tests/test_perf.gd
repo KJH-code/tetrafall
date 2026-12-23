@@ -254,19 +254,6 @@ func test_same_snapshot_skips() -> void:
 	check(h.size() == 2 and h[0] == [1.5, 2.5, 3.5, 0x123456, 1.0] and h[1][4] == 0.6, "빛 무리: 칸 + 아이템 (던진 칸 빼고) %s" % str(h))
 
 
-# W15 투명할 땐 화면 전체 판을 안 그림 (색 a = 0 은 modulate 와 달리 그리기를 안 건너뜀): 타이틀 하얀 막·판 번쩍
-func test_clear_overlays_hidden() -> void:
-	var T = load("res://title/title.gd")
-	var t = T.new()
-	t._white(0.4)
-	check(t.white.visible and is_equal_approx(t.white.color.a, 0.4), "나가기 동안 보임")
-	t._white(0.0)
-	check(not t.white.visible, "끝나면 숨김")
-	for n in [t.white, t.haze, t.hint, t.layer, t.haze_layer]: # _ready 전이라 아직 자식이 아님
-		n.free()
-	t.free()
-
-
 # 화면 안 판정: 실제 카메라 시야 면 — 앞은 안, 뒤·옆 멀리는 밖, 가장자리 바로 밖은 여유 (margin) 로 안
 func test_pose_lod_in_view() -> void:
 	var L = load("res://world/pose_lod.gd")

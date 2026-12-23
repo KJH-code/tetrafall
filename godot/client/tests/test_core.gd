@@ -589,7 +589,7 @@ func test_store_leave_offline() -> void:
 	s.free()
 
 
-# 메뉴 (ui/menu.gd): 연결 없이 방 만들기·들어가기·연습·튜토리얼을 누르면 글로 알리고 아무것도 안 함 — 만들기의 한 번짜리 welcome 연결도 안 남김
+# 메뉴 (ui/menu.gd): 연결 없이 방 만들기·들어가기·연습을 누르면 글로 알리고 아무것도 안 함
 func test_menu_offline_press() -> void:
 	check(not Net.is_open(), "시험 러너는 서버에 안 붙음")
 	var menu = Menu.new()
@@ -600,21 +600,14 @@ func test_menu_offline_press() -> void:
 			if (c.callable as Callable).get_object() == menu:
 				n += 1
 		return n
-	var tut: Array = []
-	menu.open_tutorial.connect(func(): tut.append(1))
 	var ran: Array = []
-	for action in [menu._create, menu._practice, func(): menu._join("WXYZ"), func(): menu.open_tutorial.emit(), func(): ran.append(1)]:
+	for action in [menu._create, menu._practice, func(): menu._join("WXYZ"), func(): ran.append(1)]:
 		menu.msg.text = ""
 		menu._online_do(action)
 		check(menu.msg.text == Menu.OFFLINE_TEXT, "연결 없음 글: %s" % menu.msg.text)
-	check(mine.call() == 0, "만들기의 한 번짜리 연결을 안 남김")
-	check(tut.is_empty() and ran.is_empty(), "연결 없으면 아무것도 안 함")
+	check(mine.call() == 0, "메뉴는 welcome 을 안 기다림")
+	check(ran.is_empty(), "연결 없으면 아무것도 안 함")
 	check(Store.pending_code == "", "들어가려는 방도 안 남김")
-	# 붙어 있을 때 만들기를 눌렀다가 welcome 전에 끊긴 뒤 다시 누름: 남아 있던 연결을 걷음
-	menu._create()
-	check(mine.call() == 1, "만들기 → 연결 하나")
-	menu._online_do(menu._create)
-	check(mine.call() == 0, "연결 없이 다시 누르면 걷음")
 	menu.free()
 
 

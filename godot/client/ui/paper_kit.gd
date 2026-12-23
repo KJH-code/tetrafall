@@ -72,7 +72,7 @@ class Stamp extends Control:
 
 	func _fit() -> void:
 		var z := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		custom_minimum_size = Vector2(z.x, fs * 1.15) + (P.STAMP_PAD + Vector2.ONE * P.STAMP_W * 2.0) * 2.0
+		custom_minimum_size = Vector2(z.x, fs * 1.15) + (P.STAMP_PAD + Vector2.ONE * P.STAMP_W * 2.0) * 2.0 * clampf(fs / float(P.FS_XL), 0.5, 2.0)
 		size = custom_minimum_size
 		queue_redraw()
 

@@ -100,6 +100,7 @@ const LOBBY_CODE := Rect2(0, 4, 196, 60)
 const LOBBY_TOOLS := Rect2(214, 0, 326, 66)
 const LOBBY_CELLS := Rect2(0, 80, 540, 296)
 const LOBBY_SOON := Rect2(0, 390, 540, 70)
+const LOBBY_SKILL_BTN := Vector2(94, 32) # 고른 칸 위 "기술 설명"
 const LOBBY_ME := Rect2(0, 476, 540, 38)
 const LOBBY_ROOM := Rect2(0, 522, 540, 50) # 종이 한 장, 칸은 안쪽 LOBBY_ROOM_PAD
 const LOBBY_ROOM_PAD := Vector2(12, 8)

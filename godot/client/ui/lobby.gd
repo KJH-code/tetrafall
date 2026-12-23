@@ -340,8 +340,8 @@ func _place_cells() -> void:
 	cap_box.reset_size()
 	cap_box.position = Vector2(sel.position.x + 14 * k, sel.position.y + sel.size.y - cap_box.size.y - 12 * k)
 	skill_btn.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
-	S.pad(skill_btn, 10 * k, 3 * k)
-	skill_btn.reset_size()
+	S.pad(skill_btn, 4, 2)
+	skill_btn.size = P.LOBBY_SKILL_BTN * k
 	skill_btn.position = sel.position + Vector2(sel.size.x - skill_btn.size.x - (30 if i == 0 else 14) * k, 12 * k)
 
 
