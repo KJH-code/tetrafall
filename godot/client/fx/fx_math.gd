@@ -1,4 +1,4 @@
-# 효과 순수 계산 (client/effects.js · ko.js 의 식 그대로). 시각은 ms, 좌표는 게임 좌표 (z 위). 노드 없음 → tests/test_fx.gd 가 JS 와 비교
+# 효과 순수 계산. 시각은 ms, 좌표는 게임 좌표 (z 위). 노드 없음 → tests/test_fx.gd 가 JS 와 비교
 extends RefCounted
 
 const C := preload("res://core/config.gd")
@@ -39,14 +39,12 @@ static func punch(t_ms: float) -> float:
 	return t / 0.3 if t < 0.3 else 1.0 - (t - 0.3) / 0.7
 
 
-# 프레임 dt 에 곱할 값: 압사 히트스톱이면 거의 멈춤, 마지막 킬이면 앞 60% 느리게 → 뒤 40% 동안 원래대로. slow = {} 또는 {start, until}
-static func time_scale(now: float, stop_until: float, slow: Dictionary) -> float:
-	if now < stop_until:
-		return C.KO_CRUSH_STOP_SCALE
+# 마지막 킬 느린 화면: 앞 60% 는 k 배 → 뒤 40% 동안 원래대로. slow = {} 또는 {start, until}
+static func time_scale(now: float, slow: Dictionary, k: float) -> float:
 	if slow.is_empty() or now >= slow["until"]:
 		return 1.0
 	var t: float = (now - slow.start) / (slow["until"] - slow.start)
-	return C.KO_FINAL_SCALE + (1.0 - C.KO_FINAL_SCALE) * maxf(0.0, (t - 0.6) / 0.4)
+	return k + (1.0 - k) * maxf(0.0, (t - 0.6) / 0.4)
 
 
 # 마지막 킬 줌 세기 0 → 1 → 0
@@ -55,44 +53,6 @@ static func final_k(now: float, slow: Dictionary) -> float:
 		return 0.0
 	var t: float = (now - slow.start) / (slow["until"] - slow.start)
 	return sin(minf(1.0, t) * PI)
-
-
-# 스매시 줄기 자리: 떨어진 쪽 필드 끝 (안으로 자름), 높이 -1~1
-static func smash_at(p: Vector3, w: float, d: float) -> Vector3:
-	return Vector3(clampf(p.x, 0.0, w), clampf(p.y, 0.0, d), clampf(p.z, -1.0, 1.0))
-
-
-# 줄기 방향: 떨어진 쪽 + 위로 조금
-static func smash_dir(out: Dictionary) -> Vector3:
-	return Vector3(out.x, out.y, C.KO_SMASH_UP).normalized()
-
-
-# 줄기 모양 (t = 나이 / 수명): 빠르게 뻗고 천천히 사라짐 → Vector3(옆 크기, 길이 크기, 투명도)
-static func plume(t: float) -> Vector3:
-	var grow := minf(1.0, t * 4.0)
-	var side := 0.4 + grow * 0.8 * (1.0 - t * 0.5)
-	return Vector3(side, 0.2 + grow, 0.9 * pow(1.0 - t, 1.5))
-
-
-# 그래픽 낮춤이면 파편 수 줄임
-static func parts(n: float, low: bool) -> int:
-	return maxi(1, roundi(n * (C.KO_LOW_GFX_PARTICLES if low else 1.0)))
-
-
-# 화면 끝 번쩍 자리: 화면에 비춘 자리 (NDC -1~1, 위 +) → 가장 가까운 화면 끝, 백분율 (왼쪽 위 0). 카메라 뒤면 반대쪽
-static func edge_pos(sx: float, sy: float, behind: bool) -> Vector2:
-	if behind:
-		sx = -sx
-		sy = -sy
-	var m := maxf(maxf(absf(sx), absf(sy)), 1e-6)
-	sx /= m
-	sy /= m
-	return Vector2((sx + 1.0) / 2.0 * 100.0, (1.0 - sy) / 2.0 * 100.0)
-
-
-# 화면 끝 번쩍 세기 (k = 남은 비율)
-static func edge_alpha(k: float) -> float:
-	return minf(1.0, k * 1.5)
 
 
 # 효과 재질: 카메라에서 FX_NEAR_FADE[0] 안이면 안 보이고 [1] 까지 점점 보임. 3인칭 카메라 앞을 지나는 파편·고리·스매시 줄기 안쪽이
@@ -113,7 +73,7 @@ static func cap_size(size: float, dist: float, fov_deg: float, frac: float) -> f
 	return minf(size, frac * 2.0 * maxf(0.0, dist) * tan(deg_to_rad(fov_deg) / 2.0))
 
 
-# 낙사 줄기를 원근 투영해 화면에 비친 크기 (÷ 화면 높이): 꼭짓점 apex 에서 축 axis 쪽으로 길이 len_m, 끝 원 지름 width_m 인 원뿔의
+# 원뿔 줄기 (돌발 이벤트 벼락 world/bolt_fx_math.gd 가 씀) 를 원근 투영해 화면에 비친 크기 (÷ 화면 높이): 꼭짓점 apex 에서 축 axis 쪽으로 길이 len_m, 끝 원 지름 width_m 인 원뿔의
 # 비친 길이 (꼭짓점 ~ 끝 원 가운데) 와 비친 끝 지름 (끝 원 둘레 seg 점 가운데 가장 먼 두 점 사이) 중 큰 쪽 — 상한이 재는 '줄기 길이·끝 지름 중 큰 쪽' 을 그 자리·그 방향 그대로 비춘 것.
 # apex·axis = 카메라 공간 (고도 카메라: x 오른쪽 · y 위 · 보는 쪽이 −z → 깊이 = −z), axis 는 단위 벡터. 점 하나라도 카메라 가까이·뒤 (깊이 < near_m) 면 INF (화면을 넘는 것으로 침)
 static func plume_span(len_m: float, width_m: float, apex: Vector3, axis: Vector3, fov_deg: float, seg: int, near_m: float) -> float:
@@ -159,16 +119,3 @@ static func plume_cap(len_m: float, width_m: float, apex: Vector3, axis: Vector3
 		else:
 			hi = mid
 	return lo
-
-
-# 카메라가 스매시 줄기 (꼭짓점 = 원점, 축 axis, 길이 KO_SMASH_LEN × len_k, 끝 반지름 KO_SMASH_WIDTH × side_k) 안이면 옅게 (0.2), 가장자리 1칸 안쪽에서 점점.
-# 3인칭 카메라가 필드 끝에 있을 때 줄기가 화면 전체를 하얗게 덮던 것 (고도 쪽 보정, rel = 카메라 - 꼭짓점, 게임 좌표)
-static func plume_inside_fade(rel: Vector3, axis: Vector3, side_k: float, len_k: float) -> float:
-	var along := rel.dot(axis)
-	var length := C.KO_SMASH_LEN * len_k
-	if along <= 0.0 or along >= length:
-		return 1.0
-	var r := C.KO_SMASH_WIDTH * side_k * along / length
-	var off := (rel - axis * along).length()
-	var edge := minf(1.0, r) # 가장자리에서 안쪽으로 이만큼 들어가면 다 옅게 (가는 꼭짓점 쪽은 반지름만큼)
-	return lerpf(0.2, 1.0, clampf((off - (r - edge)) / maxf(edge, 1e-6), 0.0, 1.0))

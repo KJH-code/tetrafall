@@ -373,15 +373,6 @@ func test_hook_tension_light() -> void:
 	hf.free()
 
 
-# W35: 1인칭이면 내 발밑 고리만 숨김
-func test_own_ring_hidden_in_first_person() -> void:
-	const BF := preload("res://world/body_fx.gd")
-	check(BF.hide_own_ring(3, 3, false), "1인칭 내 고리 숨김")
-	check(not BF.hide_own_ring(3, 3, true), "3인칭 내 고리 보임")
-	check(not BF.hide_own_ring(4, 3, false), "남의 고리는 1인칭에서도 보임")
-	check(not BF.hide_own_ring(3, null, false), "내 id 모르면 보임")
-
-
 # W35: 탱크 아머 맞음 반응 (JS hitReact) — 버틴 타는 약하게·멈칫 없음, 깨진 타는 크게·멈칫 ×1.5, 오래되면 보통 타
 func test_armor_hit_reaction() -> void:
 	const B := preload("res://chars/body.gd")

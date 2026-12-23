@@ -291,7 +291,7 @@ const WARM_TABLE := {
 	"toon.gdshader": "G3.prewarm 조각 (toon_material)", "toon_alpha.gdshader": "G3.prewarm (opacity 재질)", "outline.gdshader": "toon_material next_pass (G3.prewarm)",
 	"terrain.gdshader": "G3.prewarm", "floor.gdshader": "G3.prewarm", "piece.gdshader": "G3.prewarm (불투명·투명 갈래)", "piece_alpha.gdshader": "G3.prewarm piece_material transparent",
 	"hazard.gdshader": "G3.prewarm (두 갈래)", "flat.gdshader": "G3.prewarm scenery_material", "halo.gdshader": "G3.prewarm halo 한 점",
-	"sky.gdshader": "warm.scan (world 아래 하늘 재질)", "fx_glow.gdshader": "warm.scan (이펙트 풀)", "fx_smoke.gdshader": "warm.scan (이펙트 풀)",
+	"sky.gdshader": "warm.scan (world 아래 하늘 재질)",
 	"ghost_depth.gdshader": "world._warm_scan_step 유령 재질 (보통 갈래)", "vignette.gdshader": "light.vignette (GameLight.warm_canvas_step)",
 	"hazard_vignette.gdshader": "hazard_view.warm_canvas_step (k=0 으로 켬)",
 	"print_land.gdshader": "warm.scan (착지 칸 재질)", "print_post.gdshader": "첫 화면부터 늘 켜져 있음 (world/print_post.gd)", "print_dots.gdshaderinc": "include",

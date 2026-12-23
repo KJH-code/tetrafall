@@ -1,7 +1,7 @@
-# 몸 둘레 따로 그리는 것 (render.js 의 사람마다 효과 — 몸 재질 색 바꾸기는 G2 몸 몫):
-# 스킬·필살기 발밑 퍼지는 고리 + 필살기 반짝이 (aura) · R 게이지 찬 상대 둘레 빛 (updateUltAura) · 사냥꾼 표식 마름모 (updateHuntMarks)
-# · 취약 음표·둔화 소용돌이 (updateStatusFx) · 메탈 앰프 (updateAmpFx·ampWaves) · 광전사 소용돌이 범위 (updateWhirlFx)
-# · 조종 대기 표시 (waitMark) · 내 발밑 위험 고리 (dangerRing) · 바드·광전사 이벤트 파편 (glideRing·form·song·ampEnd·rushLand·spinEnd)
+# 몸 둘레 따로 그리는 것 (사람마다 효과 — 몸 재질 색·자세는 chars/body.gd):
+# 날아가는 몸의 먼지 꼬리·'철퍼덕!'·벽에 박힘 (F1, _fly) · F 준비 예고 별 · 순간 베기 잔상
+# · 숨긴 캐릭터 몫: 사냥꾼 표식 마름모 · 취약 음표·둔화 소용돌이 · 메탈 앰프 · 광전사 소용돌이 범위 · 조종 대기 표시 · 바드·광전사 이벤트 그림
+# 발밑 고리·몸 둘레 빛·낙사 잔상·불티는 F1 이 걷어냄 (평소 화면은 조용하게, 머리 위 위험은 착지 자리 '위!' 말풍선이 알림)
 extends Node3D
 
 const C := preload("res://core/config.gd")
@@ -12,7 +12,6 @@ const FXC := preload("res://fx/fx_config.gd")
 const Prof := preload("res://core/prof.gd")
 const Opts := preload("res://core/opts.gd")
 const Gate := preload("res://core/entry_gate.gd")
-const RL := preload("res://world/ring_look.gd")
 const BodiesS := preload("res://world/bodies.gd") # player_color (정적 — 견본 도구·테스트는 bodies 자리에 사전을 넣음)
 
 var effects = null # G5 fx/effects.gd
@@ -20,30 +19,17 @@ var marks = null # world/marks.gd (trail·block_pulse·neighbors)
 var bodies = null # world/bodies.gd (shown)
 var make_mat = null # Callable(Color) -> Material (G3 툰)
 var third := func() -> bool: return false # 3인칭인가 (내 머리 위 표시)
-var per := {} # id -> {ult, hunt, vuln, slow, amp, whirl, wait}
-var auras := [] # {node, mat, t0, ms, grow, id}
-var windups := [] # c7 F 준비 예고 고리 {node, mat, t0, ms, id, at (게임 좌표)} — 그 몸을 따라감
-var sparks := {} # id -> until (필살기 반짝이)
+var per := {} # id -> {hunt, vuln, slow, amp, whirl, wait, fly}
 var waves := [] # {node, mat, t0}
-var danger: MeshInstance3D
 var ghosts := [] # 순간 베기 잔상 몸 {node, mat, t0} (G2 body.snapshot)
 var ghost_next := {} # id -> 다음 잔상 시각
 var slides = null # world/hook_fx.gd slides (미끄러지는 몸, to 가 있으면 순간 베기)
 var dives := {} # 바드 기타 꽂기 중인 사람 id -> {t0, acc} (render.js dives — 속도선)
 var xray_mat: StandardMaterial3D # 사냥꾼의 눈: 블록에 가린 부분만 빨갛게 (깊이 반대)
-var _tex := {}
 
 
 func _ready() -> void:
 	Store.game_event.connect(on_event)
-	danger = MeshInstance3D.new()
-	danger.mesh = ring_mesh(0.42, 0.58, 24)
-	var dm := _flat(0xff2020, 0.85)
-	dm.no_depth_test = true
-	dm.render_priority = 9
-	danger.material_override = dm
-	danger.visible = false
-	add_child(danger)
 	xray_mat = _flat(int(C.HUNT_EYE_COLOR))
 	xray_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 	xray_mat.no_depth_test = false
@@ -59,23 +45,17 @@ static func now_ms() -> float:
 	return float(clock.call()) if clock.is_valid() else Time.get_ticks_msec() * 1.0
 
 
-func _exit_tree() -> void:
-	RL.clear_static()
-
-
 # 그 사람 색 (0xRRGGBB): 팀전이면 팀 계열. 모르는 사람이면 흰색
 static func color_of(id) -> int:
 	var p := Store.player(id) if id != null else {}
 	return BodiesS.player_color(p, Store.state) if not p.is_empty() else 0xffffff
 
 
-static func _flat(color: int, a := 1.0, add := false) -> StandardMaterial3D:
+static func _flat(color: int, a := 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color(Co.color(color), a)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if a < 1.0 or add else BaseMaterial3D.TRANSPARENCY_DISABLED
-	if add:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.disable_fog = true
 	return m
@@ -114,33 +94,13 @@ func _ring(p: Vector3, color: int, grow: float, life: float, horizontal := false
 		effects.ring(p, color, grow, life, horizontal)
 
 
-# W18 덧칠 (fx/effects.gd 의 glow·sparks·smoke·quake — 효과 기록 (테스트) 에 없으면 건너뜀)
+# fx/effects.gd 함수 부르기 (효과 기록 (테스트) 에 없으면 건너뜀)
 func _w18(fn: String, args: Array) -> void:
 	if effects != null and effects.has_method(fn):
 		effects.callv(fn, args)
 
 
-func _glow_on() -> bool:
-	return effects != null and effects.get("lv") is Dictionary and effects.lv.get("glow", false)
-
-
-# W18 낙사 잔상: 그 순간 자세 복사본 (그 사람 색 반투명) 이 바깥·아래로 밀리며 KO_FX.fall_ghost_ms 동안 사라짐. 화질 낮음이면 없음
-func fall_ghost(who, out) -> void:
-	if who == null or bodies == null or not _glow_on():
-		return
-	var n: Dictionary = bodies.nodes.get(int(who), {})
-	if n.is_empty() or not n.body.has_method("snapshot") or not n.body.is_inside_tree():
-		return
-	var p := Store.player(who)
-	var a0 := float(FXC.KO_FX.fall_ghost_alpha)
-	var mat := _flat(bodies.player_color(p, Store.state) if not p.is_empty() else 0xffffff, a0, true)
-	var g: Node3D = _snap(n.body, mat)
-	g.global_transform = n.body.global_transform
-	var o := Vector2(float(out.x), float(out.y)) if out is Dictionary else Vector2.ZERO
-	ghosts.append({"node": g, "mat": mat, "t0": now_ms(), "ms": float(FXC.KO_FX.fall_ghost_ms), "a0": a0, "p0": g.position, "vel": Co.gxyz(o.x * 3.0, o.y * 3.0, -4.0)})
-
-
-# W42 잔상 풀: 베기·낙사 잔상은 매번 몸 복제 (모델을 처음 모양대로 다시 지음, 몸 종류에 따라 0.5~2.6ms + 지울 때 비용) 였음 → 끝난 잔상 몸을 숨겨 두었다가
+# W42 잔상 풀: 베기 잔상은 매번 몸 복제 (모델을 처음 모양대로 다시 지음, 몸 종류에 따라 0.5~2.6ms + 지울 때 비용) 였음 → 끝난 잔상 몸을 숨겨 두었다가
 # 같은 종류 몸의 잔상이 필요하면 자세·재질만 갈아 끼워 다시 씀 (chars/body.gd snapshot_fill). --no-ghost-pool 이면 예전처럼 매번 복제. 모습은 같음 (복제본 그대로 재사용)
 const SNAP_POOL_MAX := 10 # 몸 종류마다 쉬는 잔상 몸 상한 (닌자 베기 = 잔상 한 줄이 FADE/MS ≈ 8 개 동시)
 var _snap_pool := {} # 몸 종류 (char_id + 외부/코드) → [쉬는 holder]
@@ -192,7 +152,7 @@ func _snap_release(g: Node3D) -> void:
 	_snap_pool[key] = list
 
 
-# 몸 종류마다 쉬는 잔상 몸을 하나 미리 지어 둠 (첫 베기·낙사 때 복제 2~3ms 를 안 치르게). 프레임에 하나, 입장 쪼개기 문이 허락할 때만
+# 몸 종류마다 쉬는 잔상 몸을 하나 미리 지어 둠 (첫 베기 때 복제 2~3ms 를 안 치르게). 프레임에 하나, 입장 쪼개기 문이 허락할 때만
 func _prewarm_pool(st: Dictionary) -> void:
 	if bodies == null or Opts.args().has("--no-ghost-pool"):
 		return
@@ -238,16 +198,11 @@ func on_event(e: Dictionary) -> void:
 				if not n.is_empty() and n.body.get("glow_until") != null:
 					n.body.glow_until = Time.get_ticks_msec() + float(C.HUNT_MARK_UI.flashMs)
 					n.body.glow_color = Co.color(C.HUNT_MARK_UI.flashColor)
-		"skill", "ult", "ultRefund":
-			aura(e.get("who"), t != "skill")
 		"dive": # 바드 기타 꽂기 시작: 떨어지는 동안 속도선 (render.js diveStart → updateDives)
 			if e.get("who") != null:
 				dives[int(e.who)] = {"t0": now_ms(), "acc": 0.0}
-		"death": # W18 낙사: 떨어지는 몸이 그 사람 색으로 바깥·아래로 사라지는 잔상
-			if str(e.get("cause", "")) == "fall":
-				fall_ghost(e.get("who"), e.get("out"))
-		"skillWindup": # 지상 F 준비 (닌자·탱크·갈고리): 발밑 굵은 예고 고리 (몸 하얘짐은 chars/body.gd)
-			windup(e.get("who"), float(e.get("ms", C.SKILL_WINDUP_MS)))
+		"skillWindup": # 지상 F 준비 (닌자·탱크·갈고리): 머리 위 작은 별 + 줄 — 온다는 것만 알림 (몸 하얘짐은 chars/body.gd)
+			windup(e.get("who"))
 		"diveEnd": # 바드 메탈 기타 꽂기 끝 (render.js diveEnd): 맞힘 = 흰·빨강 파편 + 빨강 고리, 땅 = 빨강·흙 고리 + 흙 (흔들림은 fx.gd)
 			if e.get("who") != null:
 				dives.erase(int(e.who))
@@ -331,45 +286,14 @@ func on_event(e: Dictionary) -> void:
 			View.sound_cue.emit("blast", {"x": p.x, "y": p.y, "z": p.z, "big": float(e.get("rage", 1)) > 1.3, "wood": false})
 
 
-# W35: 1인칭이면 내 발밑 고리는 숨김 (카메라가 몸 안이라 바닥 원이 화면 아래를 덮음). 남의 고리·3인칭·하늘 시점은 그대로
-static func hide_own_ring(ring_id, my_id, is_third: bool) -> bool:
-	return my_id != null and ring_id != null and int(ring_id) == int(my_id) and not is_third
-
-
-# c7 F 준비 예고 고리: 흰 심 + 그 사람 색 띠 + 잉크 테 (world/ring_look.gd) 가 ms 동안 조금 커지며 그 몸을 따라감.
-# 예전엔 효과 풀의 얇은 흰 고리 (render.js skillWindup) — 밝은 바닥에서 안 보였고 제자리에 남았음
-func windup(id, ms: float) -> void:
+# F 준비 예고
+func windup(id) -> void:
 	var s = _shown(id)
-	if s == null or ms <= 0.0:
+	if s == null:
 		return
-	var W: Dictionary = RL.WINDUP
-	var mat := RL.material(1.0, int(W.priority))
-	var n := _mi(RL.mesh("windup", color_of(id)), mat)
-	var at := Vector3(s.x, s.y, s.z + float(W.lift))
-	n.position = Co.gpos(at)
-	var r := RL.windup_radius(0.0)
-	n.scale = Vector3(r, 1, r)
-	n.visible = false # 다음 update 가 켬 (1인칭 내 것은 숨김)
-	add_child(n)
-	windups.append({"node": n, "mat": mat, "t0": now_ms(), "ms": ms, "id": id, "at": at})
-
-
-# 스킬·필살기 빛: 발밑 고리가 퍼짐 (스킬 = 흰 심 + 쓴 사람 색 순간, 필살기 = 흰 심 + 하늘색 두 겹 + 반짝이). 캐릭터를 따라다님
-func aura(id, ult: bool) -> void:
-	if id == null or _shown(id) == null:
-		return
-	var A: Dictionary = RL.AURA
-	var color := int(C.ULT_AURA_COLOR) if ult else color_of(id)
-	var ms: float = C.ULT_AURA_MS if ult else C.SKILL_AURA_MS
-	var now := now_ms()
-	for delay in ([0.0, ms * 0.25] if ult else [0.0]):
-		var mat := RL.material(float(A.alpha))
-		var n := _mi(RL.mesh("aura", color), mat) # c7: (종류, 색) 마다 한 번 만든 메시 (예전엔 부를 때마다 ring_mesh)
-		n.visible = false
-		add_child(n)
-		auras.append({"node": n, "mat": mat, "t0": now + delay, "ms": ms * 0.6, "grow": 2.6 if ult else 1.8, "id": id})
-	if ult:
-		sparks[int(id)] = now + ms
+	var at := Vector3(s.x, s.y, s.z + C.PLAYER_HEIGHT * 0.75)
+	_w18("star", [at + Vector3(0, 0, 0.75), 0.5, C.SKILL_WINDUP_MS, FXC.COL.yellow])
+	_w18("lines", [at, Vector3(0, 0, 1), 5, 0.4, C.SKILL_WINDUP_MS, 1.2, 0.6])
 
 
 # ---------- 매 프레임 ----------
@@ -386,54 +310,19 @@ func update(st: Dictionary, my_id, dt: float) -> void:
 		var d: Dictionary = per.get(id, {})
 		per[id] = d
 		var mine: bool = my_id != null and id == int(my_id)
-		_ult_ready(d, p, s, mine, dt)
+		_fly(d, id, s, mine, dt)
 		_hunt(d, p, s, my_id, mine, now)
 		_status(d, p, s, mine, now)
 		_amp(d, p, s, dt, now)
 		_whirl(d, p, s, dt)
 		_wait(d, p, s, now)
 		_char_fx(p, s, mine, dt)
-		if sparks.has(id):
-			if now > sparks[id] or not p.alive:
-				sparks.erase(id)
-			elif randf() < dt * 40:
-				var a := randf() * TAU
-				_burst(Vector3(s.x + cos(a) * 0.45, s.y + sin(a) * 0.45, s.z + randf() * 1.2), {"x": 0, "y": 0}, int(C.ULT_AURA_COLOR), 1, 1.5, 0.06, 0.5)
 	for id in per.keys():
 		if not seen.has(id):
 			for k in per[id]:
 				if per[id][k] is Dictionary and per[id][k].has("node"):
 					per[id][k].node.queue_free()
 			per.erase(id)
-	for i in range(auras.size() - 1, -1, -1):
-		var a: Dictionary = auras[i]
-		var s = _shown(a.id)
-		var u: float = (now - a.t0) / a.ms
-		if u >= 1 or s == null:
-			a.node.queue_free()
-			auras.remove_at(i)
-			continue
-		a.node.visible = u >= 0 and not hide_own_ring(a.id, my_id, third.call())
-		if u < 0:
-			continue
-		a.node.position = Co.gxyz(s.x, s.y, s.z + float(RL.AURA.lift))
-		var sc: float = float(RL.AURA.r) * (1 + a.grow * u)
-		a.node.scale = Vector3(sc, 1, sc)
-		a.mat.albedo_color.a = float(RL.AURA.alpha) * (1 - u)
-	for i in range(windups.size() - 1, -1, -1):
-		var w: Dictionary = windups[i]
-		var s = _shown(w.id)
-		var u: float = (now - w.t0) / w.ms
-		if u >= 1 or s == null:
-			w.node.queue_free()
-			windups.remove_at(i)
-			continue
-		w.node.visible = not hide_own_ring(w.id, my_id, third.call())
-		w.at = Vector3(s.x, s.y, s.z + float(RL.WINDUP.lift))
-		w.node.position = Co.gpos(w.at)
-		var r := RL.windup_radius(u)
-		w.node.scale = Vector3(r, 1, r)
-		w.mat.albedo_color.a = RL.windup_alpha(u)
 	for i in range(waves.size() - 1, -1, -1):
 		var w: Dictionary = waves[i]
 		var u: float = (now - w.t0) / C.BARD_AMP_WAVE_LIFE_MS
@@ -446,81 +335,47 @@ func update(st: Dictionary, my_id, dt: float) -> void:
 		w.mat.albedo_color.a = 0.8 * (1 - u)
 	_ghosts(st, now)
 	_dives(my_id, dt, now)
-	# 내 발밑 위험 고리: 떨어지는 블록이 내 머리 위 (me.danger)
-	var me := Store.me()
-	var ms = _shown(my_id) if my_id != null else null
-	danger.visible = ms != null and not me.is_empty() and me.alive and me.get("danger") != null
-	if danger.visible:
-		danger.position = Co.gxyz(ms.x, ms.y, ms.z + 0.04)
-		var k := 1 + 0.25 * sin(now / 60.0)
-		danger.scale = Vector3(k, 1, k)
 
 
-# R 게이지가 찬 상대: 발밑~몸 둘레에 옅은 하늘색 빛 (나는 안 그림)
-func _ult_ready(d: Dictionary, p: Dictionary, s: Vector3, mine: bool, dt: float) -> void:
-	var full: bool = p.alive and not p.get("master", false) and str(p.get("char", "")) != "" and not mine and float(p.get("ult", 0)) >= float(p.get("ultMax", C.ULT_MAX) if p.get("ultMax") != null else C.ULT_MAX)
-	if not full:
-		if d.has("ult"):
-			d.ult.node.visible = false
+# 날아가는 몸 (자세·멈칫·벽 납작은 chars/body.gd cfly·chold·cflat 이 정함 — 여기선 그 때에 맞춰 먼지·글자만):
+# 멈칫이 끝나 튀어나가는 순간 자리에 먼지 → 나는 동안 뒤로 먼지 꼬리 → 벽에 박히면 '쿵!' → 떨어지면 '철퍼덕!'
+func _fly(d: Dictionary, id: int, s: Vector3, mine: bool, dt: float) -> void:
+	var n: Dictionary = bodies.nodes.get(id, {}) if bodies != null and bodies.get("nodes") != null else {}
+	var b = n.get("body")
+	var fl = b.get("cfly") if b != null else null
+	if fl == null or effects == null or not effects.has_method("puffs"):
+		d.erase("fly")
 		return
-	if not d.has("ult"):
-		var g := Node3D.new()
-		var h: float = C.PLAYER_HEIGHT * 1.1
-		var cy := CylinderMesh.new()
-		cy.top_radius = 0.42
-		cy.bottom_radius = 0.5
-		cy.height = h
-		cy.radial_segments = 20
-		cy.cap_top = false
-		cy.cap_bottom = false
-		var wall_mat := _flat(int(C.ULT_AURA_COLOR), C.ULT_READY_AURA_OPACITY, true)
-		wall_mat.albedo_texture = _grad("wall")
-		var wall := _mi(cy, wall_mat)
-		wall.position.y = h / 2
-		var floor_mat := _flat(int(C.ULT_AURA_COLOR), C.ULT_READY_AURA_OPACITY, true)
-		floor_mat.albedo_texture = _grad("floor")
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(1.5, 1.5)
-		var fl := _mi(pm, floor_mat)
-		fl.position.y = 0.03
-		g.add_child(wall)
-		g.add_child(fl)
-		add_child(g)
-		d.ult = {"node": g, "mats": [wall_mat, floor_mat]}
-	d.ult.node.visible = true
-	d.ult.node.position = Co.gpos(s)
-	var breathe := 0.75 + 0.25 * sin(now_ms() / 420.0)
-	for m in d.ult.mats:
-		m.albedo_color.a = C.ULT_READY_AURA_OPACITY * breathe
-	if randf() < dt * C.ULT_READY_SPARKLE_RATE:
-		var a := randf() * TAU
-		_burst(Vector3(s.x + cos(a) * 0.4, s.y + sin(a) * 0.4, s.z + 0.2 + randf() * 0.8), {"x": 0, "y": 0}, int(C.ULT_AURA_COLOR), 1, 0.6, 0.05, 0.6)
+	if float(b.chold) > 0.0 or dt <= 0.0:
+		return
+	var F: Dictionary = FXC.FLY
+	if not d.has("fly"): # 튀어나감
+		d.fly = {"mode": "fly", "flat": false, "acc": 0.0, "at": s}
+		if str(fl.mode) == "fly":
+			effects.puffs(s + Vector3(0, 0, 0.15), FXC.count(F.out[0], effects.lv), F.out[1], 420.0, 3.0, 0.4)
+	var y: Dictionary = d.fly
+	var v: Vector3 = (s - y.at) / dt
+	y.at = s
+	if float(b.cflat) >= 0.0 and not y.flat:
+		var f := Vector3(fl.dir.x, fl.dir.y, 0.0)
+		effects.star(s + Vector3(0, 0, 1.0) + f * 0.3, F.wall[0], 140.0)
+		effects.puffs(s + Vector3(0, 0, 0.8) + f * 0.4, FXC.count(F.wall[1], effects.lv), 0.5, 380.0, 2.2, 0.2)
+		_word("wall", s + Vector3(0, 0, 1.7), mine)
+	y.flat = float(b.cflat) >= 0.0
+	if str(fl.mode) == "fly":
+		y.acc += dt * 1000.0
+		if y.acc >= F.trail[0] and v.length() > F.trail[3]:
+			y.acc = 0.0
+			effects.puffs(s + Vector3(0, 0, 0.7) - v.normalized() * 0.5, 1, F.trail[1], F.trail[2], 0.3, 0.2)
+	elif y.mode == "fly": # 떨어짐
+		effects.puffs(s + Vector3(0, 0, 0.12), FXC.count(F.land[0], effects.lv), F.land[1], 440.0, 2.8, 0.4)
+		_word("land", s + Vector3(0, 0, 0.9), mine)
+	y.mode = str(fl.mode)
 
 
-# 빛기둥 옆면 (아래가 밝고 위로 사라짐) / 바닥 (가운데가 밝은 원)
-func _grad(kind: String) -> Texture2D:
-	if _tex.has(kind):
-		return _tex[kind]
-	var g := Gradient.new()
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	if kind == "wall":
-		g.offsets = PackedFloat32Array([0.0, 0.65, 1.0])
-		g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.45), Color(1, 1, 1, 1)]) # 위 (v 0) → 아래 (v 1)
-		t.fill_from = Vector2(0, 0)
-		t.fill_to = Vector2(0, 1)
-		t.width = 4
-		t.height = 64
-	else:
-		g.offsets = PackedFloat32Array([0.0, 0.0625, 0.7, 1.0])
-		g.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
-		t.fill = GradientTexture2D.FILL_RADIAL
-		t.fill_from = Vector2(0.5, 0.5)
-		t.fill_to = Vector2(1.0, 0.5)
-		t.width = 64
-		t.height = 64
-	_tex[kind] = t
-	return t
+func _word(word: String, at: Vector3, mine: bool) -> void:
+	if effects.get("text") != null:
+		effects.text.pop(FXC.WORDS[word], at, "small", {"mine": mine, "ms": FXC.FLY.word_ms})
 
 
 func _label(text: String, color: Color, outline: Color, px: float) -> Label3D:
@@ -868,7 +723,7 @@ func _wait(d: Dictionary, p: Dictionary, s: Vector3, now: float) -> void:
 		n.rotation.y = now / 400.0
 
 
-# 캐릭터 상시 효과 (render.js animate 의 붙는 효과, W3 남은 것): 광전사 분노 김 (+ W18 붉은 기운) · 닌자 R 강화 손 불티 (+ W18 빛 불티)
+# 캐릭터 상시 효과: 광전사 분노 김 · 닌자 R 강화 손끝 별
 func _char_fx(p: Dictionary, s: Vector3, mine: bool, dt: float) -> void:
 	if not p.get("alive", false):
 		return
@@ -879,17 +734,11 @@ func _char_fx(p: Dictionary, s: Vector3, mine: bool, dt: float) -> void:
 			var side := -1.0 if randf() < 0.5 else 1.0
 			var ox := 0.0 if randf() < 0.4 else side * 0.25
 			_burst(Vector3(s.x + sin(yaw) * ox, s.y - cos(yaw) * ox, s.z + (1.25 if ox != 0.0 else 1.6)), {"x": 0, "y": 0}, 0xf4f4f4, 1, 0.9, 0.12, 0.8)
-		var RG: Dictionary = FXC.RAGE_GLOW
-		if k > float(RG.min) and not (mine and not third.call()) and randf() < dt * 6.0:
-			_w18("glow", [Vector3(s.x, s.y, s.z + 1.0), 0xff3020, float(RG.size), 420.0, float(RG.alpha) * k, 0, {"grow": 1.25, "pw": 1.5, "hot": 0.0}])
-	if float(p.get("empower", 0.0)) > 0.0 and randf() < dt * 25.0:
-		var at := Vector3(s.x, s.y, s.z + 0.9 + randf() * 0.6)
-		_burst(at, {"x": 0, "y": 0}, int(C.EMPOWER_GLOW), 1, 1.2, 0.06, 0.4)
-		_w18("glow", [at, int(C.EMPOWER_GLOW), 0.35, 400.0, 0.9, 0, {"vel": Vector3(0, 0, 1.4), "hot": 0.6}])
+	if float(p.get("empower", 0.0)) > 0.0 and randf() < dt * 5.0: # 닌자 강화: 손끝에서 작은 별이 가끔
+		_w18("star", [Vector3(s.x + randf_range(-0.3, 0.3), s.y + randf_range(-0.3, 0.3), s.z + 0.9 + randf() * 0.5), 0.3, 160.0, FXC.COL.yellow])
 
 
 # 바드 기타 꽂기 속도선 (render.js updateDives, W3 남은 것): 몸 둘레로 위로 스치는 줄 DIVE_LINE_RATE 개/초. 내 1인칭이면 화면을 안 덮게 멀리 (DIVE_LINE_R_MINE).
-# W18: 줄은 빛 MultiMesh 의 줄 (그리기 0), 화질 낮음이면 JS 처럼 바닥 표시 줄 (marks.trail)
 func _dives(my_id, dt: float, now: float) -> void:
 	for who in dives.keys():
 		var d: Dictionary = dives[who]
@@ -907,7 +756,5 @@ func _dives(my_id, dt: float, now: float) -> void:
 			var a := Vector3(s.x + cos(ang) * r, s.y + sin(ang) * r, z)
 			var len := 0.6 + randf() * 0.5
 			var col := 0xffffff if randf() < 0.5 else 0xff6070
-			if _glow_on():
-				_w18("glow", [a + Vector3(0, 0, len), col, len, 110.0, 0.9, 3, {"vel": Vector3(0, 0, 3.0), "pw": 1.0, "hot": 0.8, "rot": 0.0}])
-			elif marks != null:
+			if marks != null:
 				marks.trail(a, a + Vector3(0, 0, len), col, 110.0)

@@ -1,4 +1,4 @@
-# G5 효과 계산이 JS (client/effects.js·ko.js) 와 같은지 (tools/fixtures-fx.mjs 가 뽑은 정답) + 효과 노드가 이벤트를 받아 파편·줄기·소리 신호를 내는지
+# 효과 계산 중 JS 와 같은 것 (흔들림·찌그러짐·마지막 킬 줌, tools/fixtures-fx.mjs 정답)·조각 상자·화면 덮기 상한·이름표 순서·돌발 이벤트. 만화 타격 (F1) 은 tests/comic/test_fx_comic.gd
 extends RefCounted
 
 const C := preload("res://core/config.gd")
@@ -44,34 +44,6 @@ func test_squash_punch_match_js() -> void:
 		check(near(maxf(0.0, FM.squash(r[0])), r[1]), "찌그러짐 %s: %s vs JS %s" % [r[0], FM.squash(r[0]), r[1]])
 	for r in d.punch:
 		check(near(maxf(0.0, FM.punch(r[0])), r[1]), "팔 뻗음 %s: %s vs JS %s" % [r[0], FM.punch(r[0]), r[1]])
-
-
-func test_time_scale_matches_js() -> void:
-	var stop := 10000.0 + C.KO_CRUSH_STOP_MS # 가까운 압사 (JS 는 10000 에 death)
-	var rows: Array = js().timeScale
-	for i in rows.size():
-		var r: Array = rows[i]
-		var got: float
-		if i < 5:
-			got = FM.time_scale(10000.0 + r[0], stop, {})
-		else:
-			got = FM.time_scale(20000.0 + r[0] - 10000.0, stop, {"start": 20000.0, "until": 20000.0 + C.KO_FINAL_MS})
-		check(near(got, r[1]), "시간 배율 %d (%s): %s vs JS %s" % [i, r[0], got, r[1]])
-
-
-func test_smash_plume_match_js() -> void:
-	var d = js()
-	for r in d.smash:
-		var at := FM.smash_at(Vector3(r.p.x, r.p.y, r.p.z), 12.0, 12.0)
-		var dir := FM.smash_dir(r.out)
-		check(at.is_equal_approx(Vector3(r.at[0], r.at[1], r.at[2])), "줄기 자리 %s vs JS %s" % [at, r.at])
-		check(dir.distance_to(Vector3(r.dir[0], r.dir[1], r.dir[2])) < 1e-5, "줄기 방향 %s vs JS %s" % [dir, r.dir])
-	for r in d.plume:
-		var s := FM.plume(r[0] / (C.KO_SMASH_MS / 1000.0))
-		check(near(s.x, r[1], 1e-5) and near(s.y, r[2], 1e-5) and near(s.z, r[3], 1e-5), "줄기 모양 %s: %s vs JS %s" % [r[0], s, r])
-	check(d.plume.size() > 40, "줄기 프레임 %d" % d.plume.size())
-
-
 func test_final_zoom_matches_js() -> void:
 	var ko := KO.new()
 	var cam := Camera3D.new()
@@ -87,97 +59,8 @@ func test_final_zoom_matches_js() -> void:
 	cam.free()
 	ko.free()
 
-
-func test_edge_matches_js() -> void:
-	for r in js().edge:
-		var e := FM.edge_pos(r.sx, r.sy, r.behind)
-		check(near(e.x, r.px, 1e-4) and near(e.y, r.py, 1e-4), "화면 끝 %s: %s vs JS %s %s" % [[r.sx, r.sy, r.behind], e, r.px, r.py])
-		check(near(FM.edge_alpha(0.5), r.alpha), "화면 끝 세기 %s vs JS %s" % [FM.edge_alpha(0.5), r.alpha])
-
-
-func test_effects_pool() -> void:
-	var fx := Effects.new()
-	root().add_child(fx)
-	fx.burst(Vector3(3, 3, 1), {"x": 1, "y": 0}, 0xff0000, 200) # 160 넘게 → 돌려 씀
-	fx.ring(Vector3(3, 3, 1), 0xffffff, 2.0, 0.3, true)
-	fx.update(0.01, null)
-	check(fx.alive_particles() == Effects.MAX_PARTICLES, "파편 %d (최대 %d)" % [fx.alive_particles(), Effects.MAX_PARTICLES])
-	check(fx.alive_rings() == 1 and fx.ring_mmi.visible, "고리가 보임")
-	for i in 100:
-		fx.update(0.02, null)
-	check(fx.alive_particles() == 0, "2초 뒤 파편 %d" % fx.alive_particles())
-	check(fx.alive_rings() == 0 and not fx.ring_mmi.visible, "고리 사라짐")
-	fx.hit_squash(7)
-	check(fx.squash_amount(7) >= 0.0 and fx.squash_amount(8) == 0.0, "찌그러짐 타이머")
-	fx.free()
-
-
-# 이벤트 → 효과: 맞음은 파편, 낙사 (out 있음) 는 스매시 줄기 + 소리 신호, 마지막 킬은 슬로모션 + 소리 신호, 내 맞음은 흔들림
-func test_events_to_fx() -> void:
-	var keep_state := Store.state
-	var keep_by := Store._players_by_id
-	var keep_me = Store.my_id
-	var a := {"id": 1, "x": 2.0, "y": 2.0, "z": 0.0, "alive": true, "slot": 0, "color": 0}
-	var b := {"id": 2, "x": 3.0, "y": 2.0, "z": 0.0, "alive": true, "slot": 1, "color": 1}
-	Store.state = {"phase": "playing", "field": {"w": 10, "d": 10}, "players": [a, b]}
-	Store._players_by_id = {1: a, 2: b}
-	Store.my_id = 2
-	var cues := []
-	var on_cue := func(k, i): cues.append(k)
-	View.sound_cue.connect(on_cue)
-	var fx := FX.new()
-	root().add_child(fx)
-	fx.on_event({"type": "hit", "by": 1, "target": 2, "ok": true, "kind": "melee"})
-	fx.effects.update(0.001, null)
-	check(fx.effects.alive_particles() == int(C.FX_PARTICLES), "맞음 파편 %d" % fx.effects.alive_particles())
-	check(FM.shake_amp(fx.effects.sh, Effects.now_ms()) > 0.0, "내가 맞으면 흔들림")
-	fx.on_event({"type": "death", "who": 1, "cause": "fall", "x": -1.5, "y": 4.0, "z": -3.0, "out": {"x": -1, "y": 0}})
-	check(fx.ko.plumes.size() == 1, "낙사 줄기 %d" % fx.ko.plumes.size())
-	fx.on_event({"type": "death", "who": 1, "cause": "crush", "x": 2.0, "y": 2.0, "z": 0.0})
-	check(fx.ko.time_scale() == C.KO_CRUSH_STOP_SCALE, "가까운 압사 히트스톱 %s" % fx.ko.time_scale())
-	fx.on_event({"type": "finalKill", "who": 1, "by": 2, "x": 2.0, "y": 2.0, "z": 0.0})
-	check(fx.ko.slow_left() > C.KO_FINAL_MS - 50, "마지막 킬 슬로모션 남음 %s" % fx.ko.slow_left())
-	check(cues == ["smash", "koCrush", "final"], "소리 신호 %s" % [cues])
-	fx.on_event({"type": "nothing"})
-	check(fx.events == 4, "효과 낸 이벤트 %d" % fx.events)
-	View.sound_cue.disconnect(on_cue)
-	fx.free()
-	Store.state = keep_state
-	Store._players_by_id = keep_by
-	Store.my_id = keep_me
-	View.time_scale = 1.0
-
-
-# 카메라 바로 앞 효과가 화면을 덮지 않게 (2026-10-31 B4 스샷 '큰 반투명 판'): 파편·고리·줄기 재질은 가까우면 흐려짐, 카메라가 줄기 안이면 옅게
-func test_near_camera_fades() -> void:
-	var fx := Effects.new()
-	var ring_mat: StandardMaterial3D = fx.ring_mat
-	var box_mat: StandardMaterial3D = fx.mm.mesh.material
-	for m in [ring_mat, box_mat]:
-		check(m.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA and m.distance_fade_max_distance > m.distance_fade_min_distance, "가까우면 흐려짐 %s" % m)
-	for m in [fx.glow_mat, fx.smoke_mat]: # W18 빛·연기 셰이더도 같은 거리
-		check((m.get_shader_parameter("near_fade") as Vector2).is_equal_approx(Vector2(FM.FX_NEAR_FADE[0], FM.FX_NEAR_FADE[1])), "W18 셰이더 가까우면 흐려짐 %s" % m)
-	fx.free()
-	var ax := Vector3(-1, 0, 0)
-	check(near(FM.plume_inside_fade(Vector3(-4, 0, 0), ax, 1.0, 1.0), 0.2), "줄기 축 위 = 옅게")
-	check(near(FM.plume_inside_fade(Vector3(4, 0, 0), ax, 1.0, 1.0), 1.0), "줄기 뒤 = 그대로")
-	check(near(FM.plume_inside_fade(Vector3(-4, 5, 0), ax, 1.0, 1.0), 1.0), "줄기 밖 = 그대로")
-	check(near(FM.plume_inside_fade(Vector3(-20, 0, 0), ax, 1.0, 1.0), 1.0), "줄기 끝 너머 = 그대로")
-
-
-# 효과 기록 (body_fx·marks 가 부르는 effects.ring·burst 인자)
-class FxRec:
-	var rings := []
-	var bursts := []
-
-	func ring(p: Vector3, color := 0xffffff, grow := 2.2, life := 0.28, horizontal := false) -> void:
-		rings.append([p, color, grow, life, horizontal])
-
-	func burst(p, dir, color, n, speed, size, life) -> void:
-		bursts.append([p, dir, color, n, speed, size, life])
-
-
 # marks.gd 의 납작 몸 만들기만 기록 (몸 복제는 트리 안이어야 함)
+
 class MarksRec extends "res://world/marks.gd":
 	var flats_for := []
 
@@ -220,20 +103,20 @@ func test_w3_skill_fx_like_js() -> void:
 	var fx = Effects.new()
 	bf.effects = fx
 	bf.on_event({"type": "diveEnd", "what": "hit", "x": 1.0, "y": 2.0, "z": 1.0})
-	check(fx.pi == 32 and fx.ri == 1, "diveEnd 맞힘: 파편 18+14, 고리 1 (얻음 %d·%d)" % [fx.pi, fx.ri])
+	var n0: int = fx.made
+	check(n0 > 0, "diveEnd 맞힘: 그림이 나옴")
 	bf.on_event({"type": "diveEnd", "what": "land", "x": 1.0, "y": 2.0, "z": 0.0, "r": 2.0})
-	check(fx.pi == 54 and fx.ri == 3, "diveEnd 땅: 흙 22, 고리 2")
+	check(fx.made > n0, "diveEnd 땅: 그림이 나옴")
 	fx.free()
-	# 지상 F 준비 (c7): 그 사람 발밑 (화면 위치) 예고 고리 하나, 준비 시간 동안 — body_fx 가 들고 몸을 따라감 (효과 풀 고리는 안 씀. 모양은 test_c7_windup_ring_thick)
-	var rec := FxRec.new()
-	bf.effects = rec
+	# 지상 F 준비 (F1): 고리 대신 머리 위 작은 별 + 줄, 준비 시간 (SKILL_WINDUP_MS) 동안
+	fx = Effects.new()
+	bf.effects = fx
 	bf.bodies = {"shown": {5: Vector3(1, 2, 3)}}
 	bf.on_event({"type": "skillWindup", "who": 5, "ms": 400})
-	check(rec.rings.is_empty() and bf.windups.size() == 1, "준비 고리 하나 (풀 고리 %s · 예고 고리 %d)" % [rec.rings, bf.windups.size()])
-	check(bf.windups.size() == 1 and (bf.windups[0].at as Vector3).is_equal_approx(Vector3(1, 2, 3.05)) and is_equal_approx(float(bf.windups[0].ms) / 1000.0, 0.4), "준비 고리 (발밑 0.05 위, ms) %s" % [bf.windups])
-	bf.windups.clear() # 노드는 bf 자식이라 bf.free() 때 같이
-	bf.on_event({"type": "skillWindup", "who": 5})
-	check(bf.windups.size() == 1 and is_equal_approx(float(bf.windups[0].ms), C.SKILL_WINDUP_MS), "ms 없으면 SKILL_WINDUP_MS")
+	var stars: Array = fx.live.filter(func(x): return x.order == 2)
+	check(stars.size() == 1 and stars[0].pos.z > 3.0 + C.PLAYER_HEIGHT and is_equal_approx(stars[0].life, C.SKILL_WINDUP_MS / 1000.0), "준비 = 머리 위 별 하나")
+	fx.free()
+	bf.effects = null
 	# 둔화 고리: 남은 둔화가 있으면 보임, 내 몸 1인칭이면 숨김 (JS 는 몸 그룹 자식)
 	var d := {}
 	var slow := {"alive": true, "slowLeft": 500}
@@ -264,69 +147,10 @@ func test_w3_skill_fx_like_js() -> void:
 	var m: ShaderMaterial = sh._big_shell_mat()
 	check((m.get_shader_parameter("emissive") as Color).is_equal_approx(Color8(0x50, 0x10, 0x00)), "대형 포탄 빛 0x501000")
 	sh.free()
-
-
 # ---------- W18 이펙트 (fx/fx_config.gd) ----------
 const FXC := preload("res://fx/fx_config.gd")
-
-
-func test_w18_tiers_grow() -> void:
-	var names := ["light", "medium", "heavy", "crit"]
-	for i in range(1, names.size()):
-		var a := FXC.tier(names[i - 1])
-		var b := FXC.tier(names[i])
-		for key in ["kick", "vm", "stop", "body"]:
-			check(float(b[key]) >= float(a[key]), "%s 가 %s 이상 (%s)" % [names[i], names[i - 1], key])
-		check(float(b.flash[0]) > float(a.flash[0]) and int(b.sparks[0]) > int(a.sparks[0]), "%s 번쩍·불꽃이 %s 보다 큼" % [names[i], names[i - 1]])
-	# 약·중타는 화면 히트스톱 없음, 강·치명만. 중·강 흔들림은 JS 값 그대로 (effects.js: 맞음 1·1.6, 때림 1·2)
-	check(FXC.tier("light").stop == 0.0 and FXC.tier("medium").stop == 0.0 and FXC.tier("heavy").stop > 0.0 and FXC.tier("crit").stop > FXC.tier("heavy").stop, "히트스톱은 강·치명만")
-	check(FXC.tier("medium").shake_hurt == 1.0 and FXC.tier("medium").shake_hit == 1.0 and FXC.tier("heavy").shake_hurt == 1.6 and FXC.tier("heavy").shake_hit == 2.0, "중·강 흔들림 = JS")
-	check(FXC.tier("모름") == FXC.tier("medium"), "모르는 단계 = 중")
-	# 화면 단계 = 소리 단계 (같은 hit_tier)
-	var SM := preload("res://audio/sound_math.gd")
-	check(SM.hit_tier({"crit": true}) == "crit" and SM.hit_tier({"finish": true}) == "heavy" and SM.hit_tier({"star": true}) == "light" and SM.hit_tier({"kind": "push"}) == "medium", "단계 이름")
-	for n in names:
-		check(FXC.HIT_SPARK_COLOR.has(n) and FXC.HIT_FLASH_COLOR.has(n), "단계 색 %s" % n)
-
-
-func test_w18_curves_and_levels() -> void:
-	check(FXC.kick_k(0.0, 100.0) == 1.0 and is_equal_approx(FXC.kick_k(50.0, 100.0), 0.25) and FXC.kick_k(100.0, 100.0) == 0.0 and FXC.kick_k(-1.0, 100.0) == 0.0, "반동 곡선 (1-t)²")
-	check(FXC.hit_scale(10.0, 20.0) == FXC.HITSTOP_SCALE and FXC.hit_scale(20.0, 20.0) == 1.0, "히트스톱 배율")
-	check(FXC.level_of("high", false) == FXC.LEVELS.high and FXC.level_of("medium", false) == FXC.LEVELS.medium and FXC.level_of("high", true) == FXC.LEVELS.low and FXC.level_of("??", false) == FXC.LEVELS.medium, "화질 → 수준 (그래픽 낮춤 = 낮음)")
-	check(FXC.count(10, FXC.LEVELS.high) == 10 and FXC.count(10, FXC.LEVELS.medium) == 7 and FXC.count(10, FXC.LEVELS.low) == 0 and FXC.count(1, FXC.LEVELS.medium) == 1, "덧칠 수 (낮음 0, 적어도 1)")
-	check(FXC.reduced_k("shake", true) == FXC.REDUCED.shake and FXC.reduced_k("shake", false) == 1.0 and FXC.reduced_k("stop", true) == 0.0, "움직임 줄이기 배율")
-
-
-# 효과 풀: 종류마다 MultiMesh 하나, 상한에서 돌려 씀, 낮음이면 덧칠 없음 (JS 파편·고리는 그대로)
-func test_w18_pools_and_low() -> void:
-	var fx := Effects.new()
-	root().add_child(fx)
-	fx.lv = FXC.LEVELS.high
-	for i in 30:
-		fx.impact(Vector3(3, 3, 1), {"x": 1, "y": 0}, "crit")
-		fx.explode(Vector3(4, 4, 1), 1.3)
-		fx.ring(Vector3(3, 3, 1), 0xffffff, 2.0, 0.3)
-	fx.update(0.01, null)
-	var s: Dictionary = fx.stats()
-	check(s.glow == Effects.MAX_GLOW and s.smoke == Effects.MAX_SMOKE and s.chunks == Effects.MAX_CHUNKS and s.rings == Effects.MAX_RINGS, "상한에서 멈춤 %s" % [s])
-	check(s.draws == 4, "빛·연기·조각·고리 MultiMesh 4개 = 그리기 4 (효과가 아무리 겹쳐도, 파편은 안 냄) %s" % [s])
-	check(fx.get_children().size() == 5, "효과 노드 5개 그대로 (%d)" % fx.get_children().size())
-	for i in 200:
-		fx.update(0.02, null)
-	s = fx.stats()
-	check(s.glow == 0 and s.smoke == 0 and s.chunks == 0 and s.rings == 0 and s.draws == 0, "4초 뒤 다 사라짐 (그리기 0) %s" % [s])
-	fx.lv = FXC.LEVELS.low
-	fx.impact(Vector3(3, 3, 1), {"x": 1, "y": 0}, "crit")
-	fx.explode(Vector3(4, 4, 1), 1.3)
-	fx.quake(Vector3(4, 4, 0), 2.0)
-	fx.burst(Vector3(3, 3, 1), null, 0xffffff, 5)
-	fx.update(0.01, null)
-	s = fx.stats()
-	check(s.glow == 0 and s.smoke == 0 and s.chunks == 0 and s.parts == 5, "낮음 = 덧칠 없음, JS 파편은 그대로 %s" % [s])
-	fx.free()
-
-
 # 조각은 땅에 닿으면 한 번 튀고 멈춤
+
 func test_w18_chunks_bounce() -> void:
 	var fx := Effects.new()
 	fx.lv = FXC.LEVELS.high
@@ -337,57 +161,8 @@ func test_w18_chunks_bounce() -> void:
 		check(fx.c_pos[k].z >= -0.05 and fx.c_vel[k].z == 0.0 and fx.c_bounced[k] == 1, "조각 %d 땅 위에 멈춤 %s %s" % [k, fx.c_pos[k], fx.c_vel[k]])
 	fx.free()
 
-
-# 이벤트 → 히트스톱·반동·팔 반동: 나와 상관있는 강·치명만 화면 멈칫, 남끼리 맞음은 없음. 움직임 줄이기면 멈칫·반동 없음, 흔들림 약하게
-func test_w18_hit_feel_events() -> void:
-	var keep_state := Store.state
-	var keep_by := Store._players_by_id
-	var keep_me = Store.my_id
-	var keep_rm = View.settings.get("reducedMotion", false)
-	var a := {"id": 1, "x": 2.0, "y": 2.0, "z": 0.0, "alive": true, "slot": 0, "color": 0}
-	var b := {"id": 2, "x": 3.0, "y": 2.0, "z": 0.0, "alive": true, "slot": 1, "color": 1}
-	var c := {"id": 3, "x": 5.0, "y": 2.0, "z": 0.0, "alive": true, "slot": 2, "color": 2}
-	Store.state = {"phase": "playing", "field": {"w": 10, "d": 10}, "players": [a, b, c]}
-	Store._players_by_id = {1: a, 2: b, 3: c}
-	Store.my_id = 2
-	View.settings.reducedMotion = false
-	var fx := FX.new()
-	root().add_child(fx)
-	fx.effects.lv = FXC.LEVELS.high
-	fx.on_event({"type": "hit", "by": 1, "target": 3, "ok": true, "crit": true})
-	check(fx.effects.stop_scale() == 1.0 and fx.effects.kick_now() == Vector4.ZERO, "남끼리 치명: 화면 멈칫·반동 없음")
-	check(fx.effects.stats().glow == 0, "그리기 전 (update 전)")
-	fx.effects.update(0.001, null)
-	check(fx.effects.stats().glow > 0, "남끼리 맞음도 번쩍·불꽃 (빛 풀)")
-	fx.on_event({"type": "hit", "by": 2, "target": 1, "ok": true, "kind": "push", "n": 1})
-	check(fx.effects.stop_scale() == 1.0, "내 중타: 멈칫 없음")
-	check(fx.effects.kick_now().x < 0.0 and fx.effects.vm_offset().z > 0.0, "내 중타: 카메라 숙임·팔이 몸 쪽으로 %s %s" % [fx.effects.kick_now(), fx.effects.vm_offset()])
-	fx.on_event({"type": "hit", "by": 1, "target": 2, "ok": true, "crit": true})
-	check(fx.effects.stop_scale() == FXC.HITSTOP_SCALE, "내가 치명으로 맞음: 화면 멈칫")
-	check(fx.screen_scale() == FXC.HITSTOP_SCALE, "멈칫 = 화면 시계 배율 %s" % fx.screen_scale())
-	check(fx.effects.kick_now().x > 0.0 and fx.effects.kick_now().w > 0.0, "맞음: 카메라 들림 + 시야 조임 %s" % fx.effects.kick_now())
-	var amp: float = fx.effects.sh.amp
-	check(is_equal_approx(amp, C.FX_SHAKE_HURT * FXC.tier("crit").shake_hurt), "치명 맞음 흔들림 %s" % amp)
-	# 움직임 줄이기
-	fx.effects.stop_until = 0.0
-	fx.effects.kick = {"t0": -1e9, "ms": 1.0, "pitch": 0.0, "yaw": 0.0, "roll": 0.0, "fov": 0.0}
-	fx.effects.sh = {"amp": 0.0, "ms": 1.0, "until": 0.0}
-	View.settings.reducedMotion = true
-	fx.read_settings()
-	fx.on_event({"type": "hit", "by": 1, "target": 2, "ok": true, "crit": true})
-	check(fx.effects.stop_scale() == 1.0 and fx.effects.kick_now() == Vector4.ZERO, "움직임 줄이기: 멈칫·반동 없음")
-	check(is_equal_approx(fx.effects.sh.amp, C.FX_SHAKE_HURT * FXC.tier("crit").shake_hurt * FXC.REDUCED.shake), "움직임 줄이기: 흔들림 약하게 %s" % fx.effects.sh.amp)
-	fx.on_event({"type": "death", "who": 2, "cause": "crush", "x": 3.0, "y": 2.0, "z": 0.0})
-	check(fx.ko.time_scale() == 1.0, "움직임 줄이기: 압사 히트스톱도 없음")
-	View.settings.reducedMotion = keep_rm
-	fx.free()
-	Store.state = keep_state
-	Store._players_by_id = keep_by
-	Store.my_id = keep_me
-	View.time_scale = 1.0
-
-
 # 맞은 몸 번쩍 (단계별 ms) · 표창 맞음 몸짓은 표창이 닿을 때 (STAR_FLY_MS 뒤, JS main.js 와 같음)
+
 func test_w18_body_flash_and_star_delay() -> void:
 	var b = load("res://chars/chars.gd").make_body("ninja", Color(0.5, 0.5, 0.9))
 	b.pid = 4
@@ -395,7 +170,7 @@ func test_w18_body_flash_and_star_delay() -> void:
 	var now := Time.get_ticks_msec() * 1.0
 	check((b.fx_colors(p, now)[2] as Color).is_equal_approx(Color(0, 0, 0)), "평소엔 번쩍 없음")
 	b.hit_flash("light")
-	check((b.fx_colors(p, Time.get_ticks_msec() * 1.0)[2] as Color).is_equal_approx(Color(0, 0, 0)), "약타는 번쩍 없음 (body 0)")
+	check((b.fx_colors(p, Time.get_ticks_msec() * 1.0)[2] as Color).r > 0.5, "잔타도 한 칸 번쩍 (BODY_FLASH_MS)")
 	b.hit_flash("crit")
 	var oe: Color = b.fx_colors(p, Time.get_ticks_msec() * 1.0)[2]
 	check(oe.r > 0.8 and oe.g > 0.8, "치명 맞음 = 몸 밝게 %s" % oe)
@@ -406,109 +181,11 @@ func test_w18_body_flash_and_star_delay() -> void:
 	check(b.hit != null, "표창이 닿으면 (late) 몸짓")
 	b.free()
 
-
-# W18 묶음 효과 수 (화질 높음): 폭발·땅 충격·타격 — 수가 fx_config 값대로, 보통은 × 0.7
-func test_w18_combo_counts() -> void:
-	var fx := Effects.new()
-	fx.lv = FXC.LEVELS.high
-	var B: Dictionary = FXC.BOOM
-	fx.explode(Vector3(3, 3, 1), 1.0)
-	check(fx.gi == 1 + int(B.fire[0]) + 1 + int(B.sparks[0]), "폭발 빛 = 번쩍 1 + 불덩이 + 바닥 고리 1 + 불꽃 줄 (%d)" % fx.gi)
-	check(fx.si == int(B.smoke[0]) and fx.ci == int(B.chunks[0]), "폭발 연기 %d · 조각 %d" % [fx.si, fx.ci])
-	fx.explode(Vector3(3, 3, 1), 1.0, null, null, false)
-	check(fx.ci == int(B.chunks[0]), "건축가 폭파는 판자 조각이 따로라 돌 조각 없음")
-	var g0: int = fx.gi
-	fx.impact(Vector3(3, 3, 1), {"x": 1, "y": 0}, "crit")
-	var T := FXC.tier("crit")
-	check(fx.gi - g0 == 3 + int(T.sparks[0]), "치명 = 번쩍 2 + 빛 고리 1 + 불꽃 줄 (%d)" % (fx.gi - g0))
-	g0 = fx.gi
-	fx.impact(Vector3(3, 3, 1), null, "light")
-	check(fx.gi - g0 == 2 + int(FXC.tier("light").sparks[0]), "약타 = 번쩍 2 + 불꽃 줄, 빛 고리 없음 (%d)" % (fx.gi - g0))
-	var s0: int = fx.si
-	fx.quake(Vector3(3, 3, 0), 2.0)
-	check(fx.si - s0 == int(FXC.QUAKE.dust[0]), "땅 충격 흙먼지 %d" % (fx.si - s0))
-	fx.lv = FXC.LEVELS.medium
-	g0 = fx.gi
-	fx.impact(Vector3(3, 3, 1), null, "crit")
-	check(fx.gi - g0 == 3 + roundi(T.sparks[0] * 0.7), "보통 = 불꽃 줄 × 0.7 (%d)" % (fx.gi - g0))
-	fx.free()
-
-
-# W3 남은 것 (render.js): 광전사 분노 김 · 닌자 강화 손 불티 · 바드 꽂기 속도선 + W18 낙사 잔상은 낮음이면 없음
-func test_w18_char_fx_like_js() -> void:
-	var BF := preload("res://world/body_fx.gd")
-	var bf = BF.new()
-	var fx := Effects.new()
-	fx.lv = FXC.LEVELS.high
-	bf.effects = fx
-	bf.bodies = {"shown": {5: Vector3(1, 2, 0)}, "nodes": {}}
-	var calm := {"id": 5, "alive": true, "char": "berserker", "damage": 0}
-	for i in 200:
-		bf._char_fx(calm, Vector3(1, 2, 0), false, 0.05)
-	check(fx.pi == 0 and fx.gi == 0, "분노 없으면 김 없음")
-	var rage := {"id": 5, "alive": true, "char": "berserker", "damage": C.BERSERK_RAGE_PCT}
-	for i in 200:
-		bf._char_fx(rage, Vector3(1, 2, 0), false, 0.05)
-	check(fx.pi > 50 and fx.gi > 20, "분노 꽉 차면 김 (JS 파편, %d) + 붉은 기운 (%d)" % [fx.pi, fx.gi])
-	var p0: int = fx.pi
-	var emp := {"id": 5, "alive": true, "char": "ninja", "empower": 3000}
-	for i in 100:
-		bf._char_fx(emp, Vector3(1, 2, 0), false, 0.02)
-	check(fx.pi - p0 > 20, "닌자 강화 손 불티 (초당 25, %d)" % (fx.pi - p0))
-	var g0: int = fx.gi
-	bf.on_event({"type": "dive", "who": 5})
-	check(bf.dives.has(5), "기타 꽂기 시작")
-	bf._dives(null, 0.1, BF.now_ms())
-	check(fx.gi - g0 == int(C.DIVE_LINE_RATE * 0.1), "속도선 DIVE_LINE_RATE 개/초 (%d)" % (fx.gi - g0))
-	bf.on_event({"type": "diveEnd", "who": 5, "what": "land", "x": 1.0, "y": 2.0, "z": 0.0})
-	check(not bf.dives.has(5), "꽂기 끝")
-	fx.lv = FXC.LEVELS.low
-	bf.fall_ghost(5, {"x": 1, "y": 0})
-	check(bf.ghosts.is_empty(), "낮음이면 낙사 잔상 없음")
-	fx.free()
-	bf.free()
-
-
 # ---------- c6 (2026-11-15) 효과 모양: 얇은 고리·빛 안 받는 조각·화면 덮기 상한·이름표를 효과 위로 ----------
-# 충격파 고리 풀의 메시: 세 줄 (안쪽 알파 0 → 심 → 바깥 잉크 테), 삼각형 seg × 4, 밝은 띠 폭이 반지름의 10% 안. ring_mesh (튜토리얼 표시가 씀) 는 그대로
-func test_c6_soft_ring_mesh() -> void:
-	var L: Dictionary = FXC.RING_LOOK
-	for seg in [8, 40]:
-		var m := Effects.soft_ring_mesh(seg)
-		var arr := m.surface_get_arrays(0)
-		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		var vc: PackedColorArray = arr[Mesh.ARRAY_COLOR]
-		check(v.size() == seg * 4 * 3 and vc.size() == v.size(), "고리 삼각형 %d (seg %d × 4)" % [v.size() / 3, seg])
-		var r_min := INF
-		var r_max := 0.0
-		var bad := 0
-		for i in v.size():
-			var r := v[i].length()
-			r_min = minf(r_min, r)
-			r_max = maxf(r_max, r)
-			if absf(v[i].z) > 1e-6:
-				bad += 1
-			if near(r, float(L.inner), 1e-4) and vc[i].a != 0.0:
-				bad += 1 # 안쪽 가장자리는 투명 (안이 비쳐 보임)
-			if near(r, float(L.core), 1e-4) and not near(vc[i].a, float(L.core_alpha)):
-				bad += 1
-			if near(r, float(L.outer), 1e-4) and absf(vc[i].a - float(L.ink[3])) > 1.0 / 255.0: # 정점 색은 8비트로 저장됨
-				bad += 1 # 바깥 가장자리 = 잉크 테
-		check(bad == 0, "고리 정점 알파: 안쪽 0 → 심 %s → 바깥 %s (어긋난 정점 %d)" % [L.core_alpha, L.ink[3], bad])
-		check(near(r_min, float(L.inner), 1e-4) and near(r_max, 1.0, 1e-4), "고리 반지름 %s ~ %s (바깥 = 1: 크기 뜻이 예전 고리와 같음)" % [r_min, r_max])
-	check(float(L.outer) - float(L.inner) <= 0.1 + 1e-9 and float(L.inner) < float(L.core) and float(L.core) < float(L.outer), "밝은 띠 폭 ≤ 반지름 10%% (%s)" % (float(L.outer) - float(L.inner)))
-	check(float(L.ink[3]) < float(L.core_alpha), "잉크 테는 심보다 옅음")
-	var fx := Effects.new()
-	var pool: PackedVector3Array = fx.ring_mm.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	check(pool.size() == int(L.seg) * 12 and fx.ring_mm.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != null, "고리 풀이 세 줄 고리를 씀 (정점 %d)" % pool.size())
-	fx.ring(Vector3(1, 1, 1), 0xff0000)
-	check(near(fx.r_color[0].a, FXC.RING_ALPHA), "고리 처음 알파 = FXC.RING_ALPHA")
-	fx.free()
-	var old := Effects.ring_mesh(0.8, 1.0, 40).surface_get_arrays(0)
-	check((old[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == 240 and old[Mesh.ARRAY_COLOR] == null, "ring_mesh 는 그대로 (튜토리얼 표시)")
 
 
 # 조각 상자: 면마다 밝기 (모두 0.5 이상 — 검은 면 없음), 재질은 빛을 안 받고 카메라 바로 앞이면 흐려짐, 앞면 방향은 BoxMesh 와 같음 (뒷면 지우기에 안 사라짐)
+
 func test_c6_chunk_tones() -> void:
 	var T: Dictionary = FXC.CHUNK_TONES
 	for k in T:
@@ -518,7 +195,9 @@ func test_c6_chunk_tones() -> void:
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 	var vc: PackedColorArray = arr[Mesh.ARRAY_COLOR]
-	check(v.size() == 36 and vc.size() == 36, "조각 상자 삼각형 %d (BoxMesh 와 같은 12)" % (v.size() / 3))
+	check(v.size() == 72 and vc.size() == 72, "조각 상자 삼각형 %d (상자 12 + 먹 테 12)" % (v.size() / 3))
+	for k in range(36, 72):
+		check(vc[k].r == 0.0 and near(maxf(maxf(absf(v[k].x), absf(v[k].y)), absf(v[k].z)), 0.5 * Effects.OUTLINE), "먹 테는 검고 상자보다 큼")
 	# BoxMesh 의 앞면 감는 방향 (삼각형 법선 · 면 법선의 부호)
 	var box := BoxMesh.new().get_mesh_arrays()
 	var bv: PackedVector3Array = box[Mesh.ARRAY_VERTEX]
@@ -552,8 +231,6 @@ func test_c6_chunk_tones() -> void:
 	# c6 리뷰 F1: 조각은 불투명 패스 (알파 흐림 + 깊이 쓰기 + 먼저 그리기면 안 보이는 조각이 깊이만 남겨 뒤 효과를 도려냄). 버린 화소는 깊이를 안 씀
 	check(m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and m.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY and m.render_priority == 0, "조각은 불투명 (투명 %d · 깊이 %d · 순서 %d)" % [m.transparency, m.depth_draw_mode, m.render_priority])
 	check(m.albedo_color.a == 1.0 and not m.no_depth_test, "조각 색 알파는 안 씀 · 깊이 검사 그대로 (연기·빛이 조각 앞뒤를 가림)")
-	# 고리·파편은 알파 흐림 그대로 (반투명 — 깊이 안 씀)
-	check(fx.ring_mat.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA and fx.ring_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and fx.ring_mat.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_DISABLED, "고리는 알파 흐림·깊이 안 씀 그대로")
 	var probe := StandardMaterial3D.new()
 	FM.near_fade(probe)
 	check(probe.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA, "near_fade 기본은 알파 흐림")
@@ -598,10 +275,9 @@ func test_c6_label_above_fx() -> void:
 	var WC := preload("res://world/world_config.gd")
 	var fx := Effects.new()
 	var lab: Label3D = Bodies.make_label()
-	check(lab.render_priority == WC.LABEL_PRIORITY and lab.render_priority > fx.glow_mat.render_priority, "이름표 순서 %d > 효과 빛 %d" % [lab.render_priority, fx.glow_mat.render_priority])
-	check(lab.outline_render_priority == WC.LABEL_PRIORITY - 1 and lab.outline_render_priority > fx.glow_mat.render_priority, "이름표 외곽선 %d 도 효과 빛 위, 글자 아래" % lab.outline_render_priority)
-	for m in [fx.ring_mat, fx.mm.mesh.material, fx.smoke_mat, fx.chunk_mat]:
-		check(lab.outline_render_priority > m.render_priority, "이름표가 파편·고리·연기·조각 위")
+	check(lab.render_priority == WC.LABEL_PRIORITY and lab.render_priority > fx.mat.render_priority, "이름표 순서 %d > 만화 그림 %d" % [lab.render_priority, fx.mat.render_priority])
+	check(lab.outline_render_priority == WC.LABEL_PRIORITY - 1 and lab.outline_render_priority > fx.mat.render_priority, "이름표 외곽선 %d 도 만화 그림 위, 글자 아래" % lab.outline_render_priority)
+	check(lab.outline_render_priority > fx.chunk_mat.render_priority, "이름표가 조각 위")
 	# c6 리뷰 F3: 이 풀 밖의 반투명 효과 (판 빛 5 · 바닥 표시 8 …) 도 이름표 외곽선보다 앞 순서 — 만들 수 있는 재질은 직접
 	var gl = preload("res://shaders/game_light.gd").new()
 	var halo: Material = (gl.get_node("Halos") as MultiMeshInstance3D).material_override
@@ -628,9 +304,9 @@ func test_c6_label_above_fx() -> void:
 					continue
 				top = maxi(top, v)
 				check(v < WC.LABEL_PRIORITY - 1, "%s 순서 %d < 이름표 외곽선 %d" % [f, v, WC.LABEL_PRIORITY - 1])
-	for v in [5, 6, 8, 9, 12, 13]:
+	for v in [5, 6, 8, 12, 13]:
 		check(seen.has(v), "소스에서 순서 %d 를 찾음 (훑기가 실제로 도는지)" % v)
-	check(top == 9 and WC.LABEL_PRIORITY == 11, "효과 순서 최대 %d < 외곽선 %d < 이름표 %d < 위 표시 12" % [top, WC.LABEL_PRIORITY - 1, WC.LABEL_PRIORITY])
+	check(top == 8 and WC.LABEL_PRIORITY == 11, "효과 순서 최대 %d < 외곽선 %d < 이름표 %d < 위 표시 12" % [top, WC.LABEL_PRIORITY - 1, WC.LABEL_PRIORITY])
 	check(lab.no_depth_test and lab.billboard == BaseMaterial3D.BILLBOARD_ENABLED and lab.fixed_size and near(lab.pixel_size, WC.LABEL_PIXEL, 1e-5) and lab.font_size == WC.LABEL_FONT[0] and lab.outline_size == WC.LABEL_FONT[1], "이름표 나머지 값은 예전 그대로")
 	lab.free()
 	fx.free()
@@ -639,11 +315,7 @@ func test_c6_label_above_fx() -> void:
 	check((n.label as Label3D).render_priority == WC.LABEL_PRIORITY, "몸 이름표가 make_label 을 씀")
 	check((n.bar_fill as Sprite3D).render_priority == WC.LABEL_PRIORITY and (n.bar_back as Sprite3D).render_priority == WC.LABEL_PRIORITY - 1, "HP 막대: 뒤판 %d · 채움 %d" % [n.bar_back.render_priority, n.bar_fill.render_priority])
 	b.free()
-
-
-# ---- c7 신호 고리 (world/ring_look.gd · body_fx 예고·스킬 고리 · 하늘 시점 삼각뿔 순서) ----
 const RL := preload("res://world/ring_look.gd")
-const BFX := preload("res://world/body_fx.gd")
 
 
 # 메시의 정점 색에 col 이 있는지 (정점 색은 8비트로 저장됨)
@@ -667,10 +339,9 @@ func _radii(m: ArrayMesh) -> Array:
 	return [lo, hi]
 
 
-# F 준비 예고 고리: 굵은 띠 (반지름의 20% 이상) · 흰 심 + 그 사람 색 + 잉크 테 · 수명의 75% 까지 또렷 · 몸을 따라감 · 순서 9
+# 예고 고리 모양 (ring_look windup — 손 조준 world/hand_aim.gd 이 씀): 굵은 띠 (반지름의 20% 이상) · 흰 심 + 그 사람 색 + 잉크 테 · 수명의 75% 까지 또렷
 func test_c7_windup_ring_thick() -> void:
 	var G3C := preload("res://shaders/g3_config.gd")
-	var WC := preload("res://world/world_config.gd")
 	check(RL.band_frac("windup") >= 0.2 and near(RL.band_frac("windup"), 0.24, 1e-6), "띠 폭 ÷ 반지름 %s" % RL.band_frac("windup"))
 	var color := int(C.PLAYER_PALETTE[1])
 	var m: ArrayMesh = RL.mesh("windup", color)
@@ -700,100 +371,22 @@ func test_c7_windup_ring_thick() -> void:
 		if u <= 0.75:
 			check(a >= 0.9, "u=%s 알파 %s (75%% 까지 또렷)" % [u, a])
 	check(RL.windup_alpha(1.0) == 0.0 and near(RL.windup_alpha(0.875), 0.5), "끝에 0 (뒤 25%% 에 곧게)")
-	# 이벤트 → 예고 고리 하나 (효과 풀 고리 아님), 몸을 따라감
-	var keep_by = Store._players_by_id
-	var keep_state = Store.state
-	Store._players_by_id = {5: {"id": 5, "color": 1, "slot": 0}}
-	Store.state = {"players": []}
-	var t := [1000.0]
-	BFX.clock = func() -> float: return t[0]
-	var bf = BFX.new()
-	bf._ready() # 러너에선 트리에 못 들어가 직접 (위험 고리 노드를 만듦)
-	var rec := FxRec.new()
-	bf.effects = rec
-	bf.bodies = {"shown": {5: Vector3(1, 2, 3)}}
-	bf.on_event({"type": "skillWindup", "who": 5, "ms": 400})
-	check(bf.windups.size() == 1 and rec.rings.is_empty(), "skillWindup 하나 → 예고 고리 하나 (풀 고리 %d)" % rec.rings.size())
-	var w: Dictionary = bf.windups[0]
-	var node: MeshInstance3D = w.node
-	check(node.mesh == m, "메시 = 그 사람 색 예고 고리 (기억해 둔 것)")
-	check(near(w.ms, 400.0) and near(w.t0, 1000.0), "수명 = ms")
-	check((w.mat as StandardMaterial3D).render_priority == 9 and node.material_override == w.mat and 9 < WC.LABEL_PRIORITY - 1, "순서 9 (이름표 외곽선 아래)")
-	check(not (w.mat as StandardMaterial3D).no_depth_test, "깊이 검사 켬 (블록 뒤면 가려짐)")
-	check(node.position.is_equal_approx(Co.gxyz(1, 2, 3.05)) and near(node.scale.x, 0.95), "처음 자리·반지름 %s %s" % [node.position, node.scale])
-	t[0] = 1200.0 # 수명의 절반: 몸이 움직였으면 따라감
-	bf.bodies.shown[5] = Vector3(4, 2, 3)
-	bf.update({}, null, 0.016)
-	check(node.visible and node.position.is_equal_approx(Co.gxyz(4, 2, 3.05)) and near(node.scale.x, RL.windup_radius(0.5)) and near(node.scale.z, node.scale.x) and near(w.mat.albedo_color.a, 1.0), "절반: 몸을 따라감·커짐·또렷 (%s, %s, %s)" % [node.position, node.scale, w.mat.albedo_color.a])
-	bf.update({}, 5, 0.016) # 1인칭 내 고리는 숨김 (W35 그대로)
-	check(not node.visible, "1인칭 내 예고 고리는 숨김")
-	bf.third = func() -> bool: return true
-	bf.update({}, 5, 0.016)
-	check(node.visible, "3인칭이면 내 것도 보임")
-	t[0] = 1350.0
-	bf.update({}, null, 0.016)
-	check(near(w.mat.albedo_color.a, 0.5), "뒤 25%% 에 사라짐 (알파 %s)" % w.mat.albedo_color.a)
-	t[0] = 1400.0
-	bf.update({}, null, 0.016)
-	check(bf.windups.is_empty(), "수명이 끝나면 없앰")
-	bf.on_event({"type": "skillWindup", "who": 5})
-	check(bf.windups.size() == 1 and near(bf.windups[0].ms, C.SKILL_WINDUP_MS), "ms 없으면 SKILL_WINDUP_MS")
-	bf.on_event({"type": "skillWindup", "who": 99})
-	check(bf.windups.size() == 1, "화면에 없는 사람이면 안 만듦")
-	bf.bodies.shown.erase(5)
-	bf.update({}, null, 0.016)
-	check(bf.windups.is_empty(), "몸이 사라지면 고리도 없앰")
-	bf.free()
-	BFX.clock = Callable()
-	check(BFX.now_ms() > 0.0 and absf(BFX.now_ms() - Time.get_ticks_msec()) < 1000.0, "시계를 비우면 엔진 시계")
-	Store._players_by_id = keep_by
-	Store.state = keep_state
 
 
-# 스킬·필살기 고리: 부를 때마다 메시를 새로 안 만듦 · 스킬 = 흰 심 + 쓴 사람 색, 필살기 = 흰 심 + ULT_AURA_COLOR 두 겹
+# 바닥 고리 모양 (ring_look aura — 벼락·보급이 씀): 같은 색이면 같은 메시, 흰 심 + 색 두 단
 func test_c7_aura_mesh_cached() -> void:
-	var keep_by = Store._players_by_id
-	var keep_state = Store.state
-	Store._players_by_id = {5: {"id": 5, "color": 1, "slot": 0}, 6: {"id": 6, "color": 3, "slot": 1}}
-	Store.state = {"players": []}
-	var bf = BFX.new()
-	bf.bodies = {"shown": {5: Vector3(1, 2, 3), 6: Vector3(3, 2, 3)}}
-	bf.aura(5, false)
-	bf.aura(5, false)
-	bf.aura(6, false)
-	check(bf.auras.size() == 3, "스킬 고리 하나씩")
-	var m5: ArrayMesh = bf.auras[0].node.mesh
-	check(m5 == bf.auras[1].node.mesh and m5 == RL.mesh("aura", int(C.PLAYER_PALETTE[1])), "두 번 불러도 같은 메시 (기억해 둔 것)")
-	check(bf.auras[2].node.mesh != m5 and bf.auras[2].node.mesh == RL.mesh("aura", int(C.PLAYER_PALETTE[3])), "색이 다른 사람은 다른 메시")
-	check(bf.auras[0].mat != bf.auras[1].mat, "재질은 고리마다 (알파가 따로 흐름)")
-	check(_has_color(m5, Color(1, 1, 1, 1)) and _has_color(m5, RL.tint_of(int(C.PLAYER_PALETTE[1]))), "스킬 고리 = 흰 심 + 그 사람 색")
+	var m5: ArrayMesh = RL.mesh("aura", int(C.PLAYER_PALETTE[1]))
+	check(m5 == RL.mesh("aura", int(C.PLAYER_PALETTE[1])) and m5 != RL.mesh("aura", int(C.PLAYER_PALETTE[3])), "같은 색이면 기억해 둔 메시")
+	check(_has_color(m5, Color(1, 1, 1, 1)) and _has_color(m5, RL.tint_of(int(C.PLAYER_PALETTE[1]))), "흰 심 + 색")
 	var bands: Array = RL.LOOKS.aura.bands
 	check(bands.size() == 2 and bands[0][2] == "core" and bands[1][3] == "tint" and near(bands[0][1], bands[1][0]), "2단: 안 = 흰 심, 바깥 = 색 %s" % [bands])
 	var rr := _radii(m5)
 	check(near(RL.band_frac("aura"), 0.14, 1e-6) and near(rr[0], 0.86, 1e-5) and near(rr[1], 1.0, 1e-5), "띠 폭 = 반지름의 14%% %s" % [rr])
-	check(near(bf.auras[0].ms, C.SKILL_AURA_MS * 0.6) and near(bf.auras[0].grow, 1.8), "스킬 고리 시간·커짐은 그대로")
-	# 필살기: 두 겹 (둘째는 ms × 0.25 늦게), ULT_AURA_COLOR 바깥 + 흰 심
-	var n0: int = bf.auras.size()
-	var now: float = BFX.now_ms()
-	bf.aura(5, true)
-	check(bf.auras.size() == n0 + 2, "필살기 고리 두 겹")
-	var u0: Dictionary = bf.auras[n0]
-	var u1: Dictionary = bf.auras[n0 + 1]
-	var mu: ArrayMesh = u0.node.mesh
-	check(mu == u1.node.mesh and mu == RL.mesh("aura", int(C.ULT_AURA_COLOR)) and mu != m5, "필살기 메시 (두 겹이 같은 것)")
-	check(_has_color(mu, Color(1, 1, 1, 1)) and _has_color(mu, RL.tint_of(int(C.ULT_AURA_COLOR))), "필살기 고리 = 흰 심 + ULT_AURA_COLOR")
-	check(near(u1.t0 - u0.t0, C.ULT_AURA_MS * 0.25) and absf(u0.t0 - now) < 50.0 and near(u0.ms, C.ULT_AURA_MS * 0.6) and near(u0.grow, 2.6), "두 겹·지연·커짐은 그대로")
-	check(bf.sparks.has(5), "필살기 반짝이는 그대로")
-	# 처음 크기는 예전 고리 (ring_mesh(0.5, 0.58)) 바깥 반지름
 	check(near(RL.AURA.r, 0.58) and near(RL.AURA.alpha, 0.85), "처음 반지름 0.58칸·알파 0.85")
-	bf.aura(99, false)
-	check(bf.auras.size() == n0 + 2, "화면에 없는 사람이면 안 만듦")
-	bf.free()
-	Store._players_by_id = keep_by
-	Store.state = keep_state
 
 
 # 하늘 시점 생존자 삼각뿔은 이름표 위 · 조준 표시 (13) 아래 순서 (나머지 도우미는 그대로 3)
+
 func test_c7_sky_marker_above_label() -> void:
 	var WC := preload("res://world/world_config.gd")
 	var sa = preload("res://world/sky_aids.gd").new()
@@ -803,7 +396,6 @@ func test_c7_sky_marker_above_label() -> void:
 	for n in [sa.ghost, sa.pillar, sa.beam]:
 		check((n.material_override as StandardMaterial3D).render_priority == 3, "착지 칸·빛 기둥 순서는 그대로 3")
 	sa.free()
-
 
 # 새 고리 재질 모양은 판 들어올 때 미리 그려 두는 표 (warm_scan.gd STD_KEYS) 안 — 처음 쓸 때 셰이더를 안 만듦
 func test_c7_ring_materials_warm() -> void:
@@ -815,220 +407,8 @@ func test_c7_ring_materials_warm() -> void:
 	var wm: StandardMaterial3D = RL.material(1.0, int(RL.WINDUP.priority))
 	var am: StandardMaterial3D = RL.material(float(RL.AURA.alpha))
 	check(have.has(MF.mat_key(wm)) and have.has(MF.mat_key(am)), "고리 재질 열쇠 %s 가 표준 표 안" % MF.mat_key(wm))
-	var fx := Effects.new()
-	check(MF.mat_key(wm) == MF.mat_key(fx.ring_mat), "효과 풀 고리와 같은 모양 (이미 쓰이는 셰이더)")
-	fx.free()
 	check(wm.vertex_color_use_as_albedo and not wm.vertex_color_is_srgb and wm.next_pass == null and wm.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED, "열쇠에 안 잡히는 갈래 (정점 색 sRGB·거리 흐림·덧패스) 도 표준 재질과 같음")
 	check(wm.render_priority == 9 and am.render_priority == 0 and near(am.albedo_color.a, 0.85) and near(wm.albedo_color.a, 1.0), "순서·처음 알파")
-	# body_fx 가 만드는 고리가 이 재질을 씀
-	var keep_by = Store._players_by_id
-	Store._players_by_id = {}
-	var bf = BFX.new()
-	bf.bodies = {"shown": {5: Vector3(1, 2, 3)}}
-	bf.windup(5, 150.0)
-	bf.aura(5, false)
-	check(MF.mat_key(bf.windups[0].mat) == MF.mat_key(wm) and MF.mat_key(bf.auras[0].mat) == MF.mat_key(am), "body_fx 고리 재질 = ring_look 재질")
-	check(bf.windups[0].node.mesh == RL.mesh("windup", 0xffffff), "모르는 사람이면 흰색 띠")
-	bf.free()
-	Store._players_by_id = keep_by
-
-
-# 테스트 쪽 줄기 투영 (FM.plume_span 과 따로 짠 것): 카메라 공간 (보는 쪽 −z) 꼭짓점 apex · 축 dir · 길이 len_m · 끝 원 지름 width_m →
-# 화면에 비친 길이 (꼭짓점 ~ 끝 원 가운데) 와 비친 끝 지름 (끝 원 둘레 48점 중 가장 먼 두 점) 중 큰 쪽 ÷ 화면 높이. 카메라 뒤로 간 점이 있으면 INF
-func _plume_seen(len_m: float, width_m: float, apex: Vector3, dir: Vector3, fov: float) -> float:
-	var t := tan(deg_to_rad(fov) / 2.0)
-	var side := dir.cross(Vector3.FORWARD)
-	side = side.normalized() if side.length() > 1e-4 else Vector3.RIGHT
-	var up := side.cross(dir).normalized()
-	var pts := [apex, apex + dir * len_m]
-	for i in 48:
-		pts.append(apex + dir * len_m + (side * cos(TAU * i / 48.0) + up * sin(TAU * i / 48.0)) * width_m / 2.0)
-	var scr := []
-	for p in pts:
-		if p.z >= 0.0:
-			return INF
-		scr.append(Vector2(p.x, p.y) / (-p.z * t) / 2.0) # 화면 높이 = 1
-	var far: float = (scr[0] as Vector2).distance_to(scr[1])
-	for i in range(2, scr.size()):
-		for j in range(2, i):
-			far = maxf(far, (scr[i] as Vector2).distance_to(scr[j]))
-	return far
-
-
-# c8-fix F1 앞의 식 (비교용): 줄기 전체가 밑동 깊이 depth 에서 화면과 나란히 서 있다고 보고 잼 (toward = 줄기 축이 카메라 쪽으로 오는 정도, 멀어지면 0 으로 침)
-func _plume_cap_old(len_m: float, width_m: float, depth: float, fov: float, frac: float, toward: float) -> float:
-	var h := frac * 2.0 * tan(deg_to_rad(fov) / 2.0)
-	return clampf(h * depth / (maxf(len_m, width_m) + h * len_m * maxf(0.0, toward)), 0.0, 1.0)
-
-
-# c8-u3 · c8-fix F1 낙사 줄기 화면 상한 (FM.plume_cap): 줄기 길이·끝 지름 중 큰 쪽을 카메라에 원근 투영한 크기가 화면 높이 × SCREEN_CAP 안 — 넘지 않으면 배율 1 (안 줄임), 넘으면 딱 상한까지만.
-# 예전 식 (밑동 깊이에서 화면과 나란히 선 줄기로 어림) 은 멀어지는 줄기를 상한 안인데도 줄였고 (밑동 6 m: 배율 0.38), 넘던 줄기는 상한보다 훨씬 작게 줄였음 (3 m: 0.19, 맞는 값 0.55)
-func test_c8_plume_capped() -> void:
-	var big := FM.plume(0.25) # 다 뻗은 순간
-	var L: float = C.KO_SMASH_LEN * big.y
-	var W: float = 2.0 * C.KO_SMASH_WIDTH * big.x
-	var cap: float = FXC.SCREEN_CAP
-	var seg: int = FXC.PLUME_CAP_SEG
-	var steps: int = FXC.PLUME_CAP_STEPS
-	var nr: float = FXC.PLUME_CAP_NEAR
-	var tol := 0.01 # 끝 원을 12점 (그리는 원뿔도 12각) 으로 재는 것과 48점으로 재는 것의 차 (화면 높이 비 — 카메라 쪽으로 오는 줄기에서 가장 큼)
-	check(L > W and near(L, 10.8, 1e-4), "줄기 길이 %s 칸 · 끝 지름 %s 칸" % [L, W])
-	check(seg >= 8 and steps >= 10 and nr > 0.0 and nr < 0.4, "상한 재기 값: 둘레 %d점 · 이분법 %d번 · 가까운 깊이 %s" % [seg, steps, nr])
-	# 장면: 꼭짓점이 눈 아래 1.5 m · 앞 D m (화면 가운데 세로줄), 줄기는 수평 방위 yaw (0 = 카메라에서 멀어짐, 90 = 옆, 180 = 카메라 쪽) + 위로 KO_SMASH_UP. [D, yaw]
-	var cases := [[6.0, 0.0], [9.0, 0.0], [3.0, 0.0], [6.0, 45.0], [1.5, 0.0], [6.0, 90.0], [3.0, 90.0], [6.0, 180.0], [3.0, 180.0], [12.0, 135.0]]
-	for fov in [60.0, 75.0]:
-		for sc in cases:
-			var d: float = sc[0]
-			var yaw := deg_to_rad(float(sc[1]))
-			var dir := (Vector3(sin(yaw), 0.0, -cos(yaw)) + Vector3.UP * C.KO_SMASH_UP).normalized()
-			var apex := Vector3(0.0, -1.5, -d)
-			var k := FM.plume_cap(L, W, apex, dir, fov, cap, seg, steps, nr)
-			var full := _plume_seen(L, W, apex, dir, fov)
-			var seen := _plume_seen(L * k, W * k, apex, dir, fov)
-			var was := _plume_cap_old(L, W, d, fov, cap, dir.z)
-			var tag := "밑동 %s m · 방위 %s° · 시야 %s" % [d, sc[1], fov]
-			check(k > 0.0 and k <= 1.0 and seen <= cap + tol, "%s: 배율 %s, 화면 높이의 %s ≤ %s" % [tag, k, seen, cap])
-			if full <= cap - tol:
-				check(k == 1.0, "%s: 상한 안 (%s) 이면 안 줄임 (배율 %s)" % [tag, full, k])
-			elif full > cap + tol:
-				check(k < 1.0 and seen >= cap - tol, "%s: 넘던 줄기 (%s) 는 딱 상한까지만 (%s)" % [tag, full, seen])
-				check(_plume_seen(L * k * 1.03, W * k * 1.03, apex, dir, fov) > cap, "%s: 더 키우면 넘음 (가장 큰 배율)" % tag)
-			if float(sc[1]) == 90.0:
-				check(near(k, was, 0.01), "%s: 옆으로 뻗는 줄기는 예전 식과 같은 배율 (%s · 예전 %s)" % [tag, k, was])
-			else:
-				check(k > was * 1.05, "%s: 멀어지는·다가오는 줄기는 예전 식 (%s) 보다 덜 줄임 (%s)" % [tag, was, k])
-			if float(sc[1]) > 90.0:
-				check((apex + dir * L * k).z < -nr, "%s: 카메라 쪽으로 오는 줄기 끝이 카메라 앞 (깊이 %s)" % [tag, -(apex + dir * L * k).z])
-		var away := Vector3(0.0, C.KO_SMASH_UP, -1.0).normalized()
-		check(FM.plume_cap(L, W, Vector3(0, -1.5, -60.0), Vector3.RIGHT, fov, cap, seg, steps, nr) == 1.0, "멀면 배율 1 (시야 %s)" % fov)
-		check(FM.plume_cap(L, W, Vector3(0, -1.5, 0.0), away, fov, cap, seg, steps, nr) == 0.0 and FM.plume_cap(L, W, Vector3(0, -1.5, 3.0), away, fov, cap, seg, steps, nr) == 0.0, "밑동이 카메라 뒤면 0")
-	# 검증 때의 네 장면 (시야 75, 눈 아래 1.5 m): 6·9 m 멀어짐은 상한 안이라 그대로 (예전 식 0.38 · 0.58), 3 m 멀어짐 0.55 (예전 0.19), 45° 비스듬히 0.80 (예전 0.38)
-	var ks := []
-	for sc in [[6.0, 0.0], [9.0, 0.0], [3.0, 0.0], [6.0, 45.0]]:
-		var yaw := deg_to_rad(float(sc[1]))
-		ks.append(FM.plume_cap(L, W, Vector3(0, -1.5, -float(sc[0])), (Vector3(sin(yaw), 0.0, -cos(yaw)) + Vector3.UP * C.KO_SMASH_UP).normalized(), 75.0, cap, seg, steps, nr))
-	check(ks[0] == 1.0 and ks[1] == 1.0 and near(ks[2], 0.546, 0.01) and near(ks[3], 0.796, 0.01), "6·9·3 m 멀어짐 · 45° 배율 %s" % [ks])
-	check(FM.plume_cap(0.6, 0.2, Vector3(0, 0, -2.0), Vector3.RIGHT, 75.0, cap, seg, steps, nr) == 1.0, "작은 줄기는 그대로")
-	var kw := FM.plume_cap(1.0, 8.0, Vector3(0, 0, -2.0), Vector3.FORWARD, 75.0, cap, seg, steps, nr)
-	check(kw < 1.0 and _plume_seen(1.0 * kw, 8.0 * kw, Vector3(0, 0, -2.0), Vector3.FORWARD, 75.0) <= cap + tol, "폭이 더 크면 끝 원 지름으로 걸림 (배율 %s)" % kw)
-	check(FM.plume_cap(0.0, 0.0, Vector3(0, 0, -2.0), Vector3.RIGHT, 75.0, cap, seg, steps, nr) == 1.0, "크기 0 은 그대로")
-	check(FM.plume_span(L, W, Vector3(0, -1.5, -6.0), Vector3(0.0, C.KO_SMASH_UP, 1.0).normalized(), 75.0, seg, nr) == INF, "끝이 카메라 뒤로 가면 넘는 것으로 침")
-	# 수명 내내: 깊이 2.5칸 (효과 견본 near) 옆으로 뻗는 줄기가 비친 크기 ≤ 상한
-	for i in 20:
-		var s := FM.plume(i / 20.0)
-		var ls: float = C.KO_SMASH_LEN * s.y
-		var ws: float = 2.0 * C.KO_SMASH_WIDTH * s.x
-		var k := FM.plume_cap(ls, ws, Vector3(0, -1.0, -2.5), Vector3(1.0, C.KO_SMASH_UP, 0.0).normalized(), 75.0, cap, seg, steps, nr)
-		check(_plume_seen(ls * k, ws * k, Vector3(0, -1.0, -2.5), Vector3(1.0, C.KO_SMASH_UP, 0.0).normalized(), 75.0) <= cap + tol, "t=%s 비친 크기" % (i / 20.0))
-	# 줄기 노드: 카메라가 없으면 (테스트·트리 밖) 배율 1
-	var ko := KO.new()
-	var pl := {"node": Node3D.new(), "mats": [], "dir": Vector3.UP}
-	check(ko.plume_cap(pl, big) == 1.0, "카메라 없으면 1")
-	var cam := Camera3D.new()
-	ko.cam = cam
-	check(ko.plume_cap(pl, big) == 1.0, "트리 밖 카메라도 1")
-	ko.cam = null
-	cam.free()
-	pl.node.free()
-	ko.free()
-
-
-# c8-u3 낙사 줄기 단: 2~3단, 안쪽일수록 폭·길이는 작고 알파·흰 섞기는 큼. 줄기 항목은 그대로 하나 (노드 하나 아래 단마다 원뿔), 단 재질 = 그 사람 색 (흰 섞기) · 미리 그려 둔 재질 모양
-func test_c8_plume_bands() -> void:
-	var P: Array = FXC.PLUME
-	check(P.size() >= 2 and P.size() <= 3, "줄기 %d단" % P.size())
-	check(float(P[0][0]) == 1.0 and float(P[0][1]) == 1.0 and float(P[0][3]) == 0.0, "바깥 단 = 줄기 모양 그대로 (JS 크기) · 그 사람 색")
-	for i in P.size():
-		check(P[i].size() == 4 and float(P[i][2]) > 0.0 and float(P[i][2]) <= 1.0 and float(P[i][3]) >= 0.0 and float(P[i][3]) <= 1.0, "단 %d 값 범위" % i)
-		if i > 0:
-			check(float(P[i][0]) < float(P[i - 1][0]) and float(P[i][1]) < float(P[i - 1][1]), "단 %d: 안쪽일수록 폭·길이 작음" % i)
-			check(float(P[i][2]) > float(P[i - 1][2]) and float(P[i][3]) > float(P[i - 1][3]), "단 %d: 안쪽일수록 알파·흰 섞기 큼" % i)
-	check(float(FXC.PLUME_TIP_FADE) > 0.0 and float(FXC.PLUME_TIP_FADE) < 1.0, "끝 흩어짐 비율")
-	# 원뿔: 예전 CylinderMesh 와 같은 치수, 넓은 끝 알파 0 · 꼭짓점 쪽 1
-	var cone: ArrayMesh = KO.cone_mesh(FXC.PLUME_SEG, FXC.PLUME_TIP_FADE)
-	var arr := cone.surface_get_arrays(0)
-	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
-	var lo := INF
-	var hi := -INF
-	var rmax := 0.0
-	var ok_alpha := true
-	for i in vs.size():
-		lo = minf(lo, vs[i].y)
-		hi = maxf(hi, vs[i].y)
-		rmax = maxf(rmax, Vector2(vs[i].x, vs[i].z).length())
-		var t: float = vs[i].y / C.KO_SMASH_LEN + 0.5 # 0 꼭짓점 ~ 1 넓은 끝
-		ok_alpha = ok_alpha and near(cs[i].a, clampf((1.0 - t) / FXC.PLUME_TIP_FADE, 0.0, 1.0), 1e-5)
-		check(near(Vector2(vs[i].x, vs[i].z).length(), C.KO_SMASH_WIDTH * t, 1e-4), "원뿔 반지름 = 폭 × 길이 비")
-	check(near(lo, -C.KO_SMASH_LEN / 2.0) and near(hi, C.KO_SMASH_LEN / 2.0) and near(rmax, C.KO_SMASH_WIDTH, 1e-5), "원뿔 치수 %s~%s, 반지름 %s" % [lo, hi, rmax])
-	check(ok_alpha and vs.size() == 3 * int(FXC.PLUME_SEG), "꼭짓점 색 알파: 넓은 끝 0 → 흩어짐 지점부터 1")
-	# 줄기를 냄 (효과 풀 + KO, 카메라 없음)
-	var e := Effects.new()
-	var ko := KO.new()
-	ko.fx = e
-	var col := 0x3060e0
-	ko.smash(Vector3(-1.5, 4.0, -3.0), {"x": -1, "y": 0}, col, false, false)
-	check(ko.plumes.size() == 1, "줄기 항목 %d (그대로 하나)" % ko.plumes.size())
-	var pl: Dictionary = ko.plumes[0]
-	var node: Node3D = pl.node
-	check(pl.mats.size() == P.size() and node.get_child_count() == P.size(), "한 노드 아래 %d단 (재질 %d)" % [node.get_child_count(), pl.mats.size()])
-	var WS := preload("res://world/warm_scan.gd")
-	var MF := preload("res://core/mat_first.gd")
-	var have := []
-	for k in WS.STD_KEYS:
-		have.append(MF.mat_key(WS.std_material(k)))
-	var prev_off := -INF
-	for i in P.size():
-		var mi := node.get_child(i) as MeshInstance3D
-		var mat := pl.mats[i] as StandardMaterial3D
-		var add: bool = FXC.PLUME_CORE_ADD and i == P.size() - 1
-		check(mi.mesh == ko.cone and mi.material_override == mat and mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "단 %d 원뿔·재질" % i)
-		check(near(mi.scale.x, P[i][0]) and near(mi.scale.z, P[i][0]) and near(mi.scale.y, P[i][1]) and near(mi.position.y, C.KO_SMASH_LEN / 2.0 * float(P[i][1])), "단 %d 폭·길이 배율, 꼭짓점이 밑동에" % i)
-		check(mat.blend_mode == (BaseMaterial3D.BLEND_MODE_ADD if add else BaseMaterial3D.BLEND_MODE_MIX) and mat.vertex_color_use_as_albedo == (not add), "단 %d 섞기 (바깥 단은 보통 섞기)" % i)
-		check(mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and mat.cull_mode == BaseMaterial3D.CULL_DISABLED and mat.depth_draw_mode == BaseMaterial3D.DEPTH_DRAW_DISABLED and mat.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA, "단 %d 빛 안 받음·양면·깊이 안 씀·가까우면 흐려짐" % i)
-		var want := Co.color(col).lerp(Color.WHITE, float(P[i][3]))
-		check(near(mat.albedo_color.r, want.r, 1e-5) and near(mat.albedo_color.g, want.g, 1e-5) and near(mat.albedo_color.b, want.b, 1e-5), "단 %d 색 = 그 사람 색 + 흰 %s" % [i, P[i][3]])
-		check(near(mat.albedo_color.a, 0.9 * float(P[i][2]), 1e-5), "단 %d 처음 알파 %s" % [i, mat.albedo_color.a])
-		check(mi.sorting_offset > prev_off, "단 %d 는 바깥 단 위에 그려짐" % i)
-		prev_off = mi.sorting_offset
-		check(have.has(MF.mat_key(mat)), "단 %d 재질 열쇠 %s 가 미리 그려 두는 표 안" % [i, MF.mat_key(mat)])
-		if not add:
-			check(MF.mat_key(mat) == MF.mat_key(e.ring_mat) and mat.distance_fade_mode == e.ring_mat.distance_fade_mode, "단 %d = 효과 풀 고리 재질과 같은 모양 (이미 쓰이는 셰이더)" % i)
-	# 시간이 흐르면: 노드 크기 = FM.plume(t) (카메라 없음 → 상한 1), 단마다 알파 = FM.plume(t).z × 알파 배율
-	ko.update(0.3)
-	var s := FM.plume(0.3 / (C.KO_SMASH_MS / 1000.0))
-	var sc := node.basis.get_scale()
-	check(near(sc.x, s.x, 1e-4) and near(sc.y, s.y, 1e-4) and near(sc.z, s.x, 1e-4), "노드 크기 %s = 줄기 모양 %s" % [sc, s])
-	for i in P.size():
-		check(near((pl.mats[i] as StandardMaterial3D).albedo_color.a, s.z * float(P[i][2]), 1e-5), "단 %d 알파 = 모양 알파 × 배율" % i)
-	ko.update(1.0)
-	check(ko.plumes.is_empty(), "수명 끝나면 사라짐")
-	ko.free()
-	e.free()
-
-
-# c8-u3 연기 상한: 연기 한 덩이 크기도 고리·빛과 같은 화면 상한 (_capped) 을 지남 — 카메라 앞에서 부푼 연기가 화면을 덮지 않게
-func test_c8_smoke_capped() -> void:
-	var src := FileAccess.get_file_as_string("res://fx/effects.gd")
-	var a := src.find("func _update_smoke")
-	var b := src.find("func _update_chunks")
-	check(a >= 0 and b > a and src.substr(a, b - a).contains("s = _capped(s, gp)"), "_update_smoke 가 크기에 _capped 를 검")
-	var fx := Effects.new()
-	fx.lv = FXC.LEVELS.high
-	fx.smoke(Vector3(3, 3, 0.5), 0x4a4440, 6, 1.4, 1300.0)
-	fx.update(0.3, null) # 카메라 없이도 돎 (상한 없음)
-	check(fx.smoke_mm.visible_instance_count == 6 and fx.smoke_mmi.visible, "연기 6덩이 (%d)" % fx.smoke_mm.visible_instance_count)
-	# 폭발 연기가 다 부풀었을 때 (크기 × 1.9) 카메라 2칸 앞이면 상한, 12칸 앞이면 그대로
-	var full: float = float(FXC.BOOM.smoke[1]) * float(FXC.BOOM_K.bigBomb) * 1.9
-	fx._cap_on = true
-	fx._cam_pos = Vector3(0, 0, 2.0)
-	fx._cam_fwd = Vector3(0, 0, -1)
-	fx._cam_fov = 75.0
-	var near_s: float = fx._capped(full, Vector3.ZERO)
-	check(near_s < full and near(near_s, FXC.SCREEN_CAP * 2.0 * 2.0 * tan(deg_to_rad(37.5))), "2칸 앞 연기 %s칸 → %s칸 (화면 높이 × %s)" % [full, near_s, FXC.SCREEN_CAP])
-	check(fx._capped(full, Vector3(0, 0, -10.0)) == full, "12칸 앞 연기는 그대로")
-	fx.update(0.1, null)
-	fx.free()
 
 
 # ---------- c9-u3 돌발 이벤트 세계 연출 (fx/event_fx.gd · event_fx_math.gd · event_fx_config.gd) ----------
@@ -1038,6 +418,7 @@ const EK := preload("res://fx/event_fx_config.gd")
 
 
 # 판 대신: 격자와 격자 버전만 (빙판이 칸 윗면을 찾을 때 씀)
+
 class FakeWorld extends RefCounted:
 	var built_version := 1
 	var g := PackedByteArray()

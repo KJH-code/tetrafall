@@ -166,7 +166,9 @@ var emote_t := 0.0
 
 # 공격·맞음 (render.js acts·hits): 시각은 초 (Time 기준)
 var seq := 0
-var act = null # {id, move, t0, windup, struck, rec, broken, air}
+var act = null # {id, move, t0, windup, struck, rec, broken, air, local 아직 서버가 확인 안 함, late 늦게 온 만큼 (초)}
+# 내 평타 이어치기 (서버 Game.Combat.cs 와 같은 셈의 어림): ready 후딜이 끝나는 때 · queued 미리 누름 · n·air_n 앞 타 번호 · until 이어치기 창 끝 (초)
+var basic := {"ready": -1.0, "queued": false, "n": 0, "air_n": 0, "until": -1.0}
 var hit = null # {id, t0, stop, dir (Vector2 게임), pow}
 var finish_at := -1e9
 var counter_at := -1e9
@@ -1195,6 +1197,7 @@ func _feet_on_ground(s: Vector3) -> bool:
 
 # figureAnim 에 넘길 상태 (render.js figureAnim(fig, {...}))
 func _anim_state(p: Dictionary, now_ms: float) -> Dictionary:
+	basic_step(p)
 	return {
 		"air": get_meta("air", false), "walking": get_meta("walking", false), "hs": hs, "walk": walk, "vz": vz, "t": t,
 		"stunned": p.get("stunned", false), "emote": int(p.get("emote", -1)), "emoteT": emote_t, "victory": vic_t,
@@ -2118,6 +2121,7 @@ func on_event(e: Dictionary) -> void:
 					act = _new_act("punch", now, 0.0, now, 0.3)
 		"interrupt":
 			if mine:
+				_basic_stop(now)
 				if e.get("kind") == "skill":
 					windup_until = -1e9 # 준비 중 끊김: 하얀 번쩍도 바로 끔 (main.js windupUntil.delete)
 				if act == null:
@@ -2222,6 +2226,54 @@ func _new_act(move: String, now: float, windup: float, struck, rec: float, air :
 	return {"id": seq, "move": move, "t0": now, "windup": windup, "struck": struck, "rec": rec, "broken": null, "air": air, "lf": K.lead_frac(char_id, move), "ss": K.strike_s(char_id, move)}
 
 
+# ---- 누른 프레임의 준비 자세 (F1): 내 평타는 서버 attack 을 안 기다리고 바로 시작. 늦게 온 attack 은 확인만 (_attack_start), 안 오면 FXC.LOCAL_ATTACK_MS 뒤 풀림 (_act_for)
+# 준비·후딜 중에 눌렀으면 서버처럼 기억했다가 후딜이 끝나는 프레임에 시작 (basic_step)
+func press_attack(p: Dictionary) -> void:
+	if not C.BASIC_ATTACKS.has(char_id) or not _can_attack(p):
+		return
+	var now := Motion_.now_ms() / 1000.0
+	if now < basic.ready or (act != null and act.struck == null and act.broken == null):
+		basic.queued = true
+	else:
+		_local_attack(p, now)
+
+
+static func _can_attack(p: Dictionary) -> bool:
+	return bool(p.get("alive", false)) and not p.get("stunned", false) and not p.get("controlling", false)
+
+
+# 프레임마다: 미리 누른 평타
+func basic_step(p: Dictionary) -> void:
+	if not basic.queued:
+		return
+	var now := Motion_.now_ms() / 1000.0
+	if not _can_attack(p):
+		basic.queued = false
+	elif now >= basic.ready:
+		_local_attack(p, now)
+
+
+func _basic_stop(now: float) -> void:
+	basic.queued = false
+	basic.ready = now
+
+
+func _local_attack(p: Dictionary, now: float) -> void:
+	basic.queued = false
+	var air: bool = get_meta("air", false)
+	var list: Array = C.BASIC_ATTACKS[char_id].air if air else C.BASIC_ATTACKS[char_id].chain
+	var last: int = basic.air_n if air else basic.n
+	var n := last + 1 if last > 0 and last < list.size() and now < basic.until else 1
+	var name := str(list[n - 1].name)
+	var windup := float(list[n - 1].windup)
+	if char_id == "ninja" and float(p.get("empower", 0.0)) > 0.0 and (air or n <= 3): # 닌자 강화: 표창
+		name = "표창"
+		windup = float(C.NINJA_STAR.windup)
+	act = null
+	_attack_start({"char": char_id, "n": n, "air": air, "name": name, "windup": windup}, now)
+	act.local = true
+
+
 # attack 이벤트: 준비 시작. 동작 이름은 평타 표의 name (갈고리 주먹만 'hook:주먹'), 회복 시간은 평타 표의 rec (render.js attackStart)
 func _attack_start(e: Dictionary, now: float) -> void:
 	var ch := str(e.get("char", ""))
@@ -2246,10 +2298,25 @@ func _attack_start(e: Dictionary, now: float) -> void:
 	var rec := 0.3
 	if def != null and def.get("rec") != null and float(def.rec) >= 0.0:
 		rec = float(def.rec) / 1000.0
-	act = _new_act(move, now, windup, null, rec, air)
+	var t0 := now
+	if act != null and act.get("local", false) and act.struck == null and act.broken == null: # 누른 프레임에 이미 시작함: 시각은 그대로 두고 확인만
+		t0 = act.t0
+		if act.move == move and act.air == air:
+			act.windup = windup
+			act.local = false
+		else:
+			act = _new_act(move, t0, windup, null, rec, air)
+		act.late = now - t0
+	else:
+		act = _new_act(move, now, windup, null, rec, air)
+	var size: int = (set_.air if air else set_.chain).size() if set_ != null else 0
+	basic.ready = t0 + windup + rec
+	basic.until = t0 + windup + C.BASIC_CHAIN_WINDOW_MS / 1000.0
+	basic["air_n" if air else "n"] = n if n < size else 0
 
 
 func _skill_move(move: String, windup_ms: float, now: float) -> void:
+	basic.queued = false
 	var rec: float = Moves.MOVES.get(move, {}).get("rec", 0.4)
 	if cast and CM.has_move(char_id, move):
 		rec = CM.move(char_id, move).rec
@@ -2275,6 +2342,7 @@ func _hit_react(dir, heavy: bool, crit: bool, kind: String, now: float) -> void:
 		stop = CK.STOP_MS["single" if heavy or crit or kind != "" else "light"] * (1.5 if crit else 1.0) / 1000.0
 	seq += 1
 	hit = {"id": seq, "t0": now, "stop": stop, "dir": dir, "pow": power}
+	_basic_stop(now)
 	if act != null and act.broken == null:
 		act = null
 
@@ -2403,7 +2471,11 @@ func _act_for(_now_ms: float):
 		return {"id": act.id, "move": act.move, "phase": "broken", "u": ub, "air": act.air}
 	if act.struck == null:
 		var age: float = now - act.t0
-		if age > act.windup + C.FIGURE_SWING_WAIT_S:
+		if act.get("local", false) and age > FXC.LOCAL_ATTACK_MS / 1000.0: # 서버가 안 받은 공격
+			act = null
+			_basic_stop(now)
+			return null
+		if age > act.windup + C.FIGURE_SWING_WAIT_S + float(act.get("late", 0.0)):
 			act = null
 			return null
 		return {"id": act.id, "move": act.move, "phase": "wind", "u": minf(1.0, age / act.windup) if act.windup > 0.0 else 1.0, "air": act.air, "ws": act.windup, "lf": act.get("lf", -1.0)}

@@ -1,13 +1,29 @@
 # 판 쪽 연출 (render.js 의 renderer.* 중 판에 남는 것, main.js handleEvent 가 부르던 자리를 이벤트로 받음):
 # 잔상 줄 trail · 위로 솟는 줄 streakUp · 예고 칸 markCells · 예고 원 markCircle (+ updateMarks 깜빡·사라짐)
 # · 블록 출렁 blockPulse (+ blockNeighbors) · 탱크 R 솟는 땅 quakeRise·quakeFall·clearQuakes · 압사 납작 몸 crushFlat · 녹음 melt · 유령 투하 펑 ghostDropFx
-# 파편·고리는 G5 fx 의 effects (World 가 넣어 줌, 없으면 안 냄). 몸 동작·흔들림·KO 는 G2·G5 몫
+# 줄·먼지는 fx/effects.gd 만화 그림 (World 가 넣어 줌, 없으면 안 냄), 예고 원·칸은 먹 테 + 망점 (F1). 몸 동작·흔들림·KO 는 다른 파일 몫
 extends Node3D
 
 const C := preload("res://core/config.gd")
 const Stone := preload("res://world/chunk_tex.gd")
 const Co := preload("res://core/coords.gd")
 const WC := preload("res://world/world_config.gd")
+
+const PR_INK := 0x0e0a1a
+const DOTS := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#include "res://shaders/print_dots.gdshaderinc"
+uniform vec3 color : source_color;
+uniform float cover = 0.35;
+void fragment() {
+	float rho = pr_screen_rho(FRAGCOORD.xy, pr_step(VIEWPORT_SIZE.y));
+	ALBEDO = color;
+	ALPHA = 1.0 - smoothstep(cover - 0.06, cover + 0.06, rho);
+}
+"""
+static var _dot_shader: Shader = null
+const TRAIL_W := 0.16 # 쐐기 줄 굵은 쪽 폭 (칸)
 
 var effects = null # G5 fx/effects.gd (burst·ring), 없으면 null
 var solid: Callable # World.solid_at (blockNeighbors)
@@ -56,10 +72,8 @@ func on_event(e: Dictionary) -> void:
 			var tg := _p(e.get("target"))
 			if not a.is_empty() and not tg.is_empty():
 				trail(Vector3(a.x, a.y, a.z + 0.08), Vector3(tg.x, tg.y, tg.z + 0.08), 0xff3020, float(e.get("ms", 0)) + C.HUNTER_LEAP_MS)
-		"blink": # 닌자 순간 베기: 지나간 길에 흰 줄 (+ blinkSlide 의 바람 줄 셋)
-			trail(Vector3(e.from.x, e.from.y, e.to.z + 0.9), Vector3(e.to.x, e.to.y, e.to.z + 0.9), 0xffffff, 280)
-			for dz in [0.35, 0.9, 1.4]:
-				trail(Vector3(e.from.x, e.from.y, e.to.z + dz), Vector3(e.to.x, e.to.y, e.to.z + dz), 0xffffff, 260 + dz * 60)
+		"blink": # 닌자 순간 베기: 지나간 길에 쐐기 줄 하나 (잔상은 body_fx.gd)
+			trail(Vector3(e.from.x, e.from.y, e.to.z + 0.9), Vector3(e.to.x, e.to.y, e.to.z + 0.9), 0xffffff, 220)
 		"wallKick": # 닌자 벽 차기: 위로 솟는 줄
 			streak_up(Vector3(e.x, e.y, e.z + 0.2), 2.4, 0xffffff, 300)
 		"quakeRise":
@@ -73,8 +87,6 @@ func on_event(e: Dictionary) -> void:
 			for pc in Store.state.get("pieces", []):
 				if pc.get("id") == e.get("piece"):
 					block_pulse(pc.cells, 0xffffff, C.BLOCK_PULSE_MS * 0.8, -C.BLOCK_JOLT * 1.5, 0.6)
-		"charge": # 탱크 방패 돌진: 가는 길에 흙먼지 줄
-			trail(Vector3(e.x, e.y, e.z + 0.15), Vector3(e.x + cos(e.yaw) * 3, e.y + sin(e.yaw) * 3, e.z + 0.15), 0xc0a070, 400)
 		"slamWarn": # 탱크 내려찍기: 떨어질 범위
 			mark_circle(e.x, e.y, e.z, e.r, 0xff3020, float(e.ms) + C.WARN_TAIL_MS)
 		"wallWarn": # 건축가 솟는 벽: 솟을 자리를 노랗게
@@ -85,8 +97,7 @@ func on_event(e: Dictionary) -> void:
 				var a := _p(e.get("who"))
 				if not a.is_empty():
 					var c := Vector3(e.block[0] + 0.5, e.block[1] + 0.5, e.block[2] + 0.5)
-					for dz in [0.4, 0.9, 1.4]:
-						trail(Vector3(a.x, a.y, a.z + dz), Vector3(c.x, c.y, a.z + dz), 0xffffff, 300)
+					trail(Vector3(a.x, a.y, a.z + 0.9), Vector3(c.x, c.y, a.z + 0.9), 0xffffff, 260)
 		"ghostDrop": # 유령 블록 생김: 그 사람 색 연기 펑 + 하얀 고리
 			if effects != null:
 				var pos := Vector3(e.x + 0.5, e.y + 0.5, e.z + 0.5)
@@ -106,16 +117,6 @@ func on_event(e: Dictionary) -> void:
 						var p := Vector3(c[0] + 0.5, c[1] + 0.5, c[2] + 0.3)
 						effects.burst(p, null, 0xffa030, 6, 3, 0.08, 0.4)
 						effects.burst(p + Vector3(0, 0, 0.4), {"x": 0, "y": 0}, 0x555555, 5, 1.2, 0.18, 1.1)
-		"land": # 내려앉은 블록이 꾹 눌렸다 돌아옴 + 받친 블록도 살짝
-			var cz := INF
-			for c in e.cells:
-				cz = minf(cz, c[2])
-			block_pulse(e.cells, 0xffffff, C.BLOCK_PULSE_MS, -C.LAND_JOLT, 0.35)
-			var under := []
-			for c in neighbors(e.cells):
-				if c[2] < cz:
-					under.append(c)
-			block_pulse(under, 0xffffff, C.BLOCK_PULSE_MS, -C.LAND_JOLT, 0.2)
 		"death":
 			if str(e.get("cause", "")) == "crush":
 				crush_flat(e.get("who"))
@@ -144,31 +145,20 @@ func _mi(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	return m
 
 
-# 두 점 사이 잔상 (베기·돌진): 가는 막대, 서서히 사라짐
-func trail(a: Vector3, b: Vector3, color: int, ms: float) -> void:
-	var len := maxf(0.01, a.distance_to(b))
-	var bm := BoxMesh.new()
-	bm.size = Vector3(len, 0.08, 0.08) # 게임 x 방향 막대 → 고도에선 x 그대로 (z 위 = 고도 y)
-	var m := _mi(bm, flat_mat(color, 0.85))
-	var mid := (a + b) / 2.0
-	m.position = Co.gpos(mid)
-	# 게임 바닥 방향 (atan2) 으로 돌리고 높낮이도 기울임
-	var yaw := atan2(b.y - a.y, b.x - a.x)
-	var pitch := atan2(b.z - a.z, Vector2(b.x - a.x, b.y - a.y).length())
-	m.basis = Basis(Vector3.UP, Co.rot_y(yaw)) * Basis(Vector3(0, 0, 1), pitch)
-	add_mark(m, ms, false)
+# 두 점 사이 잔상 (베기·화살): 쐐기 그림 하나 (뾰족한 쪽이 a). 굵기는 WC 대신 여기 TRAIL_W 칸
+func trail(a: Vector3, b: Vector3, _color: int, ms: float) -> void:
+	var len := a.distance_to(b)
+	if effects == null or not effects.has_method("stamp") or len < 0.05:
+		return
+	effects.stamp("wedge", (a + b) / 2.0, len, ms, 0xffffff, {"mode": effects.ALONG, "vel": (b - a) / len * 0.01, "wide": minf(0.25, TRAIL_W / len), "fade": 0.35})
 
 
 # 위로 솟는 줄 (벽 차기)
 func streak_up(a: Vector3, len: float, color: int, ms: float) -> void:
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.1, len, 0.1)
-	var m := _mi(bm, flat_mat(color, 0.85))
-	m.position = Co.gxyz(a.x, a.y, a.z + len / 2.0)
-	add_mark(m, ms, false)
+	trail(a, a + Vector3(0, 0, len), color, ms)
 
 
-# 칸들 바닥 (기둥마다 맨 아래 높이) 에 색 판
+# 칸들 바닥 (기둥마다 맨 아래 높이) 에 망점 판
 func mark_cells(cells: Array, color: int, ms: float) -> void:
 	var low := {}
 	for c in cells:
@@ -178,20 +168,34 @@ func mark_cells(cells: Array, color: int, ms: float) -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(WC.MARK_CELL, WC.MARK_CELL)
 	for c in low.values():
-		var m := _mi(pm, flat_mat(color, 0.6))
+		var m := _mi(pm, dot_mat(color, 0.6))
 		m.position = Co.gxyz(c[0] + 0.5, c[1] + 0.5, c[2] + 0.05)
 		add_mark(m, ms)
 
 
-# 바닥에 둥근 범위 (테두리 + 옅은 속)
+# 바닥에 둥근 범위 (먹 테 + 색 띠 + 망점 속)
 func mark_circle(x: float, y: float, z: float, r: float, color: int, ms: float) -> void:
 	var g := Node3D.new()
 	g.position = Co.gxyz(x, y, z + 0.06)
-	var ring := _mi(disc_mesh(r - 0.12, r), flat_mat(color, 0.9))
-	var fill := _mi(disc_mesh(0.0, r), flat_mat(color, 0.22))
-	g.add_child(ring)
-	g.add_child(fill)
+	var ink := _mi(disc_mesh(r - 0.17, r + 0.05), flat_mat(PR_INK, 1.0))
+	ink.material_override.render_priority = 7
+	g.add_child(ink)
+	g.add_child(_mi(disc_mesh(r - 0.12, r), flat_mat(color, 1.0)))
+	g.add_child(_mi(disc_mesh(0.0, r - 0.17), dot_mat(color, 0.35)))
 	add_mark(g, ms)
+
+
+# 망점 속: cover 만큼 덮는 색 점 (반투명 대신)
+static func dot_mat(color: int, cover: float) -> ShaderMaterial:
+	if _dot_shader == null:
+		_dot_shader = Shader.new()
+		_dot_shader.code = DOTS
+	var m := ShaderMaterial.new()
+	m.shader = _dot_shader
+	m.render_priority = 8
+	m.set_shader_parameter("color", Co.color(color))
+	m.set_shader_parameter("cover", cover)
+	return m
 
 
 # 바닥에 눕힌 고리 (inner 0 이면 원판), 고도 xz 평면
