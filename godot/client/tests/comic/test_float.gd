@@ -96,6 +96,7 @@ func test_others_50ms() -> void:
 
 
 func test_float_flail() -> void:
+	var keep = Store.my_id
 	for ch in CK.CHARS:
 		var bp := _make(ch)
 		var b = bp[0]
@@ -123,6 +124,21 @@ func test_float_flail() -> void:
 		check(maxf(hi.x - lo.x, hi.z - lo.z) > SWING_MIN, "%s 손이 휘돎 %s" % [ch, hi - lo])
 		check(absf(b.cq[3] - ground[3]) + absf(b.cq[4] - ground[4]) + absf(b.cq[9] - ground[9]) + absf(b.cq[10] - ground[10]) > 0.1, "%s 몸이 엎어짐" % ch)
 		check(tilt > 0.75, "%s 풍선은 몸이 엎어져도 위로 %.2f" % [ch, tilt])
+		# 세게 맞아 빙글빙글 구르는 동안에도 (초당 12프레임), 풍선은 위로
+		Store.my_id = 7
+		b.on_event({"type": "launch", "who": 7, "by": 9, "power": 16.0, "dx": 1.0, "dy": 0.3})
+		p.stunned = true
+		tilt = 1.0
+		for i in 24:
+			now += 1.0 / 12.0 - DT
+			_run(b, p, 1)
+			for e in b.cprops:
+				if str(e.tag).begins_with("bal"):
+					tilt = minf(tilt, (_basis(b, e.node) * Vector3.BACK).y)
+		check(tilt > 0.75, "%s 구르는 동안 풍선은 위로 %.2f" % [ch, tilt])
+		Store.my_id = keep
+		p.stunned = false
+		b.cfly = null
 		p.bal = 0
 		_run(b, p, 30)
 		check(b.cfloat == 0.0, "%s 터지면 버둥 끝" % ch)

@@ -2784,9 +2784,18 @@ func _card_motion(dt: float) -> void:
 				var o := 27 if e.tag == "spring1" else 24
 				n.scale.z = cspring[1 if e.tag == "spring1" else 0]
 				n.visible = cq[o + 2] > -9.0
-			"bal0", "bal1", "bal2":
-				var i := int(e.tag.right(1))
-				n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), clampf(-BALLOON_TRAIL[0] * cwob.x + sw * 0.25, -BALLOON_TRAIL[1], BALLOON_TRAIL[1]) + 0.1 * sin(ct * 1.3 + i), 0)) # 몸이 엎어져도 풍선은 위로
+
+
+# 풍선은 몸이 어떻게 돌아도 위로: 관절을 다 놓은 뒤에 (앞에서 하면 구르는 몸보다 한 프레임 늦어 발밑에 매달림)
+func _balloons_up() -> void:
+	if cbal == 0:
+		return
+	var sw: float = clampf(cwob.v * 0.05, -0.6, 0.6)
+	for e in cprops:
+		if str(e.tag).begins_with("bal"):
+			var n: Node3D = e.node
+			var i := int(e.tag.right(1))
+			n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), clampf(-BALLOON_TRAIL[0] * cwob.x + sw * 0.25, -BALLOON_TRAIL[1], BALLOON_TRAIL[1]) + 0.1 * sin(ct * 1.3 + i), 0)) # 몸이 엎어져도 풍선은 위로
 
 
 # 부모 노드가 기운 만큼 되돌리는 회전 (몸 앞·위 기준). 트리 밖에서도 되게 손으로 올라감
@@ -3127,6 +3136,7 @@ func _cast_apply(_dt: float) -> void:
 		feet[i].basis = Sh.transposed() * CM.rot(q[t + 2], q[t], q[t + 1])
 		(cn.footm[i] as Node3D).scale = Vector3.ONE * q[44 + i]
 	P.waistRoll = 0.0
+	_balloons_up()
 
 
 var ccards := []

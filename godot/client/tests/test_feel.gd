@@ -843,7 +843,9 @@ func test_c10_spec_only_spectate() -> void:
 				cells[Vector3i(c[0], c[1], c[2])] = true
 		check(rig.tp_dist < float(T.dist) and not cells.has(Vector3i(floori(rig.eye.x), floori(rig.eye.y), floori(rig.eye.z))), "3인칭: 떨어지는 칸 앞까지 당겨 칸 속이 아님 (거리 %.2f)" % rig.tp_dist)
 		check(rig.spec_dist == null, "관전 거리 없음")
-		check((-rig.cam.transform.basis.z).distance_to(Co.dir(0.0, CamM.view_pitch(pitch, rig.tp_up))) < 1e-4, "3인칭 바라보는 쪽 = 마우스 − look (피벗이 오른 만큼 더 아래)")
+		var vp0 := CamM.view_pitch(pitch, rig.tp_up)
+		var vp := CamM.keep_waist(vp0, Vector3(rig.eye.x, rig.eye.y, rig.eye.z), s, 0.0, rig.tp_dist, float(View.settings.get("fov", C.FOV_DEFAULT)) * float(T.fov_k))
+		check((-rig.cam.transform.basis.z).distance_to(Co.dir(0.0, vp)) < 1e-4 and vp <= vp0 + 1e-6, "3인칭 바라보는 쪽 = 마우스 − look (피벗이 오른 만큼, 당겨져 허리가 아래 칸 뒤로 가면 그만큼 더 아래)")
 		rig.force = "first"
 		rig.place(0.016, shown, _no_grid)
 		check(absf(rig.eye.x - s.x) < 1e-9 and absf(rig.eye.y - s.y) < 1e-9 and absf(rig.eye.z - (s.z + C.EYE_HEIGHT)) < 1e-9 and rig.spec_dist == null, "1인칭 카메라 = 눈높이 %s" % [rig.eye])
