@@ -375,6 +375,19 @@ static func style_option(o: OptionButton, size := P.FS_BODY) -> OptionButton:
 	return o
 
 
+# 스크롤 막대: 바탕 없이 먹 막대만
+static func style_scroll(s: ScrollContainer) -> void:
+	var bar := s.get_v_scroll_bar()
+	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	for st in [["grabber", P.INK], ["grabber_highlight", P.RED], ["grabber_pressed", P.RED]]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = st[1]
+		b.content_margin_left = P.SCROLL_W * 0.5
+		b.content_margin_right = P.SCROLL_W * 0.5
+		bar.add_theme_stylebox_override(st[0], b)
+	bar.custom_minimum_size.x = P.SCROLL_W
+
+
 # 숫자 칸 (연습 창 피해 %)
 static func style_spin(s: SpinBox) -> SpinBox:
 	var e := s.get_line_edit()

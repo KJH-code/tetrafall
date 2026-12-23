@@ -105,6 +105,7 @@ func _ready() -> void:
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_box.add_theme_constant_override("separation", 10)
 	scroll.add_child(list_box)
+	S.style_scroll(scroll)
 	lv.add_child(scroll)
 	_bubble("list", lv, 23)
 

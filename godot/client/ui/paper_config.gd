@@ -117,6 +117,8 @@ const CHAR_ART_PX := 256 # 칸 초상 크기
 
 # 설정 창
 const SET_W := 620.0
+const SCROLL_INSET := Vector2i(12, 4) # 스크롤 칸 안 오른쪽·위아래 여백
+const SCROLL_W := 8.0 # 스크롤 막대 폭
 const SET_LABEL_W := 124.0
 
 # 하늘 (paper_sky.gdshader — roof_stage.gd 가 없을 때)

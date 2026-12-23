@@ -140,7 +140,7 @@ static func run(tree: SceneTree) -> void:
 	await key(tree, KEY_BACKSPACE)
 	lobby.name_edit.release_focus()
 	await _frames(tree)
-	_check(tree.root.get_visible_rect().encloses(lobby.start_btn.get_global_rect()) or not lobby.start_btn.visible, "시작 버튼이 스크롤 없이 화면 안")
+	_check(tree.root.get_visible_rect().encloses(lobby.start_btn.get_global_rect()) or not lobby.start_btn.visible, "시작 버튼이 화면 안")
 	# 설정 창: 대기실 '설정' → 창 → '닫기' 류 버튼으로 닫힘
 	var set_btn: Button = null
 	for b in lobby.find_children("*", "Button", true, false):

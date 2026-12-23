@@ -19,7 +19,7 @@ const K := preload("res://chars/chars_config.gd")
 const CHROME_PAD := 12.0 # 창 위아래 남길 여유 (UI 좌표)
 const TAB_NAT := 356.0 # 탭 내용 높이 (UI 좌표)
 const TAB_MIN := 140.0 # 아주 짧은 창에서도 이 밑으로 안 줄임 — 안은 스크롤
-const KEYS_OVER := 62.0 # 키 탭 안 키 목록 밖 (안내 줄 + 겹침 줄)
+const KEYS_OVER := 94.0 # 키 탭 안 키 목록 밖 (안내 줄 + 겹침 줄)
 const TABS := [["general", "일반"], ["motion", "모션"], ["keys", "조작 키"]]
 const VIEWS := {true: "3인칭", false: "1인칭"}
 const MOTION_ORDER := ["gait_new", "dir", "lean", "getup", "weapon", "cloth", "gaze", "land_breath", "hit_dir", "vm_arm", "pop_fix"]
@@ -87,7 +87,8 @@ func _ready() -> void:
 		var tbx := VBoxContainer.new()
 		tbx.add_theme_constant_override("separation", 8)
 		tbx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sc.add_child(tbx)
+		sc.add_child(_inset(tbx))
+		S.style_scroll(sc)
 		stack.add_child(sc)
 		tab_scrolls[t[0]] = sc
 		tab_boxes[t[0]] = tbx
@@ -141,6 +142,17 @@ func _ready() -> void:
 	visibility_changed.connect(_on_shown)
 	_show_gfx()
 	_pick_tab("general")
+
+
+# 스크롤 칸 안 여백: 종이 테·그림자가 칸 끝에서 안 잘리게
+func _inset(c: Control) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_right", P.SCROLL_INSET.x)
+	m.add_theme_constant_override("margin_top", P.SCROLL_INSET.y)
+	m.add_theme_constant_override("margin_bottom", P.SCROLL_INSET.y)
+	m.add_child(c)
+	return m
 
 
 # 한 줄: 이름 (제목 글꼴) + 칸들
@@ -300,8 +312,9 @@ func _keys_tab(kt: VBoxContainer) -> void:
 	keys_grid.columns = 2
 	keys_grid.add_theme_constant_override("v_separation", 6)
 	keys_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	keys_scroll.add_child(keys_grid)
+	keys_scroll.add_child(_inset(keys_grid))
 	kt.add_child(keys_scroll)
+	S.style_scroll(keys_scroll)
 	var group := ""
 	for a in Keys.ACTIONS:
 		if a.group != group:

@@ -563,7 +563,7 @@ func _render_colors(st: Dictionary, me: Dictionary) -> void:
 		b.z_index = 1 if mine else 0
 		var c := Coords.color(C.PLAYER_PALETTE[i])
 		for sn in ["normal", "hover", "pressed", "disabled"]:
-			var sb = S.paper("flat", i, [3.0 if mine else 2.0, Vector2.ZERO])
+			var sb = S.paper("flat", i, [3.0 if mine else 2.0, Vector2.ZERO]).pad(0, 0) # 여백이 있으면 버튼 최소 폭이 칸보다 커져 옆 색을 덮음
 			sb.fill = c.lerp(P.GREY, 0.78) if used.has(i) else c
 			sb.ink = P.INK_SOFT if used.has(i) else P.INK
 			b.add_theme_stylebox_override(sn, sb)

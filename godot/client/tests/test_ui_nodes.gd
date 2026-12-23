@@ -209,6 +209,9 @@ func test_lobby_paper_fits() -> void:
 				check(_button_text_in(b), "%s 버튼 '%s' 글이 종이 안 (%s)" % [tag, b.text, str(b.size)])
 			for b in l.room_row.get_children():
 				check(Rect2(Vector2.ZERO, l.room_row.size).encloses(_rect(b)), "%s 방장 줄 안: %s" % [tag, str(_rect(b))])
+			for i in l.swatch_btns.size(): # 색 칸: 줄 안, 옆 칸을 안 덮음 (내 색만 조금 큼)
+				var b: Control = l.swatch_btns[i]
+				check(Rect2(Vector2.ZERO, l.swatches.size).grow(2.0).encloses(_rect(b)) and b.size.x <= l.swatches.size.x / 14.0 * 1.13, "%s 색 칸 %d: %s" % [tag, i, str(_rect(b))])
 			check(l.start_btn.visible == host and l.room_row.visible == host and l.people_box.visible != host, "%s 방장만 시작·방장 줄" % tag)
 			check(_rect(l.card_btns.ninja).encloses(_rect(l.cap_box)), "%s 고른 칸 이름표가 칸 안: %s" % [tag, str(_rect(l.cap_box))])
 			for id in P.SOON:
