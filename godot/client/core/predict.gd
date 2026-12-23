@@ -18,7 +18,8 @@ const PRED := {
 	"gap_ms": 500.0, # 스냅샷 사이가 이보다 벌어지면 미리 누른 점프 기억을 버림
 	"tiny": 0.0005, # 칸. 이보다 작은 차이는 고침으로 안 셈 (셈 오차)
 	# 서버 입력 줄에 늘 남는 몫이 있으면 (멈칫한 뒤 등) 그만큼 늦게 맞음 → 걸음 시계를 조금 늦춰 줄임
-	"spare_ms": 48.0, # 최근 입력이 다 이보다 오래 줄에서 기다렸으면 한 걸음 줄임 (한 틱 33ms + 여유)
+	"spare_ms": 44.0, # 최근 입력이 다 이보다 오래 줄에서 기다렸으면 spare_keep 만 남기고 줄임
+	"spare_keep": 36.0, # 한 틱 (33ms) + 조금. 더 줄이면 줄이 자꾸 비어 고침이 생김 (tools/feel_probe.gd 로 잼)
 	"spare_window": 60, # 그걸 볼 스냅샷 수
 	"drain": 0.05, # 줄이는 동안 걸음 시계를 이 비율만큼 늦춤
 }
@@ -244,7 +245,7 @@ func _measure(ack: float, rtt) -> void:
 	spare = _waits.min()
 	_waits.pop_front()
 	if _drain <= 0.0 and float(spare) > float(PRED.spare_ms):
-		_drain = _tick
+		_drain = minf(_tick, float(spare) - float(PRED.spare_keep))
 
 
 # 이번 프레임에 걸음 시계를 얼마나 흘릴까 (ms)
