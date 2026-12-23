@@ -62,6 +62,10 @@ Windows PowerShell 에서 npm 이 막히면 `npm.cmd`.
 - 브랜치에서 작업 → main 에는 재혁이 말할 때 fast-forward 로만
 - 2026-10-31 재혁 '고도로 간다': 서버 규칙은 C#, 클라는 고도 GDScript (웹 + PC), 첫 목표 = 규칙 전부 + 기본 화면 (지금 모습 그대로 옮기기). 그동안 JS 판은 얼림 — 버그만 고치고 새 기능은 넣지 않음
 - 2026-11-14 재혁 '고도 판만 키움, 갈라져도 됨': 본판 = `godot/` (C# 서버 `godot/server` + 고도 클라 `godot/client`). 새 기능·규칙 변경은 여기에만 넣고 JS 판 (`server/`·`client/`·`shared/`·`tools/`·`test/`) 은 건드리지 않음. C# 규칙이 JS 와 달라져도 됨. 다만 JS 와 같은 34판 해시·JS 정답 자료 테스트는 회귀 그물로 계속 씀 — 새 기능은 되도록 옵션·새 모드처럼 기존 시나리오가 안 바뀌게 넣고, 바뀌어야 하면 무엇이 왜 바뀌는지 적고 C# 쪽 기준선을 따로 고정
+- 2026-12-23 재혁 '다시 만들기' (기준 `docs/remake/README.md`, 앞선 결정과 부딪히면 그 문서가 이김): 고도 판은 **인쇄 만화** 화풍의 **매치 + 카드** 게임. 먼저 5승 (6명부터 3승), 판이 끝날 때마다 진 사람이 카드 3장 중 1장 (12장, 2단까지), 맵은 옥상 `roof` 하나 (난간 부수기·바깥 줄 무너짐·볼링), 캐릭터는 닌자·탱크 (나머지는 숨김), 3인칭 기본, 내 조작은 클라 예측. 새 방은 봇 3명. 이 문서 위쪽의 메뉴·대기실·타이틀·맵 테마·모드 설명은 JS 판 이야기
+  - 서버: `Game` 생성자 `comic` 스위치 (꺼지면 34판 해시 그대로, 서버를 `TF_CLASSIC=1` 로 켜면 예전 판), 매치 `Game.Match.cs`, 카드 `Cards.cs`, 효과·옥상은 연결점 `Game.CxWire.cs`, 수치 `ConfigComic.cs`·`ConfigRoof.cs`
+  - 클라: 재질·먹선·망점 `shaders/g3.gd`·`core/print_config.gd`, 몸 `chars/cast.gd` (코드로 만듦)·카드 소품 `card_props.gd`, 옥상 `world/roof_view.gd`·`roof_city.gd`·메뉴 무대 `roof_stage.gd`, 말칸 UI `ui/paper_box.gd`·`ui_style.gd`, 매치 화면 `ui/round_page.gd`·`cards_ui.gd`·`cover_page.gd`, 타격 글자 `fx/comic_text.gd`, 예측 `core/predict.gd`, 3인칭 카메라 `world/cam_math.gd` TP
+  - 약속 (메시지·스냅샷·이벤트) `docs/remake/interfaces.md`, 기준선·자동 조종 인자 `godot/client/README.md` '만화 판 기준선', 만화 판 해시 `Tetrafall.Trace -- comichash`. 재혁이 해 볼 순서 `docs/remake/playtest.md`
 - 2026-11-15 병합: 고도 판 (`godot/`) 에 최신 고도 작업 (`v0.1.21-godot-preview` — 외부 캐릭터 모델·구운 몸·천·입장 분할·성능 보고) 과 11-14 뒤 작업 (돌발 이벤트·칭호·밸런스 표·접속 견고함·서버 끄기·갤러리 도구) 이 같이 들어 있음. 테스트 명령·통과 수·해시 기준선은 `godot/client/README.md` '병합 뒤 기준선', C# 자체 기준선 (cs-hash) 다시 고정 내력은 `godot/server/README.md`
 - 새 규칙·수치는 테스트로 고정한다. 봇·랜덤이 낀 테스트는 여러 번 돌려 흔들리지 않는지 확인
 - 클라이언트 변경은 Playwright(헤드리스 크롬)로 실제 화면을 띄워 확인. 디버그 훅 `window.__tf`

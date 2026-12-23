@@ -63,7 +63,30 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 캐릭터 사진은 마지막 자리에 세운 뒤 가상 시계로 `CHAR_SETTLE_STEPS` 걸음 (4.8초) 더 돌려 외부 모델 천을 가라앉힘 (c6 리뷰 F7: 자세 돌리기 직후 사냥꾼 망토가 옆으로 뻗은 순간이 찍히던 것).
 비교: `compare -metric RMSE 앞/char-tank.png 뒤/char-tank.png diff.png` (ImageMagick).
 
-### 병합 뒤 기준선 (2026-11-15: 이 브랜치 `88d9b1d` + 최신 고도 작업 `6ba2e4d` v0.1.21-godot-preview)
+### 만화 판 기준선 (2026-12-23, 첫 조각 — 지금 값)
+
+| 명령 (레포 뿌리) | 결과 |
+| --- | --- |
+| `cd godot/server && dotnet test` | 505개 통과 |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `759 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
+| `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 그대로) |
+| `… Tetrafall.Trace -- comichash` | `335b95b032461fa06b330729bab5f9689a58b2effea114d60faff91d97fddc3f` (5매치, 틱 합 44646 = `comic-hash.json`) |
+| `… Tetrafall.Trace -- cards --check` | 카드 표 `core/cards.gd` 가 서버와 같음 |
+| 화면 없이 `--auto host --bots 3` · `--bots 7` | 5승 매치 10판 · 3승 매치 7판 (약 8분) 을 표지 → 대기실까지, 스크립트 오류 0 |
+| `GODOT=… PORT=<켠 서버> LOG=<폴더> bash godot/client/tools/e2e_match.sh` | 두 클라 + 봇 4: 고르기 때 끊김 → 같은 자리, 방장이 나갔다 다시, 방장 넘김, 표지에서 '한 매치 더' |
+
+**자동 조종의 매치 인자** (`core/autopilot.gd` 머리 주석): `--shot-at card|show|between|cover` (고르기 · 승자 도장 · 공개 · 표지가 되고 `--shot-after` 초 뒤 찍음) · `--card-as lose|win` (내가 진·이긴 판만) · `--pick 0~2` `--pick-after 초` · 연습 방 `--cards fist,duck:2` · `--bots N` = 봇을 딱 N 명으로 · `--at-stage "pick:1=drop,pick:2=return,cover=start"` (그 단계에 연결 끊기 `drop` · 나가기 `leave` · 나갔다 다시 `return` · 시작 `start`).
+
+**8명 판 그리기** (`--perf-log`, 640×360, 화면 없는 환경의 소프트웨어 렌더, 옥상 18칸): 판 중 가장 많을 때 262 → 145~153번, 평균 237 → 130번. 삼각형은 가장 많을 때 12.1만~13.7만 (목표 12만에 조금 넘음).
+- 줄인 것: 말칸 하나를 삼각형 한 벌로 (`ui/paper_box.gd` Batch — 고도의 부드러운 polyline 은 하나가 그리기 세 번) · 탱크 R 솟는 땅을 MultiMesh 하나로 · 도시 창·난간 벽돌 무늬에서 안 보이는 먹선 빼기 (`roof_city.gd` Parts.flats).
+- 남은 몫: 몸 8개 = 2432 × (몸 + 먹선 + 종이색 테 + 그림자) ≈ 7.8만. 더 줄이려면 종이색 테 (`world.gd` paper_rim, 1.9만) 나 그림자용 가벼운 몸.
+- 재는 법: `--perf-log` 의 '성능 꼭대기' 줄, `--ui-census` 가 3D 무리별 표도 냄.
+
+**웹 묶음** (2026-12-23): `index.pck` 10.7MB (v0.1.21) → 6.0 → **4.0MB**, 첫 화면까지 받는 양 (br) 10.0MB, 뒤에서 받는 소리 묶음 2.1MB + 곡 셋 0.7MB.
+- 내보내기에서 뺀 것 (`export_presets.cfg`): `assets/models/*` (외부 모델·구운 몸 — `chars_config.gd` GLB·EXT 가 꺼져 있음, 숨긴 캐릭터는 `bodies.bin` 으로 만듦) · `title/title_*` (옛 타이틀 장면) · `audio/baked/title.*`·`ambient*`. 다시 켜면 여기서도 풀 것.
+- 웹 먹선은 기본 켬 (예전엔 끔 — 친구가 웹으로 보면 사람에 먹선이 없었음). 예전 설정 파일은 한 번만 켬 (`view.gd` migrate_outline).
+
+### 옛 기록: 병합 뒤 기준선 (2026-11-15: 이 브랜치 `88d9b1d` + 최신 고도 작업 `6ba2e4d` v0.1.21-godot-preview)
 
 표의 통과 수·cs 해시는 그 뒤 사이클을 따라 고쳐 적음 — 지금 값은 2026-11-21 `w/W53b`·`w/W54` 를 합친 뒤 (34판 해시·JS 테스트 수는 병합 때 그대로, cs 해시는 c10 뒤 그대로).
 

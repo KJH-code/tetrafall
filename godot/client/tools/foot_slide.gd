@@ -1,3 +1,4 @@
+# 옛 몸 (bodies.bin·구운 몸·외부 모델) 전용. 닌자·탱크 새 몸 (chars/cast.gd) 의 발 미끄러짐은 tests/comic/test_cast_motion.gd 가 잰다
 # W33 발 미끄러짐 측정: 걷기·달리기 클립 한 바퀴 동안 '땅에 닿은 발' (둘 중 낮은 발) 이 몸 기준으로 뒤로 가는 거리 (m) 를, 코드 걸음 위상이 그 한 바퀴 동안 몸이 가는 거리와 비교.
 # 위상 속도 = hs × ANIM_WALK_FREQ × gait.freq (rad/s) → 한 바퀴 거리 = 2π / (ANIM_WALK_FREQ × freq). 비 = 발이 뒤로 간 거리 / 몸이 간 거리 — 1 이면 안 미끄러짐, <1 이면 발이 땅에서 미끄러져 앞서감 (스케이트), >1 이면 뒤로 끌림.
 # godot --headless --path godot/client -s res://tools/foot_slide.gd -- [캐릭터 ,로 이음 기본 ninja,tank,hunter,hook]

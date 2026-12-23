@@ -65,20 +65,6 @@ export function winTryScript(method, driver) {
   ].join('\r\n');
 }
 
-// 새 Blender 탱크 시험 (W19): 기본은 꺼짐 (chars_config.gd EXT). 서버를 켜면서 PC 클라를 실행 인자 --ext 로 같이 켬 (사용자 인자라 `--` 뒤)
-export function winExtScript() {
-  return [
-    '@echo off',
-    'cd /d "%~dp0"',
-    'rem New Blender tank trial: starts tetrafall.exe with --ext (external models). Pick the tank in the lobby. Normal play (start-lan.bat) is unchanged.',
-    ...gpuPrefLines(),
-    'start "" "%~dp0tetrafall.exe" -- --ext',
-    'Tetrafall.Server.exe',
-    'pause',
-    '',
-  ].join('\r\n');
-}
-
 // ---- 성능·모션 보고서 복사 (W48, 재혁 PC 데이터 수집을 한 번에) ----
 // 재혁이 F3 한 줄·hitches.txt·motion_qa.txt 를 한 번도 못 보냄 → 게임 안 결과 화면 [성능 보고 복사] 버튼·F4 (user://last_report.txt 도 씀) 와,
 // 게임이 꺼진 뒤에도 더블클릭 한 번으로 저장 폴더 (윈도우 %APPDATA%\Godot\app_userdata\Tetrafall\, 리눅스 ~/.local/share/godot/app_userdata/Tetrafall/) 의
@@ -217,7 +203,6 @@ export const TARGETS = {
       'start-lan.bat': winScript(),
       'start-online.bat': winScript('--online'),
       ...Object.fromEntries(Object.entries(RENDER_TRIALS).map(([k, [m, d]]) => [`start-lan-${k}.bat`, winTryScript(m, d)])),
-      'start-lan-ext.bat': winExtScript(),
       '보고서-복사.bat': reportBat(),
       'report.bat': reportBat(),
       'report-copy.ps1': reportPs1(),
@@ -232,7 +217,6 @@ export const TARGETS = {
     scripts: {
       'start-lan.sh': '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./Tetrafall.Server\n',
       'start-online.sh': '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./Tetrafall.Server --online\n',
-      'start-lan-ext.sh': '#!/bin/sh\ncd "$(dirname "$0")"\n./tetrafall.x86_64 -- --ext &\nexec ./Tetrafall.Server\n',
       'report.sh': reportSh(),
     },
   },
@@ -249,6 +233,12 @@ export function readme(t, { cloudflared = true } = {}) {
     `                    저장 폴더: ${win ? '%APPDATA%\\Godot\\app_userdata\\Tetrafall\\' : '~/.local/share/godot/app_userdata/Tetrafall/'}`,
     '',
     'Tetrafall (고도 클라 + C# 서버)',
+    '',
+    '무슨 게임인가:      분장한 동네 영웅들이 옥상에서 붙음. 상대를 때려 난간을 부수고 밖으로 날리거나, 크레인 블록에 깔리게 하면 KO',
+    '                    한 판 이기면 1승, 먼저 5승 (6명부터 3승) 이면 우승. 판이 끝날 때마다 진 사람이 카드 3장 중 1장을 골라 이상하게 세짐 (카드 12장)',
+    '                    캐릭터는 닌자·탱크 (건축가·갈고리는 준비 중). 방을 만들면 봇 3명이 같이 있고, 친구가 들어오면 봇이 하나씩 빠짐',
+    '조작:               WASD 이동 · 마우스 시점 · Space 점프 (공중에서 한 번 더) · Shift 대시 · 왼쪽 클릭 때리기 (이어서 콤보) · F 기술 · R 필살기 (게이지가 차면)',
+    '                    카드는 1·2·3 이나 마우스. 1인칭으로 바꾸기·키 바꾸기는 설정 (메뉴의 설정, 판 중엔 Esc)',
     '',
     `같은 Wi-Fi 친구와:  start-lan.${ext} 를 켜고, 창에 뜬 "다른 PC에서: http://…" 주소를 친구에게`,
     `인터넷 친구와:      start-online.${ext} 를 켜고, 창에 뜬 https://….trycloudflare.com 주소를 친구에게 (클립보드에 복사돼 있음)`,
@@ -278,8 +268,6 @@ export function readme(t, { cloudflared = true } = {}) {
           '렌더러 시험 (성능 비교용):  start-lan-compat.bat (지금 기본) · start-lan-forward.bat (Forward+) · start-lan-mobile.bat (Mobile)',
           `                    서버와 ${pc} 를 그 렌더러로 같이 켬 (색이 조금 다를 수 있음 — 시험용). 세 개를 각각: 같은 맵의 8명 판 (방 설정에서 봇 7) 을 한 판 하고,`,
           '                    판 중에 F3 → Ctrl+C 로 복사한 한 줄 (첫 줄에 렌더러·GPU 이름이 들어 있음) 을 하나씩 보내 주세요. 타이틀 왼쪽 아래 글자에도 지금 렌더러가 나옴',
-          '',
-          '새 탱크 시험 (Blender 모델):  start-lan-ext.bat — 서버와 ' + pc + ' 를 --ext 로 같이 켬. 대기실에서 탱크를 고르면 새 모델 (기본 start-lan 은 그대로)',
         ]
       : []),
     '',
