@@ -53,6 +53,7 @@ var props: Array = []
 var warn := -1.0 # 다음 줄이 무너지기까지 (ms), 없으면 −1
 
 var city := MeshInstance3D.new()
+var city_flat := MeshInstance3D.new() # 도시의 창·차선 (먹선 없음)
 var body := MeshInstance3D.new()
 var prop_mesh := MeshInstance3D.new()
 var brick := MultiMeshInstance3D.new()
@@ -178,20 +179,25 @@ func _build() -> void:
 	city.material_override = G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": WC.CITY.ink_px})
 	(city.material_override as ShaderMaterial).set_shader_parameter("flat_two", WC.CITY.flat) # 도시·우리 건물 벽·먼 배경: 점 없이 2단 색 (사람·블록만 눈에 띄게)
 	city.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	city_flat.material_override = G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": 0.0})
+	(city_flat.material_override as ShaderMaterial).set_shader_parameter("flat_two", WC.CITY.flat)
+	city_flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.material_override = city.material_override
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	prop_mesh.material_override = solid
-	for n in [city, body, prop_mesh]:
+	for n in [city, city_flat, body, prop_mesh]:
 		add_child(n)
-	_mm(brick, brick_mesh(false), solid, true)
-	_mm(brick_crack, brick_mesh(true), solid, true)
+	for q in [[brick, false], [brick_crack, true]]: # 벽돌 무늬 네모는 먹선 없는 재질 (표면 둘)
+		_mm(q[0], brick_mesh(q[1]), null, true)
+		(q[0].multimesh.mesh as ArrayMesh).surface_set_material(0, solid)
+		(q[0].multimesh.mesh as ArrayMesh).surface_set_material(1, flat)
 	_mm(frame, frame_mesh(), solid)
 	_mm(wire, wire_mesh(), fence_material(), false, true)
 	_mm(strip, strip_mesh(), flat)
 	_mm(stump, stump_mesh(), solid)
 	_mm(warn_tiles, warn_mesh(), solid)
 	_mm(fall_tiles, warn_mesh(), solid)
-	_mm(fall_brick, brick.multimesh.mesh, solid)
+	_mm(fall_brick, brick.multimesh.mesh, null)
 	_mm(fall_box, G3.print_piece_mesh(), G3.print_piece_material({"ink": PR.INK_PX.stack}), true)
 	var bm := City.Parts.new()
 	bm.box(Vector3.ZERO, Vector3.ONE, Color.WHITE)
@@ -243,7 +249,7 @@ static func brick_mesh(cracked: bool) -> ArrayMesh:
 			p.plate(Vector3(s * 0.504, q[0], q[1]), Vector3(0, 0.12, 0), Vector3(0, 0, 0.06), n, dk)
 	if not cracked:
 		p.box(Vector3(0, 0, 1.0 - ch / 2.0), Vector3(1.0, 1.0, ch), Co.color(R.cope))
-		return p.mesh()
+		return p.mesh("flat", p.mesh("body"))
 	# 금: 갓돌이 두 토막으로 갈라져 기울고, 앞뒤 벽에 먹 갈라짐
 	p.box(Vector3(-0.27, 0, 1.0 - ch / 2.0 - 0.01), Vector3(0.44, 1.02, ch), Co.color(R.cope), Basis(Vector3(0, 1, 0), 0.07))
 	p.box(Vector3(0.28, 0.05, 1.0 - ch / 2.0 - 0.05), Vector3(0.4, 0.98, ch), Co.color(R.cope), Basis(Vector3(0, 1, 0), -0.16) * Basis(Vector3(0, 0, 1), 0.08))
@@ -255,7 +261,7 @@ static func brick_mesh(cracked: bool) -> ArrayMesh:
 		_seg(p, line[1], Vector2(-0.36, 0.52), 0.05, 0.01, s, y + 0.008, ink)
 		_seg(p, line[2], Vector2(0.38, 0.4), 0.055, 0.01, s, y + 0.008, ink)
 		_seg(p, line[3], Vector2(-0.33, 0.14), 0.04, 0.01, s, y + 0.008, ink)
-	return p.mesh()
+	return p.mesh("flat", p.mesh("body"))
 
 
 static func _seg(p: City.Parts, a: Vector2, b: Vector2, wa: float, wb: float, s: float, y: float, k: Color) -> void:
@@ -275,9 +281,9 @@ static func frame_mesh() -> ArrayMesh:
 	var b := float(R.post)
 	var top := float(R.fence_top)
 	for x in [-0.5, 0.5]:
-		p.box(Vector3(x, y, (1.0 + top + 0.04) / 2.0), Vector3(b * 1.5, b * 1.5, top + 0.04 - 1.0), k)
-	p.box(Vector3(0, y, top - b * 0.5), Vector3(1.0, b, b), k)
-	p.box(Vector3(0, y, 1.06), Vector3(1.0, b * 0.7, b * 0.7), k)
+		p.box(Vector3(x, y, (1.0 + top + 0.04) / 2.0), Vector3(b * 1.5, b * 1.5, top + 0.04 - 1.0), k, Basis(), ["-z"])
+	p.box(Vector3(0, y, top - b * 0.5), Vector3(1.0, b, b), k, Basis(), ["-x", "+x"]) # 양 끝은 기둥 속
+	p.box(Vector3(0, y, 1.06), Vector3(1.0, b * 0.7, b * 0.7), k, Basis(), ["-x", "+x"])
 	return p.mesh()
 
 
@@ -563,8 +569,11 @@ func _sync_city() -> void:
 	if key == _city_key:
 		return
 	_city_key = key
-	city.mesh = City.build(half, low).mesh()
+	var parts := City.build(half, low)
+	city.mesh = parts.mesh("body")
+	city_flat.mesh = parts.mesh("flat")
 	city.position = Co.gxyz(field.x / 2.0, field.y / 2.0, 0)
+	city_flat.position = city.position
 
 
 func _body() -> void:

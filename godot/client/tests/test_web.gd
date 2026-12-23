@@ -5,6 +5,7 @@ const Opts := preload("res://core/opts.gd")
 const WC := preload("res://world/world_config.gd")
 const GC := preload("res://world/gfx_calc.gd")
 const Lod := preload("res://world/pose_lod.gd")
+const CK := preload("res://chars/chars_config.gd")
 
 var errors: Array = []
 
@@ -56,5 +57,7 @@ func test_export_excludes_ext() -> void:
 			web = s
 		elif s.contains("exclude_filter"):
 			other += s
-	check(web.contains("assets/models/ext/*"), "웹 묶음은 외부 모델 폴더 제외")
-	check(other.count("assets/models/ext/*") == 2, "PC·리눅스 묶음도 외부 모델 제외 (B1: 닌자·탱크는 코드로 만든 새 몸, chars_config EXT 끔)")
+	check(web.contains("assets/models/*"), "웹 묶음은 옛 모델 (외부 모델·구운 몸) 제외")
+	check(other.count("assets/models/*") == 2 and not CK.GLB and not CK.EXT, "PC·리눅스 묶음도 옛 모델 제외 (닌자·탱크는 코드로 만든 새 몸, 숨긴 캐릭터는 bodies.bin 조립 — chars_config GLB·EXT 를 켜면 되돌릴 것)")
+	for g in ["audio/baked/title.*", "audio/baked/ambient*", "title/title_*"]:
+		check(txt.count(g) == 3, "아무도 안 부르는 옛 타이틀·앰비언트 제외: " + g)

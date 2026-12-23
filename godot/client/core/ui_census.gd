@@ -76,7 +76,7 @@ static func _count_items(n: Node) -> int:
 # 빼 보기: node 의 보이는 자식마다 숨기고 한 프레임 그려 2D 그리기·물체가 준 만큼. 많이 주는 자식은 한 단 더 (깊이 depth 까지)
 static func ablate(vp: Viewport, node: Node, depth: int, prefix: String, rows: Array, min_draws := 4) -> void:
 	for c in node.get_children():
-		if not (c is CanvasItem) or not (c as CanvasItem).visible or c is SubViewport:
+		if not is_instance_valid(c) or not (c is CanvasItem) or not (c as CanvasItem).visible or c is SubViewport:
 			continue
 		var ci := c as CanvasItem
 		await RenderingServer.frame_post_draw
@@ -86,12 +86,39 @@ static func ablate(vp: Viewport, node: Node, depth: int, prefix: String, rows: A
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var off := _canvas(vp)
+		if not is_instance_valid(c): # 재는 동안 사라진 것 (킬 말칸·글자)
+			continue
 		RenderingServer.canvas_item_set_visible(ci.get_canvas_item(), true)
 		var name := prefix + label_of(c)
 		var st := stats(c)
 		rows.append([name, base[0] - off[0], base[1] - off[1], st])
 		if depth > 0 and base[0] - off[0] >= min_draws and c.get_child_count() > 0:
 			await ablate(vp, c, depth - 1, "  " + prefix, rows, min_draws)
+
+
+static func _solid(vp: Viewport) -> Array:
+	return [vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)]
+
+
+# 빼 보기 (3D, Z1): 보이는 3D 자식마다 숨기고 그리기·삼각형이 준 만큼 [이름, 그리기, 삼각형, 깊이]. 판은 멈춘 채로 (부르는 쪽이 paused)
+static func ablate_3d(vp: Viewport, node: Node, depth: int, level: int, rows: Array, min_draws := 3) -> void:
+	for c in node.get_children():
+		if not (c is Node3D) or not (c as Node3D).visible or c is Light3D or c is Camera3D:
+			continue
+		var base := _solid(vp)
+		(c as Node3D).visible = false
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var off := _solid(vp)
+		(c as Node3D).visible = true
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		if base[0] - off[0] < 1:
+			continue
+		rows.append([label_of(c) + " " + str(c.name), base[0] - off[0], base[1] - off[1], level])
+		if depth > 0 and base[0] - off[0] >= min_draws and c.get_child_count() > 0:
+			await ablate_3d(vp, c, depth - 1, level + 1, rows, min_draws)
 
 
 # 다시 그리기 빈도: frames 프레임 동안 2D 노드가 draw 신호를 낸 수 (스크립트 무리별)
@@ -126,6 +153,17 @@ static func redraws(tree: SceneTree, root: Node, frames := 60) -> Dictionary:
 # 화면 하나 세기 (ui = ui.gd CanvasLayer). what = 화면 이름 (print 머리)
 static func run(tree: SceneTree, what: String, depth := 6) -> void:
 	var vp := tree.root
+	var world := tree.root.find_child("World", true, false)
+	if world != null: # 3D 부터 (판을 멈추고: 재는 동안 몸·이펙트가 안 바뀜)
+		tree.paused = true
+		await RenderingServer.frame_post_draw
+		var all := _solid(vp)
+		var solid := []
+		await ablate_3d(vp, world, 3, 0, solid)
+		tree.paused = false
+		print("[3D 세기] %s · 그리기 %d · 삼각형 %d" % [what, all[0], all[1]])
+		for r in solid:
+			print("  %s%s · 그리기 %d · 삼각형 %d" % ["  ".repeat(r[3]), r[0], r[1], r[2]])
 	var found := tree.root.find_children("*", "CanvasLayer", true, false)
 	await RenderingServer.frame_post_draw
 	var tot := _canvas(vp)

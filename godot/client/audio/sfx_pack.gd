@@ -70,7 +70,7 @@ func _ready() -> void:
 	http.accept_gzip = false # 웹은 브라우저가 이미 풀어 줌 (고도가 또 풀면 깨짐)
 	add_child(http)
 	http.request_completed.connect(_on_done)
-	queue = order(C.TITLE_THEMES.keys(), str(View.get("menu_theme")))
+	queue = order([], "") # 만화판 (Z1): 옛 타이틀·앰비언트 소리를 아무도 안 틂 → 테마 묶음 7개 (3.3MB) 는 만들지도 받지도 않고 공통만
 
 
 # 이 파일을 지금 읽을 수 있나 (묶음이 아니거나, 그 묶음이 붙었거나, 쪼개지 않은 빌드)

@@ -58,6 +58,8 @@ const HOVER := {"pane": MINE, "mine": YELLOW, "go": Color("ffe45c"), "danger": C
 # 망점: [칸 간격, 가장 작은 반지름, 가장 큰 반지름] (px)
 const DOTS := [8.0, 0.8, 3.4]
 const DOT_TEX := 32 # 부드러운 점 그림 크기
+const FEATHER := 1.25 # 먹 테 가장자리 부드러운 폭 (고도 polyline antialiased 와 같은 값)
+const MITER_MAX := 3.0 # 꼭짓점이 테 폭의 이 배보다 길게 튀어나오면 (아주 뾰족) 고도 polyline 으로 그림
 const TONE_PX := 8 # 창 뒤 덮는 먹 망점 무늬 [간격, 반지름]
 const TONE_R := 2.3
 

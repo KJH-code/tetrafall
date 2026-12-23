@@ -2,6 +2,7 @@
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
 # 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
+# 매치 끝까지 (Z1): --at-stage "pick:1=drop,pick:2=leave,cover=start" (아래 _stage_act), 두 클라 시험은 tools/e2e_match.sh
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
 #   --ui-open code|list|skill|help|keys|motion|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
 # tab = 판 중 점수표 (킬 점수전에서만 보임 → --mode kills), settings = 설정 창, results = 판이 끝나고 --shot-after 초 (기본 1.5) 뒤.
@@ -51,6 +52,8 @@ var frame_ms: Array = [] # --perf-log: 최근 프레임 시간 (ms, 벽시계)
 var last_us := 0
 var perf_rt := false
 var perf_split := [0.0, 0.0, 0.0, 0.0, 0] # 그리기 CPU · GPU · _process · 물리 (ms 합), 프레임 수
+var perf_peak := [0, 0, 0, 0, 0] # 판 중 최대: 그리기 · 삼각형 · 그때 3D 그리기 · 그때 2D 그리기 · 삼각형이 가장 많을 때 3D 몫
+var perf_sum := [0.0, 0] # 판 중 그리기 합 · 프레임 수
 var shot_at := "game"
 var over_ms := -1.0
 var left_ms := -1.0 # W35 --leave-after: 방 나간 시각
@@ -194,6 +197,7 @@ func _match_step(st: Dictionary) -> void:
 		_log("매치 판 %d 단계 %s (앞 단계 %.1f초, 내 승 %d, 목표 %d)" % [int(m.get("n", 0)), stage, (Net.now_ms() - match_ms) / 1000.0 if match_ms > 0.0 else 0.0, int(Store.me().get("wins", 0)), int(m.get("goal", 0))])
 		match_stage = stage
 		match_ms = Net.now_ms()
+		_stage_act(stage, int(m.get("n", 0)))
 	var page = get_tree().root.find_child("UI", true, false)
 	page = page.get("round_page") if page != null else null
 	var mine: bool = m.get("offers", []).any(func(o): return o.id == Store.my_id and o.get("pick") == null)
@@ -205,6 +209,37 @@ func _match_step(st: Dictionary) -> void:
 		page.fake_hover(int(args.get("pick", 1)))
 	if not hold and since >= float(args.get("pick-after", 1.0)):
 		page.choose(int(args.get("pick", 1)))
+
+
+# --at-stage "<단계>:<판>=<할 일>,…" (판 0 = 아무 판, 저마다 한 번): 그 단계가 되고 --stage-wait 초 (기본 0.6) 뒤에
+#   leave 나가기 · return 나갔다가 3초 뒤 같은 코드로 다시 · drop 연결만 끊음 (자리 토큰으로 되돌아옴) · start 시작 보냄 (표지에서 '한 매치 더') · quit 끝냄
+var stage_done := {}
+
+
+func _stage_act(stage: String, n: int) -> void:
+	for a in str(args.get("at-stage", "")).split(",", false):
+		var when := a.get_slice("=", 0)
+		var round_want := int(when.get_slice(":", 1)) if when.contains(":") else 0
+		if stage_done.has(a) or when.get_slice(":", 0) != stage or (round_want != 0 and round_want != n):
+			continue
+		stage_done[a] = true
+		await get_tree().create_timer(float(args.get("stage-wait", 0.6))).timeout
+		_log("%s 판 %d 에서 %s" % [stage, n, a.get_slice("=", 1)])
+		match a.get_slice("=", 1):
+			"leave":
+				Store.leave()
+			"return":
+				var code := str(Store.room.get("code", ""))
+				Store.leave()
+				await get_tree().create_timer(3.0).timeout
+				Store.join(code)
+			"drop":
+				dropped = true
+				Net.drop_for_test()
+			"start":
+				Store.send_room({"type": "start"})
+			"quit":
+				args["quit-after"] = 0.0
 
 
 # 지금이 --shot-at card·between·cover 를 찍을 때인가
@@ -392,6 +427,17 @@ func _process(_d: float) -> void:
 	if args.has("vis-log"):
 		_vis_log(now)
 	if args.has("perf-log"):
+		if Store.phase() == "playing": # Z1: 판 중 가장 많았던 그리기·삼각형 (한 순간만 보면 죽고 난 뒤처럼 한가한 때가 걸림)
+			var dc := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			perf_peak[1] = maxi(perf_peak[1], int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+			perf_sum[0] += dc
+			perf_sum[1] += 1
+			if int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)) == perf_peak[1]:
+				perf_peak[4] = get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			if dc > perf_peak[0]:
+				perf_peak[0] = dc
+				perf_peak[2] = get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+				perf_peak[3] = get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_CANVAS, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
 		if not perf_rt:
 			perf_rt = true
 			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
@@ -430,6 +476,13 @@ func _process(_d: float) -> void:
 			if pf != null and pf.has_method("line") and Opts.args().has("--perf"):
 				_log("F3 한 줄: %s" % pf.line())
 			_log("성능: 그리기 %d · 물체 %d · 삼각형 %d · FPS %d · 프레임 평균 %.1fms 최악 %.1fms (최근 %d프레임) | 나눠서: 보이는 %d · 그림자 %d · 몸 메시 %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Engine.get_frames_per_second(), avg, worst, frame_ms.size(), get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), _body_meshes(get_tree().root)])
+			_log("성능 꼭대기 (판 중): 그리기 %d (3D %d · 화면 판 %d) · 평균 %.0f · 삼각형 %d (3D %d)" % [perf_peak[0], perf_peak[2], perf_peak[3], perf_sum[0] / maxf(1.0, perf_sum[1]), perf_peak[1], perf_peak[4]])
+			var others := [] # 창 말고 그린 화면들 (초상·구운 판) 과 삼각형 나눔
+			for sv in get_tree().root.find_children("*", "SubViewport", true, false):
+				var vt := int((sv as SubViewport).get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
+				if vt > 0 and (sv as SubViewport).render_target_update_mode != SubViewport.UPDATE_DISABLED:
+					others.append("%s %d" % [sv.name, vt])
+			_log("삼각형 나눔: 3D %d · 화면 판 %d · 그림자 등 나머지 %d · 다른 화면 %s" % [get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_CANVAS, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) - get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) - get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_CANVAS, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), str(others)])
 			var rw = get_tree().root.get_node_or_null("TfRagdolls")
 			if rw != null:
 				_log("래그돌: 깨어 있음 %d / 켠 몸 %d · 힘 계산 %.2fms/틱 · 물리 처리 (엔진 포함) %.2fms/틱 · 물리 틱 %d/초" % [rw.stats.n, rw.stats.get("total", 0), rw.stats.ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Engine.physics_ticks_per_second])
