@@ -20,7 +20,7 @@ public static partial class C
 
     // 캐릭터별 넉백 배율 (인원별 표, '그 인원 이하 중 가장 큰 칸'). 예전 방 밸런스 표 (ConfigBalance.cs) 는 만화 판에 안 씀 — 밸런스는 S2 가 여기 숫자로
     public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_DEALT_BY_COUNT = new() { ["2"] = new() { ["ninja"] = 1, ["tank"] = 1 } };
-    public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_TAKEN_BY_COUNT = new() { ["2"] = new() { ["ninja"] = 1, ["tank"] = 1 } };
+    public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_TAKEN_BY_COUNT = new() { ["2"] = new() { ["ninja"] = 1.05, ["tank"] = 0.93 } };
 
     // ---------- 매치 + 카드 ----------
     public static readonly Dictionary<string, double> MATCH_WINS_BY_COUNT = new() { ["2"] = 5, ["6"] = 3 }; // 먼저 몇 승이면 우승 (매치 시작 때 참가 인원으로)

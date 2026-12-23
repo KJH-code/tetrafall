@@ -28,6 +28,7 @@ public sealed partial class Game
     partial void CxTick(double dtMs)
     {
         UpdateCrumble();
+        SinkRoof();
         SyncProps();
         UpdateBowl();
         UpdateCards();

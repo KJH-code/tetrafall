@@ -48,6 +48,12 @@ public sealed partial class Game
     // 판마다 쓸 수 있는 횟수 (횟수 없는 카드는 null)
     static double[]? UsesOf(string id) => id switch { "duck" => C.CARD_DUCK_USES, "pot" => C.CARD_POT_USES, "swap" => C.CARD_SWAP_USES, _ => null };
 
+    // 봇이 보는 자기 카드
+    public static bool HasCard(Player p, string id) => LvCard(p, id) > 0;
+    public static int UsesLeft(Player p, string id) => Own(p, id)?.left ?? 0;
+    public static double FartRadius(Player p) => LvCard(p, "fart") is > 0 and var lv ? Lv(C.CARD_FART_R, lv) : 0;
+    public static double StompRadius(Player p) => LvCard(p, "spring") is > 0 and var lv ? Lv(C.CARD_STOMP_R, lv) : 0;
+
     // ---------- 배율·횟수 ----------
     // p.cards → p.mods. 배율 카드가 없으면 null (곱셈 자체를 안 함)
     void CardsApply(Player p)
@@ -264,6 +270,11 @@ public sealed partial class Game
     // ---------- 냄비 모자: 깔릴 블록이 산산조각 ----------
     bool PotCrush(Player p, Piece piece)
     {
+        if (piece.ghostBy == p.id) // 내 화분은 내 머리에선 깨지기만 (맞은 사람을 따라가며 때리다 제 화분에 깔려 죽지 않게)
+        {
+            DiscardPiece(piece, "제 화분");
+            return true;
+        }
         if (Own(p, "pot") is not { left: > 0 } c) return false;
         UseCharge(c, p);
         DiscardPiece(piece, "냄비 모자");
@@ -319,8 +330,8 @@ public sealed partial class Game
         }
         for (int i = 0; i < plants.Count; i++)
         {
-            if (time < plants[i].at) continue;
             var d = plants[i];
+            if (time < d.at || (time < d.at + C.CARD_PLANT_WAIT_MS && GetPlayer(d.target) is { } t && time < t.stunUntil)) continue; // 경직이 풀리길 기다림: 보고 피할 수 있게
             plants.RemoveAt(i--);
             DropPlant(d);
         }

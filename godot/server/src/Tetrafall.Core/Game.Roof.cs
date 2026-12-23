@@ -25,6 +25,7 @@ public sealed partial class Game
     public byte[] rails = Array.Empty<byte>(); // 둘레 한 바퀴 (RailIndex 순서)
     public List<RoofProp> props = new();
     int crumbleWarned = -1; // 마지막으로 알린 줄
+    double sinkVersion = -1; // 기둥 높이를 마지막으로 본 gridVersion
     double propsVersion = -1; // 소품을 마지막으로 맞춘 gridVersion
 
     // ---------- 만들기 ----------
@@ -63,6 +64,7 @@ public sealed partial class Game
     void RoofBuild()
     {
         crumbleWarned = -1;
+        sinkVersion = -1;
         rails = new byte[2 * (W - 1) + 2 * (D - 1)];
         foreach (var (x, y) in RimCells()) if (!IsGap(x, y)) SetRail(x, y);
         props = PropsFor(W, D);
@@ -202,6 +204,16 @@ public sealed partial class Game
             grid[Idx(x, y, z)] = z + n < H ? grid[Idx(x, y, z + n)] : (byte)0;
             gridPiece[Idx(x, y, z)] = z + n < H ? gridPiece[Idx(x, y, z + n)] : 0;
         }
+    }
+
+    // 무너지기 시작한 뒤 쌓인 기둥이 ROOF_SINK_H 에 닿으면 맨 아래 층을 지워 다 같이 한 칸 내려앉음 (킬 점수전 SinkIfTall 과 같은 뜻):
+    // 좁아진 옥상에 블록이 천장까지 차면 깊은 구덩이에 서로 갇혀 판이 안 끝남
+    void SinkRoof()
+    {
+        if (edge == 0 || sinkVersion == gridVersion) return;
+        while (MaxColumnTop() >= C.ROOF_SINK_H) DropLayers(new List<int> { 0 });
+        if (sinkVersion != gridVersion) foreach (var pc in pieces) UpdateLanding(pc);
+        sinkVersion = gridVersion;
     }
 
     // 층이 지워져 소품이 내려앉거나 사라졌으면 표도 맞춤 (격자가 바뀐 틱에만)

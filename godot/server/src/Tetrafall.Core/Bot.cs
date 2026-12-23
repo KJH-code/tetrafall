@@ -5,7 +5,7 @@ namespace Tetrafall.Core;
 
 // server/bot.js — 서버 안에서 도는 AI 봇. 사람과 똑같이 HandleInput / HandleAction 으로만 조작한다 (판정 특혜 없음).
 // BOT_THINK_MS 마다 한 번 판단하고, 그 사이에는 마지막 입력을 유지한다. rng() 를 부르는 곳·순서는 JS 와 같게 (판 재현)
-public sealed class BotBrain
+public sealed partial class BotBrain
 {
     // 판 크기: JS 의 모듈 변수 W·D (update·useSkills·ghostDrop 첫머리에서 그 게임 크기로). 테스트가 여러 스레드라 스레드마다
     [ThreadStatic] static int w_, d_;
@@ -14,12 +14,25 @@ public sealed class BotBrain
 
     static string PieceKey(Piece piece) => $"{piece.id}:{piece.px},{piece.py},{JsNumber.ToJs(piece.rot)},{JsNumber.ToJs(piece.stepMs)}";
 
-    static double EdgeDist(double x, double y) => Math.Min(Math.Min(x, W - x), Math.Min(y, D - y));
+    // e_ = 무너졌거나 곧 무너질 바깥 줄 수, margin_ = 설 자리는 판 끝에서 이만큼 안 (만화 판만 다름 — Bot.Comic.cs, 예전 판은 0·BOT_EDGE_MARGIN)
+    [ThreadStatic] static int e_;
+    [ThreadStatic] static double margin_;
 
-    // 서 있을 자리용: 필드 끝에서 BOT_EDGE_MARGIN 칸 안
+    static void Look(Game g)
+    {
+        W = g.W;
+        D = g.D;
+        e_ = 0;
+        margin_ = C.BOT_EDGE_MARGIN;
+        if (g.comic) LookComic(g);
+    }
+
+    static double EdgeDist(double x, double y) => Math.Min(Math.Min(x, W - x), Math.Min(y, D - y)) - e_;
+
+    // 서 있을 자리용: 필드 끝에서 margin_ 칸 안
     static double ClampSafe(double v, double max)
     {
-        double m = Math.Min(C.BOT_EDGE_MARGIN, max / 2);
+        double m = Math.Min(margin_, max / 2);
         return Math.Max(m, Math.Min(max - m, v));
     }
 
@@ -81,8 +94,7 @@ public sealed class BotBrain
 
     public void Update(Game g, Player p)
     {
-        W = g.W;
-        D = g.D;
+        Look(g);
         if (!p.alive || g.phase != "playing") return;
         if (g.time < nextThinkAt)
         {
@@ -237,6 +249,8 @@ public sealed class BotBrain
         }
         var enemies = Enemies(g, p);
         var dangers = VisibleDangers(g, p);
+        var danger = dangers.Count > 0 ? dangers[0] : null;
+        if (g.comic) ComicDangers(g, p, dangers); // 곧 무너질 줄, 냄비 모자
         // 그림자를 처음 본 순간부터 반응 시간이 지나야 "안다"
         var live = new HashSet<string>();
         foreach (var d in dangers)
@@ -247,7 +261,6 @@ public sealed class BotBrain
         foreach (var k in dangerSeen.Keys.ToList()) if (!live.Contains(k)) dangerSeen.Remove(k);
         var known = dangers.Where(d => g.time - dangerSeen[d.key] >= K("REACTION_MS")).ToList();
         var avoid = known.SelectMany(d => d.cells).ToList();
-        var danger = dangers.Count > 0 ? dangers[0] : null;
 
         var mine = g.ControlledPiece(p);
         if (p.master)
@@ -327,6 +340,7 @@ public sealed class BotBrain
         // 5) 밀치기
         if (target != null)
         {
+            if (g.comic && CardTrick(g, p, target, enemies, avoid)) return;
             Attack(g, p, target, danger, avoid);
             return;
         }
@@ -420,7 +434,11 @@ public sealed class BotBrain
         {
             var opts = new[] { (d: t.x, x: -1.0, y: 0.0), (d: W - t.x, x: 1.0, y: 0.0), (d: t.y, x: 0.0, y: -1.0), (d: D - t.y, x: 0.0, y: 1.0) }.OrderBy(o => o.d).ToList();
             dir = new XY(opts[0].x, opts[0].y);
+            if (g.comic) dir = ExitDir(g, t); // 구멍·가까운 난간 쪽
         }
+        bool magnet = g.comic && Game.HasCard(p, "magnet");
+        if (magnet && EdgeDist(t.x, t.y) > C.BOT_MAGNET_INSET) dir = new XY(-dir.x, -dir.y); // 거꾸로 주먹: 구멍 쪽에 서서 끌어당김 (바로 앞이면 위험해서 안쪽에서)
+        double reachAdj = (p.mods?.reach ?? 0) + (t.mods?.reachTaken ?? 0); // 카드로 늘고 준 사거리 (없으면 0)
         double dist = JsMath.Hypot(t.x - p.x, t.y - p.y);
         double dn = dist == 0 || double.IsNaN(dist) ? 1 : dist;
         var toT = new XY((t.x - p.x) / dn, (t.y - p.y) / dn);
@@ -489,7 +507,7 @@ public sealed class BotBrain
             return;
         }
         // 캐릭터 평타: 앞 타가 끝나고 창 안이면 상대를 보고 다음 타
-        if (p.@char != null && (p.atk != null || ((p.chainN > 0 || p.airN > 0) && g.time < p.chainUntil && dist < BasicRange(p, g) * 0.95)))
+        if (p.@char != null && (p.atk != null || ((p.chainN > 0 || p.airN > 0) && g.time < p.chainUntil && dist < (BasicRange(p, g) + reachAdj) * 0.95)))
         {
             input.fwd = 0;
             input.strafe = 0;
@@ -503,8 +521,8 @@ public sealed class BotBrain
             return;
         }
         bool overlap = dist < 0.3;
-        bool lined = overlap || toT.x * dir.x + toT.y * dir.y > 0.5; // 내가 상대 "뒤"에 있다
-        if (dist < (p.@char == "ninja" ? BasicRange(p, g) : C.PUSH_RANGE) * 0.85 && (lined || EdgeDist(p.x, p.y) < 1.2))
+        bool lined = overlap || magnet || toT.x * dir.x + toT.y * dir.y > 0.5; // 내가 상대 "뒤"에 있다
+        if (dist < ((p.@char == "ninja" ? BasicRange(p, g) : C.PUSH_RANGE) + reachAdj) * 0.85 && (lined || EdgeDist(p.x, p.y) < 1.2))
         {
             input.fwd = 0;
             input.strafe = 0;
@@ -541,8 +559,7 @@ public sealed class BotBrain
     public bool UseSkills(Game g, Player p, Player t, List<Player> enemies, List<int[]>? avoidIn = null)
     {
         var avoid = avoidIn ?? new List<int[]>();
-        W = g.W;
-        D = g.D;
+        Look(g);
         double dist = JsMath.Hypot(t.x - p.x, t.y - p.y);
         bool ultReady = p.ult >= g.UltMax(p);
         bool skillReady = g.time >= p.skillReadyAt;
@@ -735,7 +752,7 @@ public sealed class BotBrain
         {
             for (int y = 0; y < D; y++)
             {
-                if (badSet.Contains(x * 100 + y)) continue;
+                if (badSet.Contains(x * 100 + y) || (g.comic && !Standable(g, x, y))) continue;
                 int top = g.ColumnTop(x, y);
                 if (top > p.z + JumpReach(g, p)) continue;
                 if (g.lava.active && top < g.lava.z + 0.6) continue;
@@ -764,6 +781,7 @@ public sealed class BotBrain
             input.jump = true;
             return;
         }
+        if (g.comic) avoid = WithHoles(g, avoid); // 구멍·무너진 줄로는 안 걸어 나감
         double tx = spot.x, ty = spot.y;
         if (avoid.Count > 0 && OverlapsCells(tx, ty, avoid))
         {
@@ -965,13 +983,12 @@ public sealed class BotBrain
     }
 
     // 지금 한 번 점프로 올라갈 수 있는 높이 (칸)
-    static double JumpReach(Game g, Player p) => (g.time < p.jumpUntil ? 2.25 : 1.05) + (C.AIR_JUMPS > 0 ? 1 : 0);
+    static double JumpReach(Game g, Player p) => g.comic ? ComicJumpReach(p) : (g.time < p.jumpUntil ? 2.25 : 1.05) + (C.AIR_JUMPS > 0 ? 1 : 0);
 
     // 유령 투하 (죽은 봇, GHOST_DROP_BOTS 일 때만): 살아 있는 상대 중 가장 가까운 사람 발밑 칸에
     public void GhostDrop(Game g, Player p)
     {
-        W = g.W;
-        D = g.D;
+        Look(g);
         var live = g.Players().Where(o => o != p && o.alive && g.OnField(o) && !g.SameTeam(o, p)).ToList();
         if (live.Count == 0) return;
         var t = Nearest(p, live)!;
@@ -1033,18 +1050,20 @@ public sealed class BotBrain
     public static bool FallingOff(Game g, Player p)
     {
         if (p.grounded || !g.OnField(p)) return false;
-        static bool InField(double x, double y) => x >= 0.05 && x <= W - 0.05 && y >= 0.05 && y <= D - 0.05;
+        double m = 0.05 + g.edge;
+        bool InField(double x, double y) => x >= m && x <= W - m && y >= m && y <= D - m;
         if (!InField(p.x, p.y)) return true;
         double h = Math.Max(0, p.z);
-        double t = (p.vz + Math.Sqrt(p.vz * p.vz + 2 * C.GRAVITY * h)) / C.GRAVITY;
-        double decay = (1 - JsMath.Exp(-C.KB_DAMPING_AIR * t)) / C.KB_DAMPING_AIR;
+        var (G, damp) = g.comic ? g.ComicGravity(p) : (C.GRAVITY, C.KB_DAMPING_AIR); // 풍선
+        double t = (p.vz + Math.Sqrt(p.vz * p.vz + 2 * G * h)) / G;
+        double decay = (1 - JsMath.Exp(-damp * t)) / damp;
         return !InField(p.x + p.kbx * decay, p.y + p.kby * decay);
     }
 
     // 돌아갈 자리: 필드 안 가장 가까운 점에서 BOT_RECOVER_INSET 칸 더 안쪽
     static XY RecoverPoint(Player p)
     {
-        double m = C.BOT_RECOVER_INSET;
+        double m = C.BOT_RECOVER_INSET + e_;
         return new XY(Math.Max(m, Math.Min(W - m, p.x)), Math.Max(m, Math.Min(D - m, p.y)));
     }
 
