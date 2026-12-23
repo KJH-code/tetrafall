@@ -168,6 +168,21 @@ func _draw_prop(job: Array) -> void:
 		focus.rotation.x = -PI / 2.0 # 몸 조각 좌표 (앞, 왼쪽, 위) → 고도 (x, 위 y)
 		stage_light(focus)
 	var box := _bounds(focus)
+	if o.size() > 3 and o[3] == "bowl": # 머리에 쓰면 엎은 냄비, 딱지에서는 바로 세우고 속을 어둡게 (엎으면 빵처럼 보임)
+		focus.rotation.x = PI / 2.0
+		box = _bounds(focus)
+		var hole := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = minf(box.size.x, box.size.z) * MC.BOWL_HOLE
+		disc.bottom_radius = disc.top_radius
+		disc.height = box.size.y * 0.02
+		hole.mesh = disc
+		var ink := StandardMaterial3D.new()
+		ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ink.albedo_color = MC.P.INK
+		hole.material_override = ink
+		hole.position = Vector3(box.get_center().x, box.end.y, box.get_center().z)
+		vp.add_child(hole)
 	var at := box.get_center()
 	var half := maxf(box.size.y, maxf(box.size.x, box.size.z)) * 0.56
 	if card == "fist": # 주먹만 크게 (세 번째 값 = 보는 반폭)

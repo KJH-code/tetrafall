@@ -16,6 +16,8 @@ const Cards := preload("res://ui/comic_ink.gd")
 const Table := preload("res://core/cards.gd")
 const CARD_COLS := 3
 const CARD_CELL := Vector2(104, 92) # 카드 표 한 칸
+const SHEET_HEAD := 34.0 # 표 제목 줄
+const LV_MAX := 2 # 서버 CARD_LV_MAX
 
 var win := PanelContainer.new()
 var checks := {}
@@ -30,6 +32,7 @@ var combo := VBoxContainer.new()
 var sheet: Control # 카드 12장 표: 누르면 없음 → 1단 → 2단 → 없음
 var card_lv := {} # 카드 id → 지금 단 (스냅샷)
 var card_hover := -1
+var send := func(msg: Dictionary): Store.send_room(msg) # 테스트가 가로챔
 var open := false
 var done := {} # 허수아비 id -> 끝난 콤보 {hits, damage, dist, height, until}
 var syncing := false
@@ -106,7 +109,7 @@ func _ready() -> void:
 func _make_sheet() -> void:
 	sheet = Control.new()
 	var rows := ceili(Table.CARDS.size() / float(CARD_COLS))
-	sheet.custom_minimum_size = Vector2(CARD_CELL.x * CARD_COLS, CARD_CELL.y * rows + 34.0)
+	sheet.custom_minimum_size = Vector2(CARD_CELL.x * CARD_COLS, CARD_CELL.y * rows + SHEET_HEAD)
 	var box := PanelContainer.new()
 	box.name = "CardSheet"
 	box.add_theme_stylebox_override("panel", S.paper("note", 79, P.MID).pad(12, 9))
@@ -132,16 +135,21 @@ func _make_sheet() -> void:
 
 
 func card_at(at: Vector2) -> int:
-	var c := Vector2i(floori(at.x / CARD_CELL.x), floori((at.y - 34.0) / CARD_CELL.y))
+	var c := Vector2i(floori(at.x / CARD_CELL.x), floori((at.y - SHEET_HEAD) / CARD_CELL.y))
 	var i := c.y * CARD_COLS + c.x
-	return i if c.x >= 0 and c.x < CARD_COLS and at.y >= 34.0 and i >= 0 and i < Table.CARDS.size() else -1
+	return i if c.x >= 0 and c.x < CARD_COLS and at.y >= SHEET_HEAD and i >= 0 and i < Table.CARDS.size() else -1
 
 
 func press_card(i: int) -> void:
 	if i < 0:
 		return
 	var id := str(Table.CARDS.keys()[i])
-	Store.send_room({"type": "practiceCard", "id": id, "lv": (int(card_lv.get(id, 0)) + 1) % 3})
+	send.call({"type": "practiceCard", "id": id, "lv": (int(card_lv.get(id, 0)) + 1) % (LV_MAX + 1)})
+
+
+# i 번째 칸의 물건 그림 가운데
+func cell_center(i: int) -> Vector2:
+	return Vector2(i % CARD_COLS + 0.5, floori(i / float(CARD_COLS)) + 0.42) * CARD_CELL + Vector2(0, SHEET_HEAD)
 
 
 func _draw_sheet() -> void:
@@ -150,7 +158,7 @@ func _draw_sheet() -> void:
 	for i in ids.size():
 		var id := str(ids[i])
 		var lv := int(card_lv.get(id, 0))
-		var c := Vector2(i % CARD_COLS + 0.5, floori(i / float(CARD_COLS)) + 0.42) * CARD_CELL + Vector2(0, 34.0)
+		var c := cell_center(i)
 		var px := 62.0 if i == card_hover else 54.0
 		if lv == 0:
 			sheet.draw_set_transform(c, (Cards.Box.rnd(i, 3) - 0.5) * 0.34)
@@ -187,15 +195,27 @@ func playing() -> bool:
 
 
 func set_open(on: bool) -> void:
+	var was := open
 	open = on and playing()
 	win.visible = open
 	(sheet.get_parent() as Control).visible = open and bool(Store.state.get("comic", true))
 	if open:
-		PlayerInput.lock_mouse(false) # 마우스로 고르게 (닫고 화면을 누르면 다시 조작)
+		PlayerInput.lock_mouse(false) # 마우스로 고르게
+	elif was and playing():
+		PlayerInput.lock_mouse(true) # 닫으면 바로 다시 조작
 
 
 func blocking() -> bool:
 	return open
+
+
+# 창이 열려 있으면 PlayerInput 이 게임 키를 안 받음 → 닫는 키 (단추에 적힌 그 키) 는 여기서
+func _input(e: InputEvent) -> void:
+	if not open or not (e is InputEventKey) or not e.pressed or e.echo or not is_inside_tree() or get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	if Keys.norm_code(Keys.event_code(e)) == str(PlayerInput.binds.get("practice", "Tab")):
+		get_viewport().set_input_as_handled()
+		set_open(false)
 
 
 # 왼쪽 위 힌트·(열려 있으면) 연습 창의 화면 사각형 — 이 층 (15) 이 상태 글 (ui.gd, 10) 위라 겹치면 상태 글이 가려짐 → ui.gd 가 받침을 그 아래·옆으로 (ui_calc status_box_pos).

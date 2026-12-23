@@ -106,6 +106,27 @@ func test_winner_watches() -> void:
 	_done(o[0])
 
 
+# 승자 도장판: 마지막 KO 슬로모션 동안엔 안 뜨고, 도장이 승자를 보여 주는 시간 (판 끝 2.6초 − 슬로 1.2초) 의 앞쪽에 찍힘
+func test_win_panel_waits_for_slowmo() -> void:
+	var was := [View.victory_stage, View.time_scale]
+	var o := _page(_st("show"))
+	var p = o[0]
+	View.victory_stage = "closeup"
+	View.time_scale = 0.25
+	p.refresh(_st("show"))
+	check(not p.win.visible, "슬로모션 동안은 안 뜸")
+	View.time_scale = 1.0
+	p.refresh(_st("show"))
+	check(p.win.visible and p.win_t == 0.0, "끝나면 뜸")
+	check(M.WIN.stamp_at + M.WIN.stamp_ms <= 700.0, "도장은 0.7초 안에")
+	View.victory_stage = "pick"
+	p.refresh(_st("pick"))
+	check(not p.win.visible, "고르기 쪽이 덮으면 치움")
+	View.victory_stage = was[0]
+	View.time_scale = was[1]
+	_done(p)
+
+
 func test_leaves_on_countdown() -> void:
 	var o := _page(_st())
 	var st := _st("play")
@@ -144,3 +165,22 @@ func test_between_and_cover_screens() -> void:
 	check(U.screen_of(true, "countdown", false, false, "play") == "game", "다음 판")
 	for a in [["game", "between"], ["between", "game"], ["between", "cover"], ["game", "cover"]]:
 		check(U.wipe_kind(a[0], a[1]) == null, "%s 는 전환 띠 없음" % [a])
+
+
+# 연습 창 카드 표: 누를 때마다 없음 → 1단 → 2단 → 없음 (단은 스냅샷 값에서), 칸 밖은 아무 일 없음
+func test_practice_sheet_cycles() -> void:
+	var pr = load("res://ui/practice.gd").new()
+	var sent := []
+	pr.send = func(msg): sent.append(msg)
+	var ids := Table.CARDS.keys()
+	for i in ids.size():
+		var c: Vector2 = pr.cell_center(i)
+		check(pr.card_at(c) == i, "%s 칸 가운데 %s → %d" % [ids[i], c, pr.card_at(c)])
+	check(pr.card_at(Vector2(20, 10)) == -1 and pr.card_at(Vector2(-4, 60)) == -1 and pr.card_at(pr.cell_center(11) + Vector2(0, 200)) == -1, "제목·바깥은 칸이 아님")
+	for lv in [0, 1, 2]:
+		pr.card_lv = {"fart": lv}
+		pr.press_card(ids.find("fart"))
+	check(sent == [1, 2, 0].map(func(l): return {"type": "practiceCard", "id": "fart", "lv": l}), "없음→1단→2단→없음 %s" % [sent])
+	pr.press_card(-1)
+	check(sent.size() == 3, "칸 밖은 안 보냄")
+	pr.free()

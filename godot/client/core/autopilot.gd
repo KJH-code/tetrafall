@@ -219,7 +219,7 @@ func _match_shot(st: Dictionary) -> bool:
 			return match_stage == "pick" and (as_ == "" or (as_ == "lose") == lost) and since >= float(args.get("shot-after", 1.6))
 		"show": # 승자 도장판
 			var u := get_tree().root.find_child("UI", true, false)
-			return u != null and u.get("round_page") != null and u.round_page.win.visible and u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0
+			return u != null and u.get("round_page") != null and u.round_page.win.visible and match_stage == "show" and u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0
 		"between":
 			return match_stage == "reveal" and since >= float(args.get("shot-after", 0.4))
 		"cover":

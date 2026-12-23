@@ -173,6 +173,11 @@ static func click_note(phase: String, mine: bool, held: bool, blocking: bool) ->
 	return phase in ["playing", "countdown"] and mine and not held and not blocking
 
 
+# 이 클릭으로 마우스를 다시 잡아야 하나: 잡으라고 했는데 (locked) 진짜로는 안 잡힌 판 중 (웹에서 거절당함). 안 잡으라고 한 때는 PlayerInput 이 스스로 함
+static func click_relocks(locked: bool, held: bool, blocking: bool, screen: String) -> bool:
+	return locked and not held and not blocking and screen == "game"
+
+
 # 위 점수 칸에 도장을 보일 사람 (셋 이상): 이긴 적 있는 사람만 승수 순 (같으면 자리 순) 으로 cap 명, 내가 이긴 적 있는데 밀렸으면 마지막 자리를 나로
 static func win_rows(players: Array, my_id, cap: int) -> Array:
 	var list := players.filter(func(p): return int(p.get("wins", 0)) > 0)

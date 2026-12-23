@@ -35,8 +35,8 @@ const CARD := {
 	"weight": {"bg": P.BLUE, "act": "slow", "every": 2.2, "cam": [0.42, 0.9, 140.0], "prop": [-150.0, 12.0, 1.12], "word": "쿵!", "word_at": [0.82, 0.24, 0.1]},
 	"fart": {"bg": P.YELLOW, "act": "dash", "every": 1.4, "cam": [0.44, 0.94, 128.0], "prop": [-150.0, 14.0], "word": "뿌웅!", "word_at": [0.24, 0.36, -0.14]},
 	"duck": {"bg": P.SKY, "act": "wave", "every": 2.2, "cam": [0.42, 0.84, 26.0], "prop": [-40.0, 18.0, 0.9], "word": "꽥!", "word_at": [0.83, 0.3, 0.14]},
-	"pot": {"bg": P.ORANGE, "act": "bonk", "every": 1.6, "cam": [0.62, 0.82, 26.0], "prop": [-34.0, 10.0, 0.95], "word": "텅!", "word_at": [0.83, 0.24, 0.16]},
-	"echo": {"bg": P.SHADE, "act": "twice", "every": 2.0, "cam": [0.44, 0.94, 40.0], "prop": [-46.0, 10.0, 1.05], "word": "퍽! 퍽!", "word_at": [0.74, 0.17, 0.06]},
+	"pot": {"bg": P.ORANGE, "act": "bonk", "every": 1.6, "cam": [0.62, 0.82, 26.0], "prop": [14.0, 32.0, 0.92, "bowl"], "word": "텅!", "word_at": [0.83, 0.24, 0.16]},
+	"echo": {"bg": P.SHADE, "act": "twice", "every": 2.0, "cam": [0.44, 0.94, 40.0], "prop": [-74.0, 10.0, 0.98], "word": "퍽! 퍽!", "word_at": [0.74, 0.17, 0.06]},
 	"magnet": {"bg": P.PINK, "act": "pull", "every": 1.6, "cam": [0.42, 0.86, 34.0], "prop": [-24.0, 18.0], "word": "휙!", "word_at": [0.82, 0.24, -0.1]},
 	"balloon": {"bg": P.SKY, "act": "punch", "every": 1.5, "cam": [0.42, 0.86, 36.0], "prop": [0.0, 6.0], "word": "둥실", "word_at": [0.82, 0.24, 0.08]},
 	"plant": {"bg": P.GREEN, "act": "taunt", "every": 2.4, "cam": [0.55, 0.96, 116.0], "prop": [-150.0, 8.0], "word": "쨍그랑!", "word_at": [0.76, 0.2, 0.08]},
@@ -44,6 +44,7 @@ const CARD := {
 }
 const PUNCH := {"ninja": ["찌르기", "반대 찌르기", "올려 차기"], "tank": ["주먹", "어깨 박치기", "방패 올려치기"]} # 카드 그림에서 휘두르는 동작
 const PROP_PX := 96 # 물건 딱지 그림 크기
+const BOWL_HOLE := 0.44 # 냄비 딱지의 어두운 속: 반지름 (폭 배)
 const LIVE_ROOM := 1.35 # 살아 있는 몸 그림의 위쪽·옆 여유 (뛰거나 팔을 들어도 안 잘리게)
 const LIVE_HZ := 30.0 # 안 가리킨 카드의 그림을 다시 그리는 빈도 (가리킨 카드는 매 프레임)
 
@@ -66,9 +67,9 @@ const PAGE := {
 	"title": 58.0, "sub": 20.0,
 	"rays": 22, "low_s": 3.0, # 바탕 집중선 수, 남은 시간이 이 아래면 빨강
 	"fuse": Vector2(250, 20),
-	"sound_gap": 90.0,
+	"net_y": 150.0, # 렉·끊김 알림 자리 (오른쪽 위 폭탄·표지 딱지 아래)
 }
-const WIN := {"x": 58.0, "y": 420.0, "fs": 76.0, "slot": 58.0, "slot_gap": 12.0, "in_ms": 220.0, "stamp_at": 420.0, "stamp_ms": 150.0, "stamp_from": 3.2} # 승자 도장판
+const WIN := {"x": 58.0, "y": 420.0, "fs": 76.0, "slot": 58.0, "slot_gap": 12.0, "in_ms": 220.0, "stamp_at": 260.0, "stamp_ms": 130.0, "stamp_from": 3.2} # 승자 도장판
 
 # ---------- 우승 표지 (cover_page.gd) ----------
 const COVER := {"in_ms": 320.0, "body": Rect2(420, 60, 640, 660), "title": 92.0, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # lock_ms: 뜬 직후 잘못 누르기 막기

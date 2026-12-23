@@ -9,6 +9,7 @@ const Gate := preload("res://core/entry_gate.gd")
 const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
 const P := preload("res://ui/paper_config.gd")
+const Match := preload("res://ui/match_config.gd")
 const U := preload("res://ui/ui_calc.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const Coords := preload("res://core/coords.gd")
@@ -171,11 +172,18 @@ static func over_stage() -> String:
 	return str(View.victory_stage)
 
 
-var relock := false # 판 사이 쪽에서 판으로 돌아옴: 막던 것이 풀리는 대로 마우스를 다시 잡음
+var relock := false # 다른 화면에서 판으로 옴 (판 사이 쪽·대기실·연습 들어감): 막던 것이 풀리는 대로 마우스를 잡음 (첫 스냅샷은 메뉴가 막고 있어 PlayerInput 이 못 잡음)
+
+
+# 웹에서 브라우저가 마우스 잡기를 거절했으면 PlayerInput 은 잡힌 줄 알고 있어 (키보드가 되게) 클릭이 주먹으로만 감 → 그 클릭은 '클릭하면 계속' 으로 씀
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and U.click_relocks(PlayerInput.locked, hud_extra.mouse_held(), PlayerInput.ui_blocking, shown):
+		PlayerInput.lock_mouse(true)
+		get_viewport().set_input_as_handled()
 
 
 func _show(screen: String) -> void:
-	relock = screen == "game" and shown in ["between", "cover"]
+	relock = screen == "game" and shown != "game"
 	if screen == "menu" and shown != "menu":
 		menu_since = Time.get_ticks_msec()
 	shown = screen
@@ -239,6 +247,9 @@ func _net_draw() -> void:
 	net_warn.visible = w != ""
 	net_box.reset_size()
 	net_box.position = U.net_pos(vp, net_box.size.x) if shown != "lobby" else U.net_pos_lobby(vp, net_box.size.y)
+	if shown in ["between", "cover"]: # 오른쪽 위 폭탄·'제 N 권' 아래로
+		net_box.position.y = Match.PAGE.net_y * P.fit(vp)
+	hud.feed_drop = net_warn.size.y + 6.0 if net_warn.visible else 0.0 # 킬 말칸은 렉 알림 아래로
 
 
 var _net_key := []

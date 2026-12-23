@@ -30,6 +30,7 @@ var cards_row: Control # 아래 사람 칸 줄
 var cards := {} # id → {panel: Plate, col}
 var cards_key := ""
 var feed: VBoxContainer
+var feed_drop := 0.0 # 렉 알림이 떠 있으면 그만큼 아래로 (ui.gd)
 var skills: Control # F·R 칸 두 장의 받침
 var slab_f: Slab
 var slab_r: Slab
@@ -437,7 +438,7 @@ func refresh(st: Dictionary) -> void:
 	_skills(me, vp)
 	HProf.lap("HUD ·스킬")
 	_spectate(st, me, vp)
-	feed.position = Vector2(vp.x - feed.size.x - float(M.FEED.right), float(M.FEED.top) + float(M.FEED.in))
+	feed.position = Vector2(vp.x - feed.size.x - float(M.FEED.right), float(M.FEED.top) + float(M.FEED.in) + feed_drop)
 	HProf.lap("HUD ·킬·관전")
 	# 조준점: 그리는 값이 바뀔 때만 다시 그림 (W16)
 	var rk := [not me.is_empty() and me.get("alive", false) and Store.phase() == "playing" and PlayerInput.locked, dash_frac(me), vp]

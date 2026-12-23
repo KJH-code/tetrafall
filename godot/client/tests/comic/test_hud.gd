@@ -74,6 +74,14 @@ func test_click_note() -> void:
 	check(not U.click_note("playing", true, false, true) and not U.click_note("over", true, false, false), "창이 떠 있거나 판 사이면 안 뜸")
 
 
+# 웹에서 브라우저가 거절하면 PlayerInput 은 잡힌 줄 앎 (키보드가 됨) → 그때 클릭은 다시 잡기, 진짜 잡힌 판 중엔 주먹 그대로
+func test_click_relocks_when_denied() -> void:
+	check(U.click_relocks(true, false, false, "game"), "거절당했으면 다시 잡음")
+	check(not U.click_relocks(true, true, false, "game"), "잡혔으면 주먹")
+	check(not U.click_relocks(false, false, false, "game"), "Esc 로 푼 것은 PlayerInput 이")
+	check(not U.click_relocks(true, false, true, "game") and not U.click_relocks(true, false, false, "between"), "창·고르기 쪽의 클릭은 안 가로챔")
+
+
 func test_cover_awards() -> void:
 	var A := preload("res://ui/awards_calc.gd")
 	var t := A.match_new()

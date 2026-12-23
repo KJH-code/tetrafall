@@ -94,14 +94,14 @@ func refresh(st: Dictionary) -> void:
 
 # ---------- 승자 도장판 ----------
 func _win_step(st: Dictionary, m: Dictionary, vp: Vector2) -> void:
-	var on: bool = stage == "show" and str(View.victory_stage) == "closeup"
+	var on: bool = stage == "show" and str(View.victory_stage) == "closeup" and View.time_scale >= 1.0 # 판 끝 첫 프레임엔 슬로모션 전인데 closeup 으로 옴
 	if on and not win.visible:
 		win_t = 0.0
 		win.set_meta("said", false)
 		win.visible = true
 		win.size = vp
 		View.sound_cue.emit("paper", {})
-	elif not on and win.visible:
+	elif not on and win.visible and not (stage == "pick" and slide_left()): # 고르기 쪽이 밀려와 덮을 때까지는 둠
 		win.visible = false
 	if win.visible:
 		var team = str(m.get("winnerTeam")) if m.get("winnerTeam") != null else str(st.round.get("winnerTeam", "")) if st.round.get("winnerTeam") != null else ""
@@ -172,6 +172,11 @@ func _enter(vp: Vector2) -> void:
 	slide = create_tween()
 	slide.tween_property(page, "position:x", 0.0, M.PAGE.in_ms / 1000.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	View.sound_cue.emit("paper", {})
+
+
+# 쪽이 아직 밀려 들어오는 중인가 (막 pick 이 된 첫 스냅샷에는 아직 안 떴음)
+func slide_left() -> bool:
+	return is_inside_tree() and (not page.visible or page.position.x > 0.5)
 
 
 func _leave(vp: Vector2) -> void:

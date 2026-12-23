@@ -66,8 +66,6 @@ func test_anim_and_restyle_mark() -> void:
 func test_slab_same_value_no_change() -> void:
 	var s = Hud.Slab.new().setup(0)
 	s.put(0.5, false, "F", "")
-	var n := [0]
-	s.draw.connect(func(): n[0] += 1)
 	check(is_equal_approx(s.fill, 0.5) and not s.full, "차는 중")
 	s.put(0.501, false, "F", "")
 	check(is_equal_approx(s.fill, 0.5), "눈에 안 띄는 차이는 넘김 (다시 안 그림)")
