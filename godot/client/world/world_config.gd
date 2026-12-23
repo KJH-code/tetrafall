@@ -58,6 +58,28 @@ const LABEL_PRIORITY := 11
 #   key 표준 재질 모양 (warm_scan.gd STD_KEYS 안의 것 — 빛 안 받음·반투명·정점 색·깊이 검사, 떨어지는 블록 그림자 칸과 같은 모양) · order 그리기 순서 (이름표 외곽선 10 아래, 바닥 표시 8 아래)
 const FOOT_RING := {"r": 0.42, "inner": 0.72, "alpha": 0.85, "lift": 0.04, "disp_k": 0.3, "segs": 32, "fade": 0.12, "fade_min": 0.45, "me_r": 0.78, "me_alpha": 0.6, "me_lift": 0.005,
 	"step": 0.5, "phases": ["countdown", "playing"], "key": [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], "order": 7}
+# ---- 옥상 맵 (W1 2026-12-23, docs/remake/design.md '옥상 맵'). 그리기 world/roof_view.gd · 배경 world/roof_city.gd · 메뉴·대기실 world/roof_stage.gd. 색 0xRRGGBB
+#   색은 세 덩어리 (하늘 노랑·주황 / 도시 보라 / 바닥 크림), 소품은 사람보다 눈에 안 띄게 원색에서 채도를 한 칸 낮춤
+const ROOF_MAP := "roof" # 서버 맵 id
+const ROOF := {
+	"brick": 0xc47a68, "brick_dark": 0xa86156, "cope": 0xd9cdb8, "fence": 0x4f8f66, "ink": 0x2a2440, "rubble": 0xc9bba6,
+	"stripe": [0xf0c93a, 0x2a2440], "warn": [0xe5402f, 0xf3e7d2],
+	"body": 0x6b5a94, "body_band": 0xb9a9c0, "window": 0xd8c07a, # 우리 건물 벽
+	"brick_in": 0.03, "cope_h": 0.12, "fence_at": 0.24, "fence_top": 1.96, "post": 0.05, # 벽돌 한 칸 안쪽으로 들어간 양 · 갓돌 높이 · 철망 자리 (칸 안쪽 변에서) · 윗대 높이 · 기둥 굵기 (칸)
+	"mesh_cells": 5.0, "mesh_px": [1.5, 0.03], "mesh_a": 0.95, # 철망: 칸마다 마름모 수 · 줄 굵기 (px 와 칸 폭 중 굵은 쪽) · 진하기
+	"stripe_w": 0.34, # 구멍 끝 빗금 띠 폭 (칸)
+	"depth": 15.0, "floor": 0.6, # 옥상에서 거리까지 · 바닥판 두께
+	"shake": [0.015, 0.075], "shake_hz": 17.0, "tilt": 0.05, # 무너지기 전 떨림 (칸, 처음 → 끝) · 빠르기 · 기울기 (라디안)
+	"fall_ms": 1500.0, "fall_g": 22.0, "fall_wait": 260.0, "fall_spin": 2.4, # 떨어지는 줄: 보이는 시간 · 중력 (칸/초²) · 칸마다 늦게 떨어지는 폭 (ms) · 도는 빠르기 (라디안/초)
+	"bits": 120, "bit_n": 13, "bit_ms": 1400.0, "bit_g": 20.0, "bit_v": [3.0, 7.0], "bit_up": [1.5, 5.5], "crack_n": 4, "wobble_ms": 260.0, "wobble": 0.09, # 부서진 벽돌: 한꺼번에 최대 · 한 칸에 몇 개 · 보이는 시간 · 중력 · 나가는 속도 · 위 속도 / 금 갈 때 조각 수 · 흔들림
+	"ink_px": 1.8, "dots": 1.0}
+const ROOF_PROP := {"ac": 0x9ea3b2, "ac_dark": 0x74778e, "stair": 0xb7aac0, "door": 0x5f7f8f, "tank": 0x5b94a0, "tank_dark": 0x40627a, "frame": 0x8c7d86, "step": 0xb08f66, "step_dark": 0x8d7053, "inset": 0.03}
+# 도시 배경 (메시 하나 + 거리 판): near·mid·far = 둘레 줄 [판 끝에서 거리 (칸), 폭, 건물 수, 꼭대기 높이 (옥상 바닥 = 0), 한 변, 색 단계 0~1]
+const CITY := {"seed": 11, "street": 0xa58fae, "road": 0x8a78a0, "mark": 0xd9cbd0, "tones": [0x574d92, 0x6b528c, 0x95637c, 0xc9805c], "window": 0xd8c07a, "roof_green": 0x7d9d8c, "roof_gray": 0x9a8fb0,
+	"near": [9.0, 7.0, 13, [-7.5, -2.5], [6.0, 9.0], 0.1], "mid": [21.0, 9.0, 15, [1.0, 11.0], [8.0, 13.0], 0.25], "far": [40.0, 16.0, 20, [6.0, 19.0], [8.0, 15.0], 0.72],
+	"crane": 0xe3ad34, "crane_at": [13.0, 27.0], "wire": 0x2a2440, "wire_r": 0.035, "chimney": [0xb0625a, 0xd9cdb8], "win": [0.5, 0.72, 1.5, 1.9], "win_fill": 0.42,
+	"cloth": [0xd9cdb8, 0x7f9cb4, 0xc98a7c, 0xc9b26a], "car": [0xc98a7c, 0x7f9cb4, 0xc9b26a, 0xd9cdb8], "ink_px": 1.2, "dots": 0.7, "shade_up": 0.42, "size": 170.0}
+const LOBBY_DARK_ON := false # 대기실 어두운 무대 (lobby_dark.gd): 끔 — 대기실은 옥상 무대 (roof_stage.gd)
 const CAM_CLIP := [0.05, 900.0] # 카메라 가까운·먼 자름
 const BLOCK_ROUGH := [0.9, 0.6] # 쌓인 칸, 떨어지는 칸 거칠기
 const ITEM_GLOW := 0.4 # 아이템 스스로 빛남
