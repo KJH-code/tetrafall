@@ -1,0 +1,9 @@
+config_version=5
+[application]
+config/name="mock"
+run/main_scene="res://mock.tscn"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
