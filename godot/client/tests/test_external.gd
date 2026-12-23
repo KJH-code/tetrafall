@@ -1553,8 +1553,11 @@ func test_c8_portrait_table() -> void:
 			continue
 		var f: Dictionary = PK.FACE[ch]
 		check(absf(float(f.side)) == 1.0, "%s side %s (±1)" % [ch, f.side])
-		check(float(f.half) >= 0.12 and float(f.half) <= 0.45, "%s half %s m (0.12~0.45)" % [ch, f.half])
-		check(absf(float(f.up)) <= 0.2 and (f.shift as Array).size() == 2 and absf(float(f.shift[0])) <= 0.15 and absf(float(f.shift[1])) <= 0.15, "%s up·shift %s·%s (머리 둘레 안)" % [ch, f.up, f.shift])
+		var big: bool = ch in ["ninja", "tank"] # B1 새 몸: 머리가 1.6배 크고 닌자 머리 상자엔 뒤 소매가 들어 있음
+		var half_max := 0.6 if big else 0.45
+		var sh_max := 0.28 if big else 0.15
+		check(float(f.half) >= 0.12 and float(f.half) <= half_max, "%s half %s m (0.12~%s)" % [ch, f.half, half_max])
+		check(absf(float(f.up)) <= 0.2 and (f.shift as Array).size() == 2 and absf(float(f.shift[0])) <= sh_max and absf(float(f.shift[1])) <= sh_max, "%s up·shift %s·%s (머리 둘레 안)" % [ch, f.up, f.shift])
 		check(PK.side_of(ch, false) == float(f.side), "%s 구운·코드 몸 카메라 쪽 = 표" % ch)
 	for ch in PK.SIDE_EXT:
 		check(absf(float(PK.SIDE_EXT[ch])) == 1.0 and C.CHARACTERS.has(ch), "SIDE_EXT %s = %s (±1, 있는 캐릭터)" % [ch, PK.SIDE_EXT[ch]])

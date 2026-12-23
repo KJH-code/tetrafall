@@ -13,6 +13,7 @@ const Gate := preload("res://core/entry_gate.gd")
 const Opts := preload("res://core/opts.gd")
 const CHARS_PATH := "res://chars/chars.gd"
 const FOV := 26.0
+const SIDE_K := 0.72 # 상자 모서리까지의 거리 중 이만큼이 칸 반너비에 들면 됨 (모서리엔 몸이 없음)
 
 var vp: SubViewport
 var img: TextureRect # vp 를 이 칸 크기로 그림
@@ -119,6 +120,10 @@ func show_char(char_id: String, color: Color) -> void:
 func _finish_show() -> void:
 	var fr := Portrait.frame(body, true)
 	var half: float = fr.half * 1.02 # 온몸 칸 (위아래 여유 포함) 보다 조금만 더 (예전 몸 키 × 1.18)
+	var box := Portrait._bounds(body) # 넓은 몸 (탱크 방패·팔) 이 옆으로 안 잘리게: 도는 동안 가장 넓은 반지름이 칸 너비에 들게 물러남
+	var wide := Vector2(maxf(absf(box.position.x), absf(box.end.x)), maxf(absf(box.position.z), absf(box.end.z))).length() * SIDE_K
+	if size.x > 1.0 and size.y > 1.0:
+		half = maxf(half, wide * size.y / size.x)
 	var dist := half / tan(deg_to_rad(FOV / 2.0))
 	var at_z: float = fr.at.y
 	cam.look_at_from_position(Vector3(dist, at_z + half * 0.12, 0), Vector3(0, at_z, 0), Vector3.UP)

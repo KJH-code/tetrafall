@@ -45,7 +45,7 @@ func test_web_pose_lod_sparser() -> void:
 	check(Lod.interval_ms(1.0, true, false, w) == 0.0 and Lod.interval_ms(50.0, true, true, w) == 0.0, "가까운 몸·내 몸은 매 프레임")
 
 
-func test_export_excludes_ext_for_web_only() -> void:
+func test_export_excludes_ext() -> void:
 	var f := FileAccess.open("res://export_presets.cfg", FileAccess.READ)
 	var txt := f.get_as_text() if f != null else ""
 	var parts := txt.split("[preset.")
@@ -57,4 +57,4 @@ func test_export_excludes_ext_for_web_only() -> void:
 		elif s.contains("exclude_filter"):
 			other += s
 	check(web.contains("assets/models/ext/*"), "웹 묶음은 외부 모델 폴더 제외")
-	check(not other.contains("assets/models/ext/*"), "PC 묶음은 외부 모델 포함")
+	check(other.count("assets/models/ext/*") == 2, "PC·리눅스 묶음도 외부 모델 제외 (B1: 닌자·탱크는 코드로 만든 새 몸, chars_config EXT 끔)")
