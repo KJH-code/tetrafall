@@ -486,7 +486,7 @@ public class MatchTests
         foreach (var lv in new[] { 1, 2, 0, 1 }) rooms.MessageText(c, $"{{\"type\":\"practiceCard\",\"id\":\"duck\",\"lv\":{lv}}}");
         rooms.MessageText(c, "{\"type\":\"practiceCard\",\"id\":\"nope\",\"lv\":1}");
         rooms.MessageText(c, "{\"type\":\"practiceCard\",\"id\":\"fist\",\"lv\":3}");
-        Assert.Equal("[[\"duck\",1,-1]]", Snap(g).GetProperty("players")[0].GetProperty("cards").GetRawText());
+        Assert.Equal("[[\"duck\",1,1]]", Snap(g).GetProperty("players")[0].GetProperty("cards").GetRawText());
         var tut = rooms.Connect(new Sock());
         rooms.MessageText(tut, "{\"type\":\"tutorial\"}");
         Assert.False(tut.room!.game.comic); // 튜토리얼 방은 예전 그대로

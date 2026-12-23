@@ -1,0 +1,265 @@
+using Tetrafall.Core.Js;
+using static Tetrafall.Core.GameUtil;
+
+namespace Tetrafall.Core;
+
+// 옥상에서만 쓰는 플레이어 상태
+public sealed partial class Player
+{
+    public bool railHit; // 이번에 날아가면서 난간에 이미 튕겼는지 (한 번 날 때 한 번만 금이 감)
+    public readonly HashSet<int> bowled = new(); // 이번에 날아가면서 이미 쓰러뜨린 사람 id
+    public double hitAt = double.NegativeInfinity; // 마지막으로 남에게 맞은 시각
+}
+
+// 옥상 소품: 격자에 TERRAIN 으로 놓고 스냅샷 roof.props 로도 알림. k = ac | stair | tank | step
+public sealed class RoofProp
+{
+    public string k = "";
+    public int x, y, w, d, h;
+}
+
+// 옥상 (만화 판): 난간·구멍·소품·볼링·붕괴. 지형은 평지로 시작하고 판이 열릴 때 격자에 놓음
+public sealed partial class Game
+{
+    public const byte RAIL_NONE = 0, RAIL_OK = 1, RAIL_CRACKED = 2;
+    public byte[] rails = Array.Empty<byte>(); // 둘레 한 바퀴 (RailIndex 순서)
+    public List<RoofProp> props = new();
+    int crumbleWarned = -1; // 마지막으로 알린 줄
+    double propsVersion = -1; // 소품을 마지막으로 맞춘 gridVersion
+
+    // ---------- 만들기 ----------
+    // 둘레 칸 번호: (0,0) → (W−1,0) → (W−1,D−1) → (0,D−1) → (0,1). 둘레가 아니면 −1
+    public int RailIndex(int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= W || y >= D) return -1;
+        if (y == 0) return x;
+        if (x == W - 1) return W - 1 + y;
+        if (y == D - 1) return W - 1 + D - 1 + (W - 1 - x);
+        return x == 0 ? 2 * (W - 1) + D - 1 + (D - 1 - y) : -1;
+    }
+
+    public byte RailAt(int x, int y)
+    {
+        int i = RailIndex(x, y);
+        return i >= 0 && i < rails.Length ? rails[i] : RAIL_NONE;
+    }
+
+    // 네 변 가운데 구멍 칸인가
+    bool IsGap(int x, int y)
+    {
+        static bool Mid(int v, int n)
+        {
+            int gap = n % 2 == 0 ? C.ROOF_GAP_EVEN : C.ROOF_GAP_ODD, from = (n - gap) / 2;
+            return v >= from && v < from + gap;
+        }
+        return ((y == 0 || y == D - 1) && Mid(x, W)) || ((x == 0 || x == W - 1) && Mid(y, D));
+    }
+
+    IEnumerable<(int x, int y)> RimCells()
+    {
+        for (int x = 0; x < W; x++) for (int y = 0; y < D; y++) if (RailIndex(x, y) >= 0) yield return (x, y);
+    }
+
+    void RoofBuild()
+    {
+        crumbleWarned = -1;
+        rails = new byte[2 * (W - 1) + 2 * (D - 1)];
+        foreach (var (x, y) in RimCells()) if (!IsGap(x, y)) SetRail(x, y);
+        props = PropsFor(W, D);
+        foreach (var q in props) for (int z = 0; z < q.h; z++) foreach (var (x, y) in PropCells(q)) grid[Idx(x, y, z)] = Pieces.CELL.TERRAIN;
+        propsVersion = -1;
+    }
+
+    void SetRail(int x, int y)
+    {
+        rails[RailIndex(x, y)] = RAIL_OK;
+        for (int z = 0; z < C.RAIL_H; z++) grid[Idx(x, y, z)] = Pieces.CELL.TERRAIN;
+    }
+
+    static IEnumerable<(int x, int y)> PropCells(RoofProp q)
+    {
+        for (int x = q.x; x < q.x + q.w; x++) for (int y = q.y; y < q.y + q.d; y++) yield return (x, y);
+    }
+
+    // 판 크기의 소품 (ROOF_PLANS). 표에 없는 크기면 없음
+    static List<RoofProp> PropsFor(int W, int D)
+    {
+        var out_ = new List<RoofProp>();
+        if (W != D || !C.ROOF_PLANS.TryGetValue(W.ToString(), out var plan)) return out_;
+        void Add(string k, int x, int y, int w, int d, int h) => out_.Add(new RoofProp { k = k, x = x, y = y, w = w, d = d, h = h });
+        void Turned(string k, int x, int y, int w, int d, int h) => Add(k, W - x - w, D - y - d, w, d, h); // 반 바퀴
+        var a = plan.ac;
+        Add("ac", a[0], a[1], a[2], a[3], C.ROOF_AC_H);
+        Turned("ac", a[0], a[1], a[2], a[3], C.ROOF_AC_H);
+        if (plan.stair is { } s)
+        {
+            Add("stair", s[0], s[1], C.ROOF_BOX_W, C.ROOF_BOX_W, C.ROOF_BOX_H);
+            Add("step", s[0] - 1, s[1], 1, 1, C.ROOF_STEP_H);
+            if (plan.tank)
+            {
+                Turned("tank", s[0], s[1], C.ROOF_BOX_W, C.ROOF_BOX_W, C.ROOF_BOX_H);
+                Turned("step", s[0] - 1, s[1], 1, 1, C.ROOF_STEP_H);
+            }
+        }
+        return out_;
+    }
+
+    // 연습: 부서진 난간을 다시 세움 (사람이 걸친 칸은 둠)
+    void RailsRestore()
+    {
+        if (edge > 0 || rails.Length != 2 * (W - 1) + 2 * (D - 1)) return;
+        bool any = false;
+        foreach (var (x, y) in RimCells())
+        {
+            if (IsGap(x, y) || RailAt(x, y) == RAIL_OK) continue;
+            if (Players().Any(p => OnField(p) && Enumerable.Range(0, C.RAIL_H).Any(z => OverlapsCell(p, x, y, z)))) continue;
+            SetRail(x, y);
+            any = true;
+        }
+        if (any) GridChanged();
+    }
+
+    // ---------- 난간에 부딪힘 ----------
+    // 맞아서 경직 중에 날아갈 때만. RAIL_CRACK_SPEED 이상이면 튕기고 금, 금 간 칸이거나 RAIL_BREAK_SPEED 이상이면 부서지고 뚫고 나감.
+    // 두 칸에 걸쳐 부딪히면 한 덩어리로 봄 (한쪽만 부서져 모서리에 걸리지 않게)
+    void RailHit(Player p, int axis, List<int[]> hits, double speed, ref bool pass)
+    {
+        if (p.railHit || speed < C.RAIL_CRACK_SPEED || !p.kbHit || time >= p.stunUntil) return;
+        var cells = new List<(int x, int y)>();
+        foreach (var h in hits)
+            if (h[2] >= 0 && h[2] < C.RAIL_H && RailAt(h[0], h[1]) != RAIL_NONE && GridAt(h[0], h[1], h[2]) == Pieces.CELL.TERRAIN && !cells.Contains((h[0], h[1]))) cells.Add((h[0], h[1]));
+        if (cells.Count == 0) return;
+        if (speed < C.RAIL_BREAK_SPEED && cells.All(c => RailAt(c.x, c.y) == RAIL_OK))
+        {
+            p.railHit = true;
+            foreach (var (x, y) in cells)
+            {
+                rails[RailIndex(x, y)] = RAIL_CRACKED;
+                Emit(o => o.P("type", "railCrack").P("x", x).P("y", y));
+            }
+            return;
+        }
+        double len = JsMath.Hypot(p.kbx, p.kby);
+        double dx = p.kbx / len, dy = p.kby / len;
+        foreach (var (x, y) in cells)
+        {
+            rails[RailIndex(x, y)] = RAIL_NONE;
+            for (int z = 0; z < H; z++) grid[Idx(x, y, z)] = 0; // 위에 얹힌 블록도 같이 떨어짐 → 그 판 내내 구멍
+            Emit(o => o.P("type", "railBreak").P("x", x).P("y", y).P("who", p.id).P("dx", dx).P("dy", dy));
+        }
+        GridChanged();
+        if (axis == 0) p.kbx *= C.RAIL_KEEP;
+        else p.kby *= C.RAIL_KEEP;
+        Log($"  [난간] {p.name} ({cells[0].x},{cells[0].y}) 뚫고 나감 (속도 {JsNumber.ToFixed(speed, 1)})");
+        pass = true;
+    }
+
+    // ---------- 붕괴 ----------
+    // 남길 수 있는 만큼 다 무너뜨리면 멈추는 줄 수
+    public int CrumbleMax() => Math.Max(0, (Math.Min(W, D) - C.CRUMBLE_MIN) / 2);
+
+    // 다음 줄이 무너지기까지 ms (더 안 무너지거나 매치 판이 아니면 null)
+    double? CrumbleLeft() => mode == "practice" || phase != "playing" || edge >= CrumbleMax() ? null
+        : roundStartTime + ByCount(C.CRUMBLE_START_BY_COUNT, roundPlayerCount) + edge * C.CRUMBLE_EVERY_MS - time;
+
+    // 곧 무너질 줄까지의 ms (CRUMBLE_WARN_MS 안일 때만)
+    public double? CrumbleWarn() => CrumbleLeft() is { } left && left <= C.CRUMBLE_WARN_MS ? Math.Max(0, left) : null;
+
+    void UpdateCrumble()
+    {
+        if (CrumbleLeft() is not { } left) return;
+        if (left <= C.CRUMBLE_WARN_MS && crumbleWarned < edge)
+        {
+            crumbleWarned = edge;
+            Emit(o => o.P("type", "crumbleWarn").P("ring", edge).P("ms", Math.Max(0, left)));
+        }
+        if (left <= 0) Crumble();
+    }
+
+    // 바깥 줄 하나가 떨어짐: 난간·쌓인 블록·걸친 소품까지. 그 위 사람은 그냥 떨어짐
+    void Crumble()
+    {
+        int ring = edge++;
+        Array.Clear(rails);
+        for (int x = 0; x < W; x++) for (int y = 0; y < D; y++) if (!InXY(x, y)) for (int z = 0; z < H; z++) grid[Idx(x, y, z)] = 0;
+        foreach (var q in props.Where(q => PropCells(q).Any(c => !InXY(c.x, c.y))).ToList())
+        {
+            props.Remove(q);
+            foreach (var (x, y) in PropCells(q)) if (InXY(x, y)) DropColumn(x, y, q.h);
+        }
+        foreach (var b in bblocks.Where(b => !InXY(b.Value.x, b.Value.y)).Select(b => b.Key).ToList()) bblocks.Remove(b);
+        foreach (var pc in pieces.Where(pc => pc.cells.All(c => !InXY(pc.px + c[0], pc.py + c[1]))).ToList()) RemovePiece(pc); // 받칠 바닥이 없는 블록
+        GridChanged();
+        Emit(o => o.P("type", "crumble").P("ring", ring));
+        Log($"  [붕괴] 바깥 {ring + 1}줄째 무너짐 @ {FmtTime(Elapsed())} (남은 {W - 2 * edge}×{D - 2 * edge})");
+    }
+
+    // 기둥 맨 아래 n 칸을 빼고 위 칸을 그만큼 내림
+    void DropColumn(int x, int y, int n)
+    {
+        for (int z = 0; z < H; z++)
+        {
+            grid[Idx(x, y, z)] = z + n < H ? grid[Idx(x, y, z + n)] : (byte)0;
+            gridPiece[Idx(x, y, z)] = z + n < H ? gridPiece[Idx(x, y, z + n)] : 0;
+        }
+    }
+
+    // 층이 지워져 소품이 내려앉거나 사라졌으면 표도 맞춤 (격자가 바뀐 틱에만)
+    void SyncProps()
+    {
+        if (propsVersion == gridVersion) return;
+        propsVersion = gridVersion;
+        foreach (var q in props)
+        {
+            int h = q.h;
+            foreach (var (x, y) in PropCells(q))
+            {
+                int n = 0;
+                while (n < q.h && GridAt(x, y, n) == Pieces.CELL.TERRAIN) n++;
+                h = Math.Min(h, n);
+            }
+            q.h = h;
+        }
+        props.RemoveAll(q => q.h == 0);
+    }
+
+    // ---------- 볼링 ----------
+    void FlightReset(Player p)
+    {
+        p.railHit = false;
+        p.bowled.Clear();
+    }
+
+    // 맞아서 빠르게 날아가는 사람에게 스치면 같이 날아감. 킬은 처음 때린 사람 것. 부딪힐 때마다 ×BOWL_K 라 몇 번 만에 끝남
+    void UpdateBowl()
+    {
+        foreach (var f in Players())
+        {
+            if (!OnField(f) || !f.kbHit || time >= f.stunUntil || time < f.freezeUntil) continue;
+            double speed = JsMath.Hypot(f.kbx, f.kby);
+            if (speed < C.BOWL_MIN_SPEED || GetPlayer(f.lastHit?.by) is not { } by) continue;
+            foreach (var v in Players())
+            {
+                if (v == f || !OnField(v) || f.bowled.Contains(v.id) || (v == by && time - f.hitAt < C.BOWL_SKIP_BY_MS)) continue;
+                if (JsMath.Hypot(v.x - f.x, v.y - f.y) > C.BOWL_RADIUS || Math.Abs(v.z - f.z) >= C.PLAYER_HEIGHT) continue;
+                double k = C.BOWL_K * (v.mods != null ? v.mods.kbTaken : 1); // 무거운 사람은 덜 밀림
+                double stun = Math.Max(C.STUN_MS, 2 * C.BOWL_UP / C.GRAVITY * 1000 * C.LAUNCH_STUN_K);
+                f.bowled.Add(v.id);
+                if (!ApplyKnockback(v, f.kbx, f.kby, speed * k, C.BOWL_UP, stun, C.BOWL_DMG, new Src(by.id, "bowl"), false, new KbOpts(true, false, true))) continue; // 고정 넉백
+                v.bowled.Add(f.id);
+                Emit(o => o.P("type", "bowl").P("who", f.id).P("target", v.id).P("by", by.id));
+                Log($"  [볼링] {f.name} → {v.name} ({v.name} {JsNumber.ToJs(v.damage)}%, 킬은 {by.name})");
+            }
+        }
+    }
+
+    // ---------- 스냅샷 ----------
+    void WriteRoof(JsonOut o)
+    {
+        o.Key("roof").Obj().P("edge", edge).P("warn", CrumbleWarn());
+        o.P("rails", string.Create(rails.Length, rails, (s, r) => { for (int i = 0; i < s.Length; i++) s[i] = (char)('0' + r[i]); }));
+        o.Key("props").Arr();
+        foreach (var q in props) o.Obj().P("k", q.k).P("x", q.x).P("y", q.y).P("w", q.w).P("d", q.d).P("h", q.h).EndObj();
+        o.EndArr().EndObj();
+    }
+}
