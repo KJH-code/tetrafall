@@ -1,126 +1,113 @@
-# W18 이펙트 수치 (2026-11-04, 재혁 '고도로 더 올리기' — 타격·스킬·폭발). 손맛 값은 전부 여기 한 곳 (코드에 숫자 박지 않음).
-# JS 판에 없는 고도 쪽 덧칠: 빛 번쩍·불꽃 줄·연기·돌 조각·화면 히트스톱·카메라 반동·팔 반동·몸 번쩍.
-# JS 와 같은 파편·고리·흔들림 (config.gd FX_*·KO_*) 은 그대로 두고 그 위에 얹음 → 화질 '낮음' 이면 위 덧칠을 다 끄고 JS 모습만 (fx/README.md)
-# 재혁이 눈으로 맞출 값: HIT_TIERS (타격 단계별) · BOOM (폭발) · KICK·HITSTOP (화면) · LEVELS (화질별 수·상한)
+# 만화 효과 수치 (F1, 2026-12-23 다시 만들기 — docs/remake/design.md 6절 타격 시간표). 손맛 값은 전부 여기 한 곳.
+# 강한 연출은 맞는 순간에만: 3단 (jab 잔타 = 흰 별 · smash 날리기·스킬 = 별판 글자 · crit 치명·난간·KO = 큰 글자 + 집중선). 가산 섞기·연기·빛 무리는 안 씀
+# 재혁이 눈으로 맞출 값: HIT (타격 3단) · SCREEN (화면) · WORDS (글자) · FLY (날아가는 동안)
 extends RefCounted
 
-# 타격 단계 (audio/sound_math.gd hit_tier 와 같은 이름: 소리 단계와 화면 단계가 늘 같게): light 약 · medium 중 · heavy 강 · crit 치명
-# flash  = [크기 칸, ms, 세기 0~1, 모양 0 둥근 빛 · 1 십자 별] — 맞은 가슴에 번쩍
-# shock  = [커지는 크기 칸, ms] — 번쩍 뒤 퍼지는 빛 고리 (카메라를 봄, 0 = 없음)
-# sparks = [수, 빠르기 칸/초, 길이 칸, 수명 ms] — 밀린 쪽으로 튀는 불꽃 줄
-# dust   = [수, 크기 칸] — 발밑 흙먼지 연기 (0 = 없음)
-# stop   = 화면 히트스톱 ms (내가 때리거나 맞았을 때만, 그동안 화면 시계 × HITSTOP_SCALE)
-# kick   = 카메라 반동 세기 (도, 1인칭 기준 — 3인칭은 KICK.third 배)
-# fov    = 시야 조임 (0~1, 강·치명만 — 'zoom punch')
-# vm     = 1인칭 팔 반동 세기 (칸)
-# body   = 맞은 몸 하얗게 번쩍 ms (0 = 없음)
-# shake_hit·shake_hurt = JS 흔들림 (FX_SHAKE_HIT·FX_SHAKE_HURT) 에 곱함. medium 1·heavy (때림 2·맞음 1.6) 은 JS 그대로
-const HIT_TIERS := {
-	"light": {"flash": [0.8, 90.0, 0.6, 0], "shock": [0.0, 0.0], "sparks": [3, 6.0, 0.22, 140.0], "dust": [0, 0.0], "stop": 0.0, "kick": 0.35, "fov": 0.0, "vm": 0.012, "body": 0.0, "shake_hit": 0.6, "shake_hurt": 0.7},
-	"medium": {"flash": [1.5, 120.0, 0.85, 1], "shock": [1.6, 170.0], "sparks": [6, 8.0, 0.32, 180.0], "dust": [0, 0.0], "stop": 0.0, "kick": 0.8, "fov": 0.0, "vm": 0.022, "body": 60.0, "shake_hit": 1.0, "shake_hurt": 1.0},
-	"heavy": {"flash": [2.3, 160.0, 1.0, 1], "shock": [2.6, 220.0], "sparks": [11, 11.0, 0.6, 240.0], "dust": [4, 0.55], "stop": 45.0, "kick": 1.6, "fov": 0.025, "vm": 0.035, "body": 90.0, "shake_hit": 2.0, "shake_hurt": 1.6},
-	"crit": {"flash": [3.2, 200.0, 1.0, 1], "shock": [3.6, 260.0], "sparks": [16, 13.0, 0.8, 280.0], "dust": [6, 0.7], "stop": 70.0, "kick": 2.4, "fov": 0.045, "vm": 0.05, "body": 120.0, "shake_hit": 2.6, "shake_hurt": 2.0},
-}
-const HIT_SPARK_COLOR := {"light": 0xfff2c0, "medium": 0xffe08a, "heavy": 0xffa040, "crit": 0xffd030}
-const HIT_FLASH_COLOR := {"light": 0xfff2c8, "medium": 0xffe6a0, "heavy": 0xffa848, "crit": 0xffc020}
-# 빛 모양별 가림 (0 = 순수 가산 — 어두운 데선 같지만 밝은 잔디·하늘 위에선 거의 안 보임, 1 = 뒤를 덮음): 둥근·별·고리·줄
-const GLOW_OCCLUDE := [0.45, 0.55, 0.3, 0.35]
-const HIT_FLASH_FRONT := 0.7 # 맞은 가슴 번쩍을 카메라 쪽으로 이만큼 (칸) — 몸 가운데라 몸에 가려 가장자리만 보이던 것
-const HIT_DUST_COLOR := 0xb8ad9c
-const HIT_BODY_COLOR := 0xffffff # 맞은 몸 번쩍 (치명은 HIT_FLASH_COLOR.crit 쪽으로 섞음)
-const HIT_IGNORED_FLASH := [0.6, 80.0, 0.4] # 무적이라 무시된 타: 작은 회색 빛 (크기·ms·세기)
+const PR := preload("res://core/print_config.gd")
 
-# 화면 히트스톱: 그동안 화면 시계 (View.time_scale — 보간·몸·효과) 배율. KO 압사 KO_CRUSH_STOP_SCALE 와 같은 방식 (더 느린 쪽이 이김)
-const HITSTOP_SCALE := 0.12
-# 카메라 반동: ms 동안 (1-t)² 로 줄어듦. 맞음 = 위로 들리고 밀린 쪽으로 기울어짐, 때림 = 앞으로 살짝 숙임
+# 그림판 (assets/fx/comic.png, tools/comic_atlas.gd) 칸 자리: [왼쪽, 위, 한 변] — 8×8 눈금
+const CELLS := {
+	"plate_a": [0, 0, 4], "plate_b": [4, 0, 4],
+	"star_a": [0, 4, 2], "star_b": [2, 4, 2], "puff_a": [4, 4, 2], "puff_b": [6, 4, 2],
+	"ring": [0, 6, 2], "dots": [2, 6, 2], "crack": [4, 6, 2],
+	"chip": [6, 6, 1], "wedge": [7, 6, 1], "wire": [6, 7, 1], "twinkle": [7, 7, 1],
+}
+const MAX_STAMPS := 150 # 한 번에 떠 있는 그림 수 (넘으면 가장 오래된 것부터 지움). MultiMesh 하나라 그리기는 늘 1
+const MAX_CHUNKS := 48 # 튀는 조각 상자 (MultiMesh 하나)
+
+# 색 (0xRRGGBB). 먹·종이는 셰이더가 따로
+const COL := {"paper": 0xfffdf5, "ink": 0x0e0a1a, "yellow": 0xffd400, "red": 0xe5402f, "orange": 0xf28a1e, "shade": 0xb9a9d8, "dust": 0xcdbfa8, "fart": 0xe9c70a, "green": 0x3fae5a, "brick": 0xb5482f, "sky": 0x27b3d6}
+
+# 타격 3단. star = [크기 칸, ms] 맞은 자리 흰 별 · lines = [수, 길이 칸, ms] 맞은 쪽으로 튀는 쐐기 줄 · push = 별을 때린 쪽으로 당기는 칸
+#   word = 글자 크기 갈래 ("" = 글자 없음) · focus = 집중선 (내가 낀 것만) · mis = [색 어긋남 px, ms]
+#   shake = 카메라 흔들림 [때림, 맞음] 칸 · shake_ms · kick = 카메라 반동 (도) · fov = 시야 조임 · vm = 1인칭 팔 반동 (칸)
+const HIT := {
+	"jab": {"star": [0.8, 120.0], "lines": [3, 0.4, 110.0], "word": "", "focus": false, "mis": [1.5, 80.0], "shake": [0.02, 0.05], "shake_ms": 110.0, "kick": 0.3, "fov": 0.0, "vm": 0.02},
+	"smash": {"star": [0.9, 130.0], "lines": [9, 0.9, 170.0], "word": "big", "focus": true, "mis": [5.0, 170.0], "shake": [0.07, 0.13], "shake_ms": 210.0, "kick": 1.2, "fov": 0.03, "vm": 0.04},
+	"crit": {"star": [1.15, 150.0], "lines": [12, 1.15, 200.0], "word": "ko", "focus": true, "mis": [8.0, 230.0], "shake": [0.11, 0.2], "shake_ms": 280.0, "kick": 2.0, "fov": 0.05, "vm": 0.05},
+}
+const HIT_PUSH := 0.32 # 맞은 자리: 맞은 사람 가슴에서 때린 사람 쪽으로 (칸)
+const HIT_FRONT := 0.55 # 그림을 카메라 쪽으로 당김 (칸) — 몸에 안 가리게
+const OTHERS_MS := 50.0 # 남끼리 맞은 것은 이만큼 늦게 (화면 보간 C.INTERP_DELAY_MS 와 같음 — 테스트)
+const BODY_FLASH_MS := 50.0 # 맞은 몸 흰 번쩍 한 칸 (몸이 스스로 함 — chars/body.gd hit_flash)
+const STOP_MS := {"jab": 60.0, "smash": 150.0, "crit": 225.0} # 서버 멈칫 (ConfigComic COMIC_STOP_MS) — 날아가기 먼지는 이 뒤 (몸의 멈칫이 끝나는 때를 봄, 여기 값은 견본·테스트용)
+
+# 낱말. 때린 물건 (탱크 = 깡통, 닌자 = 슬리퍼) 마다 [날리기, 치명] · 그 밖은 까닭마다
+const WORDS := {
+	"ninja": ["퍽!", "뻑!"], "tank": ["쾅!", "콰직!"], "other": ["퍽!", "쾅!"],
+	"skill": {"charge": "쾅!", "slam": "쾅!", "quake": "쾅!", "blink": "뻑!"},
+	"crush": "콰직!", "rail": "와장창!", "fall": "으아아~", "bowl": "뻑!", "land": "철퍼덕!", "wall": "쿵!",
+	"fart": "뿌웅!", "stomp": "쿵!", "duck": "꽥!", "pot": "텅!", "swap": "바꿔!", "plant": "쨍그랑!", "pop": "펑!",
+}
+# 글자 갈래 (px = 720 기준 글자 높이): plate = 별판 지름 ÷ 글자 높이 (0 = 별판 없음) · ms 떠 있는 시간 · rank 자리다툼 (큰 쪽이 남음) · up 맞은 자리에서 위로 (글자 높이 배)
+#   fill 글자 색 · ink 먹 테 px · tint 별판 띠 색 · in_ms 찍히는 시간 (over 배에서 1 로) · out_ms 사라지는 시간
+const TEXT := {
+	"small": {"px": 34.0, "plate": 0.0, "ms": 380.0, "rank": 0, "up": 0.6, "fill": 0xfffdf5, "ink": 7.0, "tint": 0xffd400, "in_ms": 50.0, "over": 1.5, "out_ms": 80.0},
+	"big": {"px": 92.0, "plate": 2.9, "ms": 450.0, "rank": 1, "up": 1.75, "fill": 0xe5402f, "ink": 8.0, "tint": 0xffd400, "in_ms": 60.0, "over": 1.45, "out_ms": 90.0},
+	"ko": {"px": 116.0, "plate": 2.9, "ms": 620.0, "rank": 2, "up": 1.6, "fill": 0xe5402f, "ink": 9.0, "tint": 0xffd400, "in_ms": 60.0, "over": 1.6, "out_ms": 110.0},
+}
+const TEXT_MAX := 3 # 동시에 떠 있는 글자
+const TEXT_NEAR := 1.7 # 이 거리 (칸) 안에 새 글자가 뜨면 앞 글자를 갈아치움 (별판이 안 겹치게)
+const TEXT_GAP := 1.02 # 글자 사이 (글자 폭 배)
+const TEXT_OTHERS := 0.6 # 내가 안 낀 글자 크기 배율
+const TEXT_DIST := {"ref": 5.0, "min": 0.5, "max": 1.05} # 거리 배율 = ref ÷ 거리 (칸), 이 사이로 자름
+const TEXT_FAR := 26.0 # 이보다 먼 것은 안 띄움 (칸)
+const TEXT_BOIL_MS := 83.0 # 별판 두 장을 번갈아 (손그림이 살아 움직임)
+const TEXT_TILT := [-11.0, -5.0] # 글자 기울기 (도) 사이
+const TEXT_EDGE := 0.08 # 화면 끝에서 이만큼은 안으로 (화면 높이 비)
+
+# 집중선: ms · inner = 안쪽 빈 원 반지름 (화면 높이 비, 줄마다 이 사이) · len 줄 길이 · n 줄 수 · w 바깥 끝 폭 (화면 높이 비)
+const FOCUS := {"ms": 180.0, "inner": [0.3, 0.56], "len": [0.22, 0.6], "n": 38.0, "w": 0.0155, "ink": 0.0}
+
+# 화면: 움직임 줄이기면 흔들림·반동·집중선·색 어긋남 없음 (글자·별은 그대로)
+const REDUCED := {"shake": 0.0, "kick": 0.0, "fov": 0.0, "focus": 0.0, "mis": 0.0}
 const KICK := {"ms": 170.0, "hurt_pitch": 1.0, "hurt_roll": 0.8, "hit_pitch": -0.45, "hit_yaw": 0.25, "third": 0.45}
-# 1인칭 팔 반동 ms (때림 = 팔이 몸 쪽으로 툭, 맞음 = 옆·아래로 흔들림)
 const VM_KICK_MS := 160.0
 
-# 움직임 줄이기 (설정 reducedMotion): 흔들림·반동·히트스톱·번쩍 배율 (JS 흔들림·압사 히트스톱 포함)
-const REDUCED := {"shake": 0.3, "kick": 0.0, "stop": 0.0, "flash": 0.5, "fov": 0.0}
+# 날아가는 몸 (멈칫이 끝난 뒤): out = 튀어나간 자리 먼지 [수, 크기] · trail = 꼬리 먼지 [간격 ms, 크기, 수명 ms, 이 속도보다 빠를 때 (칸/초)]
+#   land = 떨어진 자리 [먼지 수, 크기] · wall = 벽에 박힘 [별 크기, 먼지 수]
+const FLY := {"out": [6, 0.55], "trail": [60.0, 0.42, 300.0, 3.5], "land": [6, 0.6], "wall": [1.1, 5], "word_ms": 350.0}
 
-# 화질 (world/gfx_calc.gd: high·medium·low) 별 덧칠 수준. mult = 덧칠 입자 수 배율, max_* = 한 번에 떠 있는 수 상한 (풀 크기 — 넘으면 오래된 것부터 덮어씀)
-# low = 덧칠 없음 (JS 모습 그대로: 파편·고리·흔들림만). 히트스톱·반동·팔 반동·몸 번쩍은 그리기 비용이 없어 낮음에서도 켬
-const LEVELS := {
-	"high": {"mult": 1.0, "glow": true, "smoke": true, "chunks": true},
-	"medium": {"mult": 0.7, "glow": true, "smoke": true, "chunks": true},
-	"low": {"mult": 0.0, "glow": false, "smoke": false, "chunks": false},
-}
-# 갈고리 사슬 팽팽함 빛 (W35): 사슬이 팽팽한 동안 (걸림·R 덩어리 덜덜·내려찍기) 사슬을 따라 가산 빛 알갱이가 튐. 빛 풀이라 그리기 0 추가,
-# 화질 낮음이면 빛 풀이 꺼져 없고, 움직임 줄이기면 빛 세기가 flash 배율 (0.5) 로 줄어듦. every = 알갱이 터뜨리는 간격 (ms)
-const HOOK_TENSION := {"color": 0xfff0c0, "hot": 0xffd890, "size": 0.34, "ms": 190.0, "a": 0.85, "every": 55.0, "dots": 3, "end_size": 0.8}
-const MAX_GLOW := 160 # 빛 (번쩍·불꽃 줄·빛 고리·불덩이) MultiMesh 하나
-const MAX_SMOKE := 64 # 연기 MultiMesh 하나
-const MAX_CHUNKS := 64 # 돌·흙 조각 MultiMesh 하나 (한 번 튀고 멈춤)
-const MAX_RINGS := 12 # JS 충격파 고리 (effects.js MAX_RINGS) — 예전 MeshInstance 12개 → MultiMesh 하나
+# KO. final = 마지막 킬 느린 화면 [ms, 배율] (화면 시계를 만지는 곳은 여기 하나) · star_ms = 낙사 별 반짝 (소리 audio/comic/comic.json starMs 와 같음)
+#   star = [크기, ms] · star_out = 떨어진 쪽으로 이만큼 · star_z 높이 · fall_ms 멀어지는 비명 글자
+const KO := {"final": [1200.0, 0.25], "star_ms": 1100.0, "star": [4.6, 420.0], "star_out": 8.0, "star_z": 4.2, "fall_ms": 900.0, "crush_puffs": [8, 0.9], "crush_chunks": [8, 6.0, 0.22], "crush_ring": 3.2}
 
-# 폭발 (폭탄 boom·대포 포탄·대형 포탄·건축가 블록·바드 앰프 끝): 크기 k (1 = 폭탄) 에 곱함
-# fire = [불덩이 수, 크기 칸, ms] · flash = [크기, ms] · shock = [바닥 빛 고리 크기, ms] · smoke = [수, 크기, ms, 오르는 빠르기]
-# chunks = [수, 빠르기, 크기] · sparks = [수, 빠르기, 길이, ms]
-const BOOM := {
-	"fire": [6, 1.3, 420.0], "flash": [4.2, 160.0], "shock": [5.0, 380.0], "smoke": [7, 1.1, 1300.0, 1.1],
-	"chunks": [10, 7.0, 0.16], "sparks": [12, 12.0, 0.55, 300.0],
-	"fire_colors": [0xffd060, 0xff8a20, 0xff5a10], "smoke_color": 0x4a4440, "chunk_color": 0x6a5e52, "spark_color": 0xffc050,
-}
-# 폭발 종류별 크기 k
+# 난간·붕괴·볼링·카드
+const RAIL := {"bricks": [7, 6.0, 0.2], "wires": [5, 5.0, 0.4], "puffs": [5, 0.7], "crack_ms": 260.0, "near": 7.0}
+const CRUMBLE := {"every": 1.6, "size": 0.9, "ms": 620.0} # 무너진 줄을 따라 이 간격 (칸) 으로 먼지
+const CARD := {"fart": [6, 0.95, 620.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [12, 6.0, 0.24], "swap": [6, 0.7], "pop": [0.7, 130.0]}
+
+# 화질별 그림 수 배율 (글자·별은 그대로)
+const LEVELS := {"high": {"mult": 1.0}, "medium": {"mult": 0.8}, "low": {"mult": 0.5}}
+const NEAR_FADE := [0.5, 1.4] # 카메라 바로 앞이면 점으로 흩어져 사라짐 (칸)
+const SCREEN_CAP := 0.42 # 그림 하나가 화면 높이의 이 비율까지만 (바닥에 눕힌 것·글자 제외)
+const FADE_FROM := 0.55 # 수명의 이 뒤부터 점이 커지며 사라짐
+# 조각 상자 면 밝기 (윗면·옆 둘·밑)
+const CHUNK_TONES := {"top": 1.0, "side_a": 0.78, "side_b": 0.55, "bottom": 0.4}
+
+# 폭발 크기 (건축가·대포수 — 지금은 숨긴 캐릭터): 별판 크기·먼지·조각에 곱함
 const BOOM_K := {"boom": 1.0, "shell": 0.55, "bigShell": 1.25, "groundShot": 0.6, "bblock": 0.5, "bigBomb": 1.3, "amp": 0.8, "muzzle": 0.35}
+const BOOM := {"star": [2.2, 170.0], "puffs": [7, 1.0], "chunks": [8, 7.0, 0.18], "lines": [8, 1.0, 180.0]}
+const QUAKE := {"ring": [2.0, 320.0], "puffs": [8, 0.7], "chunks": [6, 5.0, 0.16]}
+# 갈고리 사슬 (world/hook_fx.gd — 숨긴 캐릭터)
+const HOOK_TENSION := {"color": 0xfffdf5, "hot": 0xffd400, "size": 0.2, "ms": 120.0, "a": 0.85, "every": 90.0, "dots": 1, "end_size": 0.6}
 
-# 땅 충격 (탱크 내려찍기·솟는 땅·광전사 착지·소용돌이 끝·바드 꽂기·갈고리 내려찍기): 바닥 빛 고리 + 흙먼지 + 돌 조각
-# shock = [크기 배율 (r 에 곱함), ms] · dust = [수, 크기, ms] · chunks = [수, 빠르기, 크기]
-const QUAKE := {"shock": [2.2, 360.0], "dust": [8, 0.9, 1100.0], "chunks": [8, 6.0, 0.14], "dust_color": 0xb8a888, "glow_color": 0xffe0a0}
-# 탱크 R 솟는 땅: 칸마다 흙 기둥 (아래에서 솟는 먼지) + 돌 조각
-const QUAKE_RISE := {"dust": [2, 0.75, 900.0, 2.4], "chunks": [2, 5.0, 0.16]}
+# 맞은 몸 번쩍 (chars/body.gd 가 읽음): 소리 단계마다 ms. 색 = 종이 흰색, 치명은 노랑을 섞음
+const HIT_TIERS := {"light": {"body": BODY_FLASH_MS}, "medium": {"body": BODY_FLASH_MS}, "heavy": {"body": BODY_FLASH_MS}, "crit": {"body": BODY_FLASH_MS}}
+const HIT_BODY_COLOR := 0xffffff
+const HIT_FLASH_COLOR := {"crit": 0xffd400}
 
-# KO: 낙사 스매시 (줄기 밑동 빛 + 바깥으로 불꽃 줄) · 압사 (먼지 구름 + 블록 조각) · 낙사 잔상 (사라지는 몸) · 마지막 킬 번쩍 [크기, ms] (슬로모션 화면 시계)
-const KO_FX := {"smash_flash": [5.0, 260.0], "smash_sparks": [18, 16.0, 0.8, 380.0], "crush_smoke": [9, 1.2, 1400.0], "crush_chunks": [12, 7.0, 0.2], "fall_ghost_ms": 520.0, "fall_ghost_alpha": 0.55, "final": [3.5, 500.0]}
 
-# 캐릭터 상시 효과 (JS render.js 에 있던 것, W3 남은 목록): 광전사 분노 김 · 닌자 강화 손 불티 · 바드 꽂기 속도선
-# JS 값 (config.gd BERSERK_STEAM_RATE·DIVE_LINE_*) 을 그대로 쓰고, 여기엔 고도 쪽 덧칠만
-const RAGE_GLOW := {"min": 0.6, "size": 1.4, "alpha": 0.35} # 분노 k 가 min 넘으면 몸 둘레 붉은 빛 (빛 MultiMesh, 낮음이면 끔)
-
-# ---- c6 (2026-11-15) 효과 모양: 싸움 장면을 흰·노랑 덩어리와 검은 네모로 덮지 않게 (W18 수·시간·세기는 그대로, 모양과 크기 상한만) ----
-# 충격파 고리 (effects.ring 풀) 단면, 반지름 1 기준: 안쪽 inner (알파 0) → 심 core (알파 core_alpha) → 바깥 outer. 예전엔 0.8~1.0 을 한 색으로 채운 두꺼운 띠 (반지름의 20%)
-# ink = 바깥 가장자리 얇은 잉크 테 [r, g, b, a] — 고리 색에 곱해 어둡게, a = 테 진하기 (시끄러우면 0). seg = 둘레 마디 수
-const RING_LOOK := {"inner": 0.9, "core": 0.955, "outer": 1.0, "core_alpha": 1.0, "ink": [0.08, 0.05, 0.1, 0.35], "seg": 40}
-const RING_ALPHA := 1.0 # 고리 처음 알파 (나이에 따라 0 으로). 예전 0.9
-# 돌·흙 조각 면 밝기 (조각 색에 곱함): 윗면 · 옆 (x 쪽 둘) · 옆 (z 쪽 둘) · 밑. 조각 재질은 빛을 안 받음 —
-# 판 환경광이 검정 (하늘빛은 툰 셰이더 몫, shaders/g3.gd) 이라 빛 받는 상자는 해를 등진 면이 새까만 네모로 보였음
-const CHUNK_TONES := {"top": 1.0, "side_a": 0.82, "side_b": 0.68, "bottom": 0.55}
-# 화면 덮기 상한: 카메라를 보는 고리·빛 (번쩍·불덩이·빛 고리) 하나의 지름을 그 깊이에서 화면 높이 × 이 값까지만 (fx_math.cap_size). 바닥에 눕힌 고리·불꽃 줄은 제외 (c8-u3: 연기 한 덩이도 이 상한)
-const SCREEN_CAP := 0.45
-
-# ---- c8-u3 낙사 줄기 (fx/ko.gd smash): 원뿔 하나 (그 사람 색 더하기 섞기 — 밝은 하늘 앞에선 흰·하늘색 큰 삼각으로 날아가 화면 모서리까지 덮음) → 한 노드 아래 겹친 원뿔 2~3단 ----
-# 단마다 [폭 배율, 길이 배율, 알파 배율, 흰 섞기] — 바깥 → 심 차례. 폭·길이·알파는 줄기 모양 (FM.plume(t), JS 그대로) 에 곱함. 바깥 = 그 사람 색 옅게, 가운데 = 진하게, 심 = 흰 쪽으로 밝게
-const PLUME := [[1.0, 1.0, 0.34, 0.0], [0.55, 0.85, 0.55, 0.15], [0.22, 0.7, 0.9, 0.7]]
-# 심 (마지막 단) 을 더하기 섞기로 할지. 끔 (전부 보통 섞기): 더하기 심은 밝은 바닥·하늘 앞에서 새하얀 막대가 되고, 꼭짓점 색 (끝 흩어짐) 을 쓰는 재질 모양이 미리 그려 두는 표 (world/warm_scan.gd STD_KEYS) 에 없어
-# 끝이 뚝 잘린 채였음 (c8-u3 견본 fx-ko-*). 켜면 심만 예전 줄기 재질 모양 (더하기·끝 흩어짐 없음)
-const PLUME_CORE_ADD := false
-const PLUME_SORT_STEP := 3.0 # 단마다 그리는 차례를 이만큼 (m, sorting_offset) 앞으로 — 안쪽 단이 늘 바깥 단 위에 (단마다 길이가 달라 가운데 점 깊이로는 차례가 뒤바뀜)
-const PLUME_TIP_FADE := 0.25 # 넓은 끝에서 길이의 이 비율까지 알파가 0 → 1 (원뿔 꼭짓점 색 — 끝이 뚝 잘린 확성기 입 대신 흩어지는 끝. 보통 섞기 단만)
-const PLUME_SEG := 12 # 원뿔 둘레 마디 수 (예전 CylinderMesh radial_segments)
-# 줄기 화면 상한은 SCREEN_CAP 을 같이 씀 (fx_math.plume_cap): 줄기 길이·끝 지름 중 큰 쪽을 지금 카메라에 원근 투영한 크기가 화면 높이 × SCREEN_CAP 을 넘으면 통째로 줄임
-# (c8-fix F1: 예전엔 밑동 깊이에서 화면과 나란히 선 줄기로 어림해, 멀어지는 줄기는 넘지 않는데도 줄었음)
-const PLUME_CAP_SEG := 12 # 끝 원 둘레를 재는 점 수 (원뿔 둘레 마디 PLUME_SEG 와 같게)
-const PLUME_CAP_STEPS := 12 # 배율 이분법 횟수 (배율 정밀도 1 / 2^12)
-const PLUME_CAP_NEAR := 0.05 # 줄기 점이 카메라에서 이 깊이 (m) 보다 가까우면·뒤면 넘는 것으로 침 (카메라 가까운 자름 WC.CAM_CLIP 과 같은 값)
-
-# 효과 수준 (화질·설정) — 효과 노드가 프레임마다 한 번 정함
+# 그림 수준 (화질·설정)
 static func level_of(gfx_level: String, low_gfx: bool) -> Dictionary:
-	if low_gfx:
-		return LEVELS.low
-	return LEVELS.get(gfx_level, LEVELS.medium)
+	return LEVELS.low if low_gfx else LEVELS.get(gfx_level, LEVELS.medium)
 
 
-# 덧칠 입자 수: 수준 배율, 0 이면 0 (낮음), 아니면 적어도 1
 static func count(n: float, lv: Dictionary) -> int:
-	var m := float(lv.get("mult", 1.0))
-	if m <= 0.0 or n <= 0.0:
-		return 0
-	return maxi(1, roundi(n * m))
+	return 0 if n <= 0.0 else maxi(1, roundi(n * float(lv.get("mult", 1.0))))
 
 
-# 카메라 반동·팔 반동 곡선: t_ms 뒤 남은 세기 0~1 ((1-t)², 끝나면 0)
+# 카메라·팔 반동: t_ms 뒤 남은 세기 (1-t)²
 static func kick_k(t_ms: float, ms: float) -> float:
 	if t_ms < 0.0 or t_ms >= ms:
 		return 0.0
@@ -128,16 +115,15 @@ static func kick_k(t_ms: float, ms: float) -> float:
 	return u * u
 
 
-# 화면 히트스톱 배율: stop_until 전이면 HITSTOP_SCALE, 아니면 1
-static func hit_scale(now: float, stop_until: float) -> float:
-	return HITSTOP_SCALE if now < stop_until else 1.0
-
-
-# 타격 단계 값 (모르는 단계는 medium)
 static func tier(name: String) -> Dictionary:
 	return HIT_TIERS.get(name, HIT_TIERS.medium)
 
 
-# 움직임 줄이기 배율
 static func reduced_k(key: String, reduced: bool) -> float:
 	return float(REDUCED.get(key, 1.0)) if reduced else 1.0
+
+
+# 그림판 칸 → UV (왼쪽 위 x, y, 한 변)
+static func uv(cell: String) -> Vector3:
+	var c: Array = CELLS[cell]
+	return Vector3(c[0], c[1], c[2]) / 8.0
