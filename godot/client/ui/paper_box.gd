@@ -19,24 +19,9 @@ var dots = null # 아래로 갈수록 커지는 망점 {color, from (0 위~1 아
 var tail := 0.0 # 왼쪽 말풍선 꼬리 길이 (0 없음), 자리 tail_at (칸 위에서 px)
 var tail_at := 0.0
 
-static var _dot_tex: ImageTexture = null
-
 
 static func rnd(seed_v: int, i: int) -> float:
 	return float(absi(hash([seed_v, i])) % 1000) / 999.0
-
-
-# 부드러운 점 하나 (망점을 그림 한 장 + 네모들로 — 그리기 한 번)
-static func dot_tex() -> ImageTexture:
-	if _dot_tex == null:
-		var n := P.DOT_TEX
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var d := Vector2(x + 0.5 - n / 2.0, y + 0.5 - n / 2.0).length()
-				img.set_pixel(x, y, Color(1, 1, 1, clampf((n / 2.0 - 1.0 - d) / 3.0, 0.0, 1.0)))
-		_dot_tex = ImageTexture.create_from_image(img)
-	return _dot_tex
 
 
 # 네 꼭짓점 (왼쪽 위부터 시계 방향). 어긋남은 칸이 작으면 작게, 마주 보는 변이 반대로 기울어 사다리꼴 느낌
@@ -73,51 +58,148 @@ static func _closed(q: PackedVector2Array) -> PackedVector2Array:
 	return c
 
 
-static func poly(ci: RID, q: PackedVector2Array, fill_c: Color, ink_c: Color, w: float) -> void:
-	if fill_c.a > 0.0:
-		RenderingServer.canvas_item_add_polygon(ci, q, PackedColorArray([fill_c]))
-	if w > 0.0:
-		RenderingServer.canvas_item_add_polyline(ci, _closed(q), PackedColorArray([ink_c]), w, true)
-
-
-# 네모 r 안 망점 (45° 엇갈린 격자, 위 r0 → 아래 r1). clip 이 있으면 그 안에 든 점만
-static func dot_field(ci: RID, r: Rect2, c: Color, step: float, r0: float, r1: float, clip := PackedVector2Array()) -> void:
+# 그릴 것 모음: 채움·먹 테·망점을 삼각형 한 벌로 (망점 그림의 가운데 = 흰색이라 색만 칠함) → 칸 하나 = 그리기 한 번.
+# (Z1 2026-12-23) 고도 polyline 은 부드러운 테 하나가 그리기 세 번이라 8명 판 사람 칸만 100번이 넘었음
+class Batch extends RefCounted:
 	var pts := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
+
+	static var _dot_tex: ImageTexture = null
+
+	# 부드러운 점 하나 (망점을 그림 한 장 + 네모들로 — 그리기 한 번)
+	static func dot_tex() -> ImageTexture:
+		if _dot_tex == null:
+			var n := P.DOT_TEX
+			var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+			for y in n:
+				for x in n:
+					var d := Vector2(x + 0.5 - n / 2.0, y + 0.5 - n / 2.0).length()
+					img.set_pixel(x, y, Color(1, 1, 1, clampf((n / 2.0 - 1.0 - d) / 3.0, 0.0, 1.0)))
+			_dot_tex = ImageTexture.create_from_image(img)
+		return _dot_tex
+
+	func add(p: PackedVector2Array, c: PackedColorArray, tri: PackedInt32Array) -> void:
+		var b := pts.size()
+		pts.append_array(p)
+		cols.append_array(c)
+		for i in p.size():
+			uvs.append(Vector2(0.5, 0.5))
+		for i in tri:
+			idx.append(b + i)
+
+	func fill(q: PackedVector2Array, c: Color) -> void:
+		var tri := Geometry2D.triangulate_polygon(q)
+		if tri.is_empty():
+			return
+		var cs := PackedColorArray()
+		cs.resize(q.size())
+		cs.fill(c)
+		add(q, cs, tri)
+
+	# 닫힌 먹 테: 안쪽 흐림 → 안쪽 → 바깥 → 바깥 흐림 네 겹의 띠. 너무 뾰족한 꼭짓점이 있으면 거짓 (부르는 쪽이 예전 polyline 으로)
+	func outline(q: PackedVector2Array, c: Color, w: float) -> bool:
+		var n := q.size()
+		var out := PackedVector2Array()
+		var cs := PackedColorArray()
+		var clear := Color(c, 0.0)
+		for i in n:
+			var d0 := (q[i] - q[(i + n - 1) % n]).normalized()
+			var d1 := (q[(i + 1) % n] - q[i]).normalized()
+			var m := d0.orthogonal() + d1.orthogonal()
+			if d0 == Vector2.ZERO or d1 == Vector2.ZERO or m.length() < 2.0 / P.MITER_MAX:
+				return false
+			m *= 2.0 / m.length_squared()
+			var h := w * 0.5
+			for o in [-h - P.FEATHER, -h, h, h + P.FEATHER]:
+				out.append(q[i] + m * o)
+			cs.append_array(PackedColorArray([clear, c, c, clear]))
+		var tri := PackedInt32Array()
+		for i in n:
+			var a := i * 4
+			var b := ((i + 1) % n) * 4
+			for j in 3:
+				tri.append_array([a + j, a + j + 1, b + j + 1, a + j, b + j + 1, b + j])
+		add(out, cs, tri)
+		return true
+
+	# 부드러운 선 하나
+	func line(a: Vector2, b: Vector2, c: Color, w: float) -> void:
+		var m := (b - a).normalized().orthogonal()
+		var h := w * 0.5
+		var out := PackedVector2Array()
+		for at in [a, b]:
+			for o in [-h - P.FEATHER, -h, h, h + P.FEATHER]:
+				out.append(at + m * o)
+		var clear := Color(c, 0.0)
+		add(out, PackedColorArray([clear, c, c, clear, clear, c, c, clear]), PackedInt32Array([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6]))
+
+	func dot(at: Vector2, rad: float, c: Color) -> void:
+		var b := pts.size()
+		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			pts.append(at + q * rad)
+			uvs.append((q + Vector2.ONE) * 0.5)
+			cols.append(c)
+		idx.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
+
+	func flush(ci: RID) -> void:
+		if not idx.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(ci, idx, pts, cols, uvs, PackedInt32Array(), PackedFloat32Array(), dot_tex().get_rid())
+		pts.clear()
+		uvs.clear()
+		cols.clear()
+		idx.clear()
+
+
+# 채움 + 먹 테. bat 이 있으면 거기에 모으기만 (순서 그대로), 없으면 바로 그림
+static func poly(ci: RID, q: PackedVector2Array, fill_c: Color, ink_c: Color, w: float, bat: Batch = null) -> void:
+	var b := bat if bat != null else Batch.new()
+	if fill_c.a > 0.0:
+		b.fill(q, fill_c)
+	if w > 0.0 and not b.outline(q, ink_c, w):
+		b.flush(ci)
+		RenderingServer.canvas_item_add_polyline(ci, _closed(q), PackedColorArray([ink_c]), w, true)
+	if bat == null:
+		b.flush(ci)
+
+
+# 네모 r 안 망점 (45° 엇갈린 격자, 위 r0 → 아래 r1). clip 이 있으면 그 안에 든 점만. bat 은 poly 와 같음
+static func dot_field(ci: RID, r: Rect2, c: Color, step: float, r0: float, r1: float, clip := PackedVector2Array(), bat: Batch = null) -> void:
+	var b := bat if bat != null else Batch.new()
 	var rows := int(ceil(r.size.y / (step * 0.5)))
 	var n := int(ceil(r.size.x / step)) + 1
 	for y in rows:
 		var rad := lerpf(r0, r1, (y + 0.5) / rows)
 		for x in n:
 			var at := r.position + Vector2((x + (0.5 if y % 2 == 1 else 0.0)) * step, y * step * 0.5)
-			if not clip.is_empty() and not Geometry2D.is_point_in_polygon(at, clip):
-				continue
-			var b := pts.size()
-			for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-				pts.append(at + q * rad)
-				uvs.append((q + Vector2.ONE) * 0.5)
-				cols.append(c)
-			idx.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
-	if not idx.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(ci, idx, pts, cols, uvs, PackedInt32Array(), PackedFloat32Array(), dot_tex().get_rid())
+			if clip.is_empty() or Geometry2D.is_point_in_polygon(at, clip):
+				b.dot(at, rad, c)
+	if bat == null:
+		b.flush(ci)
 
 
 func _draw(ci: RID, r: Rect2) -> void:
+	var b := Batch.new()
+	put(ci, r, b)
+	b.flush(ci)
+
+
+# 칸 모양을 bat 에 모음 (그 위에 더 그려 한 번에 낼 때는 이걸 직접 부름 — hud.gd 사람 칸)
+func put(ci: RID, r: Rect2, b: Batch) -> void:
 	var q := outline(r)
 	if shadow != Vector2.ZERO and not pressed:
 		var s := PackedVector2Array()
 		for v in q:
 			s.append(v + shadow)
-		poly(ci, s, P.INK, P.INK, ink_w)
-	poly(ci, q, fill, ink, 0.0)
+		poly(ci, s, P.INK, P.INK, ink_w, b)
+	poly(ci, q, fill, ink, 0.0, b)
 	if dots is Dictionary:
 		var f: float = dots.get("from", 0.5)
 		var inner := Geometry2D.offset_polygon(corners(r), -ink_w * 0.5)
 		if not inner.is_empty():
-			dot_field(ci, Rect2(r.position + Vector2(0, r.size.y * f), Vector2(r.size.x, r.size.y * (1.0 - f))), dots.color, dots.get("step", P.DOTS[0]), dots.get("r0", P.DOTS[1]), dots.get("r1", P.DOTS[2]), inner[0])
-	poly(ci, q, Color(0, 0, 0, 0), ink, ink_w)
+			dot_field(ci, Rect2(r.position + Vector2(0, r.size.y * f), Vector2(r.size.x, r.size.y * (1.0 - f))), dots.color, dots.get("step", P.DOTS[0]), dots.get("r0", P.DOTS[1]), dots.get("r1", P.DOTS[2]), inner[0], b)
+	poly(ci, q, Color(0, 0, 0, 0), ink, ink_w, b)
 
 
 func _get_draw_rect(r: Rect2) -> Rect2:

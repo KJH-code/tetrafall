@@ -249,6 +249,7 @@ func test_match_camera() -> void:
 func test_third_setting_moves_once() -> void:
 	check(ViewScript.migrate_third({"third": false}) and ViewScript.migrate_third({}) and ViewScript.migrate_third({"third": false, "settings_version": "x"}), "예전 파일 = 3인칭")
 	check(not ViewScript.migrate_third({"third": false, "settings_version": 2.0}) and ViewScript.migrate_third({"third": true, "settings_version": 2.0}), "새 파일 = 고른 값")
+	check(ViewScript.migrate_outline({"outline": false}) and not ViewScript.migrate_outline({"outline": false, "settings_version": 2.0}), "먹선: 예전 웹 기본값 (끔) 은 한 번 켜고, 새 파일에서 끈 것은 그대로")
 	var path := "user://test_settings_n1.json"
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"third": false, "sens": 1.7}))

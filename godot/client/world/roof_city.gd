@@ -15,6 +15,7 @@ class Parts:
 	var nrm := PackedVector3Array()
 	var col := PackedColorArray()
 	var idx := PackedInt32Array()
+	var flats := [] # idx 안에서 벽에 붙은 납작한 네모 (plate) 구간 [시작, 끝) — 먹선 껍질이 어차피 안 보이는 면 (mesh 의 cut)
 
 	# 볼록한 면 (바깥 = n). 고도 앞면 = 시계 방향
 	func face(pts: Array, n: Vector3, k: Color, nrms: Array = []) -> void:
@@ -79,10 +80,15 @@ class Parts:
 
 	# 벽에 붙은 네모 (창·금·줄): 가운데 c, 벽 안쪽 방향 u·v (절반 크기 벡터), 바깥 n
 	func plate(c: Vector3, u: Vector3, v: Vector3, n: Vector3, k: Color) -> void:
+		var i0 := idx.size()
 		face([c - u - v, c + u - v, c + u + v, c - u + v], n, k)
+		flats.append([i0, idx.size()])
 
 	func add(o: Parts, xf: Transform3D) -> void:
 		var i0 := pos.size()
+		var j0 := idx.size()
+		for f in o.flats:
+			flats.append([j0 + f[0], j0 + f[1]])
 		pos.append_array(xf * o.pos)
 		nrm.append_array(Transform3D(xf.basis.orthonormalized(), Vector3.ZERO) * o.nrm)
 		col.append_array(o.col)
@@ -92,8 +98,8 @@ class Parts:
 	func tris() -> int:
 		return idx.size() / 3
 
-	func mesh() -> ArrayMesh:
-		var m := ArrayMesh.new()
+	# only: "" 전부 · "body" 납작한 네모 빼고 · "flat" 그것만. 창 수천 개에 안 보이는 먹선을 또 그리지 않게 도시·난간이 둘로 나눠 씀 (Z1)
+	func mesh(only := "", m := ArrayMesh.new()) -> ArrayMesh:
 		if pos.is_empty():
 			return m
 		var arr := []
@@ -101,9 +107,22 @@ class Parts:
 		arr[Mesh.ARRAY_VERTEX] = TO_GODOT * pos
 		arr[Mesh.ARRAY_NORMAL] = TO_GODOT * nrm
 		arr[Mesh.ARRAY_COLOR] = col
-		arr[Mesh.ARRAY_INDEX] = idx
+		arr[Mesh.ARRAY_INDEX] = idx if only == "" else _cut(only == "flat")
+		if arr[Mesh.ARRAY_INDEX].is_empty():
+			return m
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		return m
+
+
+	func _cut(want_flat: bool) -> PackedInt32Array:
+		var out := PackedInt32Array()
+		var at := 0
+		for f in flats:
+			out.append_array(idx.slice(f[0], f[1]) if want_flat else idx.slice(at, f[0]))
+			at = f[1]
+		if not want_flat:
+			out.append_array(idx.slice(at))
+		return out
 
 
 # 건물 하나 더 (메뉴·대기실 무대가 사람 뒤를 받칠 때): c2 = 가운데, 앞 (−y) 벽에만 창

@@ -114,6 +114,8 @@ func test_web_music_fetch() -> void:
 	var th = C.WORLD_MAP_THEME.get("volcano")
 	var key: String = th if th != null and C.MUSIC_THEMES.has(th) else C.MUSIC_THEME_DEFAULT
 	check(o.slice(0, 3) == ["lobby", key, key + ".tense"], "대기실 → 맵 곡 → 긴장 곡 먼저: %s" % [o.slice(0, 3)])
+	var few: Dictionary = preload("res://audio/music.gd").comic_songs(m.music, JSON.parse_string(FileAccess.get_file_as_string("res://audio/comic/comic.json")))
+	check(few.size() == 3 and few.has("lobby") and few.has("mushroom.tense") and Fetch.order(few, {"map": {"id": "roof"}}).size() == 3, "만화판 방: 나올 곡 셋만 미리 받음 %s" % [few.keys()])
 	# 웹 (remote) 인데 주소가 없어 못 받음 → null, 다시 물어도 줄은 하나
 	var f := Fetch.new()
 	f.remote = true

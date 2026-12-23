@@ -65,6 +65,8 @@ func _pack_sfx() -> void:
 		if not is_lazy_sfx(SRC + f):
 			continue
 		var g := group_of(f)
+		if g != "sfx": # 옛 타이틀·앰비언트 핑: 이제 아무도 안 틂 (Z1) — 묶음째 안 만듦
+			continue
 		if not packs.has(g):
 			var pck := PCKPacker.new()
 			var dest := _out.get_base_dir().path_join(pack_name(g))

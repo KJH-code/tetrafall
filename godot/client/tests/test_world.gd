@@ -343,7 +343,7 @@ func test_quake_cells_use_stone_texture() -> void:
 	mk.quake_rise([[1, 1, 1], [2, 1, 1]], 1000.0, 7)
 	var m: ShaderMaterial = mk._quake_mat
 	check(m.get_shader_parameter("use_tex") == true and m.get_shader_parameter("albedo_tex") == preload("res://world/chunk_tex.gd").stone(), "솟는 땅 재질 = 돌 그림")
-	check(mk.quakes.size() == 1 and mk.quakes[0].nodes.size() == 2, "솟는 땅 칸 2개")
+	check(mk.quakes.size() == 1 and mk.quakes[0].node.multimesh.instance_count == 2, "솟는 땅 칸 2개")
 	mk.free()
 
 

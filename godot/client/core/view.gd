@@ -24,7 +24,7 @@ var settings := {
 	"music": 1.0, # 음악 크기 0~1 (audio/)
 	"fov": C.FOV_DEFAULT, # 시야각 (G1 카메라)
 	"shadows": true, # 그림자 (G1)
-	"outline": not Opts.web(), # 외곽선 (G3). 웹은 기본 끔 (W29, 설정 창에서 켬)
+	"outline": true, # 먹선 (G3). 만화 화풍의 바탕이라 웹도 켬 (Z1 — W29 는 무거운 외부 모델 때문에 껐음, 새 몸은 삼각형 2500 안쪽)
 	"lowGfx": false, # 그래픽 낮춤 (G1·G3·G5). W6 부터는 화질 (gfx) 이 낮음이면 켬 — world/gfx.gd 가 씀
 	"gfx": "", # 화질 "auto"|"high"|"medium"|"low" (G4 설정 창이 씀, world/gfx.gd 가 읽어 lowGfx·3D 배율·MSAA 를 정함). 빈 값 = 예전 파일: lowGfx 켬이면 낮음, 아니면 자동
 	"adaptRes": true, # 3D 해상도 자동 (적응형, W31 — world/adapt_calc.gd). 새 설치는 켬, 예전 파일에서 화질을 직접 골라 둔 사용자는 끔 (migrate_adapt)
@@ -73,6 +73,12 @@ static func migrate_third(d: Dictionary) -> bool:
 	return bool(d.get("third", true))
 
 
+# 판 번호 2 전 파일의 '외곽선 끔' 은 웹 기본값이 적힌 것이라 한 번 켬
+static func migrate_outline(d: Dictionary) -> bool:
+	var v = d.get("settings_version", 1)
+	return true if not (v is int or v is float) or v < 2 else bool(d.get("outline", true))
+
+
 # 설정 파일 읽기. 옮긴 것이 있으면 바로 다시 적음 (다음에 켤 때 또 옮기지 않게)
 func load_settings(path := PATH) -> void:
 	if not FileAccess.file_exists(path):
@@ -84,6 +90,7 @@ func load_settings(path := PATH) -> void:
 		settings[k] = d[k]
 	settings.adaptRes = migrate_adapt(d)
 	settings.third = migrate_third(d)
+	settings.outline = migrate_outline(d)
 	var old = d.get("settings_version", 1)
 	settings.settings_version = SETTINGS_VERSION
 	if not (old is int or old is float) or old < SETTINGS_VERSION:

@@ -30,7 +30,7 @@ var solid: Callable # World.solid_at (blockNeighbors)
 var bodies = null # world/bodies.gd (crushFlat 이 몸을 복제)
 var marks := [] # {node, until, ms, pulse, grow, mats}
 var pulses := [] # {node, mat, t0, ms, jolt, base, opacity}
-var quakes := [] # {id, cells, t0, ms, sink_at, nodes}
+var quakes := [] # {id, cells, t0, ms, sink_at, node}
 var flats := [] # {node, t0}
 var _pulse_mesh: BoxMesh
 var _quake_mat: Material
@@ -258,15 +258,14 @@ func quake_rise(cells: Array, ms: float, id) -> void:
 			_quake_mat = sm
 	var bm := BoxMesh.new()
 	bm.size = Vector3.ONE
-	var nodes := []
-	for c in cells:
-		var m := MeshInstance3D.new()
-		m.mesh = bm
-		m.material_override = _quake_mat
-		m.set_meta("cell", c)
-		add_child(m)
-		nodes.append(m)
-	quakes.append({"id": id, "cells": cells, "t0": now_ms(), "ms": ms, "sink_at": 0.0, "nodes": nodes})
+	var node := MultiMeshInstance3D.new() # 칸 여럿 = 그리기 한 벌 (칸마다 노드면 8명 판에서 탱크 둘이 R 을 쓸 때 100번 넘게 늘었음 — Z1)
+	node.multimesh = MultiMesh.new()
+	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.mesh = bm
+	node.multimesh.instance_count = cells.size()
+	node.material_override = _quake_mat
+	add_child(node)
+	quakes.append({"id": id, "cells": cells, "t0": now_ms(), "ms": ms, "sink_at": 0.0, "node": node})
 	block_pulse(cells, 0xffe8c0, C.QUAKE_RISE_MS + 120, 0.0, 0.5)
 
 
@@ -298,8 +297,7 @@ func quake_fall(cells: Array, id) -> void:
 
 func clear_quakes() -> void:
 	for q in quakes:
-		for n in q.nodes:
-			n.queue_free()
+		q.node.queue_free()
 	quakes.clear()
 
 
@@ -360,8 +358,7 @@ func step() -> void:
 		if q.sink_at > 0.0:
 			var u: float = (now - q.sink_at) / C.QUAKE_SINK_MS
 			if u >= 1:
-				for n in q.nodes:
-					n.queue_free()
+				q.node.queue_free()
 				quakes.remove_at(i)
 				continue
 			h = 1 - u * u
@@ -369,9 +366,9 @@ func step() -> void:
 			var u := minf(1.0, (now - q.t0) / C.QUAKE_RISE_MS)
 			h = 1 + 0.3 * sin(PI * u) - (1 - u) * (1 - u) if u < 1 else 1.0
 		var shake: float = C.QUAKE_SINK_SHAKE if q.sink_at > 0.0 else 0.0
-		for n in q.nodes:
-			var c: Array = n.get_meta("cell")
-			n.position = Co.gxyz(c[0] + 0.5 + (randf() - 0.5) * shake, c[1] + 0.5 + (randf() - 0.5) * shake, c[2] - 0.5 + h)
+		for j in q.cells.size():
+			var c: Array = q.cells[j]
+			q.node.multimesh.set_instance_transform(j, Transform3D(Basis(), Co.gxyz(c[0] + 0.5 + (randf() - 0.5) * shake, c[1] + 0.5 + (randf() - 0.5) * shake, c[2] - 0.5 + h)))
 	for i in range(flats.size() - 1, -1, -1):
 		var f: Dictionary = flats[i]
 		var age: float = now - f.t0
