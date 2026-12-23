@@ -68,14 +68,14 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |
 | `cd godot/server && dotnet test` | 505개 통과 |
-| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `764 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `784 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
 | `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 그대로) |
 | `… Tetrafall.Trace -- comichash` | `335b95b032461fa06b330729bab5f9689a58b2effea114d60faff91d97fddc3f` (5매치, 틱 합 44646 = `comic-hash.json`) |
 | `… Tetrafall.Trace -- cards --check` | 카드 표 `core/cards.gd` 가 서버와 같음 |
 | 화면 없이 `--auto host --bots 3` · `--bots 7` | 5승 매치 10판 · 3승 매치 7판 (약 8분) 을 표지 → 대기실까지, 스크립트 오류 0 |
 | `GODOT=… PORT=<켠 서버> LOG=<폴더> bash godot/client/tools/e2e_match.sh` | 두 클라 + 봇 4: 고르기 때 끊김 → 같은 자리, 방장이 나갔다 다시, 방장 넘김, 표지에서 '한 매치 더' |
 
-**자동 조종의 매치 인자** (`core/autopilot.gd` 머리 주석): `--shot-at card|show|between|cover` (고르기 · 승자 도장 · 공개 · 표지가 되고 `--shot-after` 초 뒤 찍음) · `--card-as lose|win` (내가 진·이긴 판만) · `--pick 0~2` `--pick-after 초` · 연습 방 `--cards fist,duck:2` · `--bots N` = 봇을 딱 N 명으로 · `--at-stage "pick:1=drop,pick:2=return,cover=start"` (그 단계에 연결 끊기 `drop` · 나가기 `leave` · 나갔다 다시 `return` · 시작 `start`).
+**자동 조종의 매치 인자** (`core/autopilot.gd` 머리 주석): `--shot-at card|show|between|cover` (고르기 · 승자 도장 · 공개 · 표지가 되고 `--shot-after` 초 뒤 찍음) · `--card-as lose|win` (내가 진·이긴 판만) · `--pick 0~2` `--pick-after 초` · 연습 방 `--cards fist,duck:2` · `--bots N` = 봇을 딱 N 명으로 · `--at-stage "pick:1=drop,pick:2=return,cover=start"` (그 단계에 연결 끊기 `drop` · 나가기 `leave` · 나갔다 다시 `return` · 시작 `start` · 표지에서 대기실로 `lobby`). 재기: `--mat-first` (판에서 처음 그려진 재질 — 목록은 `world/warm_comic.gd`) · `--lobby-frames` (대기실 프레임 간격) · `--enter-shots <폴더>` (대기실 → 판을 프레임마다 저장).
 
 **8명 판 그리기** (`--perf-log`, 640×360, 화면 없는 환경의 소프트웨어 렌더, 옥상 18칸): 판 중 가장 많을 때 262 → 145~153번, 평균 237 → 130번. 삼각형은 가장 많을 때 12.1만~13.7만 (목표 12만에 조금 넘음).
 - 줄인 것: 말칸 하나를 삼각형 한 벌로 (`ui/paper_box.gd` Batch — 고도의 부드러운 polyline 은 하나가 그리기 세 번) · 탱크 R 솟는 땅을 MultiMesh 하나로 · 도시 창·난간 벽돌 무늬에서 안 보이는 먹선 빼기 (`roof_city.gd` Parts.flats).

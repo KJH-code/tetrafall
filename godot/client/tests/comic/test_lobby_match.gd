@@ -1,0 +1,223 @@
+# R2: 대기실·설정 창이 매치와 만나는 곳 — 매치 중 입장한 사람의 이름, 우승 표지 뒤 먼저 온 대기실, 판 중 내보내기
+extends RefCounted
+
+const Lobby := preload("res://ui/lobby.gd")
+const Hosts := preload("res://ui/host_players.gd")
+const Settings := preload("res://ui/settings.gd")
+const Prefs := preload("res://ui/ui_prefs.gd")
+const P := preload("res://ui/paper_config.gd")
+
+var errors: Array = []
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		errors.append(what)
+
+
+func _st(phase := "lobby", stage := "none", left = null) -> Dictionary:
+	return {"phase": phase, "hostId": 1, "canStart": true, "teamMode": true, "botLevel": "normal", "comic": true, "round": {"n": 3}, "match": {"n": 3, "stage": stage, "left": left, "goal": 5, "offers": []}, "players": [
+		{"id": 1, "slot": 0, "color": 0, "char": "ninja", "name": "P1", "nick": "재혁", "team": "red"}, {"id": 2, "slot": 1, "color": 1, "char": "tank", "name": "P2", "nick": "", "team": "blue"},
+		{"id": 3, "slot": 2, "color": 2, "char": "tank", "name": "봇 두부", "nick": "", "isBot": true, "team": "red"}]}
+
+
+func _put(st: Dictionary, me := 1) -> void:
+	Store.my_id = me
+	Store.state = st
+	Store._players_by_id = {}
+	for p in st.players:
+		Store._players_by_id[p.id] = p
+	Store.room = {"code": "ABCD"}
+
+
+func _clean() -> void:
+	Store.my_id = null
+	Store.state = {}
+	Store._players_by_id = {}
+	Store.room = {}
+
+
+# 매치 중에 들어오면 서버에 이름이 아직 없음 (nick "") → 이름 칸이 기억해 둔 이름을 지우면 다음 방에서도 이름이 사라짐
+func test_name_box_keeps_my_name_while_server_has_none() -> void:
+	var was = Prefs.get_value("name", "")
+	Prefs.set_value("name", "범준")
+	var st := _st("playing", "play")
+	_put(st, 2)
+	var l = Lobby.new()
+	l._ready()
+	l.refresh(st)
+	check(l.name_edit.text == "범준", "이름 칸 '%s'" % l.name_edit.text)
+	l._submit_name()
+	check(Prefs.get_value("name", "") == "범준", "기억한 이름 '%s'" % Prefs.get_value("name", ""))
+	st.players[1].nick = "딴이름"
+	l.refresh(st)
+	check(l.name_edit.text == "딴이름", "서버가 아는 이름이 있으면 그것")
+	l.free()
+	Prefs.set_value("name", was)
+	_clean()
+
+
+# 표지에서 먼저 대기실로 온 동안: 서버가 안 받는 것은 잠그고 남은 초, '한 번 더!' 는 그대로
+func test_lobby_is_locked_while_cover_runs() -> void:
+	var l = Lobby.new()
+	l._ready()
+	var h = Hosts.new()
+	h._ready()
+	var st := _st("over", "cover", 6300.0)
+	_put(st)
+	l.refresh(st)
+	h.build(st, 1.0)
+	check(l.status.text == "곧 바꿀 수 있음 7", "상황 글 '%s'" % l.status.text)
+	check(l.card_btns.ninja.disabled and l.card_btns.tank.disabled and l.bot_minus.disabled and l.bot_plus.disabled and l.team_btn.disabled and l.public_btn.disabled, "캐릭터·봇·팀전·공개 잠금")
+	check(l.level_btns.values().all(func(b): return b.disabled) and l.swatch_btns.all(func(b): return b.disabled), "난이도·색 잠금")
+	check(l.start_btn.visible and not l.start_btn.disabled and l.start_btn.text == "한 번 더!", "'한 번 더!' 는 됨")
+	var offs: Array = h.grid.get_children().filter(func(c): return c is Button).map(func(b): return [b.text, b.disabled])
+	check(h.shuffle.disabled and offs == [["빨강", true], ["관전으로", true], ["파랑", true], ["관전으로", true], ["내보내기", false], ["빨강", true], ["내보내기", true]], "표: %s" % str(offs))
+	st = _st()
+	_put(st)
+	l.refresh(st)
+	h.build(st, 1.0)
+	check(l.status.text == "3명 모임" and not l.card_btns.ninja.disabled and not l.card_btns.tank.disabled and not l.bot_minus.disabled and not l.team_btn.disabled and not l.swatch_btns[5].disabled, "대기실로 돌아오면 풀림")
+	check(l.card_btns.has("builder") and l.card_btns.builder.disabled and not h.shuffle.disabled, "'준비 중' 은 그대로 잠김")
+	l.free()
+	h.free()
+	_clean()
+
+
+# 작은 창에서도 상황 글이 제 칸 안 (두 줄로 접혀도 칸이 화면 밖으로 안 늘어남)
+func test_status_note_stays_in_its_cell() -> void:
+	for vp in [Vector2(960, 540), Vector2(1280, 720)]:
+		var l = Lobby.new()
+		l._ready()
+		l.layout(vp)
+		var st := _st("over", "cover", 9000.0)
+		_put(st)
+		l.refresh(st)
+		var cell: Vector2 = P.LOBBY_NOTE.size * l.k
+		var pad: StyleBox = l.note_box.get_theme_stylebox("panel")
+		var inner := cell - pad.get_minimum_size()
+		var need: Vector2 = l.status.get_theme_font("font").get_multiline_string_size(l.status.text, HORIZONTAL_ALIGNMENT_LEFT, inner.x, l.status.get_theme_font_size("font_size"))
+		check(need.y <= inner.y, "%s: 글 %s 이 칸 %s 를 넘음" % [vp, need, inner])
+		check(l.status.clip_text and l.status.size_flags_vertical & Control.SIZE_FILL != 0, "글이 칸을 못 늘리고, 칸 높이를 다 씀 (아니면 줄이 안 보임)")
+		l.free()
+	_clean()
+
+
+func test_host_can_kick_people_during_the_match() -> void:
+	check(Settings.kick_targets(_st("playing"), 1, false).map(func(p): return p.id) == [2], "사람만 (나·봇 빼고)")
+	check(Settings.kick_targets(_st("over", "pick"), 1, false).size() == 1, "카드 고르는 동안에도")
+	check(Settings.kick_targets(_st("lobby"), 1, false).is_empty(), "대기실은 왼쪽 위 표가 함")
+	check(Settings.kick_targets(_st("playing"), 2, false).is_empty() and Settings.kick_targets(_st("playing"), 1, true).is_empty(), "방장이 아니거나 연습이면 없음")
+	var s = Settings.new()
+	s._ready()
+	var sent := []
+	s.send_room = func(m): sent.append(m)
+	_put(_st("playing"))
+	s._kick_list()
+	check(s.kick_row.visible and s.kick_btns.keys() == [2], "한 사람 줄")
+	s.kick_btns[2].pressed.emit()
+	s._kick_list()
+	check(sent.is_empty() and s.kick_btns[2].text == "정말?", "한 번은 되물음")
+	s.kick_btns[2].pressed.emit()
+	s._kick_list()
+	check(sent == [{"type": "kick", "target": 2}] and s.kick_btns[2].text == "내보내기", "두 번째에 보냄 %s" % str(sent))
+	_put(_st("lobby"))
+	s._kick_list()
+	check(not s.kick_row.visible, "대기실이면 숨김")
+	s.free()
+	_clean()
+
+
+const Keys := preload("res://core/keys.gd")
+
+
+# 만화 판에서 안 쓰는 키 12개: 설정 창에서 줄째로 숨고 겹침 경고에도 안 나옴. 예전 판 방이면 다 보임. 저장값은 그대로
+func test_unused_keys_hidden_in_comic_rooms() -> void:
+	check(Keys.CLASSIC_ONLY.size() == 12 and Keys.CLASSIC_ONLY.all(func(id): return Keys.default_binds().has(id)), "숨길 키 12개")
+	var was: Dictionary = PlayerInput.binds
+	PlayerInput.binds = Keys.default_binds()
+	var s = Settings.new()
+	s._ready()
+	_put(_st())
+	PlayerInput.binds["pieceUp"] = "KeyF" # 스킬과 겹치지만 안 쓰는 키
+	s._show_binds()
+	var shown: Array = Keys.ACTIONS.map(func(a): return a.id).filter(func(id): return s.key_btns[id].visible)
+	check(shown.size() == Keys.ACTIONS.size() - 12 and not shown.has("item") and shown.has("skill") and shown.has("perf"), "보이는 키 %s" % str(shown))
+	check(not s.key_heads["블록"][0].visible and s.key_heads["공격"][0].visible, "빈 묶음은 소제목도 숨김")
+	check(s.dup_label.text == "" and PlayerInput.binds.pieceUp == "KeyF", "안 쓰는 키와는 안 겹침: '%s'" % s.dup_label.text)
+	check(not s.key_labels.practice.text.contains("킬"), "연습 창 글 '%s'" % s.key_labels.practice.text)
+	PlayerInput.binds["emote"] = "KeyF"
+	s._show_binds()
+	check(s.dup_label.text.contains("스킬") and not s.dup_label.text.contains("블록"), "쓰는 키끼리는 알림 '%s'" % s.dup_label.text)
+	var st := _st()
+	st.erase("comic")
+	_put(st)
+	s._show_binds()
+	check(Keys.ACTIONS.all(func(a): return s.key_btns[a.id].visible) and s.key_heads["블록"][0].visible and s.dup_label.text.contains("블록 앞으로"), "예전 판이면 다 보임")
+	s.free()
+	PlayerInput.binds = was
+	_clean()
+
+
+# 숨긴 F6 (모션 새↔옛) 은 만화 판에서 눌러도 아무 일 없음, 예전 판 방이면 바뀜
+func test_motion_key_does_nothing_in_comic_rooms() -> void:
+	var ui = preload("res://ui/ui.gd").new()
+	var was = View.settings.get("motionFlags")
+	Store.state = _st("playing")
+	ui._on_action("motionToggle", true)
+	check(View.settings.get("motionFlags") == was, "만화 판: %s" % str(View.settings.get("motionFlags")))
+	Store.state.erase("comic")
+	ui._on_action("motionToggle", true)
+	check(View.settings.get("motionFlags") != was, "예전 판: %s" % str(View.settings.get("motionFlags")))
+	View.set_setting("motionFlags", was)
+	ui.free()
+	_clean()
+
+
+# 방장 혼자 + 손님 일곱이어도 설정 창이 작은 화면 안
+func test_kick_list_fits_small_screen() -> void:
+	var s = Settings.new()
+	s._ready()
+	var st := _st("playing")
+	st.players = range(1, 9).map(func(i): return {"id": i, "slot": i - 1, "name": "P%d" % i, "nick": "가나다라마바사아"})
+	_put(st)
+	s._kick_list()
+	check(s.kick_btns.size() == 7 and s.box.get_combined_minimum_size().y <= 540.0 and s.box.get_combined_minimum_size().x <= 960.0, "%d명 · %s" % [s.kick_btns.size(), s.box.get_combined_minimum_size()])
+	s.free()
+	_clean()
+
+
+# 튜토리얼 끝 '봇 3명과 한 판': 새 방은 서버가 봇을 벌써 채움 → 모자란 만큼만 더하고 시작
+func test_quick_match_does_not_add_extra_bots() -> void:
+	var u = preload("res://ui/tutorial_ui.gd").new()
+	u._ready()
+	var sent := []
+	u.send_room = func(m): sent.append(m.type)
+	var st := _st()
+	st.players += [{"id": 4, "isBot": true}, {"id": 5, "isBot": true}]
+	_put(st)
+	u.quick_pending = true
+	u._on_joined(Store.room, false)
+	check(sent.is_empty(), "첫 스냅샷 전에는 안 보냄 %s" % str(sent))
+	u.update(st)
+	check(sent == ["start"], "봇 3명이 있으면 시작만 %s" % str(sent))
+	u.update(st)
+	check(sent.size() == 1, "한 번만")
+	sent.clear()
+	st = _st()
+	_put(st)
+	u.quick_pending = true
+	u._on_joined(Store.room, false)
+	u.update(st)
+	check(sent == ["addBot", "addBot", "start"], "모자란 만큼 %s" % str(sent))
+	u.free()
+	_clean()
+
+
+# 유령 투하 원: 클라가 나누는 쿨이 서버 값과 같음 (만화 판 3.5초)
+func test_ghost_ring_uses_comic_cooldown() -> void:
+	var Hud := preload("res://ui/hud.gd")
+	var cs := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../server/src/Tetrafall.Core/ConfigComic.cs"))
+	var re := RegEx.create_from_string("COMIC_GHOST_CD_MS = (\\d+)")
+	check(Hud.ghost_cd_ms({"comic": true}) == float(re.search(cs).get_string(1)), "만화 판 %s" % Hud.ghost_cd_ms({"comic": true}))
+	check(Hud.ghost_cd_ms({}) == float(preload("res://core/config.gd").GHOST_DROP_CD_MS), "예전 판")

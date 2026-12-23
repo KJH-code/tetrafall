@@ -93,7 +93,7 @@ func _ready() -> void:
 	Net.status_changed.connect(func(t):
 		status.text = t
 		status_box.reset_size()) # 글이 짧아지면 받침도 줄임
-	PlayerInput.ui_action.connect(func(id, pressed): if id == "motionToggle" and pressed: motion_toggle())
+	PlayerInput.ui_action.connect(_on_action)
 	_show(_screen_now())
 
 
@@ -135,6 +135,12 @@ func _bottom_rects() -> Array:
 		if c is Control and c.visible and c.size.y > 0.0:
 			out.append((c as Control).get_global_rect())
 	return out
+
+
+# 만화 판에서는 옛 모션이 없어 무시 (설정 창에서도 숨긴 키 — core/keys.gd CLASSIC_ONLY)
+func _on_action(id: String, pressed: bool) -> void:
+	if id == "motionToggle" and pressed and preload("res://ui/settings.gd").classic_room(Store.state):
+		motion_toggle()
 
 
 # W49 판 중 단축키 (기본 F6): 새 모션 ↔ 옛 모션을 바로 바꿔 같은 순간을 눈으로 비교. 새 모션이면 옛 모션으로, 그 밖이면 새 모션으로. 알림 한 줄
@@ -198,8 +204,11 @@ func _show(screen: String) -> void:
 	results.visible = screen == "results"
 	if band_holder != null and screen in ["between", "cover"]: # 쪽이 덮음 — 점수 칸은 치움
 		band_holder.visible = false
-	if screen != "cover" and cover_page != null and not cover_page.closed:
-		cover_page.leave()
+	if screen != "cover" and cover_page != null:
+		if cover_page.closed: # '대기실로' 를 눌러 먼저 감: 표지만 치우고, 서버의 표지가 끝날 때까지 누른 것은 기억
+			cover_page.visible = false
+		else:
+			cover_page.leave()
 	if screen == "menu":
 		hud.score_panel.visible = false
 

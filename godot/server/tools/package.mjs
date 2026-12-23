@@ -228,7 +228,7 @@ export function readme(t, { cloudflared = true } = {}) {
   const pc = path.basename(t.client[0]);
   const report = win ? '보고서-복사.bat' : 'report.sh';
   return [
-    `버그·렉·모션 어색함 보고:  결과 화면의 [성능 보고 복사] 버튼 (또는 F4) → 채팅에 붙여넣기. 게임을 껐으면 ${report} (더블클릭·실행)`,
+    `버그·렉·모션 어색함 보고:  F4 (판 중·카드 고르기·표지 어디서나) 또는 대기실 [조작법] 종이 안 [성능 보고 복사] → 채팅에 붙여넣기. 게임을 껐으면 ${report} (더블클릭·실행)`,
     `                    ${report} 는 게임을 껐어도 마지막 판 보고서 (last_report.txt) + 끊김 기록 (hitches.txt 앞 30줄) + 모션 기록 (motion_qa.txt) 을 합쳐 복사해 줌. 보고서에는 사용자 이름·경로 (C:\\Users\\이름) 가 안 들어감`,
     `                    저장 폴더: ${win ? '%APPDATA%\\Godot\\app_userdata\\Tetrafall\\' : '~/.local/share/godot/app_userdata/Tetrafall/'}`,
     '',
@@ -262,12 +262,12 @@ export function readme(t, { cloudflared = true } = {}) {
           '',
           `게임이 느리면:      노트북 (내장+외장 그래픽) 은 start-lan·start-online 이 처음 켜질 때 ${pc} 를 Windows 고성능 GPU 로 등록함 (관리자 권한 없이, 이미 정했으면 그대로).`,
           `                    ${pc} 만 따로 쓰면 Windows 설정 > 시스템 > 디스플레이 > 그래픽 에서 ${pc} 를 '고성능'. 게임 설정 '화질' 자동·높음·보통·낮음, F3 = 성능 표시 (Ctrl+C 복사)`,
-          `                    내장 그래픽으로 도는 것 같으면 타이틀 왼쪽 아래·설정 창에 노란 경고와 해결법이 뜸. 판 중 GPU 가 병목이면 3D 해상도가 알아서 0.6~1.0 사이로 조절됨 (설정 '3D 해상도 자동', 끄기 가능).`,
+          `                    내장 그래픽으로 도는 것 같으면 메뉴 왼쪽 아래·설정 창에 노란 경고와 해결법이 뜸. 판 중 GPU 가 병목이면 3D 해상도가 알아서 0.6~1.0 사이로 조절됨 (설정 '3D 해상도 자동', 끄기 가능).`,
           '                    랙 순간 기록: 판 보고서에 원인 상위가 들어감 (F3 를 켜 두면 더 자세한 %APPDATA%\\Godot\\app_userdata\\Tetrafall\\hitches.txt 도 쌓임 — 보고서-복사.bat 이 앞 30줄을 같이 복사)',
           '',
           '렌더러 시험 (성능 비교용):  start-lan-compat.bat (지금 기본) · start-lan-forward.bat (Forward+) · start-lan-mobile.bat (Mobile)',
           `                    서버와 ${pc} 를 그 렌더러로 같이 켬 (색이 조금 다를 수 있음 — 시험용). 세 개를 각각: 같은 맵의 8명 판 (방 설정에서 봇 7) 을 한 판 하고,`,
-          '                    판 중에 F3 → Ctrl+C 로 복사한 한 줄 (첫 줄에 렌더러·GPU 이름이 들어 있음) 을 하나씩 보내 주세요. 타이틀 왼쪽 아래 글자에도 지금 렌더러가 나옴',
+          '                    판 중에 F3 → Ctrl+C 로 복사한 한 줄 (첫 줄에 렌더러·GPU 이름이 들어 있음) 을 하나씩 보내 주세요. 메뉴에서 F3 를 켜면 왼쪽 아래 글자에도 지금 렌더러가 나옴',
         ]
       : []),
     '',

@@ -122,6 +122,8 @@ const SET_W := 620.0
 const SCROLL_INSET := Vector2i(12, 4) # 스크롤 칸 안 오른쪽·위아래 여백
 const SCROLL_W := 8.0 # 스크롤 막대 폭
 const SET_LABEL_W := 124.0
+const SET_KICK_NAME_W := 100.0 # 설정 창 '내보내기' 줄: 이름 폭 · 버튼 폭
+const SET_KICK_BTN_W := 92.0
 
 # 하늘 (paper_sky.gdshader — roof_stage.gd 가 없을 때)
 const SKY_BASE := Color("ffd84a")
@@ -135,6 +137,7 @@ const SKY_LINE := Color("cdbfc9")
 # 화면 전환 (만화 칸 가르기): 칸 수·사선 기울기 (화면 높이 배)·칸 사이 흰 틈
 const WIPE := {"short": [3, [YELLOW, PAPER, ORANGE]], "big": [4, [RED, YELLOW, SKY, PAPER]]}
 const WIPE_SLANT := 0.22
+const WIPE_WAIT_MS := 2500.0 # 다 덮은 채 판이 지어지길 기다리는 상한
 const WIPE_GUTTER := 14.0
 const WIPE_INK := 8.0
 

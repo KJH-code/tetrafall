@@ -36,6 +36,7 @@ const Gfx := preload("res://world/gfx.gd") # 화질 (W6): 설정 화질·창 크
 const ShadowCalc := preload("res://world/shadow_calc.gd") # W32: 그림자 거리
 const PSched := preload("res://world/prewarm_sched.gd") # W41: 메뉴·대기실 미리 하기를 프레임 예산 안에서 한 조각씩
 const WarmScan := preload("res://world/warm_scan.gd")
+const WarmComic := preload("res://world/warm_comic.gd") # R2: 만화 판 재질 미리 그리기
 const Gate := preload("res://core/entry_gate.gd") # W42: 입장·카운트다운 큰 일을 한 프레임에 하나씩
 const TexPre := preload("res://chars/tex_prefetch.gd")
 const UiPrefs := preload("res://ui/ui_prefs.gd")
@@ -533,7 +534,9 @@ func _sched_tick(live: bool, st: Dictionary) -> void:
 	var ph := str(st.get("phase", "")) if live else ""
 	if live and ph == "lobby" and not Opts.args().has("--no-tex-prefetch"):
 		_lobby_prefetch(st)
-	if live and ph == "lobby" and not PSched.main.has("warm.skin") and not _skin_started and not Opts.args().has("--no-skin-warm") and not _no_sched():
+	if live and ph == "lobby" and not comic_room(st):
+		_sched_classic()
+	if live and ph == "lobby" and not comic_room(st) and not PSched.main.has("warm.skin") and not _skin_started and not Opts.args().has("--no-skin-warm") and not _no_sched():
 		_skin_started = true # W42 항목 5: 몸 종류마다 스킨 갈래 (반투명 유령화·무적, 잔상) 셰이더를 숨은 채 한 번 그림
 		PSched.main.add("warm.skin", 3, _warm_skin_step, 3.0, "lobby", 500.0)
 	var in_game := ph == "countdown" or ph == "playing" or ph == "over"
@@ -544,15 +547,66 @@ func _sched_tick(live: bool, st: Dictionary) -> void:
 		TexPre.drain() # 판이 자리 잡으면 안 받은 텍스처 요청을 놓음 (영상 메모리)
 
 
+# R2: 만화 판 방인가. 방 밖 (메뉴) 이면 그렇게 봄 — 예전 판은 확인용 서버 (TF_CLASSIC=1) 에서만
+static func comic_room(st: Dictionary) -> bool:
+	return st.is_empty() or st.get("comic", false) == true
+
+
+# R2: 미리 그리는 것을 붙이는 자리. 판이 숨어 있어도 (메뉴·대기실) 보이게 숨김을 안 물려받는 맨 Node 아래에 둠. 지금 카메라 (옥상 무대) 가 없으면 null
+var _warm_spot: Node3D = null
+
+
+func warm_cam() -> Camera3D:
+	return get_viewport().get_camera_3d() if is_inside_tree() and not headless else null
+
+
+func warm_spot() -> Node3D:
+	if _warm_spot == null:
+		var gap := Node.new()
+		gap.name = "Warm"
+		add_child(gap)
+		_warm_spot = Node3D.new()
+		gap.add_child(_warm_spot)
+	return _warm_spot
+
+
+var _comic_queue: Array = []
+var _comic_on: Node = null # 지금 그려 둔 것
+var _comic_got := false
+var _comic_frame := -1
+
+
+# R2: 만화 판이 쓰는 재질 (world/warm_comic.gd) 을 한 프레임에 하나씩. 앞 것은 한 프레임 그려진 뒤 치움
+func _warm_comic_step() -> Variant:
+	var f := Engine.get_process_frames()
+	var cam := warm_cam()
+	if f == _comic_frame or cam == null or G3 == null:
+		return PSched.WAIT
+	_comic_frame = f
+	if _comic_on != null:
+		_comic_on.queue_free()
+		_comic_on = null
+	if not _comic_got:
+		_comic_got = true
+		_comic_queue = WarmComic.entries(self, G3) + _comic_queue
+		return false
+	if _comic_queue.is_empty():
+		return true
+	var e: Dictionary = _comic_queue.pop_front()
+	_comic_on = WarmComic.spawn(warm_spot(), e, cam, G3)
+	Hitch.tag("미리 그리기", "%s (남은 %d)" % [e.key, _comic_queue.size()])
+	return false
+
+
 # W41: 재질 미리 그리기 (world/warm_scan.gd) 한 조각 = 재질 몇 개를 카메라 앞에 작게 그림 → 두 프레임 뒤 치움. 한 번 한 재질은 다시 안 함 (맵을 바꿔 새 재질이 생기면 다음 scan 이 찾음)
-func _warm_scan_step() -> bool:
+func _warm_scan_step() -> Variant:
 	if _scan_root != null:
 		_scan_wait -= 1
 		if _scan_wait <= 0:
 			_scan_root.queue_free()
 			_scan_root = null
 		return false
-	if not is_visible_in_tree():
+	if warm_cam() == null:
 		return PSched.WAIT
 	if _scan_queue.is_empty():
 		_scan_queue = WarmScan.collect(self, _scan_done)
@@ -569,7 +623,7 @@ func _warm_scan_step() -> bool:
 			return true
 	var take: Array = _scan_queue.slice(0, WARM_SCAN_PER_PIECE)
 	_scan_queue = _scan_queue.slice(WARM_SCAN_PER_PIECE)
-	_scan_root = WarmScan.spawn(self, take, get_viewport().get_camera_3d())
+	_scan_root = WarmScan.spawn(warm_spot(), take, warm_cam())
 	_scan_wait = 1 # 붙인 프레임에 그려지고 다음 부름에 치움 (W42: 2 → 1, 재질이 140개 넘게 늘어서)
 	Hitch.tag("미리 그리기", "재질 %d개 (남은 %d)" % [take.size(), _scan_queue.size()])
 	return false
@@ -643,35 +697,18 @@ func _lobby_prefetch(st: Dictionary) -> void:
 		if _pf_done.has(id) or not C.FIGURE_CHARS.has(id):
 			continue
 		_pf_done[id] = true
-		if not PSched.main.has("warm.scan.lobby"):
+		if not comic_room(st) and not PSched.main.has("warm.scan.lobby"):
 			PSched.main.add("warm.scan.lobby", 4, _warm_scan_step, 3.0, "lobby", 300.0) # 맵·인원에 따라 새로 생긴 재질
 		var job = External.WarmJob.new(str(id), true, true, false)
 		PSched.main.add("lobby.prefetch." + str(id), 0 + rank, func(): return job.step(self, Callable()), 4.0, "lobby")
 		rank += 1
 
 
-# 메뉴 작업 목록 (우선순위 작을수록 먼저): 셰이더 데우기 → 내 캐릭터 → 판 빛 LUT → 나머지 캐릭터 몸. 시작 1.5초 뒤부터 (타이틀 첫 장면이 자리 잡은 뒤)
+# 메뉴 작업 목록 (우선순위 작을수록 먼저): 만화 판 재질 → 내 캐릭터 → 나머지 캐릭터 몸 (외부 몸을 쓸 때만 일이 있음). 시작 1.5초 뒤부터 (첫 장면이 자리 잡은 뒤)
 func _sched_setup() -> void:
 	var S = PSched.main
 	var after := float(C.LOBBY_DARK.prewarmMs)
-	if g3_has("prewarm"):
-		var pi := [0]
-		S.add("g3.prewarm", 1, func():
-			if not is_visible_in_tree():
-				return PSched.WAIT # 타이틀·메뉴 동안 world 는 숨김 (title.gd) — 숨은 채로 그리면 셰이더가 안 만들어짐: 대기실에서 (조각으로 나눠)
-			G3.prewarm(self, View.menu_theme, 3, pi[0])
-			pi[0] += 1
-			if pi[0] >= G3.prewarm_parts():
-				_prewarmed = str(View.menu_theme)
-				return true
-			return false, 3.0, "menu", after)
-	S.add("warm.scan", 3, _warm_scan_step, 3.0, "menu", after + 300.0)
-	if G3 != null and ResourceLoader.exists(LobbyDark.STAGE): # W42: 대기실 무대 스크립트 컴파일 (~22ms) 을 메뉴에서 미리 — 타이틀을 거치면 이미 있음. 정적 함수라 world 를 안 붙잡음 (종료 때 스케줄러 람다가 죽은 노드를 쥐는 abort 방지)
-		S.add("stage.script", 5, LobbyDark.preload_stage, 22.0, "menu", after + 400.0)
-	if light_fx != null and light_fx.has_method("warm_lut_step"):
-		S.add("light.lut", 6, func(): return light_fx.warm_lut_step(), 0.7, "menu", after)
-		S.add("hazard.vignette", 7, func(): return PSched.WAIT if not is_visible_in_tree() else hazard_view.warm_canvas_step(), 0.2, "menu", after)
-		S.add("light.vignette", 7, func(): return PSched.WAIT if not is_visible_in_tree() else light_fx.warm_canvas_step(), 0.2, "menu", after)
+	S.add("warm.comic", 1, _warm_comic_step, 3.0, "menu", after)
 	if Opts.args().has("--no-ext-warm") or bodies == null or bodies.get("chars_script") == null:
 		return
 	var mine := str(UiPrefs.get_value("char", ""))
@@ -685,6 +722,35 @@ func _sched_setup() -> void:
 		_jobs[id] = job
 		S.add("ext.warm." + str(id), 2 + rank, func(): return job.step(self, func(i, col): return bodies.chars_script.make_body(i, col)), 4.0, "menu", after + 200.0 * rank)
 		rank += 1
+
+
+# 예전 판 (TF_CLASSIC=1) 대기실에서만: 맵 테마·용암·판 빛 재질 (만화 판은 안 씀)
+var _classic_on := false
+
+
+func _sched_classic() -> void:
+	if _classic_on:
+		return
+	_classic_on = true
+	var S = PSched.main
+	if g3_has("prewarm"):
+		var pi := [0]
+		S.add("g3.prewarm", 1, func():
+			if warm_cam() == null:
+				return PSched.WAIT
+			G3.prewarm(self, View.menu_theme, 3, pi[0]).reparent(warm_spot()) # 판은 숨어 있음 — 숨은 채로 그리면 셰이더가 안 만들어짐
+			pi[0] += 1
+			if pi[0] >= G3.prewarm_parts():
+				_prewarmed = str(View.menu_theme)
+				return true
+			return false, 3.0, "menu")
+	S.add("warm.scan", 3, _warm_scan_step, 3.0, "menu", 300.0)
+	if G3 != null and WC.LOBBY_DARK_ON and ResourceLoader.exists(LobbyDark.STAGE): # W42: 대기실 무대 스크립트 컴파일 (~22ms) 을 미리
+		S.add("stage.script", 5, LobbyDark.preload_stage, 22.0, "menu", 400.0)
+	if light_fx != null and light_fx.has_method("warm_lut_step"):
+		S.add("light.lut", 6, func(): return light_fx.warm_lut_step(), 0.7, "menu")
+	_comic_queue.append(WarmComic.entry(hazard_view.vig.material, "canvas")) # 용암 가장자리 경고. 만화 판 목록이 끝났으면 다시 넣고, 아직이면 그 뒤에 이어서
+	S.add("warm.comic", 1, _warm_comic_step, 3.0, "menu")
 
 
 # 격자 칸이 단단한가 (게임 좌표, render.js solidAt): 필드 밖 = 빈칸, 바닥 아래 = 단단함
@@ -718,6 +784,7 @@ func _asleep(hide: bool, dt: float) -> bool:
 		_tail = 0
 		entry_frames = 0
 		Gate.entered = true
+		View.world_ready = false
 		if hide:
 			hazard_view.clear()
 			if vm != null:
@@ -729,7 +796,7 @@ func _process(dt: float) -> void:
 	var st := Store.state
 	# 방 밖 (메뉴): 판 노드를 숨김 (크기 안 정한 바닥·절벽 상자가 원점 카메라 앞을 가르던 것). 하늘·빛 (G3Env)·효과는 그대로
 	var live: bool = not st.is_empty() and st.has("field")
-	if _asleep(is_inside_tree() and not is_visible_in_tree(), dt):
+	if _asleep(is_inside_tree() and not is_visible_in_tree() and not View.opening, dt): # opening = 숨은 채 지어지는 중 (title.gd 가 무대를 붙들고 있음)
 		if not _no_sched():
 			_sched_tick(live, st) # 몸 자료·스크립트 미리 읽기는 숨어서도
 		return
@@ -957,6 +1024,7 @@ func _process(dt: float) -> void:
 	sky_aids.update(sky_on, my_piece, people, now)
 	Prof.lap("world 하늘 도우미")
 	rig.place(dt, bodies.shown, solid_at)
+	View.world_ready = bodies.nodes.size() >= st.players.size() # 다 지었고 (몸은 프레임마다 하나씩) 카메라도 놓임
 	Prof.lap("world 카메라")
 	bodies.thin_labels(rig.cam, sky_on)
 	Labels.paper(bodies.nodes)

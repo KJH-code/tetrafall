@@ -119,6 +119,9 @@ func test_win_panel_waits_for_slowmo() -> void:
 	p.refresh(_st("show"))
 	check(p.win.visible and p.win_t == 0.0, "끝나면 뜸")
 	check(M.WIN.stamp_at + M.WIN.stamp_ms <= 700.0, "도장은 0.7초 안에")
+	OS.delay_msec(60)
+	p._process(0.01) # 느린 PC: 엔진이 프레임 dt 를 50ms 로 자름 (project.godot max_physics_steps_per_frame) → 실제 흐른 시간으로 셈
+	check(p.win_t >= 55.0, "느린 프레임에도 도장 시각은 실제 시간 (%.0f)" % p.win_t)
 	View.victory_stage = "pick"
 	p.refresh(_st("pick"))
 	check(not p.win.visible, "고르기 쪽이 덮으면 치움")
@@ -186,3 +189,97 @@ func test_practice_sheet_cycles() -> void:
 	for c in [pr.win, pr.my_dmg, pr.char_sel, pr.dummies_box, pr.combo]: # 화면을 안 만들어 (_ready 안 부름) 부모가 없는 칸
 		c.free()
 	pr.free()
+
+
+# 판 승자 단계 (show) 의 도장판에 실릴 것
+func _win_info(st: Dictionary) -> Dictionary:
+	View.victory_stage = "closeup"
+	View.time_scale = 1.0
+	var o := _page(st, 1)
+	var info: Dictionary = o[0].win.get_meta("info", {})
+	_done(o[0])
+	View.victory_stage = "lobby"
+	return info
+
+
+# 팀전: 서버는 winnerIds 를 비우고 winnerTeam 만 실음 → 이긴 팀 이름·색·승 도장, 진 팀은 '졌다!'. 둘 다 없을 때만 비김
+func test_team_win_is_not_a_draw() -> void:
+	var st := _st("show")
+	st.teamMode = true
+	st.round = {"winnerIds": [], "winnerId": null, "winnerTeam": "blue"}
+	st.teamWins = {"red": 0, "blue": 2}
+	var info := _win_info(st)
+	check(info.draw == false and info.name == "파랑 팀" and info.n == 2 and info.col == preload("res://ui/paper_config.gd").BLUE, "이긴 팀 도장판: %s" % info)
+	st = _st("pick")
+	st.teamMode = true
+	st.round = {"winnerIds": [], "winnerId": null, "winnerTeam": "blue"}
+	var o := _page(st)
+	check(o[0].title == "졌다! 하나 골라", "진 팀의 제목: %s" % o[0].title)
+	_done(o[0])
+	st = _st("show")
+	st.teamMode = true
+	st.round = {"winnerIds": [], "winnerId": null, "winnerTeam": null}
+	check(_win_info(st).draw == true, "아무도 못 이기면 비김")
+	st = _st("pick")
+	st.round = {"winnerIds": [], "winnerId": null}
+	o = _page(st)
+	check(o[0].title == "비겼으니 하나씩!", "비긴 판의 제목: %s" % o[0].title)
+	_done(o[0])
+
+
+# 이긴 사람이 바로 나가도 이름·색·승수가 남음
+func test_winner_who_left_keeps_name() -> void:
+	View.victory_stage = "slow"
+	var st := _st("show")
+	st.players[2].name = "범준"
+	st.players[2].wins = 3
+	var o := _page(st)
+	var p = o[0]
+	View.victory_stage = "closeup"
+	View.time_scale = 1.0
+	var st2 := _st("show")
+	st2.players.remove_at(2)
+	Store.state = st2
+	p.refresh(st2)
+	var info: Dictionary = p.win.get_meta("info", {})
+	check(info.get("name") == "범준" and info.get("n") == 3, "나간 승자: %s" % info)
+	_done(p)
+	check(_win_info(st2).name == "누군가", "본 적 없는 승자도 '?' 는 아님")
+	View.victory_stage = "lobby"
+
+
+# 고르는 중에 다른 진 사람이 나가도 내 쪽은 그대로 (카드가 다시 날아들지 않음, 누른 표시도 남음)
+func test_other_loser_leaving_keeps_my_page() -> void:
+	var o := _page(_st())
+	var p = o[0]
+	p.choose(1)
+	var was: Array = p.faces.duplicate()
+	var st := _st()
+	st.players.remove_at(1)
+	st["match"].offers.remove_at(1)
+	Store.state = st
+	p.refresh(st)
+	check(p.faces == was and p.sent == 1 and p.shown_pick == 1, "그대로 (보낸 것 %d, 도장 %d)" % [p.sent, p.shown_pick])
+	_done(p)
+	o = _page(_st(), 3) # 구경 쪽은 다시 지음
+	p = o[0]
+	check(p.cells.size() == 2, "구경 칸 둘")
+	Store.state = st
+	p.refresh(st)
+	check(p.cells.size() == 1, "나간 사람 칸은 사라짐")
+	_done(p)
+
+
+# 아래 이름 딱지: 이름이 길어 넘치면 다음 줄로
+func test_name_tags_stay_on_screen() -> void:
+	var fs := 17
+	for vp in [Vector2(1280, 720), Vector2(960, 540), Vector2(1024, 768)]:
+		var k: float = preload("res://ui/paper_config.gd").fit(vp)
+		var f := preload("res://ui/paper_config.gd").fs(fs, k)
+		var w := Ink.FONT.get_string_size("가나다라마바사아 고민 중", HORIZONTAL_ALIGNMENT_LEFT, -1, f).x + 36.0 * k
+		var spots: Array = Page.tag_spots([w, w, w, w, w, w], vp.x, 34.0 * k, 14.0 * k)
+		check(spots.all(func(s): return s.x + w <= vp.x - 34.0 * k + 0.5), "%s 안에 듦 %s" % [vp, spots])
+		check(spots[5].y == 1.0 and spots[0].y == 0.0, "두 줄이면 됨")
+		for i in 5:
+			check(spots[i].y != spots[i + 1].y or spots[i].x + w < spots[i + 1].x, "안 겹침")
+	check(Page.tag_spots([100.0, 100.0], 1280.0, 34.0, 14.0) == [Vector2(34, 0), Vector2(148, 0)], "짧으면 한 줄")

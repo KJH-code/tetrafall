@@ -8,6 +8,8 @@ const K := preload("res://chars/cast_config.gd")
 const IDS := ["fist", "bean", "spring", "weight", "fart", "duck", "pot", "echo", "magnet", "balloon", "plant", "swap"]
 
 
+const MANY := 99 # 남은 횟수 위끝 (_put left)
+
 # 카드 목록 → {id: [단, 남은 횟수]} (모르는 카드는 버림)
 static func levels(cards: Array) -> Dictionary:
 	var out := {}
@@ -58,8 +60,9 @@ static func _kit():
 	return Cast.Kit.new()
 
 
-static func _put(o: Array, at: String, kit, tag := "", p := Vector3.ZERO) -> void:
-	o.append({"at": at, "kit": kit, "tag": tag, "p": p})
+# left = 남은 횟수가 이 사이일 때만 보이는 조각 [가장 적게, 가장 많게] (비면 늘 보임) — 횟수가 줄 때 새로 안 만들고 보이는 것만 바꾸게
+static func _put(o: Array, at: String, kit, tag := "", p := Vector3.ZERO, left := []) -> void:
+	o.append({"at": at, "kit": kit, "tag": tag, "p": p, "left": left})
 
 
 # 왕주먹: 주먹 자체는 body 가 키우고, 여기선 손목에 감은 붕대 (2단은 별 반창고까지)
@@ -150,62 +153,66 @@ static func _fart(o: Array, tank: bool, two: bool) -> void:
 
 # 오리 튜브: 허리 노란 튜브 + 머리·부리. 남은 횟수만큼 빵빵 (0 이면 쭈글)
 static func _duck(o: Array, tank: bool, two: bool, left: int) -> void:
-	var k = _kit()
-	var full := 1.0 if left != 0 else 0.45
 	var R := 0.52 if tank else 0.3
 	var r := (0.115 if two else 0.095) * (1.12 if tank else 1.0)
-	var path := []
-	var rad := []
-	for i in 13:
-		var a := TAU * i / 12.0
-		path.append(Vector3(cos(a) * R, sin(a) * R, -0.02 if full > 0.9 else -0.02 - 0.03 * absf(sin(a * 3.0))))
-		rad.append(r * full * (1.0 if full > 0.9 else 0.8 + 0.4 * absf(sin(a * 2.5))))
-	k.tube(path, rad, "yellow", 6, 0)
-	var x := R + 0.03
-	var up := 0.21 * full
-	k.ball(Vector3(x, 0, up), Vector3(0.14, 0.135, 0.14) * (1.12 if two else 1.0), "yellow", 8, 3)
-	k.slab([[x + 0.1, -0.075], [x + 0.23, -0.055], [x + 0.25, 0.0], [x + 0.23, 0.055], [x + 0.1, 0.075]], up - 0.05, up + 0.005, "orange")
-	for s in [-1.0, 1.0]:
-		k.ball(Vector3(x + 0.1, s * 0.08, up + 0.055), Vector3(0.028, 0.026, 0.034), "ink", 5, 1)
-	k.at(Vector3(-R - 0.06, 0, 0.05), Vector3(0, 34, 0))
-	k.box(Vector3.ZERO, Vector3(0.13, 0.12, 0.05), "yellow", 0.6)
-	# 2단: 남은 두 번 — 튜브 옆 마개 둘
-	for i in maxi(0, mini(left, 2)):
+	for flat in [false, true] if left >= 0 else [false]: # 다 쓰면 쭈글
+		var k = _kit()
+		var full := 0.45 if flat else 1.0
+		var path := []
+		var rad := []
+		for i in 13:
+			var a := TAU * i / 12.0
+			path.append(Vector3(cos(a) * R, sin(a) * R, -0.02 if full > 0.9 else -0.02 - 0.03 * absf(sin(a * 3.0))))
+			rad.append(r * full * (1.0 if full > 0.9 else 0.8 + 0.4 * absf(sin(a * 2.5))))
+		k.tube(path, rad, "yellow", 6, 0)
+		var x := R + 0.03
+		var up := 0.21 * full
+		k.ball(Vector3(x, 0, up), Vector3(0.14, 0.135, 0.14) * (1.12 if two else 1.0), "yellow", 8, 3)
+		k.slab([[x + 0.1, -0.075], [x + 0.23, -0.055], [x + 0.25, 0.0], [x + 0.23, 0.055], [x + 0.1, 0.075]], up - 0.05, up + 0.005, "orange")
+		for s in [-1.0, 1.0]:
+			k.ball(Vector3(x + 0.1, s * 0.08, up + 0.055), Vector3(0.028, 0.026, 0.034), "ink", 5, 1)
+		k.at(Vector3(-R - 0.06, 0, 0.05), Vector3(0, 34, 0))
+		k.box(Vector3.ZERO, Vector3(0.13, 0.12, 0.05), "yellow", 0.6)
+		_put(o, "waist", k, "duck", Vector3.ZERO, [] if left < 0 else [0, 0] if flat else [1, MANY])
+	# 남은 만큼 튜브 옆 마개
+	for i in (2 if two else 1) if left >= 0 else 0:
+		var k = _kit()
 		var a := 0.9 + i * 0.42
-		k.at(Vector3(cos(a) * R, sin(a) * R, r * full * 0.8))
+		k.at(Vector3(cos(a) * R, sin(a) * R, r * 0.8))
 		k.tube([Vector3.ZERO, Vector3(0, 0, 0.06)], [0.026, 0.03], "red", 5, 2)
-	_put(o, "waist", k, "duck")
+		_put(o, "waist", k, "duck", Vector3.ZERO, [i + 1, MANY])
 
 
 # 양은 냄비: 머리에 뒤집어씀. 막을 때마다 찌그러지고 혹이 남
 static func _pot(o: Array, tank: bool, two: bool, left: int) -> void:
-	var k = _kit()
 	var R := 0.33 if not tank else 0.31
 	var h := 0.27 if two else 0.2
-	var dent := clampi((2 if two else 1) - left, 0, 2) if left >= 0 else 0
-	k.at(Vector3(-0.02, 0.0, (-0.115 if not tank else -0.02)), Vector3(7 - dent * 9, -6, 0))
-	var rs := []
-	for j in 4:
-		var z: float = [0.0, 0.035, h * 0.86, h][j]
-		var rr: float = [R * 1.07, R, R * 0.93, R * 0.8][j]
-		var ring := PackedVector3Array()
-		for i in 10:
-			var a := TAU * (i + 0.5) / 10.0
-			var q := rr
-			if j > 1 and dent > 0 and i in [1, 2]:
-				q *= 1.0 - 0.3 * dent
-			if j > 1 and dent > 1 and i in [6, 7]:
-				q *= 0.62
-			ring.append(Vector3(cos(a) * q, sin(a) * q, z - (0.05 * dent if j == 3 and i in [1, 2, 3] else 0.0)))
-		rs.append(ring)
-	k.rings(rs, "brass")
-	for s in [-1.0, 1.0]: # 양쪽 손잡이
-		k.tube([Vector3(-0.07, s * R * 0.98, 0.09), Vector3(-0.045, s * (R + 0.085), 0.1), Vector3(0.045, s * (R + 0.085), 0.1), Vector3(0.07, s * R * 0.98, 0.09)], [0.022, 0.022, 0.022, 0.022], "iron", 4, 0)
-	if two:
-		k.tube([Vector3(0, 0, h - 0.01), Vector3(0, 0, h + 0.03)], [0.05, 0.05], "iron", 6, 2)
-	for i in dent: # 혹
-		k.ball(Vector3(0.05 - i * 0.12, 0.12 - i * 0.2, h + 0.03), Vector3(0.075, 0.075, 0.085), "pink", 7, 2)
-	_put(o, "head", k, "pot")
+	var most := 2 if two else 1
+	for dent in most + 1 if left >= 0 else 1: # 막을 때마다 찌그러짐
+		var k = _kit()
+		k.at(Vector3(-0.02, 0.0, (-0.115 if not tank else -0.02)), Vector3(7 - dent * 9, -6, 0))
+		var rs := []
+		for j in 4:
+			var z: float = [0.0, 0.035, h * 0.86, h][j]
+			var rr: float = [R * 1.07, R, R * 0.93, R * 0.8][j]
+			var ring := PackedVector3Array()
+			for i in 10:
+				var a := TAU * (i + 0.5) / 10.0
+				var q := rr
+				if j > 1 and dent > 0 and i in [1, 2]:
+					q *= 1.0 - 0.3 * dent
+				if j > 1 and dent > 1 and i in [6, 7]:
+					q *= 0.62
+				ring.append(Vector3(cos(a) * q, sin(a) * q, z - (0.05 * dent if j == 3 and i in [1, 2, 3] else 0.0)))
+			rs.append(ring)
+		k.rings(rs, "brass")
+		for s in [-1.0, 1.0]: # 양쪽 손잡이
+			k.tube([Vector3(-0.07, s * R * 0.98, 0.09), Vector3(-0.045, s * (R + 0.085), 0.1), Vector3(0.045, s * (R + 0.085), 0.1), Vector3(0.07, s * R * 0.98, 0.09)], [0.022, 0.022, 0.022, 0.022], "iron", 4, 0)
+		if two:
+			k.tube([Vector3(0, 0, h - 0.01), Vector3(0, 0, h + 0.03)], [0.05, 0.05], "iron", 6, 2)
+		for i in dent: # 혹
+			k.ball(Vector3(0.05 - i * 0.12, 0.12 - i * 0.2, h + 0.03), Vector3(0.075, 0.075, 0.085), "pink", 7, 2)
+		_put(o, "head", k, "pot", Vector3.ZERO, [] if left < 0 else [most - dent, MANY if dent == 0 else most - dent])
 
 
 # 메아리 주먹: 가슴에 멘 확성기 (2단은 둘)

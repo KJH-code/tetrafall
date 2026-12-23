@@ -1,10 +1,10 @@
 # 자동 조종 (헤드리스 확인용, main.gd --auto): host 는 방 만들고 봇 넣고 시작, guest 는 --room 으로 들어감.
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
-# 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
-# 매치 끝까지 (Z1): --at-stage "pick:1=drop,pick:2=leave,cover=start" (아래 _stage_act), 두 클라 시험은 tools/e2e_match.sh
+# 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤. show 는 슬로모션이 끝나 도장판이 뜬 뒤부터 셈 — 1.4초쯤 떠 있어 더 길게 주면 끝나기 직전), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
+# 매치 끝까지 (Z1): --at-stage "pick:1=drop,pick:2=leave,cover=start" (cover=lobby 는 표지의 '대기실로', 아래 _stage_act), 두 클라 시험은 tools/e2e_match.sh
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
-#   --ui-open code|list|skill|help|keys|motion|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
+#   --ui-open code|list|skill|help|keys|motion|settings|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·설정 창·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
 # tab = 판 중 점수표 (킬 점수전에서만 보임 → --mode kills), settings = 설정 창, results = 판이 끝나고 --shot-after 초 (기본 1.5) 뒤.
 # --mode survival|master|kills 면 시작 전에 모드를 바꿈. 창 크기는 고도 --resolution 1280x720
 # 성능 비교 (G3): --view first|third|spectate (third 는 설정 3인칭, spectate 는 방장이 관전) · --map <맵 id> · --perf-log 에 1% low·메모리 한 줄 더
@@ -18,6 +18,7 @@
 #   --act-freeze "<동작>/<단계>/<u>;…" (판 중 내 몸 동작을 그 단계에 차례로 --freeze-ms (기본 1500) 씩 멈춰 두고 끝에 --act-shots 폴더에 freeze_<번호>.png — JS 와 같은 순간 대조) ·
 #   --shot-round <N> (N판째 시작 뒤 --shot-after 초에 찍음) · --char2 <id> --char2-at <초> (연습: 판 중 캐릭터 바꾸기) · --tut-skip <초> (튜토리얼: 한 단계에 이만큼 머물면 넘기기 → 끝까지)
 # 돌발 이벤트: --events [on] (방장이 대기실 옵션 '돌발 이벤트' 를 켬 — 블록 폭우·돌풍·보급·저중력·빙판)
+# 들어가기 (R2): --lobby-frames (대기실 프레임 간격 한 줄) · --enter-shots <폴더> (대기실을 떠난 뒤 4.5초를 프레임마다 저장) · --mat-first (판에서 처음 그려진 재질)
 # 필드 아이템: --items [on] (방장이 대기실 옵션 '필드 아이템' 을 켬 — 판마다 아이템 6종이 필드에 나옴)
 # 죽은 방 탈출 (tools/e2e_net.sh): 방 밖으로 나가지면 '방 밖: 이유' 로그, --expect-left 면 이유 있는 left_room 을 받아야 성공. 접속 상태 글이 바뀌면 '접속: …' 로그
 # 화면 범인 찾기: --hide ui|world|audio (그 묶음을 숨기고 찍음) · --dump (찍을 때 보이는 Control·CanvasItem·3D 노드를 화면 사각형과 함께 출력)
@@ -72,6 +73,11 @@ func _ready() -> void:
 		var mfn: Node = load("res://core/mat_first.gd").new()
 		mfn.name = "MatFirst"
 		get_tree().root.add_child.call_deferred(mfn)
+	if args.has("lobby-frames") or args.has("enter-shots"): # 대기실 프레임 간격 · 들어가는 순간을 프레임마다 저장 — core/enter_probe.gd
+		var ep: Node = load("res://core/enter_probe.gd").new()
+		ep.frames_on = args.has("lobby-frames")
+		ep.dir = str(args.get("enter-shots", ""))
+		get_tree().root.add_child.call_deferred(ep)
 	role = str(args.get("auto", "host"))
 	shot_at = str(args.get("shot-at", "game"))
 	start_ms = Net.now_ms()
@@ -238,11 +244,17 @@ func _stage_act(stage: String, n: int) -> void:
 				Net.drop_for_test()
 			"start":
 				Store.send_room({"type": "start"})
+			"lobby": # 우승 표지의 '대기실로' (표지가 뜬 뒤)
+				await get_tree().create_timer(1.0).timeout
+				get_tree().root.find_child("UI", true, false).cover_page.closed = true
 			"quit":
 				args["quit-after"] = 0.0
 
 
-# 지금이 --shot-at card·between·cover 를 찍을 때인가
+const SHOW_LAST_MS := 600.0 # show: --shot-after 가 도장판이 떠 있는 시간보다 길면 이만큼 남았을 때 찍음 (안 그러면 사진 없이 끝남)
+
+
+# 지금이 --shot-at card·show·between·cover 를 찍을 때인가
 func _match_shot(st: Dictionary) -> bool:
 	if not (st.get("match") is Dictionary):
 		return false
@@ -254,7 +266,7 @@ func _match_shot(st: Dictionary) -> bool:
 			return match_stage == "pick" and (as_ == "" or (as_ == "lose") == lost) and since >= float(args.get("shot-after", 1.6))
 		"show": # 승자 도장판
 			var u := get_tree().root.find_child("UI", true, false)
-			return u != null and u.get("round_page") != null and u.round_page.win.visible and match_stage == "show" and u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0
+			return u != null and u.get("round_page") != null and u.round_page.win.visible and match_stage == "show" and (u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0 or u.round_page.left() < SHOW_LAST_MS)
 		"between":
 			return match_stage == "reveal" and since >= float(args.get("shot-after", 0.4))
 		"cover":
@@ -536,11 +548,11 @@ func _process(_d: float) -> void:
 		if args.has("mat-first"): # W42: 판에서 처음 그려진 재질 모양 (미리 그리기가 못 덮은 후보) — core/mat_first.gd
 			var mf: Node = get_tree().root.find_child("MatFirst", true, false)
 			if mf != null:
-				print("[재질 처음] 미리 본 것 %d · 판에서 처음 %d" % [mf.pre.size(), mf.game.size()])
+				print("[재질 처음] 미리 본 것 %d · 판에서 처음 %d · 미리 봤는데 판에서 안 쓴 것 %d" % [mf.pre.size(), mf.game.size(), mf.pre.keys().filter(func(k): return not mf.used.has(k)).size()])
 				for l in mf.report():
 					print(l)
 				for k in mf.pre:
-					print("[미리 본] %.1fs | %s" % [mf.pre[k], k])
+					print("[미리 본] %.1fs | %s%s" % [mf.pre[k], k, "" if mf.used.has(k) else " | 판에서 안 씀"])
 		if args.has("sched-log"): # W41: 미리 하기 예산기가 한 일
 			var PS = load("res://world/prewarm_sched.gd")
 			print("[미리하기] 조각 %d · 일한 프레임 %d · 한 프레임 최대 %.1fms · 남은 %d · 끝난 %s" % [PS.main.pieces_run, PS.main.frames_busy, PS.main.worst_frame_ms, PS.main.pending(), str(PS.main.finished.map(func(f): return "%s %d조각 %.0fms" % [f[0], f[1], f[2]]))])
@@ -660,6 +672,8 @@ func _ui_open(ui: Node, what: String) -> void:
 			var w: Control = ui.get("wipe")
 			w.play("big", false)
 			w.hold_at = w.plan.coverMs * float(args.get("wipe-at", 0.35))
+		"settings": # 판 중에도 (--shot-at game)
+			ui.get("settings").visible = true
 		"practice":
 			for n in get_parent().get_children():
 				if n.has_method("set_open") and n.get("win") != null:

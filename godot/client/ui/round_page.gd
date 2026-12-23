@@ -17,7 +17,8 @@ signal picked(i: int) # 내가 고른 순간 (서버로 보낸 뒤)
 var page: Control # 밀려 들어오는 쪽
 var bg: Control
 var win: Control # 승자 도장판
-var win_t := -1.0
+var win_t := -1.0 # 도장판이 뜬 뒤 흐른 실제 ms. 프레임 dt 를 더하면 안 됨 — 엔진이 50ms 로 잘라 초당 20장 아래에선 도장이 찍히기 전에 쪽이 넘어갔음
+var win_at := 0.0
 var key := "" # 지금 쪽 (판 번호 + 나의 처지 + 화면 크기)
 var stage := ""
 var faces: Array = [] # 내 카드 세 장 (Cards.Card)
@@ -29,6 +30,7 @@ var left_ms := 0.0 # 스냅샷이 준 남은 시간
 var left_at := 0.0 # 그 스냅샷을 받은 시각
 var offers: Array = []
 var slide: Tween
+var known := {} # 본 적 있는 사람 (id → 마지막 스냅샷 칸): 이긴 뒤 방을 나가도 도장판에 이름이 남게
 var send := func(msg: Dictionary): Store.send_room(msg) # 테스트가 가로챔
 
 
@@ -66,6 +68,14 @@ static func offer_of(m: Dictionary, id) -> Dictionary:
 	return {}
 
 
+# 이 판을 누가 이겼나: {ids, team ("red"·"blue"·""), draw}. 팀전은 서버가 winnerIds 를 비우고 winnerTeam 만 실음 → 둘 다 없을 때만 비김
+static func result_of(st: Dictionary) -> Dictionary:
+	var rd: Dictionary = st.get("round", {})
+	var ids: Array = rd.get("winnerIds") if rd.get("winnerIds") is Array else []
+	var team := str(rd.winnerTeam) if st.get("teamMode", false) and rd.get("winnerTeam") in ["red", "blue"] else ""
+	return {"ids": ids, "team": team, "draw": ids.is_empty() and team == ""}
+
+
 # 새 스냅샷 (또는 화면 크기) 마다
 func refresh(st: Dictionary) -> void:
 	var m: Dictionary = st.get("match") if st.get("match") is Dictionary else {}
@@ -75,11 +85,14 @@ func refresh(st: Dictionary) -> void:
 		left_ms = float(m.left)
 		left_at = now_ms()
 	offers = m.get("offers", [])
+	for p in st.get("players", []):
+		known[p.id] = p
 	var vp := get_viewport_rect().size if is_inside_tree() else P.BASE
 	_win_step(st, m, vp)
 	if stage in ["pick", "reveal"]:
 		var mine := offer_of(m, Store.my_id)
-		var k := str([m.get("n"), not mine.is_empty(), vp, offers.map(func(o): return [o.id, o.cards])])
+		# 내 카드 쪽은 내 것만 봄 — 남이 나가거나 바뀌어도 다시 안 지음 (다시 지으면 카드가 처음 자리에서 또 날아듦). 남들 이름 줄은 매 프레임 offers 를 읽음
+		var k := str([m.get("n"), vp, mine.cards if not mine.is_empty() else offers.map(func(o): return [o.id, o.cards]), not mine.is_empty()])
 		if k != key:
 			var again := key != "" and page.visible
 			key = k
@@ -97,6 +110,7 @@ func _win_step(st: Dictionary, m: Dictionary, vp: Vector2) -> void:
 	var on: bool = stage == "show" and str(View.victory_stage) == "closeup" and View.time_scale >= 1.0 # 판 끝 첫 프레임엔 슬로모션 전인데 closeup 으로 옴
 	if on and not win.visible:
 		win_t = 0.0
+		win_at = now_ms()
 		win.set_meta("said", false)
 		win.visible = true
 		win.size = vp
@@ -104,16 +118,16 @@ func _win_step(st: Dictionary, m: Dictionary, vp: Vector2) -> void:
 	elif not on and win.visible and not (stage == "pick" and slide_left()): # 고르기 쪽이 밀려와 덮을 때까지는 둠
 		win.visible = false
 	if win.visible:
-		var team = str(m.get("winnerTeam")) if m.get("winnerTeam") != null else str(st.round.get("winnerTeam", "")) if st.round.get("winnerTeam") != null else ""
-		var ids: Array = st.round.get("winnerIds", []) if st.round.get("winnerIds") is Array else []
-		var info := {"team": team, "n": 0, "goal": int(m.get("goal", 5)), "name": "", "col": P.PAPER, "draw": ids.is_empty()}
-		if st.get("teamMode", false) and team in ["red", "blue"]:
+		var res := result_of(st)
+		var team: String = res.team
+		var info := {"team": team, "n": 0, "goal": int(m.get("goal", 5)), "name": "", "col": P.PAPER, "draw": res.draw}
+		if team != "":
 			info.name = "빨강 팀" if team == "red" else "파랑 팀"
 			info.col = P.RED if team == "red" else P.BLUE
 			info.n = int(st.get("teamWins", {}).get(team, 0))
-		elif not ids.is_empty():
-			var p := Store.player(ids[0])
-			info.name = Ink.name_of(p)
+		elif not res.draw:
+			var p: Dictionary = known.get(res.ids[0], {}) # 방금 나간 사람도
+			info.name = Ink.name_of(p) if not p.is_empty() else "누군가"
 			info.col = Ink.color_of(p) if not p.is_empty() else P.RED
 			info.n = int(p.get("wins", 0))
 		win.set_meta("info", info)
@@ -220,13 +234,12 @@ func _build(st: Dictionary, m: Dictionary, mine: Dictionary, vp: Vector2) -> voi
 	page.size = vp
 	bg.size = vp
 	bg_seed = int(m.get("n", 1))
-	var drew: bool = not (st.round.get("winnerIds") is Array) or (st.round.winnerIds as Array).is_empty()
 	if mine.is_empty():
 		title = "구경이나 하자"
 		bg_col = P.BLUE
 		_build_watch(vp)
 	else:
-		title = "비겼으니 하나씩!" if drew else "졌다! 하나 골라"
+		title = "비겼으니 하나씩!" if result_of(st).draw else "졌다! 하나 골라"
 		bg_col = P.ORANGE
 		_build_pick(mine, vp)
 
@@ -477,26 +490,42 @@ func _draw_others(z: Vector2, k: float) -> void:
 	if list.is_empty():
 		return
 	var fs := P.fs(P.FS_S, k)
-	var x := 34.0 * k
-	var y := z.y - 26.0 * k
-	for i in list.size():
-		var o: Dictionary = list[i]
-		var p := Store.player(o.id)
+	var tags := []
+	for o in list:
+		var p: Dictionary = known.get(o.id, {})
 		if p.is_empty():
 			continue
 		var done: bool = o.get("pick") != null
 		var nm := Ink.name_of(p) + ("" if done else " 고민 중")
 		var w := Ink.FONT.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var r := Rect2(x, y - fs * 0.95, w + 36.0 * k, fs * 1.6)
+		tags.append({"o": o, "p": p, "done": done, "name": nm, "w": w + 36.0 * k, "all": w + 36.0 * k + (58.0 * k if done else 0.0)})
+	var spots := tag_spots(tags.map(func(t): return t.all), z.x, 34.0 * k, 14.0 * k)
+	for i in tags.size():
+		var o: Dictionary = tags[i].o
+		var x: float = spots[i].x
+		var y: float = z.y - 26.0 * k - (spots[-1].y - spots[i].y) * fs * 2.1
+		var r := Rect2(x, y - fs * 0.95, tags[i].w, fs * 1.6)
 		bg.draw_rect(Rect2(r.position + Vector2(3, 4) * k, r.size), P.INK)
 		bg.draw_rect(r, P.PAPER)
-		bg.draw_rect(Rect2(r.position, Vector2(14.0 * k, r.size.y)), Ink.color_of(p))
+		bg.draw_rect(Rect2(r.position, Vector2(14.0 * k, r.size.y)), Ink.color_of(tags[i].p))
 		bg.draw_rect(r, P.INK, false, 3.0 * k)
-		bg.draw_string(Ink.FONT, Vector2(x + 22.0 * k, y + fs * 0.22), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
-		x = r.end.x + 14.0 * k
-		if done:
-			Ink.sticker(bg, Vector2(x + 14.0 * k, y - 6.0 * k), 38.0 * k, str(o.cards[int(o.pick)]), int(o.lv[int(o.pick)]), -1, i)
-			x += 44.0 * k
+		bg.draw_string(Ink.FONT, Vector2(x + 22.0 * k, y + fs * 0.22), tags[i].name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
+		if tags[i].done:
+			Ink.sticker(bg, Vector2(r.end.x + 28.0 * k, y - 6.0 * k), 38.0 * k, str(o.cards[int(o.pick)]), int(o.lv[int(o.pick)]), -1, i)
+
+
+# 딱지 자리: 폭이 widths 인 것을 왼쪽부터 놓고 화면을 넘으면 다음 줄로 (x = 왼쪽 끝, y = 몇째 줄 — 마지막 줄이 맨 아래)
+static func tag_spots(widths: Array, view_w: float, margin: float, gap: float) -> Array:
+	var out := []
+	var x := margin
+	var line := 0
+	for w in widths:
+		if x > margin and x + float(w) > view_w - margin:
+			x = margin
+			line += 1
+		out.append(Vector2(x, line))
+		x += float(w) + gap
+	return out
 
 
 func _exit_tree() -> void:
@@ -505,7 +534,7 @@ func _exit_tree() -> void:
 
 func _process(dt: float) -> void:
 	if win.visible:
-		win_t += dt * 1000.0
+		win_t = now_ms() - win_at
 		win.queue_redraw()
 	if not page.visible:
 		return

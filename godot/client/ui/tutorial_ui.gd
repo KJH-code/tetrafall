@@ -31,6 +31,8 @@ var chosen: String = C.CHAR_DEFAULT
 var shown_key := ""
 var done_shown := false
 var quick_pending := false # '봇 3명과 한 판': 새 방이 열리면 봇을 넣고 바로 시작
+var quick_fill := false # 새 방에 들어왔고 첫 스냅샷을 기다리는 중 (_quick_fill)
+var send_room: Callable = func(m: Dictionary): Store.send_room(m) # 테스트가 바꿔 끼움
 
 
 func _ready() -> void:
@@ -240,9 +242,21 @@ func _offline() -> bool:
 func _on_joined(_room, rejoined: bool) -> void:
 	if quick_pending and not rejoined and not Store.room.get("practice", false):
 		quick_pending = false
-		for i in int(C.TUTORIAL_BOTS):
-			Store.send_room({"type": "addBot"})
-		Store.send_room({"type": "start"})
+		quick_fill = true # 새 방에 봇이 벌써 있는지는 첫 스냅샷에서 앎
+
+
+# '봇 3명과 한 판': 새 방은 서버가 봇을 이미 채워 둠 → 모자란 만큼만 더하고 시작
+static func bots_missing(st: Dictionary) -> int:
+	return maxi(0, int(C.TUTORIAL_BOTS) - st.get("players", []).filter(func(p): return p.get("isBot", false)).size())
+
+
+func _quick_fill(st: Dictionary) -> void:
+	if not quick_fill or str(st.get("phase", "")) != "lobby" or Store.me().is_empty() or st.get("tutorial") != null:
+		return
+	quick_fill = false
+	for i in bots_missing(st):
+		send_room.call({"type": "addBot"})
+	send_room.call({"type": "start"})
 
 
 func _key_name(id: String) -> String:
@@ -251,6 +265,7 @@ func _key_name(id: String) -> String:
 
 # 스냅샷마다: 튜토리얼 방이면 띠 (단계·진행·해냄), 끝이면 끝 화면
 func update(st: Dictionary) -> void:
+	_quick_fill(st)
 	var t = st.get("tutorial")
 	if not (t is Dictionary):
 		band.visible = false

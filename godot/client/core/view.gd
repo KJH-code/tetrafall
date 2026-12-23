@@ -43,6 +43,11 @@ var menu_theme = null
 var ui_theme = null
 # 타이틀 화면이 떠 있음 (Enter 전·날아가는 동안): G4 ui 가 메뉴 판을 숨김. title/title.gd 가 정함
 var title_on := false
+# 대기실·메뉴 → 판 넘어가기 (R2): opening = 옥상 무대를 붙든 채 판이 뒤에서 (숨어서) 지어지는 중 — title/title.gd 가 정함, world/world.gd 가 읽어 깨어나고 ui/wipe.gd 가 다 덮은 채 기다림.
+# world_ready = 판이 다 지어지고 카메라가 놓임 (world.gd 가 정함, title.gd 가 읽어 그때 무대를 치움). covering = 화면 전환이 아직 덮는 중 (wipe.gd 가 정함 — 덮기 전에 뒤 그림이 바뀌면 튐)
+var opening := false
+var world_ready := false
+var covering := false
 # 3D 이름표를 숨길 화면 사각형 (Rect2, 화면 px) — G4 UI 판 (대기실 플레이어 관리·방 판·결과 판 등) 이 보일 때 넣음, G1 (world/bodies.gd thin_labels) 이 읽음
 var covers: Array = []
 
