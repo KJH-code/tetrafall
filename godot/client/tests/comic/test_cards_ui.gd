@@ -1,0 +1,188 @@
+# 카드 고르기 쪽 (U2, ui/round_page.gd · cards_ui.gd): 키·마우스가 같은 cardPick 을 한 번만, 남은 시간 = 서버 값, 서버가 대신 고르면 그 카드, 카드 12장 표
+extends RefCounted
+
+const U := preload("res://ui/ui_calc.gd")
+const M := preload("res://ui/match_config.gd")
+const Table := preload("res://core/cards.gd")
+const Ink := preload("res://ui/comic_ink.gd")
+const Page := preload("res://ui/round_page.gd")
+
+var errors: Array = []
+
+
+func check(cond: bool, msg: String) -> void:
+	if not cond:
+		errors.append(msg)
+
+
+func _st(stage := "pick", pick = null, left := 9000.0) -> Dictionary:
+	var ps := []
+	for i in 3:
+		ps.append({"id": i + 1, "slot": i, "color": i, "char": "ninja", "name": "P%d" % (i + 1), "wins": 0, "cards": [], "alive": true})
+	return {"phase": "over", "teamMode": false, "players": ps, "round": {"winnerIds": [3], "winnerId": 3},
+		"match": {"n": 2, "stage": stage, "left": left, "goal": 5, "winner": null, "winnerTeam": null, "offers": [
+			{"id": 1, "cards": ["fist", "duck", "pot"], "lv": [1, 1, 2], "hover": -1, "pick": pick}, {"id": 2, "cards": ["bean", "spring", "swap"], "lv": [1, 1, 1], "hover": 1, "pick": null}]}}
+
+
+# [page, 보낸 메시지들] — 나는 1번 (진 사람)
+func _page(st: Dictionary, me := 1) -> Array:
+	Store.my_id = me
+	Store.state = st
+	var p = Page.new()
+	p._ready() # 러너는 나무가 안 돌아 직접 부름
+	var sent := []
+	p.send = func(msg): if msg.type == "cardPick": sent.append(msg)
+	p.refresh(st)
+	return [p, sent]
+
+
+func _done(p) -> void:
+	p._clear()
+	p.free()
+	Store.my_id = null
+	Store.state = {}
+
+
+func _key(code: int) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	return e
+
+
+func test_key_and_mouse_send_once() -> void:
+	for how in ["key", "mouse"]:
+		var o := _page(_st())
+		var p = o[0]
+		check(p.faces.size() == 3 and p.blocking(), "카드 3장, 게임 입력 막음")
+		if how == "key":
+			p._input(_key(KEY_2))
+			p._input(_key(KEY_3))
+		else:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = true
+			p.faces[1]._gui_input(e)
+			p.faces[2]._gui_input(e)
+			p._input(_key(KEY_1))
+		check(o[1] == [{"type": "cardPick", "i": 1}], "%s: 한 번만 %s" % [how, o[1]])
+		check(p.shown_pick == 1, "%s: 도장은 2번 카드" % how)
+		_done(p)
+
+
+func test_pick_keys() -> void:
+	check([KEY_1, KEY_2, KEY_3, KEY_KP_3, KEY_4, KEY_W].map(func(k): return U.pick_key(_key(k))) == [0, 1, 2, 2, -1, -1], "1·2·3 과 숫자판")
+
+
+# 스냅샷이 30Hz 로 와도 (조금 늦게 와도) 보이는 시간이 서버 값과 0.1초 안
+func test_left_follows_server() -> void:
+	check(absf(U.left_now(9000.0, 1000.0, 1050.0) - 8950.0) < 1e-6 and U.left_now(40.0, 0.0, 100.0) == 0.0, "흐른 만큼, 0 아래로 안 감")
+	var o := _page(_st("pick", null, 9000.0))
+	check(absf(o[0].left() - 9000.0) < 100.0, "받자마자 %s" % o[0].left())
+	o[0].refresh(_st("pick", null, 5033.0))
+	check(absf(o[0].left() - 5033.0) < 100.0, "새 값으로 %s" % o[0].left())
+	_done(o[0])
+
+
+# 시간이 다 돼 서버가 고르면 그 카드에 도장. 내가 누른 것과 달라도 서버 것으로
+func test_server_pick_wins() -> void:
+	var o := _page(_st())
+	o[0].refresh(_st("reveal", 2))
+	check(o[0].shown_pick == 2 and o[1].is_empty(), "안 골랐으면 서버가 고른 3번")
+	_done(o[0])
+	o = _page(_st())
+	o[0].choose(0)
+	o[0].refresh(_st("reveal", 1))
+	check(o[0].shown_pick == 1 and o[0].faces[1].stamp >= 0.0 and o[0].faces[1].crumple == 0.0, "내 것과 다르면 서버 것으로 바뀜")
+	_done(o[0])
+
+
+func test_winner_watches() -> void:
+	var o := _page(_st(), 3)
+	check(o[0].faces.is_empty() and o[0].cells.size() == 2, "이긴 사람은 구경 칸 2개")
+	o[0]._input(_key(KEY_1))
+	check(o[1].is_empty(), "이긴 사람은 못 고름")
+	check(o[0].cells[1].hover == 1, "남의 손가락 자리")
+	_done(o[0])
+
+
+# 승자 도장판: 마지막 KO 슬로모션 동안엔 안 뜨고, 도장이 승자를 보여 주는 시간 (판 끝 2.6초 − 슬로 1.2초) 의 앞쪽에 찍힘
+func test_win_panel_waits_for_slowmo() -> void:
+	var was := [View.victory_stage, View.time_scale]
+	var o := _page(_st("show"))
+	var p = o[0]
+	View.victory_stage = "closeup"
+	View.time_scale = 0.25
+	p.refresh(_st("show"))
+	check(not p.win.visible, "슬로모션 동안은 안 뜸")
+	View.time_scale = 1.0
+	p.refresh(_st("show"))
+	check(p.win.visible and p.win_t == 0.0, "끝나면 뜸")
+	check(M.WIN.stamp_at + M.WIN.stamp_ms <= 700.0, "도장은 0.7초 안에")
+	View.victory_stage = "pick"
+	p.refresh(_st("pick"))
+	check(not p.win.visible, "고르기 쪽이 덮으면 치움")
+	View.victory_stage = was[0]
+	View.time_scale = was[1]
+	_done(p)
+
+
+func test_leaves_on_countdown() -> void:
+	var o := _page(_st())
+	var st := _st("play")
+	st.phase = "countdown"
+	o[0].refresh(st)
+	check(not o[0].blocking() and o[0].page.mouse_filter == Control.MOUSE_FILTER_IGNORE, "다음 카운트다운이면 막던 것을 풂")
+	_done(o[0])
+
+
+# 카드 12장 모두 그림 정보·물건 조각·이름·두 줄 이하 설명
+func test_twelve_cards_have_art() -> void:
+	var Props = load("res://chars/card_props.gd")
+	check(Table.CARDS.size() == 12, "12장")
+	for id in Table.CARDS:
+		check(M.CARD.has(id) and M.CARD[id].has("act"), "%s 그림 설정" % id)
+		check(id in ["fist", "bean"] or not Props.parts("ninja", {id: [1, -1]}).is_empty(), "%s 물건 조각" % id)
+		for lv in [1, 2]:
+			var lines := Ink.wrap(Ink.BODY, Ink.card_desc(id, lv), Ink.P.fs(M.FACE.desc_fs, 1.0), M.FACE.w - 40.0)
+			check(Ink.card_desc(id, lv) != "" and lines.size() <= 2, "%s %d단 설명 %s" % [id, lv, lines])
+
+
+func test_watch_cells_inside() -> void:
+	var area := Rect2(20, 100, 1240, 600)
+	for n in range(1, 8):
+		var r := U.watch_cells(n, area, 14.0)
+		check(r.size() == n, "%d명 칸 %d" % [n, r.size()])
+		for i in r.size():
+			check(area.grow(0.5).encloses(r[i]), "%d명 %d번 칸이 안에" % [n, i])
+			for j in i:
+				check(not r[i].intersects(r[j]), "%d명 %d·%d 안 겹침" % [n, i, j])
+
+
+func test_between_and_cover_screens() -> void:
+	check(U.screen_of(true, "over", true, false, "pick") == "between" and U.screen_of(true, "over", true, false, "reveal") == "between", "고르기·공개")
+	check(U.screen_of(true, "over", true, false, "cover") == "cover" and U.screen_of(true, "over", false, false, "show") == "game", "표지·보여주기")
+	check(U.screen_of(true, "countdown", false, false, "play") == "game", "다음 판")
+	for a in [["game", "between"], ["between", "game"], ["between", "cover"], ["game", "cover"]]:
+		check(U.wipe_kind(a[0], a[1]) == null, "%s 는 전환 띠 없음" % [a])
+
+
+# 연습 창 카드 표: 누를 때마다 없음 → 1단 → 2단 → 없음 (단은 스냅샷 값에서), 칸 밖은 아무 일 없음
+func test_practice_sheet_cycles() -> void:
+	var pr = load("res://ui/practice.gd").new()
+	var sent := []
+	pr.send = func(msg): sent.append(msg)
+	var ids := Table.CARDS.keys()
+	for i in ids.size():
+		var c: Vector2 = pr.cell_center(i)
+		check(pr.card_at(c) == i, "%s 칸 가운데 %s → %d" % [ids[i], c, pr.card_at(c)])
+	check(pr.card_at(Vector2(20, 10)) == -1 and pr.card_at(Vector2(-4, 60)) == -1 and pr.card_at(pr.cell_center(11) + Vector2(0, 200)) == -1, "제목·바깥은 칸이 아님")
+	for lv in [0, 1, 2]:
+		pr.card_lv = {"fart": lv}
+		pr.press_card(ids.find("fart"))
+	check(sent == [1, 2, 0].map(func(l): return {"type": "practiceCard", "id": "fart", "lv": l}), "없음→1단→2단→없음 %s" % [sent])
+	pr.press_card(-1)
+	check(sent.size() == 3, "칸 밖은 안 보냄")
+	for c in [pr.win, pr.my_dmg, pr.char_sel, pr.dummies_box, pr.combo]: # 화면을 안 만들어 (_ready 안 부름) 부모가 없는 칸
+		c.free()
+	pr.free()

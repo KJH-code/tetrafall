@@ -36,11 +36,11 @@ func test_score_band_rebuilds_only_on_change() -> void:
 	Store.my_id = 1
 	Store.room = {"code": "ABCD"}
 	var hud = _make("res://ui/hud.gd")
-	var st := {"phase": "lobby", "mode": "survival", "teamMode": false, "players": [_player(1, 0, 0), _player(2, 1, 0), _player(3, 2, 0)], "round": {"n": 0}}
+	var st := {"phase": "over", "mode": "survival", "teamMode": false, "players": [_player(1, 0, 0), _player(2, 1, 0), _player(3, 2, 0)], "match": {"goal": 5}, "round": {"n": 0}}
 	var vp := Vector2(1280, 720)
 	hud.score_band(st, vp, true)
 	var first: Array = hud.score_bar.get_children()
-	check(first.size() > 0 and hud.score_panel.visible, "대기실 점수 띠가 보임 (%d칸)" % first.size())
+	check(first.size() > 0 and hud.score_panel.visible, "판 사이 점수 칸이 보임 (%d칸)" % first.size())
 	hud.score_band(st.duplicate(true), vp, true) # 다음 스냅샷 (내용 같음)
 	var second: Array = hud.score_bar.get_children()
 	check(second == first and first.all(func(c): return is_instance_valid(c)), "같은 스냅샷 두 번이면 노드 그대로")
@@ -52,17 +52,16 @@ func test_score_band_rebuilds_only_on_change() -> void:
 	hud.score_panel.visible = false # ui.gd 가 메뉴 화면에서 숨김 → 다시 대기실이면 내용이 같아도 보여야 함
 	hud.score_band(st2, vp, true)
 	check(hud.score_panel.visible and hud.score_bar.get_children() != third, "밖에서 숨겼으면 다시 그림")
-	# 판 중 (킬 점수전): 남은 시간 글자가 바뀔 때만
-	var k := {"phase": "playing", "mode": "kills", "teamMode": false, "players": [_player(1, 0, 0), _player(2, 1, 0)], "round": {"n": 1, "left": 60000.0, "killsTarget": 5}}
+	# 매치 목표가 바뀌면 (사람이 나가 5승 → 3승) 다시
+	var k: Dictionary = st2.duplicate(true)
+	k.merge({"phase": "playing", "match": {"goal": 5}}, true)
 	hud.score_band(k, vp, false)
 	var kc: Array = hud.score_bar.get_children()
-	var k2: Dictionary = k.duplicate(true)
-	k2.round.left = 60010.0 # 같은 '1:00'
-	hud.score_band(k2, vp, false)
-	check(hud.score_bar.get_children() == kc, "남은 시간 글자가 같으면 그대로")
-	k2.round.left = 58000.0
-	hud.score_band(k2, vp, false)
-	check(hud.score_bar.get_children() != kc, "남은 시간 글자가 바뀌면 다시")
+	hud.score_band(k.duplicate(true), vp, false)
+	check(hud.score_bar.get_children() == kc, "같으면 그대로")
+	k.match.goal = 3
+	hud.score_band(k, vp, false)
+	check(hud.score_bar.get_children() != kc, "목표 승수가 바뀌면 다시")
 	hud.free()
 	Store.my_id = keep[0]
 	Store.room = keep[1]
@@ -374,7 +373,7 @@ func test_net_paper() -> void:
 
 
 # 새로 만드는 판에 비치는 바탕·글자 빛·기울인 StyleBoxFlat 이 없음 (먹 테 종이만). 아직 옛 모양인 파일은 U2 가 바꾸고 이 목록에서 뺌
-const OLD_LOOK := ["hud.gd", "hud_extra.gd", "kills_hud.gd", "results.gd", "awards_calc.gd", "report_ui.gd", "perf.gd", "emote_wheel.gd", "bolt_alert.gd", "bomb_alert.gd", "screen_edge.gd", "big_btn.gd", "text_glow.gd"]
+const OLD_LOOK := ["kills_hud.gd", "report_ui.gd", "perf.gd", "emote_wheel.gd", "big_btn.gd", "text_glow.gd"]
 
 
 func test_no_glow_glass_skew() -> void:

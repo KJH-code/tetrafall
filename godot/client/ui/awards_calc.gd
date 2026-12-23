@@ -198,3 +198,78 @@ static func pick(tally: Tally, st: Dictionary) -> Array[String]:
 				out.append("%s · %s %s" % [TITLES[award], _name(ps[i]), (stat % best) if stat.contains("%d") else stat])
 				break
 	return out
+
+
+# ---------- 매치 전체 웃긴 상 (우승 표지 cover_page.gd) ----------
+# 상마다 [열쇠, 이 값 이상이면, 글 (%s 이름·%d 값)]. 앞의 것이 먼저, 한 사람은 되도록 한 번만
+const MATCH_AWARDS := [
+	["selfie", 2, "%s, 혼자 %d번 떨어짐"],
+	["rail", 2, "%s, 난간 %d개 해먹음"],
+	["squash", 2, "%s, %d번 납작해짐"],
+	["bowl", 2, "%s, 사람 볼링 %d핀"],
+	["fart", 3, "%s, 방귀 %d번 뀜"],
+	["flown", 3, "%s, %d번 날아감"],
+	["throw", 3, "%s, %d명 날려 보냄"],
+	["stomp", 3, "%s, 엉덩방아 %d번"],
+	["flown", 1, "%s, 그래도 %d번밖에 안 날아감"],
+	["selfie", 1, "%s, 발이 미끄러짐"],
+	["squash", 1, "%s, 블록과 한 몸이 됨"],
+]
+
+
+static func match_new() -> Dictionary:
+	return {}
+
+
+# 이벤트 하나를 셈. matchStart 면 처음부터
+static func match_add(t: Dictionary, e: Dictionary) -> void:
+	var bump := func(id, k: String) -> void:
+		if id == null:
+			return
+		if not t.has(id):
+			t[id] = {}
+		t[id][k] = int(t[id].get(k, 0)) + 1
+	match str(e.get("type", "")):
+		"matchStart":
+			t.clear()
+		"death":
+			if str(e.get("cause", "")) == "crush":
+				bump.call(e.get("who"), "squash")
+			elif str(e.get("cause", "")) == "fall":
+				if e.get("by") == null or e.get("by") == e.get("who"):
+					bump.call(e.get("who"), "selfie")
+				else:
+					bump.call(e.get("by"), "throw")
+		"launch":
+			bump.call(e.get("who"), "flown")
+		"railBreak":
+			bump.call(e.get("who"), "rail")
+		"bowl":
+			bump.call(e.get("who"), "bowl")
+		"fart":
+			bump.call(e.get("who"), "fart")
+		"stomp":
+			bump.call(e.get("who"), "stomp")
+
+
+# 표지 문구 최대 3줄: 되도록 서로 다른 사람으로, 모자라면 (둘이 붙은 매치) 같은 사람의 다른 일도. names = id → 이름 (나간 사람은 빠짐)
+static func match_lines(t: Dictionary, names: Dictionary, _winner = null) -> Array:
+	var out := []
+	var used := {}
+	var keys := {}
+	for again in [false, true]:
+		for a in MATCH_AWARDS:
+			if out.size() >= MAX_LINES or keys.has(a[0]):
+				continue
+			var best = null
+			for id in names:
+				var v := int(t.get(id, {}).get(a[0], 0))
+				if v >= int(a[1]) and (again or not used.has(id)) and (best == null or v > int(t[best].get(a[0], 0))):
+					best = id
+			if best == null:
+				continue
+			used[best] = true
+			keys[a[0]] = true
+			var text := str(a[2])
+			out.append(text % ([names[best], int(t[best][a[0]])] if text.contains("%d") else [names[best]]))
+	return out

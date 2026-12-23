@@ -62,18 +62,13 @@ func test_anim_and_restyle_mark() -> void:
 	c.free()
 
 
-# F·R 칸 테두리: 같은 값이면 안 씀 (StyleBox changed → 칸 다시 그림, 예전엔 갱신마다)
-func test_slot_state_same_value_no_change() -> void:
-	var p := PanelContainer.new()
-	var s := StyleBoxFlat.new()
-	p.add_theme_stylebox_override("panel", s)
-	var l := Label.new()
-	p.add_child(l)
-	Hud.slot_state(l, 0.5, false)
-	var n := [0]
-	s.changed.connect(func(): n[0] += 1)
-	Hud.slot_state(l, 0.5, false)
-	check(n[0] == 0, "같은 상태면 StyleBox 안 바뀜 (%d번)" % n[0])
-	Hud.slot_state(l, 0.5, true)
-	check(n[0] > 0 and s.border_color == S.ACCENT and s.shadow_size == 14, "준비되면 노랑 테두리")
-	p.free()
+# F·R 칸: 같은 값이면 다시 안 그림, 준비되면 노랑 (full)
+func test_slab_same_value_no_change() -> void:
+	var s = Hud.Slab.new().setup(0)
+	s.put(0.5, false, "F", "")
+	check(is_equal_approx(s.fill, 0.5) and not s.full, "차는 중")
+	s.put(0.501, false, "F", "")
+	check(is_equal_approx(s.fill, 0.5), "눈에 안 띄는 차이는 넘김 (다시 안 그림)")
+	s.put(1.0, true, "F", "")
+	check(s.full, "준비됨")
+	s.free()

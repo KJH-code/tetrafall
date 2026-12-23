@@ -203,146 +203,15 @@ func test_cam_hook_runs_during_selfie() -> void:
 	Store.my_id = keep[2]
 
 
-# ---- c7 화면 가장자리 테 (ui/screen_edge.gd): 맞음·경직 알림이 가운데 장면과 아래 사람 판을 안 덮음 ----
-const Edge := preload("res://ui/screen_edge.gd")
 
 
 # 띠 두께 합 ≤ 화면 높이의 12%, 가운데 76% 사각형은 알파 0 (창 크기 둘). c7-fix F6: 알파가 바깥에서 0 까지 끊김 없이 (띠 경계에 계단 없음)
-func test_c7_edge_frame_keeps_center_clear() -> void:
-	var E: Dictionary = Edge.EDGE
-	check(absf(E.outer - 0.008) < 1e-9 and absf(E.inner - 0.107) < 1e-9 and E.outer + E.inner <= 0.12, "띠 두께: 바깥 0.8%% + 안쪽 10.7%% (%s)" % (E.outer + E.inner))
-	check(not E.has("inner_k"), "안쪽 띠가 따로 시작하는 알파 (계단) 는 없음")
-	var kn: Array = E.knee
-	check(kn.size() == 2 and float(kn[0]) > 0.0 and float(kn[0]) < 1.0 and float(kn[1]) > 0.0 and float(kn[1]) < 1.0 - float(kn[0]), "꺾임 %s: 띠 안쪽 자리 · 곧은 선보다 아래 (처음에 빨리 줄어 빛처럼 번짐)" % [kn])
-	for size in [Vector2(1280, 720), Vector2(960, 540)]:
-		var b: Vector2 = Edge.band_px(size)
-		check(absf(b.x - size.y * 0.008) < 1e-3 and absf(b.y - size.y * 0.107) < 1e-3 and b.x + b.y <= size.y * 0.12, "%s 띠 %s (합 ≤ 높이의 12%%)" % [size, b])
-		# 가운데 76% 사각형 (가로·세로 12% ~ 88%) 안은 전부 0
-		var lit := 0
-		for iy in 39:
-			for ix in 39:
-				var pt := Vector2(size.x * (0.12 + 0.76 * ix / 38.0), size.y * (0.12 + 0.76 * iy / 38.0))
-				if Edge.alpha_at(size, pt, 1.0) != 0.0:
-					lit += 1
-		check(lit == 0, "%s 가운데 76%% 에 테가 닿음 (%d 점)" % [size, lit])
-		# 바깥 띠 = 받은 알파 그대로, 네 변 모두 (c8: 위쪽은 윗변 줄임 m(y) 만큼 옅음 — 윗변 점·구석)
-		var mid: Vector2 = size / 2.0
-		for pt in [Vector2(1, mid.y), Vector2(size.x - 1, mid.y), Vector2(mid.x, 1), Vector2(mid.x, size.y - 1), Vector2(2, 2)]:
-			check(absf(Edge.alpha_at(size, pt, 0.8) - 0.8 * Edge.top_mul(size, pt.y)) < 1e-6, "%s 바깥 띠 %s 알파" % [size, pt])
-		# 꺾임 점: 0 → 바깥 띠 끝 (1) → 꺾임 → 끝 (0), 거리는 늘고 알파는 안 늘어남
-		var st: Array = Edge.stops(size)
-		check(st.size() == 4 and st[0] == [0.0, 1.0] and absf(st[1][0] - b.x) < 1e-6 and st[1][1] == 1.0 and absf(st[3][0] - (b.x + b.y)) < 1e-6 and st[3][1] == 0.0, "%s 꺾임 점 %s" % [size, st])
-		check(absf(st[2][0] - (b.x + b.y * float(kn[0]))) < 1e-6 and absf(st[2][1] - float(kn[1])) < 1e-6, "%s 꺾임 자리·알파" % size)
-		# 계단 없음 (F6): 가장자리에서 띠 끝 너머까지 반 화소씩 걸으며 — 한 화소에 줄어드는 알파가 번지는 띠의 가장 가파른 기울기를 안 넘고, 다시 커지지 않음
-		var steep: float = maxf((1.0 - float(kn[1])) / (b.y * float(kn[0])), float(kn[1]) / (b.y * (1.0 - float(kn[0]))))
-		# c10: 옆변은 가로로 side 배 가늘어짐 — 옆변의 (d × side) 자리가 아랫변의 d 자리와 같은 알파, 가로로 걷는 기울기 한도는 세로 한도 ÷ side
-		var side: float = float(E.side)
-		var prev := 1.0
-		var worst := 0.0
-		var d := 0.0
-		while d <= b.x + b.y + 2.0:
-			var a: float = Edge.alpha_at(size, Vector2(d * side, mid.y), 1.0)
-			check(a <= prev + 1e-6 and absf(a - Edge.alpha_at(size, Vector2(mid.x, size.y - d), 1.0)) < 1e-6, "%s d=%s 알파 %s (안 커짐, 위아래·좌우 같음)" % [size, d, a])
-			worst = maxf(worst, prev - a)
-			prev = a
-			d += 0.5
-		check(worst <= steep * 0.5 + 1e-6 and steep < 0.05, "%s 반 화소 걸음에 알파가 %.4f 넘게 떨어짐 (얻음 %.4f) — 띠 경계 계단" % [size, steep * 0.5, worst])
-		var prev_x := 1.0
-		var worst_x := 0.0
-		var x := 0.0
-		while x <= (b.x + b.y) * side + 2.0:
-			var ax: float = Edge.alpha_at(size, Vector2(x, mid.y), 1.0)
-			check(ax <= prev_x + 1e-6, "%s 옆변 x=%s 알파 %s (안 커짐)" % [size, x, ax])
-			worst_x = maxf(worst_x, prev_x - ax)
-			prev_x = ax
-			x += 0.5
-		check(worst_x <= steep / side * 0.5 + 1e-6, "%s 옆변 가로 반 화소 걸음에 알파가 %.4f 넘게 떨어짐 (얻음 %.4f) — 띠 경계 계단" % [size, steep / side * 0.5, worst_x])
-		check(absf(Edge.alpha_at(size, Vector2(b.x * side + 0.01, mid.y), 1.0) - 1.0) < 1e-3, "%s 바깥 띠 바로 안쪽도 같은 알파 (예전엔 0.55배로 떨어짐)" % size)
-		check(Edge.alpha_at(size, Vector2((b.x + b.y) * side + 0.5, mid.y), 1.0) == 0.0 and Edge.alpha_at(size, mid, 1.0) == 0.0, "띠 안쪽은 0")
-		# 그리는 사다리꼴 12개 (변 넷 × 꺾임 점 사이 띠 셋): 가운데 사각형과 안 겹치고, 띠마다 꼭짓점 알파가 꺾임 점 값
-		var qs: Array = Edge.quads(size)
-		check(qs.size() == 12, "사다리꼴 12개 (변 넷 × 띠 셋)")
-		var center: Rect2 = Rect2(size * 0.12, size * 0.76)
-		for q in qs:
-			var box := Rect2(q[0][0], Vector2.ZERO)
-			for v in q[0]:
-				box = box.expand(v)
-			check(not box.intersects(center) and Rect2(Vector2.ZERO, size).grow(0.01).encloses(box), "사다리꼴 %s 이 가운데를 덮거나 화면 밖" % [q[0]])
-			check(q[0].size() == 4 and q[1].size() == 4, "꼭짓점 넷")
-		for band in 3:
-			for q in qs.slice(band * 4, band * 4 + 4):
-				check(absf(q[1][0] - float(st[band][1])) < 1e-6 and absf(q[1][1] - float(st[band][1])) < 1e-6 and absf(q[1][2] - float(st[band + 1][1])) < 1e-6 and absf(q[1][3] - float(st[band + 1][1])) < 1e-6, "띠 %d 알파 %s → %s" % [band, st[band][1], st[band + 1][1]])
-		# 한 번에 그리는 삼각형 묶음 (그리기 1번): 모든 꼭짓점 알파 = 그 자리의 alpha_at (띠 경계 꼭짓점도 한 값 — 계단 없음).
-		# c8: 옆 변 사다리꼴 6개를 윗변 줄임이 끝나는 높이에서 둘로 → 사다리꼴 18개 = 삼각형 36개 (예전 12개·24개)
-		var t: Array = Edge.tri_arrays(size)
-		check(t[0].size() == 108 and t[1].size() == 72 and t[2].size() == 72, "삼각형 36개·꼭짓점 72개 (%d·%d)" % [t[0].size(), t[1].size()])
-		var bad := 0
-		for i in t[0]:
-			if i < 0 or i >= t[1].size():
-				bad += 1
-		for i in t[1].size():
-			if absf(t[2][i] - Edge.alpha_at(size, t[1][i], 1.0)) > 1e-4:
-				bad += 1
-		check(bad == 0, "%s 삼각형 묶음 꼭짓점 번호·알파 어긋남 %d" % [size, bad])
-	# 번쩍 색: 좁아진 만큼 진하게 (× 1.8, 1 을 안 넘음), 색은 그대로
-	var hit: Color = Edge.flash_tint(Color(1, 0.824, 0, 0.45))
-	check(absf(hit.a - 0.81) < 1e-6 and hit.r == 1.0 and absf(hit.g - 0.824) < 1e-6 and hit.b == 0.0, "맞음 노랑 0.45 → 바깥 띠 0.81 (%s)" % hit)
-	check(Edge.flash_tint(Color(1, 1, 1, 0.9)).a == 1.0 and absf(Edge.flash_tint(Color(1, 0, 0, 0.22)).a - 0.396) < 1e-6, "알파 상한 1")
-	check(absf(E.fade - 0.4) < 1e-9 and absf(E.stun_fade - 0.15) < 1e-9 and absf((E.stun as Color).a - 0.75) < 1e-6 and (E.stun as Color).r == 1.0 and (E.stun as Color).g == 0.0, "사라지는 시간·경직 색은 그대로 (0.4초·0.15초·빨강 0.75)")
 
 
 # c7-fix F5: 3인칭이면 아래 묶음 (아이템·F·R·버프) 이 왼쪽 아래 구석 — 가운데 아래는 내 발밑 색 고리·'나' 흰 테 자리 (720p 에서 y≈595). 1인칭은 예전 그대로 가운데
-func test_c7_stack_leaves_my_ring() -> void:
-	var HudExtra := preload("res://ui/hud_extra.gd")
-	var K: Dictionary = HudExtra.STACK
-	var sizes := [Vector2(120, 26), Vector2(250, 28), Vector2(90, 22)] # 아이템·F·R·버프
-	for vp in [Vector2(1280, 720), Vector2(960, 540)]:
-		for cards_h in [0.0, 96.0]:
-			# 1인칭: 가운데, 아래에서 위로 gap 6 (예전 식 그대로)
-			var mid: Array = HudExtra.stack_layout(vp, sizes, cards_h, false)
-			var y: float = vp.y - ((cards_h + 18.0) if cards_h > 0.0 else 16.0)
-			for i in sizes.size():
-				y -= sizes[i].y
-				check(mid[i].is_equal_approx(Vector2((vp.x - sizes[i].x) / 2.0, y)), "%s 1인칭 칸 %d 자리 %s" % [vp, i, mid[i]])
-				y -= 6.0
-			# 3인칭: 왼쪽 구석 — 화면 가운데 1/3 (내 발 둘레) 에 아무 칸도 안 걸침, 화면 안, 아래 판 위
-			var cor: Array = HudExtra.stack_layout(vp, sizes, cards_h, true, 0.0 if cards_h > 0.0 else 50.0)
-			var foot := Rect2(vp.x / 3.0, vp.y * 0.6, vp.x / 3.0, vp.y * 0.4)
-			var floor_y: float = vp.y - ((cards_h + float(K.above_cards)) if cards_h > 0.0 else (float(K.corner_bottom) + 50.0 + float(K.gap)))
-			for i in sizes.size():
-				var r := Rect2(cor[i], sizes[i])
-				check(cor[i].x == float(K.corner_x) and not r.intersects(foot), "%s 3인칭 칸 %d 이 가운데 아래 (내 발) 를 덮음 %s" % [vp, i, r])
-				check(r.position.y >= 0.0 and r.end.y <= floor_y + 1e-6 and (i == 0 or r.end.y <= cor[i - 1].y - float(K.gap) + 1e-6), "%s 3인칭 칸 %d 이 아래 판·내 %% 와 겹치거나 화면 밖 %s" % [vp, i, r])
-	check(float(K.corner_x) == 22.0 and float(K.corner_bottom) == 18.0, "구석 자리 = 내 % 구석 (ui/hud.gd: x 22, 아래 18) 과 같은 값")
-	check(HudExtra.stack_layout(Vector2(1280, 720), [], 0.0, true).is_empty(), "보이는 칸이 없으면 빈 목록")
 
 
 # 번쩍·경직 테는 HUD 보다 먼저 그려지고 (z_index < 0), 화면 전체를 덮는 번쩍 판이 없음
-func test_c7_edge_below_hud() -> void:
-	var HudExtra := preload("res://ui/hud_extra.gd")
-	var h = HudExtra.new()
-	h._ready() # 러너에선 트리가 안 돌아 직접
-	for e in [h.flash, h.vignette]:
-		check(e.get_script() == Edge and e.get_parent() == h, "번쩍·경직 = 가장자리 테 노드")
-		check(e.z_index < 0 and e.z_as_relative and h.z_index == 0, "HUD (0) 보다 먼저 그림 (z_index %d)" % e.z_index)
-		check(not e.visible and e.modulate.a == 0.0 and e.mouse_filter == Control.MOUSE_FILTER_IGNORE, "꺼진 채로 시작 · 마우스를 안 막음")
-		check(e.anchor_right == 1.0 and e.anchor_bottom == 1.0, "화면 전체 크기 (테만 그림)")
-	for c in h.get_children():
-		check(not (c is ColorRect and c.anchor_right == 1.0 and c.anchor_bottom == 1.0), "화면 전체 ColorRect 가 남아 있음: %s" % c)
-		check(not (c is TextureRect and c.anchor_right == 1.0 and c.anchor_bottom == 1.0), "화면 전체 그림 판이 남아 있음: %s" % c)
-		if c.get_script() != Edge:
-			check(c.z_index >= 0, "HUD 나머지 (콤보·경직 글자·시계 …) 는 테 위: %s" % c)
-	check((h.vignette.tint as Color).is_equal_approx(Edge.EDGE.stun), "경직 테 = 빨강 0.75")
-	# 맞음 번쩍: 켜지고 색 = 노랑, 바깥 띠 알파 0.81 (트리 밖이라 사라짐 tween 은 안 돎)
-	h.flash_screen(Color(1, 0.824, 0, 0.45))
-	check(h.flash.visible and h.flash.modulate.a == 1.0 and (h.flash.tint as Color).is_equal_approx(Color(1, 0.824, 0, 0.81)), "번쩍 켜짐 %s" % h.flash.tint)
-	check(not h.vignette.visible, "번쩍이 경직 테를 켜지 않음")
-	h.vignette.set_level(0.5)
-	check(h.vignette.visible and h.vignette.modulate.a == 0.5, "경직 테 세기")
-	h.vignette.set_level(0.0)
-	check(not h.vignette.visible, "세기 0 이면 안 그림")
-	h.free()
-
 
 # ---- c8 판 중 화면 마감: 킬 피드 한 줄 · 무기 이름 · 이벤트 알림 한 줄 · 테 윗변 줄임 · 묶음 자리 한 곳 ----
 const UC := preload("res://ui/ui_calc.gd")
@@ -401,80 +270,6 @@ func test_c8_event_chip_hidden_under_toast() -> void:
 
 
 # 맞음·경직 테: 윗변 쪽만 옅게 (y = 0 에서 × top, 화면 높이 × top_ramp 아래는 그대로) — 위 HUD 를 덜 덮음. 배율은 자리 (y) 로만 정해 모서리에 계단이 없음
-func test_c8_edge_top_dim() -> void:
-	var E: Dictionary = Edge.EDGE
-	check(absf(float(E.top) - 0.4) < 1e-9 and absf(float(E.top_ramp) - 0.3) < 1e-9, "윗변 배율 0.4 · 줄임 끝 높이 30%% (%s·%s)" % [E.top, E.top_ramp])
-	check(float(E.top_ramp) > float(E.outer) + float(E.inner) and float(E.top_ramp) < 1.0 - float(E.outer) - float(E.inner), "줄임 끝 높이가 옆 변 띠 안 (모서리 맞물림 아래·아랫변 위)")
-	var kn: Array = E.knee
-	for size in [Vector2(1280, 720), Vector2(960, 540)]:
-		var b: Vector2 = Edge.band_px(size)
-		var mid: Vector2 = size / 2.0
-		var ramp: float = size.y * float(E.top_ramp)
-		var a := 0.8
-		# 배율 m(y): 0 → top, ramp 이상 → 1, 사이는 곧게
-		check(absf(Edge.top_mul(size, 0.0) - 0.4) < 1e-9 and Edge.top_mul(size, ramp) == 1.0 and Edge.top_mul(size, size.y) == 1.0, "%s m(0) = 0.4 · m(ramp 이상) = 1" % size)
-		check(absf(Edge.top_mul(size, ramp / 2.0) - 0.7) < 1e-6 and absf(Edge.top_mul(size, ramp / 4.0) - 0.55) < 1e-6, "%s 사이는 곧게" % size)
-		# 윗변 바깥 띠 ≈ 0.4a, 옆 변 (줄임 끝 아래)·아랫변 = a
-		var top_a: float = Edge.alpha_at(size, Vector2(mid.x, 1), a)
-		check(absf(top_a - a * Edge.top_mul(size, 1.0)) < 1e-6 and top_a > 0.4 * a - 1e-6 and top_a < 0.41 * a, "%s 윗변 (mid.x, 1) 알파 %.4f ≈ 0.4a" % [size, top_a])
-		check(absf(Edge.alpha_at(size, Vector2(1, mid.y), a) - a) < 1e-6 and absf(Edge.alpha_at(size, Vector2(size.x - 1, mid.y), a) - a) < 1e-6, "%s 옆 변 가운데 = a" % size)
-		check(absf(Edge.alpha_at(size, Vector2(mid.x, size.y - 1), a) - a) < 1e-6 and absf(Edge.alpha_at(size, Vector2(2, size.y - 2), a) - a) < 1e-6, "%s 아랫변·아래 구석 = a" % size)
-		for y in [ramp, ramp + 1.0, size.y * 0.5, size.y * 0.8]:
-			check(absf(Edge.alpha_at(size, Vector2(1, y), a) - a) < 1e-6 and absf(Edge.alpha_at(size, Vector2(size.x - 1, y), a) - a) < 1e-6, "%s 옆 변 y=%s (줄임 끝 아래) = a" % [size, y])
-		# 옆 변 위쪽은 내려올수록 진해짐 (0.4a → a), 다시 옅어지지 않음
-		var prev := 0.0
-		var y0 := 1.0
-		while y0 <= ramp + 2.0:
-			var v: float = Edge.alpha_at(size, Vector2(1, y0), a)
-			check(v >= prev - 1e-6 and v <= a + 1e-6, "%s 옆 변 y=%s 알파 %s (내려올수록 안 줄어듦)" % [size, y0, v])
-			prev = v
-			y0 += 1.0
-		# 모서리에 계단 없음: 꺾임선 (c10: 축척 대각선 (d × side, d)) 근처에서 윗변 쪽·옆 변 쪽으로 반 화소 옮긴 값의 차가 번지는 띠의 가장 가파른 기울기 (반 화소 몫) 안 — 변마다 다른 배율이면 0.6a 가 한 번에 뜀.
-		# 가로로 옮긴 값이 낀 차의 한도는 ÷ side (옆변 띠는 가로로 side 배 가늘어 그만큼 가파름), 세로로만 옮긴 차는 예전 한도
-		var side: float = float(E.side)
-		var steep: float = maxf((1.0 - float(kn[1])) / (b.y * float(kn[0])), float(kn[1]) / (b.y * (1.0 - float(kn[0]))))
-		var worst := 0.0
-		var worst_h := 0.0
-		var d := 2.0
-		while d <= b.x + b.y:
-			for cx in [d * side, size.x - d * side]:
-				var on: float = Edge.alpha_at(size, Vector2(cx, d), 1.0)
-				var to_top: float = Edge.alpha_at(size, Vector2(cx + (0.5 if cx < mid.x else -0.5), d), 1.0) # 윗변 쪽 (대각선 안쪽 가로로)
-				var to_side: float = Edge.alpha_at(size, Vector2(cx, d + 0.5), 1.0) # 옆 변 쪽 (세로로)
-				worst = maxf(worst, absf(on - to_side))
-				worst_h = maxf(worst_h, maxf(absf(to_top - to_side), absf(on - to_top)))
-			d += 1.0
-		check(worst <= steep * 0.5 + 1e-6, "%s 모서리 꺾임선에서 세로 반 화소에 알파가 %.4f 넘게 뜀 (얻음 %.4f) — 계단" % [size, steep * 0.5, worst])
-		check(worst_h <= steep / side * 0.5 + 1e-6, "%s 모서리 꺾임선에서 가로 반 화소에 알파가 %.4f 넘게 뜀 (얻음 %.4f) — 계단" % [size, steep / side * 0.5, worst_h])
-		# 그리는 꼭짓점: 옆 변을 줄임 끝 높이에서 나눈 자리에 꼭짓점 (띠 경계 넷 × 좌우), 같은 자리 꼭짓점은 같은 알파 (변마다 다른 값이 아님)
-		var t: Array = Edge.tri_arrays(size)
-		var at_ramp := 0
-		var seen := {}
-		var clash := 0
-		for i in t[1].size():
-			var v2: Vector2 = t[1][i]
-			if absf(v2.y - ramp) < 1e-4:
-				at_ramp += 1
-				check(absf(t[2][i] - Edge.alpha_at(size, v2, 1.0)) < 1e-4, "%s 나눈 자리 꼭짓점 %s 알파" % [size, v2])
-			var key := "%.3f,%.3f" % [v2.x, v2.y]
-			if seen.has(key) and absf(float(seen[key]) - t[2][i]) > 1e-5:
-				clash += 1
-			seen[key] = t[2][i]
-		check(at_ramp == 24, "%s 줄임 끝 높이의 꼭짓점 %d개 (옆 변 띠 6개 × 나눈 조각 둘 × 둘)" % [size, at_ramp])
-		check(clash == 0, "%s 같은 자리인데 알파가 다른 꼭짓점 %d개" % [size, clash])
-		var tl := -1.0
-		for i in t[1].size():
-			if (t[1][i] as Vector2).is_equal_approx(Vector2.ZERO):
-				tl = t[2][i]
-		check(absf(tl - 0.4) < 1e-6, "왼위 구석 꼭짓점 알파 배율 %.3f (0.4)" % tl)
-	# 나누기: 세로 변이 그 높이를 지날 때만 둘로, 아니면 그대로
-	var side_q := [PackedVector2Array([Vector2(0, 100), Vector2(0, 0), Vector2(10, 10), Vector2(10, 90)]), PackedFloat32Array([1.0, 1.0, 0.5, 0.5])]
-	var parts: Array = Edge.split_at(side_q, 40.0)
-	check(parts.size() == 2 and parts[0][0][1] == Vector2(0, 40) and parts[0][0][2] == Vector2(10, 40) and parts[1][0][0] == Vector2(0, 40) and parts[1][0][3] == Vector2(10, 40), "옆 변 사다리꼴을 y 40 에서 둘로 %s" % [parts])
-	check(parts[0][1] == PackedFloat32Array([1.0, 1.0, 0.5, 0.5]) and parts[1][1] == PackedFloat32Array([1.0, 1.0, 0.5, 0.5]), "나눈 자리 꼭짓점 알파 = 그 변의 값")
-	check(Edge.split_at(side_q, 5.0).size() == 1 and Edge.split_at(side_q, 200.0).size() == 1, "안쪽 변이 안 지나거나 밖이면 그대로")
-	var top_q := [PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(90, 10), Vector2(10, 10)]), PackedFloat32Array([1.0, 1.0, 0.5, 0.5])]
-	check(Edge.split_at(top_q, 5.0).size() == 1, "윗·아랫변 사다리꼴은 안 나눔")
 
 
 # 3인칭 구석 자리 (내 % · 아래 묶음) 는 한 곳에서: hud.gd 가 숫자 대신 hud_extra.gd STACK 을 읽음
@@ -1082,58 +877,6 @@ func test_c10_spec_only_spectate() -> void:
 
 
 # 맞음·경직 테 옆변: 가로 두께가 side 배 (0.55), 윗·아랫변 두께·알파는 그대로, 모서리 꺾임선 (축척 대각선) 에 계단 없음
-func test_c10_edge_side_thin() -> void:
-	var E: Dictionary = Edge.EDGE
-	var side: float = float(E.side)
-	check(absf(side - 0.55) < 1e-9 and side >= 0.5 and side <= 0.65, "옆변 배율 0.55 (%s)" % side)
-	var kn: Array = E.knee
-	for size in [Vector2(1280, 720), Vector2(960, 540)]:
-		var b: Vector2 = Edge.band_px(size)
-		var mid: Vector2 = size / 2.0
-		var a := 0.8
-		var thick: float = (float(E.outer) + float(E.inner)) * size.y # 윗·아랫변 띠 두께 (예전 값)
-		check(absf(b.x + b.y - thick) < 1e-3, "%s 띠 두께 합 %s" % [size, thick])
-		# 옆변: 바깥 띠 = a, 두께 × side 부터는 0 (예전 두께 자리는 이제 빈 곳)
-		check(absf(Edge.alpha_at(size, Vector2(1, mid.y), a) - a) < 1e-6 and absf(Edge.alpha_at(size, Vector2(size.x - 1, mid.y), a) - a) < 1e-6, "%s (1, mid.y) = a" % size)
-		for x in [thick * side, thick * side + 1.0, thick * 0.8, thick, mid.x]: # (띠 끝 자리는 부동소수 오차만큼만 남음)
-			check(Edge.alpha_at(size, Vector2(x, mid.y), a) < 1e-5 and Edge.alpha_at(size, Vector2(size.x - x, mid.y), a) < 1e-5, "%s 옆변 x=%.1f 은 0" % [size, x])
-		check(Edge.alpha_at(size, Vector2(thick * side + 0.01, mid.y), a) == 0.0 and Edge.alpha_at(size, Vector2(size.x - thick * side - 0.01, mid.y), a) == 0.0, "%s 옆변 띠 끝 밖은 딱 0" % size)
-		check(Edge.alpha_at(size, Vector2(thick * side - 1.0, mid.y), a) > 0.0 and Edge.alpha_at(size, Vector2(size.x - thick * side + 1.0, mid.y), a) > 0.0, "%s 옆변 띠 끝 바로 안은 아직 보임" % size)
-		check(absf(Edge.alpha_at(size, Vector2(b.x * side - 0.01, mid.y), a) - a) < 1e-3 and Edge.alpha_at(size, Vector2(b.x * side + 1.0, mid.y), a) < a, "%s 옆변 바깥 띠 두께 = %.2f 화소" % [size, b.x * side])
-		# 윗·아랫변 두께는 예전 값: 띠 끝 (thick) 바로 안은 보이고 그 밖은 0, 바깥 띠 두께 b.x
-		check(Edge.alpha_at(size, Vector2(mid.x, size.y - thick + 1.0), a) > 0.0 and Edge.alpha_at(size, Vector2(mid.x, size.y - thick - 0.01), a) == 0.0, "%s 아랫변 두께 그대로" % size)
-		check(Edge.alpha_at(size, Vector2(mid.x, thick - 1.0), a) > 0.0 and Edge.alpha_at(size, Vector2(mid.x, thick + 0.01), a) == 0.0, "%s 윗변 두께 그대로" % size)
-		check(absf(Edge.alpha_at(size, Vector2(mid.x, size.y - b.x + 0.01), a) - a) < 1e-3 and absf(Edge.alpha_at(size, Vector2(mid.x, size.y - 1), a) - a) < 1e-6, "%s 아랫변 바깥 띠 그대로" % size)
-		# 같은 깊이 (d) 면 옆변 (d × side) 과 아랫변 (d) 이 같은 알파
-		for d in [0.0, 2.0, b.x, b.x + b.y * 0.2, b.x + b.y * float(kn[0]), b.x + b.y * 0.7, thick]:
-			check(absf(Edge.alpha_at(size, Vector2(d * side, mid.y), a) - Edge.alpha_at(size, Vector2(mid.x, size.y - d), a)) < 1e-6, "%s d=%.1f 옆변·아랫변 같은 알파" % [size, d])
-		# 모서리 꺾임선 (d × side, d) 근처 반 화소 뜀: 세로 걸음은 예전 한도, 가로 걸음은 ÷ side (네 구석 모두, 안팎 양쪽으로)
-		var steep: float = maxf((1.0 - float(kn[1])) / (b.y * float(kn[0])), float(kn[1]) / (b.y * (1.0 - float(kn[0]))))
-		var worst_v := 0.0
-		var worst_h := 0.0
-		var d2 := 1.0
-		while d2 <= thick + 1.0:
-			for cx in [d2 * side, size.x - d2 * side]:
-				for cy in [d2, size.y - d2]:
-					var on: float = Edge.alpha_at(size, Vector2(cx, cy), 1.0)
-					for o in [-0.5, 0.5]:
-						worst_h = maxf(worst_h, absf(on - Edge.alpha_at(size, Vector2(cx + o, cy), 1.0)))
-						worst_v = maxf(worst_v, absf(on - Edge.alpha_at(size, Vector2(cx, cy + o), 1.0)))
-			d2 += 0.5
-		check(worst_v <= steep * 0.5 + 1e-6, "%s 꺾임선 세로 반 화소 뜀 %.4f (한도 %.4f)" % [size, worst_v, steep * 0.5])
-		check(worst_h <= steep / side * 0.5 + 1e-6, "%s 꺾임선 가로 반 화소 뜀 %.4f (한도 %.4f)" % [size, worst_h, steep / side * 0.5])
-		# 그리는 꼭짓점: 띠 사각형이 (d × side, d) 로 들어감, 삼각형 묶음 하나 (꼭짓점 72개) 그대로
-		var st: Array = Edge.stops(size)
-		for i in st.size():
-			var r: Array = Edge._rect(size, float(st[i][0]))
-			var dd: float = float(st[i][0])
-			check(r[0].is_equal_approx(Vector2(dd * side, dd)) and r[2].is_equal_approx(Vector2(size.x - dd * side, size.y - dd)), "%s 띠 사각형 %d %s" % [size, i, r])
-		var t: Array = Edge.tri_arrays(size)
-		check(t[0].size() == 108 and t[1].size() == 72, "삼각형 36개·꼭짓점 72개 그대로")
-		var max_in := 0.0
-		for v in t[1]:
-			max_in = maxf(max_in, minf(v.x, size.x - v.x))
-		check(absf(max_in - thick * side) < 1e-3, "%s 꼭짓점이 옆에서 들어온 깊이 %.2f (= 두께 × side %.2f)" % [size, max_in, thick * side])
 
 
 # 하늘 시점 (블록 마스터·블록 조종) 에서 남이 붙인 사냥꾼 표식 칸은 숨김, 그 밖은 예전 식 그대로

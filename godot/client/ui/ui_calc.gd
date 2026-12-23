@@ -6,6 +6,7 @@ extends RefCounted
 
 const C := preload("res://core/config.gd")
 const P := preload("res://ui/paper_config.gd")
+const M := preload("res://ui/match_config.gd")
 
 
 # JS Math.round (반은 위로: -0.5 → -0, 0.5 → 1). 고도 round() 는 반을 0 에서 먼 쪽으로라 음수에서 다름
@@ -99,6 +100,94 @@ static func card_layout(n: int, view_w: float) -> Dictionary:
 		gap = max(0.0, floor((room - w * count) / (count - 1))) if count > 1 else 0.0
 	var compact: bool = count >= C.HUD_CARD_COMPACT_FROM or w < C.HUD_CARD_W
 	return {"w": w, "gap": gap, "compact": compact, "scale": w / C.HUD_CARD_W, "total": w * count + gap * (count - 1)}
+
+
+# 판 HUD 아래 사람 칸 n 장을 한 줄로 (가운데): 칸 폭·높이·사이·배율과 줄의 왼쪽 위 at. 자리가 모자라면 (8명) 폭을 줄이고 글자 배율도 따라 줄임
+static func plate_layout(n: int, vp: Vector2) -> Dictionary:
+	var k0 := P.fit(vp)
+	var count := maxi(1, n)
+	var K: Dictionary = M.PLATE
+	var room := vp.x - 2.0 * float(K.side) * k0
+	var gap := float(K.gap) * k0
+	var w := float(K.w) * k0
+	if w * count + gap * (count - 1) > room:
+		gap = float(K.min_gap) * k0
+		w = floorf((room - gap * (count - 1)) / count)
+	var f := w / (float(K.w) * k0)
+	var h := maxf(float(K.min_h), float(K.h) * lerpf(1.0, f, 0.75)) * k0
+	var total := w * count + gap * (count - 1)
+	return {"w": w, "h": h, "gap": gap, "k": minf(k0, h / float(K.h)), "total": total, "at": Vector2((vp.x - total) / 2.0, vp.y - h - float(K.bottom) * k0)}
+
+
+# F·R 칸 받침 왼쪽 위: 오른쪽 아래, 사람 칸 (4명 높이) 위
+static func slab_pos(vp: Vector2, size: Vector2) -> Vector2:
+	var k := P.fit(vp)
+	return Vector2(vp.x - size.x - float(M.SLAB.right) * k, vp.y - (float(M.PLATE.bottom) + float(M.PLATE.h) + float(M.SLAB.above)) * k - size.y)
+
+
+# 남은 시간 (ms): 스냅샷 값 left 를 at 에 받았고 지금 now
+static func left_now(left: float, at: float, now: float) -> float:
+	return maxf(0.0, left - maxf(0.0, now - at))
+
+
+# 카드 고르기 키: 1·2·3 (숫자판도) → 0~2, 아니면 −1
+static func pick_key(e: InputEventKey) -> int:
+	for code in [e.physical_keycode, e.keycode]:
+		if code >= KEY_1 and code <= KEY_3:
+			return code - KEY_1
+		if code >= KEY_KP_1 and code <= KEY_KP_3:
+			return code - KEY_KP_1
+	return -1
+
+
+# 구경 쪽 칸 나누기: 진 사람 n 명을 만화 칸처럼 크기가 다르게 (줄마다 몇 칸·칸 폭 비율)
+const WATCH_ROWS := {1: [[1.0]], 2: [[1.0], [1.0]], 3: [[1.0], [1.15, 1.0]], 4: [[1.25, 1.0], [1.0, 1.25]], 5: [[1.2, 1.0], [1.0, 1.15, 1.0]], 6: [[1.0, 1.2], [1.2, 1.0], [1.0, 1.2]], 7: [[1.0, 1.3], [1.15, 1.0, 1.05], [1.25, 1.0]]}
+
+
+static func watch_cells(n: int, area: Rect2, gap: float) -> Array:
+	var rows: Array = WATCH_ROWS.get(clampi(n, 1, 7), WATCH_ROWS[1])
+	var weights := []
+	for i in rows.size():
+		weights.append(1.18 if rows[i].size() == 1 and rows.size() > 1 and i == 0 else 1.0)
+	var sum_h := 0.0
+	for w in weights:
+		sum_h += w
+	var out := []
+	var y := area.position.y
+	for i in rows.size():
+		var h: float = (area.size.y - gap * (rows.size() - 1)) * weights[i] / sum_h
+		var sum_w := 0.0
+		for w in rows[i]:
+			sum_w += w
+		var x := area.position.x
+		for w in rows[i]:
+			var cw: float = (area.size.x - gap * (rows[i].size() - 1)) * w / sum_w
+			out.append(Rect2(x, y, cw, h))
+			x += cw + gap
+		y += h + gap
+	return out
+
+
+# '클릭하면 계속' 말칸을 보일지: 판 중이거나 카운트다운인데 마우스가 안 잡혀 있고, 다른 창이 안 떠 있을 때
+static func click_note(phase: String, mine: bool, held: bool, blocking: bool) -> bool:
+	return phase in ["playing", "countdown"] and mine and not held and not blocking
+
+
+# 이 클릭으로 마우스를 다시 잡아야 하나: 잡으라고 했는데 (locked) 진짜로는 안 잡힌 판 중 (웹에서 거절당함). 안 잡으라고 한 때는 PlayerInput 이 스스로 함
+static func click_relocks(locked: bool, held: bool, blocking: bool, screen: String) -> bool:
+	return locked and not held and not blocking and screen == "game"
+
+
+# 위 점수 칸에 도장을 보일 사람 (셋 이상): 이긴 적 있는 사람만 승수 순 (같으면 자리 순) 으로 cap 명, 내가 이긴 적 있는데 밀렸으면 마지막 자리를 나로
+static func win_rows(players: Array, my_id, cap: int) -> Array:
+	var list := players.filter(func(p): return int(p.get("wins", 0)) > 0)
+	list.sort_custom(func(a, b): return int(a.wins) > int(b.wins) or (int(a.wins) == int(b.wins) and a.slot < b.slot))
+	var out := list.slice(0, cap)
+	if not out.any(func(p): return p.id == my_id):
+		for p in list:
+			if p.id == my_id:
+				out[out.size() - 1] = p
+	return out.map(func(p): return {"id": p.id, "wins": int(p.wins)})
 
 
 # 대기실 판은 오른쪽에 붙임: 폭 = 화면 폭 × frac 을 [min, max] 로. 반환 판 폭·왼쪽 끝
@@ -399,9 +488,16 @@ static func hp_color(frac: float) -> Color:
 # ---------- wipe.js ----------
 
 # 화면: 'menu'(방 밖) · 'lobby' · 'game'(카운트다운·판 중·판 끝 클로즈업) · 'results'(판 끝 결과 연출)
-static func screen_of(in_room: bool, phase: String, hero: bool, closeup := false) -> String:
+# stage = 매치 단계 (스냅샷 match.stage, 매치가 아니면 "")
+static func screen_of(in_room: bool, phase: String, hero: bool, closeup := false, stage := "") -> String:
 	if not in_room:
 		return "menu"
+	if phase == "over" and stage in ["pick", "reveal"]:
+		return "between"
+	if phase == "over" and stage == "cover":
+		return "cover"
+	if phase == "over" and stage == "show":
+		return "game"
 	if phase == "countdown" or phase == "playing":
 		return "game"
 	if phase == "over" and closeup:
