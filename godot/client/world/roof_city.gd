@@ -185,10 +185,9 @@ static func build(half: float, low := false) -> Parts:
 	return p
 
 
-# 건물 상자: 해를 등진 벽은 바탕을 밝혀 둠 (그늘 색을 곱하면 먹빛 덩어리가 되어 사람보다 무거워짐)
+# 건물 상자 (도시는 점 없는 2단 색이라 벽마다 색을 안 바꿈 — 재질 flat_two, WC.CITY.flat)
 static func _tower(p: Parts, c: Vector3, s: Vector3, k: Color, roof: Color) -> void:
-	p.box(c, s, k, Basis(), ["-z", "+x", "+y"], roof)
-	p.box(c, s, k.lightened(float(WC.CITY.shade_up)), Basis(), ["-z", "+z", "-x", "-y"])
+	p.box(c, s, k, Basis(), ["-z"], roof)
 
 
 static func _in_crane(half: float, c: Vector2, r: float) -> bool:
