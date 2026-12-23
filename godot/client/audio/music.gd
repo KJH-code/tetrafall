@@ -1,5 +1,6 @@
 # 배경음악·앰비언트·위험 액체 지속음 (client/music.js · title-sound.js · sound.js hazard 자리). 구운 고리 (audio/baked).
 # 곡: 판 중 = 맵 테마 곡 (위험이 차오르면 긴장 버전), 대기·결과 = 대기실 곡. 메뉴·대기실은 곡 대신 테마 앰비언트 (웅웅 + 띄엄띄엄 소리).
+# 2026-12-23 인쇄 만화판: 앰비언트 끔 (메뉴·대기실도 대기실 곡), 옥상은 지금 있는 밝은 곡 (버섯 마을 마림바) 으로 임시 연결 — 표 audio/comic/comic.json music
 # 곡이 바뀌면 지금 위치를 비율로 이어서 짧게 엇갈려 바꿈 (JS 는 16분음표 칸 순번을 이어 감 — 같은 효과)
 extends Node
 
@@ -85,8 +86,8 @@ func update(state: Dictionary, dt: float, ear_z) -> void:
 		if absf(duck_gain - want_duck) < 0.001:
 			duck_gain = want_duck
 		_apply_bus()
-	# 앰비언트 (메뉴·대기실) — 있으면 곡은 쉼
-	var at = SM.ambient_theme(state, View.menu_theme)
+	# 앰비언트 (메뉴·대기실) — 있으면 곡은 쉼. 만화판은 신스 앰비언트를 끔 (comic.json music.ambient) → 메뉴부터 곡
+	var at = SM.ambient_theme(state, View.menu_theme) if sfx.comic.music.ambient else null
 	_ambient(at, now)
 	if not state.is_empty():
 		fetch.prefetch(sfx.manifest.get("music", {}), state) # 웹: 방에 들어가면 곡 미리 받기
@@ -95,8 +96,9 @@ func update(state: Dictionary, dt: float, ear_z) -> void:
 			song_paused_at = _pos_ratio(song_a)
 			_fade_out(song_a)
 		return
-	_song(SM.song_key(state, SM.mood(state)))
-	_hazard(state, dt, ear_z)
+	_song(SM.comic_song(sfx.comic, state))
+	if not state.get("comic", false): # 만화판 방엔 차오르는 액체가 없음
+		_hazard(state, dt, ear_z)
 
 
 func _pos_ratio(p: AudioStreamPlayer) -> float:

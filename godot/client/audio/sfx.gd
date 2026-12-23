@@ -1,3 +1,4 @@
+# 인쇄 만화판 소리 (A1, 2026-12-23): audio/comic/comic.json 의 sfx 를 먼저 찾고 없으면 구운 녹음본 — 같은 이름 (go 등) 이면 만화판이 이김
 # 효과음 재생 (client/sound.js 자리): 구운 녹음본 (audio/baked, tools/bake-audio.cjs) 을 재생기 묶음으로 틈.
 # 버스: SFX (슬로모션 저역 필터·크기) · SFXDirect (마지막 킬 소리, 필터 안 거침) · 좌우가 있는 소리는 좌우 칸 (PAN_STEPS, 0.1 단위) 버스 (패너) → SFX.
 # 재생은 버스마다 AudioStreamPolyphonic 하나 (play_stream 이 AudioStreamPlayer.play() 보다 ~14배 가벼움 — 웹 프레임 비용, 2026-10-31)
@@ -9,10 +10,16 @@ const SM := preload("res://audio/sound_math.gd")
 
 const PAN_STEPS := 10 # 좌우 칸: -1 ~ 1 을 0.1 씩 (21 버스)
 const VOICES := 32 # 버스마다 동시에
+const LIMIT_DB := -1.0 # 다 섞은 소리의 최고값 (Master)
 const BAKED := "res://audio/baked/"
+const COMIC := "comic/" # res://audio/comic/ (파일 이름 앞에 붙여 구분)
 
 var pack = null # sfx_pack.gd (웹: 효과음 wav 를 따로 받음, 없으면 null)
 var manifest := {}
+var comic := {} # comic.json (sfx 의 file 앞에 COMIC 을 붙여 둠)
+var last_pick := {} # 키 → 앞에 튼 녹음 번호 (같은 것이 잇달아 안 나게)
+var recent: Array = [] # 최근에 튼 키 (확인용, 32개)
+var warm: Array = [] # 미리 읽을 만화판 파일 (프레임마다 하나 — 첫 타격 때 읽으면 끊김)
 var streams := {} # 파일 이름 -> AudioStream (처음 쓸 때 부름)
 var pan_players: Array = [] # 좌우 칸마다 폴리포닉 재생기 (가운데 = PAN_STEPS 번)
 var direct_player: AudioStreamPlayer
@@ -26,11 +33,19 @@ var played := 0 # 튼 소리 수 (헤드리스 확인용)
 
 func _ready() -> void:
 	manifest = JSON.parse_string(FileAccess.get_file_as_string(BAKED + "manifest.json"))
+	comic = comic_table()
+	for list in comic.sfx.values():
+		for rec in list:
+			warm.append(rec.file)
 	sfx_bus = _bus("SFX", "Master")
 	lowpass = AudioEffectLowPassFilter.new()
 	lowpass.cutoff_hz = 20000
 	AudioServer.add_bus_effect(sfx_bus, lowpass)
 	_bus("SFXDirect", "Master")
+	if not _has_limiter(): # 한 방 + 꼬리음 + 비명이 여럿 겹쳐도 안 깨지게 마지막에 최고값만 누름
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = LIMIT_DB
+		AudioServer.add_bus_effect(0, lim)
 	for i in PAN_STEPS * 2 + 1:
 		var pan := float(i - PAN_STEPS) / PAN_STEPS
 		if i == PAN_STEPS:
@@ -44,6 +59,29 @@ func _ready() -> void:
 		pan_players.append(_poly("SFXPan%d" % i))
 	direct_player = _poly("SFXDirect")
 	set_volume(1.0)
+
+
+# 만화판 소리 표 (테스트·music.gd·voice.gd 도 읽음)
+static func comic_table() -> Dictionary:
+	var t: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://audio/comic/comic.json"))
+	for list in t.sfx.values():
+		for rec in list:
+			rec.file = COMIC + str(rec.file)
+	return t
+
+
+func _process(_dt: float) -> void:
+	if warm.is_empty():
+		set_process(false)
+		return
+	stream(warm.pop_back())
+
+
+static func _has_limiter() -> bool:
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectHardLimiter:
+			return true
+	return false
 
 
 func _poly(bus: String) -> AudioStreamPlayer:
@@ -79,6 +117,9 @@ func _player(bus: String) -> AudioStreamPlayer:
 
 func stream(file: String) -> AudioStream:
 	if not streams.has(file):
+		if file.begins_with(COMIC): # 만화판은 웹에서도 첫 pck 안
+			streams[file] = load("res://audio/" + file)
+			return streams[file]
 		if pack != null and not pack.has_file(file): # W53: 웹 효과음 묶음 (sfx_pack.gd) 이 아직 안 왔음 — 조용히 넘어감 (null 은 캐시 안 함)
 			return null
 		streams[file] = load(BAKED + file)
@@ -98,17 +139,35 @@ func set_volume(v: float) -> void:
 
 
 func has(key: String) -> bool:
-	return manifest.get("sfx", {}).has(key)
+	return not recs(key).is_empty()
 
 
-# 구운 소리 key 를 틈. dist = 내 몸에서 거리 (0 = 내 소리, null = 모름), pos = 소리 난 곳 (게임 좌표 Vector3), vol 배율, delay 초
-func play(key: String, dist = null, pos = null, vol := 1.0, delay := 0.0, direct := false) -> void:
-	play_list(manifest.get("sfx", {}).get(key, []), dist, pos, vol, delay, direct)
+# 소리 key 의 녹음 목록 (만화판 먼저)
+func recs(key: String) -> Array:
+	return comic.get("sfx", {}).get(key, manifest.get("sfx", {}).get(key, []))
+
+
+# 좌우 (-1~1) → 버스 이름
+func pan_bus(pan: float) -> StringName:
+	return pan_players[clampi(roundi(pan * PAN_STEPS), -PAN_STEPS, PAN_STEPS) + PAN_STEPS].bus
+
+
+# 소리 key 를 틈. dist = 내 몸에서 거리 (0 = 내 소리, null = 모름), pos = 소리 난 곳 (게임 좌표 Vector3), vol 배율, delay 초, rate = 높낮이 배율
+func play(key: String, dist = null, pos = null, vol := 1.0, delay := 0.0, direct := false, rate := 1.0) -> void:
+	var list := recs(key)
+	if list.is_empty():
+		return
+	var i := SM.pick_other(list.size(), int(last_pick.get(key, -1)), randi())
+	last_pick[key] = i
+	recent.append(key)
+	if recent.size() > 32:
+		recent.pop_front()
+	play_list([list[i]], dist, pos, vol, delay, direct, rate)
 
 
 # 녹음 목록 [{file, gain}] 중 하나 (manifest 의 sfx 밖 묶음 — 타이틀 효과 등)
-func play_list(list: Array, dist = null, pos = null, vol := 1.0, delay := 0.0, direct := false) -> void:
-	if list.is_empty():
+func play_list(list: Array, dist = null, pos = null, vol := 1.0, delay := 0.0, direct := false, rate := 1.0) -> void:
+	if list.is_empty() or not is_inside_tree(): # 트리 밖 (테스트 러너) 이면 고르기까지만
 		return
 	var rec: Dictionary = list[randi() % list.size()]
 	var lp := SM.listen(dist, pos, listener)
@@ -117,7 +176,7 @@ func play_list(list: Array, dist = null, pos = null, vol := 1.0, delay := 0.0, d
 	if st == null: # 웹 효과음 묶음이 아직 안 옴 (W53)
 		return
 	var db := linear_to_db(maxf(0.00001, float(rec.gain) * lp.x * vol))
-	var pitch := (1.0 + randf_range(-1, 1) * C.SFX_DETUNE * 0.5) * (1.0 if direct else slow_rate)
+	var pitch := (1.0 + randf_range(-1, 1) * C.SFX_DETUNE * 0.5) * rate * (1.0 if direct else slow_rate)
 	played += 1
 	if delay > 0:
 		get_tree().create_timer(delay).timeout.connect(func(): _voice(p).play_stream(st, 0.0, db, pitch))
