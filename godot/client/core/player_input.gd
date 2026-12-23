@@ -10,7 +10,9 @@ const Keys := preload("res://core/keys.gd")
 
 signal ui_action(id: String, pressed: bool)
 signal wheel_changed(slot: int) # -2 = 닫힘, -1 = 열림·안 고름, 0~ = 고른 칸
-signal action_sent(action: Dictionary) # 서버로 보낸 단발 행동 (내 평타 휘두름 소리·몸을 서버 응답 전에 바로 — JS onLocalAction)
+signal action_sent(action: Dictionary) # 누른 단발 행동 (내 평타 휘두름 소리·몸을 서버 응답 전에 바로 — JS onLocalAction). 만화 판에서 입력에 실어 보내는 행동도 누른 프레임에 바로 냄
+
+const CMD_ACTS := ["jump", "dash", "push", "fire", "skill", "ult"] # 만화 판: 따로 안 보내고 입력 묶음에 실음 (서버 Game.Cmd.cs)
 
 var binds := {}
 var by_code := {}
@@ -25,7 +27,8 @@ var wheel = null # 이모트 바퀴: 연 뒤 마우스 이동량 Vector2
 var ui_blocking := false # 메뉴·글자 칸이 열려 있으면 화면 묶음이 true (게임 키 안 받음)
 var typing := false # 글자 칸에 커서 (ui.gd 가 정함). 막혀 있어도 글자 칸이 아니면 성능 표시 키는 됨 (JS 는 글 칠 때만 키를 안 받음 — F3 은 메뉴·대기실에서도)
 var override = null # 시험·자동 조종: 이 dict 를 input 대신 보냄 (client debug.inputOverride)
-var _send_acc := 0.0
+var _send_acc := 0.0 # 다음 입력까지 모인 시간 (초)
+var _acts: Array = [] # 만화 판: 지난 입력 뒤에 누른 행동
 
 
 func _ready() -> void:
@@ -167,12 +170,52 @@ func _prof_process(delta: float) -> void:
 	var ph := Store.phase()
 	if ph != "playing" and ph != "countdown":
 		_send_acc = 0.0
+		_acts.clear()
+		return
+	if packed():
+		_step_cmds(delta)
 		return
 	_send_acc += delta
 	var step := 1.0 / C.INPUT_SEND_RATE
 	if _send_acc >= step:
 		_send_acc = fmod(_send_acc, step)
 		Net.send(override if override != null else sample())
+
+
+# 입력을 번호·행동 묶음으로 보내는 방인가 (만화 판). --no-predict 나 예전 서버면 거짓 = 예전 길
+func packed() -> bool:
+	return Store.predict.on and Store.state.get("comic", false) == true
+
+
+# 만화 판 입력: 서버 틱과 같은 고정 걸음마다 하나 (프레임이 느리면 여럿), 남은 시간은 화면만 한 걸음 더 (predict.gd)
+func _step_cmds(delta: float) -> void:
+	var pre = Store.predict
+	var now := Net.now_ms()
+	var step := 1.0 / C.TICK_RATE
+	_send_acc += pre.clock(delta * 1000.0) / 1000.0
+	for i in int(pre.PRED.frame_steps):
+		if _send_acc < step:
+			break
+		_send_acc -= step
+		var inp := cmd()
+		_acts = []
+		inp["seq"] = pre.push(inp, now)
+		if Store.view_time != null:
+			inp["vt"] = Store.view_time - C.INTERP_DELAY_MS # 화면에 그리던 상대의 서버 시각 (되감기)
+		Net.send(inp)
+	_send_acc = fmod(_send_acc, step)
+	pre.frame(cmd(), _send_acc * 1000.0, now)
+	var p := Store.me()
+	if pre.active and not p.is_empty(): # 내 몸 방향도 바로 (몸·카메라가 스냅샷의 yaw 를 읽음)
+		p["yaw"] = yaw
+		p["pitch"] = pitch
+
+
+# 지금 누른 것 그대로의 입력 하나 (번호 없이)
+func cmd() -> Dictionary:
+	var inp: Dictionary = (override if override != null else sample()).duplicate()
+	inp["acts"] = _acts
+	return inp
 
 
 func _input(e: InputEvent) -> void:
@@ -273,7 +316,11 @@ func up(code: String) -> void:
 
 func _act(a: Dictionary) -> void:
 	a["type"] = "action"
-	Net.send(a)
+	if packed() and str(a.name) in CMD_ACTS:
+		if _acts.size() < int(Store.predict.PRED.acts_max):
+			_acts.append(str(a.name))
+	else:
+		Net.send(a)
 	action_sent.emit(a)
 
 

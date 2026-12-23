@@ -9,6 +9,8 @@ const Hitch := preload("res://core/hitch.gd")
 const C := preload("res://core/config.gd")
 const Interp := preload("res://core/interp.gd")
 const Seat := preload("res://core/seat.gd")
+const Predict := preload("res://core/predict.gd")
+const Opts := preload("res://core/opts.gd")
 
 # 방 안에서 joinError 를 받아 메뉴로 갈 때 이유 앞머리: 이유와 상관없는 말 (서버 이유가 '그런 방이 없습니다'·'꽉 찼습니다' 를 이미 말함).
 # 서버 메시지에 이유 종류를 따로 넣지 않음 — JS 서버에도 붙으니 이유 글만 씀
@@ -37,9 +39,11 @@ var clock := Interp.SnapClock.new()
 var tracks := {} # 플레이어 id -> [[t, x, y, z], ...] (interp.gd)
 var view_time = null # 화면 서버 시각 (보간 기준, ms)
 var _players_by_id := {}
+var predict := Predict.new() # 내 몸 예측 (만화 판, core/predict.gd). 입력은 PlayerInput 이 넣음
 
 
 func _ready() -> void:
+	predict.on = not Opts.has("no-predict")
 	Net.message.connect(_on_message)
 	Net.opened.connect(_on_opened)
 	Net.gave_up.connect(_on_gave_up)
@@ -90,8 +94,14 @@ func phase() -> String:
 	return str(state.get("phase", ""))
 
 
-# 화면에 그릴 위치 (게임 좌표 x, y 바닥 · z 위): 서버 시각보다 조금 늦게 두 스냅샷 사이에서 (client/interp.js, render.js 와 같은 지연)
+# 화면에 그릴 위치 (게임 좌표 x, y 바닥 · z 위): 내 몸은 예측한 자리 (만화 판, core/predict.gd), 그 밖은 서버 시각보다 조금 늦게 두 스냅샷 사이에서 (client/interp.js, render.js 와 같은 지연)
 func view_pos(id) -> Vector3:
+	if my_id == null or id == null or int(id) != my_id:
+		return _interp_pos(id)
+	return predict.view if predict.active else predict.hand_over(_interp_pos(id), Net.now_ms())
+
+
+func _interp_pos(id) -> Vector3:
 	var p := player(id)
 	if p.is_empty():
 		return Vector3.ZERO
@@ -154,6 +164,7 @@ func _clear_room(reason: String, keep_seat := false) -> void:
 	if not room.is_empty() and not keep_seat:
 		Seat.drop(str(room.code))
 	my_id = null
+	predict.reset()
 	room = {}
 	state = {}
 	prev_state = {}
@@ -179,6 +190,7 @@ func _on_message(m: Dictionary) -> void:
 				join_error.emit(str(m.get("reason", "")))
 		"welcome":
 			my_id = int(m.id)
+			predict.reset() # 서버도 이 접속의 번호를 1부터 다시 셈
 			room = m.room
 			Hitch.tag("방 입장", str(room.get("code", "")))
 			pending_code = ""
@@ -226,6 +238,8 @@ func _on_state(m: Dictionary) -> void:
 	for id in tracks.keys():
 		if not seen.has(id):
 			tracks.erase(id)
+	if my_id != null:
+		predict.on_state(m, me(), grid, m.recvAt, Net.meter.avg)
 	var _ps := Prof.now()
 	if not light:
 		if _frame_prev != null:
