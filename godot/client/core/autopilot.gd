@@ -2,7 +2,7 @@
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
-#   --ui-open code|list|skill|help|keys|motion: 찍기 1초 전에 그 말풍선·종이·설정 탭을 폄
+#   --ui-open code|list|skill|help|keys|motion|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
 # tab = 판 중 점수표 (킬 점수전에서만 보임 → --mode kills), settings = 설정 창, results = 판이 끝나고 --shot-after 초 (기본 1.5) 뒤.
 # --mode survival|master|kills 면 시작 전에 모드를 바꿈. 창 크기는 고도 --resolution 1280x720
 # 성능 비교 (G3): --view first|third|spectate (third 는 설정 3인칭, spectate 는 방장이 관전) · --map <맵 id> · --perf-log 에 1% low·메모리 한 줄 더
@@ -527,6 +527,14 @@ func _ui_open(ui: Node, what: String) -> void:
 			ui.get("menu").open(what)
 		"skill", "help":
 			ui.get("lobby")._sheet(ui.get("lobby").get(what + "_card"))
+		"wipe": # 화면 전환을 칸이 들어오는 중간에 멈춰 둠
+			var w: Control = ui.get("wipe")
+			w.play("big", false)
+			w.hold_at = w.plan.coverMs * float(args.get("wipe-at", 0.35))
+		"practice":
+			for n in get_parent().get_children():
+				if n.has_method("set_open") and n.get("win") != null:
+					n.set_open(true)
 		_:
 			ui.get("settings").open_tab.call_deferred(what)
 

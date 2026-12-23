@@ -296,11 +296,11 @@ func layout(view: Vector2) -> void:
 	start_btn.size = r.size
 	start_btn.add_theme_font_size_override("font_size", P.fs(P.FS_XL * 1.2, k))
 	# 덮는 종이
-	r = P.at(P.LOBBY_CELLS.merge(P.LOBBY_SOON), k)
-	for c in [skill_card, help_card]:
-		c.position = r.position
-		c.size = r.size
-	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_BODY + 1, k))
+	for it in [[skill_card, P.LOBBY_SKILL], [help_card, P.LOBBY_CELLS.merge(P.LOBBY_SOON)]]:
+		r = P.at(it[1], k)
+		it[0].position = r.position
+		it[0].size = r.size
+	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k))
 
 
 # 캐릭터 칸: 고른 칸이 넓고 두 칸 사이가 사선
@@ -377,8 +377,8 @@ func _sheet(which) -> void:
 
 func skill_bb(ch: String, kk: float) -> String:
 	var row := func(key: String, nm: String, d: String) -> String:
-		return "\n[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]\n%s\n" % [S.FONT_PATH, P.fs(P.FS_M, kk), P.RED.to_html(false), key, nm, d]
-	return "[font=%s][font_size=%d]%s[/font_size][/font]\n%s%s" % [S.FONT_PATH, P.fs(P.FS_L, kk), C.CHAR_NAMES[ch],
+		return "\n[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]\n%s\n" % [S.FONT_PATH, P.fs(P.FS_L, kk), P.RED.to_html(false), key, nm, d]
+	return "[font=%s][font_size=%d]%s[/font_size][/font]\n%s%s" % [S.FONT_PATH, P.fs(P.FS_XL, kk), C.CHAR_NAMES[ch],
 		row.call(_key("skill"), C.SKILL_NAMES[ch], C.SKILL_DESC.get(ch, "")), row.call(_key("ult"), C.ULT_NAMES[ch], C.ULT_DESC.get(ch, ""))]
 
 
@@ -468,7 +468,9 @@ func refresh(st: Dictionary) -> void:
 	var players: Array = st.get("players", [])
 	if is_inside_tree() and get_viewport_rect().size != view_was:
 		layout(get_viewport_rect().size)
-	code_stamp.text = str(Store.room.get("code", "")) if code_stamp.text != str(Store.room.get("code", "")) else code_stamp.text
+	var code := str(Store.room.get("code", ""))
+	if code_stamp.text != code: # 같은 글을 다시 넣으면 다시 그림 → 구운 판이 스냅샷마다 다시 구워짐
+		code_stamp.text = code
 	if copy_btn.text != "링크 복사" and Time.get_ticks_msec() - copied_at > COPIED_MS:
 		copy_btn.text = "링크 복사"
 	public_btn.disabled = not host
@@ -488,8 +490,10 @@ func refresh(st: Dictionary) -> void:
 	bot_plus.disabled = players.size() >= int(C.MAX_PLAYERS)
 	bot_minus.disabled = bots == 0
 	S.choose(level_btns, str(st.get("botLevel", "normal")), P.fs(P.FS_S, k), Vector2(3, 2))
-	S.set_toggle(team_btn, bool(st.get("teamMode", false)))
-	S.pad(team_btn, 3, 2)
+	var team := bool(st.get("teamMode", false))
+	if (team_btn.text == "켬") != team:
+		S.set_toggle(team_btn, team)
+		S.pad(team_btn, 3, 2)
 	# 캐릭터
 	var ch := str(me.get("char", ""))
 	if not P.PLAYABLE.has(ch):

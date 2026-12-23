@@ -11,6 +11,7 @@ signal covered
 var plan = null
 var t0 := 0.0
 var fired := false
+var hold_at := -1.0 # 확인용 (자동 조종 --ui-open wipe): 이 시각 (ms) 에 멈춰 둠
 
 
 func _ready() -> void:
@@ -30,6 +31,10 @@ func play(kind, reduced: bool) -> bool:
 	return true
 
 
+func _t() -> float:
+	return hold_at if hold_at >= 0.0 else Time.get_ticks_msec() - t0
+
+
 func busy() -> bool:
 	return plan != null
 
@@ -37,7 +42,7 @@ func busy() -> bool:
 func _process(_d: float) -> void:
 	if plan == null:
 		return
-	var t := Time.get_ticks_msec() - t0
+	var t := _t()
 	if not fired and t >= plan.coverMs:
 		fired = true
 		covered.emit()
@@ -73,7 +78,7 @@ func _draw() -> void:
 	if plan == null:
 		return
 	var vp := get_viewport_rect().size
-	var t := Time.get_ticks_msec() - t0
+	var t := _t()
 	if plan.fade:
 		draw_rect(Rect2(Vector2.ZERO, vp), Color(P.INK, U.fade_alpha(t, plan.ms)))
 		return

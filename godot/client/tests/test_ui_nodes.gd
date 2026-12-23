@@ -213,6 +213,11 @@ func test_lobby_paper_fits() -> void:
 			check(_rect(l.card_btns.ninja).encloses(_rect(l.cap_box)), "%s 고른 칸 이름표가 칸 안: %s" % [tag, str(_rect(l.cap_box))])
 			for id in P.SOON:
 				check(Rect2(Vector2.ZERO, l.card_btns[id].size).encloses(_rect(l.stamps[id])) and not _rect(l.caps[id]).intersects(_rect(l.stamps[id])), "%s '%s' 도장이 칸 안" % [tag, id])
+	# 같은 스냅샷이면 아무것도 다시 안 칠함 (구운 판이 초당 30번 다시 구워지던 것) — stylebox 를 새로 만들면 버튼이 다시 그려짐
+	var boxes := func() -> Array: return l.find_children("*", "Button", true, false).map(func(b): return b.get_theme_stylebox("normal"))
+	var was: Array = boxes.call()
+	l.refresh(Store.state)
+	check(boxes.call() == was, "같은 스냅샷 → stylebox 그대로")
 	for cls in ["CheckBox", "CheckButton", "OptionButton", "ScrollContainer"]:
 		check(l.find_children("*", cls, true, false).is_empty(), "대기실에 %s 없음" % cls)
 	var texts := " ".join(l.find_children("*", "Button", true, false).map(func(b): return b.text)) + " ".join(l.find_children("*", "Label", true, false).map(func(b): return b.text))

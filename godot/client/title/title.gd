@@ -63,6 +63,9 @@ func _make(w: String) -> void:
 		prev_cam = get_viewport().get_camera_3d()
 		var cam = stage.get("cam")
 		if cam is Camera3D:
+			var we := stage.find_children("*", "WorldEnvironment", true, false)
+			if cam.environment == null and not we.is_empty(): # 숨긴 판의 WorldEnvironment 도 살아 있어 둘 중 먼저 것이 이김 → 카메라에 직접 물림
+				cam.environment = (we[0] as WorldEnvironment).environment
 			cam.make_current()
 	else:
 		sky = CanvasLayer.new()
