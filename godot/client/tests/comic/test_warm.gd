@@ -82,6 +82,14 @@ func test_warm_spot_is_not_under_the_hidden_world() -> void:
 	w.free()
 
 
+# 대기실에서 못 다 데운 재질: 내가 뛰는 동안만 쉬고 나머지 시간에 마저
+func test_leftover_warm_runs_only_when_i_am_not_fighting() -> void:
+	check(not World.warm_in_game("playing", false, {"alive": true}), "뛰는 중엔 안 함")
+	check(World.warm_in_game("playing", true, {"alive": true}), "화면 전환이 덮는 동안")
+	check(World.warm_in_game("countdown", false, {"alive": true}) and World.warm_in_game("over", false, {"alive": true}), "카운트다운·판 사이")
+	check(World.warm_in_game("playing", false, {"alive": false}) and World.warm_in_game("playing", false, {}), "관전 중·매치 중에 들어옴")
+
+
 # 대기실 → 판: 판이 다 지어지고 화면이 다 덮일 때까지 무대를 붙듦
 func test_stage_is_held_until_the_game_is_ready() -> void:
 	var t := Title.new()
@@ -96,6 +104,12 @@ func test_stage_is_held_until_the_game_is_ready() -> void:
 	check(t.hold("", 16.0), "전환이 아직 덮는 중이면 붙듦")
 	View.covering = false
 	check(not t.hold("", 16.0) and not View.opening, "다 됐으면 놓음")
+	t.hold("", 16.0)
+	View.world_ready = true
+	View.warming = true
+	check(t.hold("", 16.0), "재질을 덜 데웠으면 조금 더 붙듦")
+	check(not t.hold("", Title.WARM_HOLD_MS), "그래도 카운트다운을 오래 가리지는 않음")
+	View.warming = false
 	View.world_ready = false
 	t.hold("", 16.0)
 	check(not t.hold("", Title.HOLD_MAX_MS) and not View.opening, "너무 오래 걸리면 놓음")

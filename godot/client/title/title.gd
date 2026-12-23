@@ -13,6 +13,7 @@ const STAGE := "res://world/roof_stage.gd"
 const SKY_LAYER := -1 # 3D 바로 위, 화면 판 (ui 10) 아래
 const STEP_MAX := 0.1
 const HOLD_MAX_MS := 4000.0 # 판이 안 지어져도 (느린 기계·이상한 상태) 무대를 이만큼만 붙듦
+const WARM_HOLD_MS := 1200.0 # 재질 미리 그리기가 덜 끝났으면 무대를 붙든 채 이만큼까지 마저 함 (남은 것은 카운트다운에서)
 const THEME := "meadow" # 테마를 묻는 옛 곳 (소리 묶음 차례·미리 그리기) 에 줄 값
 
 var stage: Node3D = null
@@ -70,7 +71,7 @@ func hold(w: String, ms: float) -> bool:
 		View.opening = true
 		return true
 	hold_ms += ms
-	if hold_ms < HOLD_MAX_MS and (not View.world_ready or View.covering):
+	if hold_ms < HOLD_MAX_MS and (not View.world_ready or View.covering or (View.warming and hold_ms < WARM_HOLD_MS)):
 		return true
 	_hold_end()
 	return false

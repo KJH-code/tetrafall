@@ -22,7 +22,7 @@ func _ready() -> void:
 func _process(_dt: float) -> void:
 	frames += 1
 	var ph := str(Store.state.get("phase", "")) if not Store.state.is_empty() else ""
-	var started := ph == "countdown" or ph == "playing" or ph == "over"
+	var started := (ph == "countdown" or ph == "playing" or ph == "over") and not View.opening # 화면 전환이 덮고 있는 동안은 판 전으로 셈 (멈칫해도 안 보임)
 	var now := Time.get_ticks_msec() / 1000.0
 	if started and game_since < 0.0:
 		game_since = now

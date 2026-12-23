@@ -67,10 +67,10 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |
-| `cd godot/server && dotnet test` | 505개 통과 |
-| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `784 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
+| `cd godot/server && dotnet test` | 532개 통과 |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `785 통과, 0 실패` (만화 판 테스트는 `tests/comic/test_*.gd` — 자동으로 돎) |
 | `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 그대로) |
-| `… Tetrafall.Trace -- comichash` | `335b95b032461fa06b330729bab5f9689a58b2effea114d60faff91d97fddc3f` (5매치, 틱 합 44646 = `comic-hash.json`) |
+| `… Tetrafall.Trace -- comichash` | `4706b2712c046f4af4f80b09087da5292e4830adcb8de2fde1be899cc3422664` (5매치, 틱 합 46791 = `comic-hash.json`) |
 | `… Tetrafall.Trace -- cards --check` | 카드 표 `core/cards.gd` 가 서버와 같음 |
 | 화면 없이 `--auto host --bots 3` · `--bots 7` | 5승 매치 10판 · 3승 매치 7판 (약 8분) 을 표지 → 대기실까지, 스크립트 오류 0 |
 | `GODOT=… PORT=<켠 서버> LOG=<폴더> bash godot/client/tools/e2e_match.sh` | 두 클라 + 봇 4: 고르기 때 끊김 → 같은 자리, 방장이 나갔다 다시, 방장 넘김, 표지에서 '한 매치 더' |

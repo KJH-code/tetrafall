@@ -543,6 +543,11 @@ func _sched_tick(live: bool, st: Dictionary) -> void:
 	if in_game:
 		_pf_done.clear() # 판이 끝나 대기실로 돌아오면 다시 미리 읽음
 	PSched.main.step(now_us / 1000.0, prev_ms, in_game)
+	if in_game and comic_room(st) and PSched.main.has("warm.comic") and warm_in_game(ph, View.opening, Store.me()):
+		var r = _warm_comic_step()
+		if r is bool and r:
+			PSched.main.cancel("warm.comic")
+	View.warming = in_game and comic_room(st) and PSched.main.has("warm.comic")
 	if in_game and TexPre.pending() > 0 and ph == "playing":
 		TexPre.drain() # 판이 자리 잡으면 안 받은 텍스처 요청을 놓음 (영상 메모리)
 
@@ -550,6 +555,12 @@ func _sched_tick(live: bool, st: Dictionary) -> void:
 # R2: 만화 판 방인가. 방 밖 (메뉴) 이면 그렇게 봄 — 예전 판은 확인용 서버 (TF_CLASSIC=1) 에서만
 static func comic_room(st: Dictionary) -> bool:
 	return st.is_empty() or st.get("comic", false) == true
+
+
+# 대기실에서 다 못 데웠으면 (바로 시작했거나, 마우스를 계속 움직여 쉬었거나, 매치 중에 링크로 들어옴) 판에서 마저: 내가 뛰는 중만 빼고 프레임마다 하나.
+# 화면 전환이 덮고 있는 동안 (opening) · 카운트다운 · 판 사이 (승자 도장·카드 고르기) · 관전 중
+static func warm_in_game(ph: String, opening: bool, me: Dictionary) -> bool:
+	return opening or ph != "playing" or not bool(me.get("alive", false))
 
 
 # R2: 미리 그리는 것을 붙이는 자리. 판이 숨어 있어도 (메뉴·대기실) 보이게 숨김을 안 물려받는 맨 Node 아래에 둠. 지금 카메라 (옥상 무대) 가 없으면 null

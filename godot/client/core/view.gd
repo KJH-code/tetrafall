@@ -48,6 +48,8 @@ var title_on := false
 var opening := false
 var world_ready := false
 var covering := false
+# warming = 판인데 재질 미리 그리기가 덜 끝남 (world.gd 가 정함). title.gd 가 무대를 조금 더 (WARM_HOLD_MS 까지) 붙들어 전환 뒤에서 마저 하게 함
+var warming := false
 # 3D 이름표를 숨길 화면 사각형 (Rect2, 화면 px) — G4 UI 판 (대기실 플레이어 관리·방 판·결과 판 등) 이 보일 때 넣음, G1 (world/bodies.gd thin_labels) 이 읽음
 var covers: Array = []
 
