@@ -19,7 +19,7 @@ public static class Cards
         new("magnet", "거꾸로 주먹", "맞은 사람이 내 등 뒤로 날아감", "거꾸로 더 세게 날아감", 0.7),
         new("balloon", "풍선 주먹", "맞힐 때마다 풍선이 달려 몸이 둥실 뜸", "풍선이 오래 가고 더 멀리 떠내려감", 1),
         new("plant", "화분 배달", "세게 맞은 사람 머리 위로 화분이 떨어짐", "화분 세 개가 잇달아 떨어짐", 1),
-        new("swap", "바꿔치기", "판마다 한 번, 떨어질 때 나를 친 사람과 자리 바꿈. 대신 잠깐 어질어질", "판마다 두 번 바꿈", 1.1),
+        new("swap", "바꿔치기", "판마다 한 번, 떨어질 때 나를 친 사람과 바꿈. 대신 어질어질", "판마다 두 번 바꿈", 1.1),
     };
 
     static readonly Dictionary<string, CardDef> byId = ALL.ToDictionary(c => c.id);
