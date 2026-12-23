@@ -27,7 +27,7 @@ public sealed partial class Game
         practice = new PracticeToggles { noCooldown = false, fullUlt = false, noBlocks = true, noDeath = true };
         skyStairs = false;
         hpMode = false; // 연습·튜토리얼은 체력전 없음
-        mapChoice = "flat";
+        mapChoice = comic ? C.COMIC_MAP : "flat";
         countdownMs = 0;
         if (!StartRound()) return false;
         foreach (var p in Players()) p.home = new XY(p.x, p.y);
@@ -84,7 +84,8 @@ public sealed partial class Game
         if (p == null) return null;
         var by = GetPlayer(byId);
         double yaw = by != null ? by.yaw : 0;
-        static double Clamp(double v, double n) => Math.Max(0.5, Math.Min(n - 0.5, v));
+        double pad = PlayMargin() + 0.5; // 만화 판은 난간 줄 안쪽에
+        double Clamp(double v, double n) => Math.Max(pad, Math.Min(n - pad, v));
         double x = Clamp((by != null ? by.x : W / 2.0) + JsMath.Cos(yaw) * C.PRACTICE_DUMMY_DIST, W);
         double y = Clamp((by != null ? by.y : D / 2.0) + JsMath.Sin(yaw) * C.PRACTICE_DUMMY_DIST, D);
         p.name = $"허수아비{dummyCounter}";
@@ -124,6 +125,26 @@ public sealed partial class Game
         return list.Count > 0;
     }
 
+    // 만화 판 연습: 카드를 바로 붙였다 뗌 (lv 0 = 뗌). 종류 수 제한 없음. 잘못된 값은 무시
+    public bool PracticeCard(int id, string? cardId, double? lv)
+    {
+        var p = GetPlayer(id);
+        if (!comic || mode != "practice" || p == null || p.dummy || Cards.Get(cardId) == null || lv is not double v || v != Math.Floor(v) || v < 0 || v > C.CARD_LV_MAX) return false;
+        var own = p.cards.FirstOrDefault(c => c.id == cardId);
+        if (v == 0)
+        {
+            if (own != null) p.cards.Remove(own);
+        }
+        else
+        {
+            if (own == null) p.cards.Add(own = new CardOwn { id = cardId! });
+            own.lv = (int)v;
+        }
+        if (p.cards.Count == 0) p.mods = null;
+        CxCardsChanged(p);
+        return true;
+    }
+
     // 허수아비들: id 오름차순을 뒤집음 (= 놓은 순서, id 가 -1001, -1002 …)
     public List<Player> Dummies()
     {
@@ -156,6 +177,11 @@ public sealed partial class Game
         p.prevZ = p.z;
         p.prevDamage = p.damage;
         p.prevCombo = 0;
+        if (comic)
+        {
+            p.track.Clear();
+            CxResetPlayer(p); // 연습: 판마다 몇 번짜리 카드도 다시 참
+        }
         if (cause != null) Emit(o => o.P("type", "practiceReset").P("who", p.id).P("cause", cause));
     }
 

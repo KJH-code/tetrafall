@@ -59,11 +59,12 @@ public sealed partial class Game
             dx = mv.x;
             dy = mv.y;
         }
-        p.kbx = dx * C.DASH_SPEED;
-        p.kby = dy * C.DASH_SPEED;
+        p.kbx = dx * DashSpeed(p);
+        p.kby = dy * DashSpeed(p);
         p.kbHit = false; // 자기 움직임 — 빙판 배율 안 받음
-        p.dashReadyAt = time + C.DASH_COOLDOWN_MS;
+        p.dashReadyAt = time + DashCdMs(p);
         if (!p.grounded) p.airDashes--;
+        if (comic) CxDash(p);
     }
 
     public void Push(Player p)
@@ -168,7 +169,7 @@ public sealed partial class Game
         bool chained = air ? (p.airN > 0 && live) || time < p.launchUntil : n > 1;
         p.atk = new Atk { n = n, def = def, air = air, chained = chained, at = time + def.windup };
         p.atkLanded = false;
-        p.pushReadyAt = time + def.windup + def.rec;
+        p.pushReadyAt = time + def.windup + (p.mods != null ? def.rec * p.mods.rec : def.rec);
         bool glided = def.glide && p.glideCount < C.BARD_GLIDE_MAX_PER_AIR; // 횟수를 다 쓰면 낙하도 고리도 없음
         if (glided) BardGlide(p, def.windup + def.rec);
         if (glided) p.atk.glided = true;
@@ -190,12 +191,14 @@ public sealed partial class Game
         if (def.star)
         {
             StarVolley(p, n, air, def, chained);
+            if (comic) CxBasic(p, atk, p.atkLanded);
             return;
         }
         if (def.shell)
         {
             CannonShot(p);
             BasicChain(p, n, air, false, def);
+            if (comic) CxBasic(p, atk, false);
             return;
         }
         if (def.note || def.glide || def.dive)
@@ -204,6 +207,7 @@ public sealed partial class Game
             if (def.note) BardNote(p); // 천천히 낙하는 누를 때 시작 (BasicStart)
             bool l = glided && BardGlideRing(p, n, air, def, chained);
             BasicChain(p, n, air, l, def);
+            if (comic) CxBasic(p, atk, l);
             return;
         }
         double fx = JsMath.Cos(p.yaw), fy = JsMath.Sin(p.yaw);
@@ -213,9 +217,10 @@ public sealed partial class Game
             double step = def.step!.Value;
             foreach (var t in Players())
             {
-                if (!Foe(p, t) || Math.Abs(t.z - p.z) > C.PLAYER_HEIGHT) continue;
-                double along = (t.x - p.x) * fx + (t.y - p.y) * fy;
-                double side = Math.Abs((t.x - p.x) * fy - (t.y - p.y) * fx);
+                var s = SeenPos(p, t);
+                if (!Foe(p, t) || Math.Abs(s.z - p.z) > C.PLAYER_HEIGHT) continue;
+                double along = (s.x - p.x) * fx + (s.y - p.y) * fy;
+                double side = Math.Abs((s.x - p.x) * fy - (s.y - p.y) * fx);
                 if (along > 0 && side < C.BASIC_STEP_GAP) step = Math.Min(step, Math.Max(0, along - C.BASIC_STEP_GAP));
             }
             MoveAxis(p, 0, fx * step);
@@ -237,18 +242,19 @@ public sealed partial class Game
         foreach (var t in Players().ToList())
         {
             if (t == p || !OnField(t) || SameTeam(p, t)) continue;
-            double dx = t.x - p.x, dy = t.y - p.y;
+            var seen = SeenPos(p, t); // 만화 판: 때린 사람이 보던 자리
+            double dx = seen.x - p.x, dy = seen.y - p.y;
             double dist = JsMath.Hypot(dx, dy);
-            if (dist > range || Math.Abs(t.z - p.z) > C.PLAYER_HEIGHT) continue;
+            if (dist > ReachOf(p, t, range) || Math.Abs(seen.z - p.z) > C.PLAYER_HEIGHT) continue;
             if (dist > C.BASIC_STEP_GAP && (dx * fx + dy * fy) / dist < cosHalf) continue; // 몸이 붙어 있으면 방향 상관없이
-            bool crit = air && falling && p.z - t.z >= C.CRIT_MIN_HEIGHT; // 치명타는 공중 평타만
+            bool crit = air && falling && p.z - seen.z >= C.CRIT_MIN_HEIGHT; // 치명타는 공중 평타만
             double gain = crit ? JsMath.Round(U(def.dmg) * C.CRIT_DAMAGE_MULT) : U(def.dmg);
             double speed = crit ? U(def.kb) * C.CRIT_KB_MULT : U(def.kb);
             bool radial = def.radial && dist > 0.05; // 사방 치는 타 (광전사 회전 베기): 바깥으로
             bool hit = ApplyKnockback(t, radial ? dx : fx, radial ? dy : fy, speed, U(def.up), def.stun ?? C.STUN_MS, gain, new Src(p.id, "push"), finish, new KbOpts(!single && !finish, finish, chained));
             if (hit)
             {
-                double stop = (finish ? C.BASIC_FINISH_HITSTOP_MS : single ? C.HITSTOP_MS : C.BASIC_HITSTOP_MS) * (crit ? C.CRIT_HITSTOP_MULT : 1) * (t.counterAt == time ? C.COUNTER_HITSTOP_MULT : 1);
+                double stop = comic ? ComicStop(t, crit) : (finish ? C.BASIC_FINISH_HITSTOP_MS : single ? C.HITSTOP_MS : C.BASIC_HITSTOP_MS) * (crit ? C.CRIT_HITSTOP_MULT : 1) * (t.counterAt == time ? C.COUNTER_HITSTOP_MULT : 1);
                 p.freezeUntil = time + stop;
                 t.freezeUntil = time + stop;
                 if (landed == null && !SameTeam(p, t)) landed = t;
@@ -260,6 +266,7 @@ public sealed partial class Game
         BasicChain(p, n, air, landed != null, def);
         if (p.@char == "builder" && HammerBlocks(p, range, cosHalf)) p.atkLanded = true; // 망치로 내 블록을 치면 폭발
         if (def.raise) BasicRaise(p, landed);
+        if (comic) CxBasic(p, atk, landed != null);
     }
 
     // 평타 한 타가 끝난 뒤: 이어 치기 번호·창, 맞혔는지, 닌자 F 쿨 감소
@@ -310,9 +317,10 @@ public sealed partial class Game
         foreach (var t in Players())
         {
             if (t == p || !OnField(t) || SameTeam(p, t)) continue;
-            double dx = t.x - p.x, dy = t.y - p.y;
+            var seen = SeenPos(p, t);
+            double dx = seen.x - p.x, dy = seen.y - p.y;
             double dist = JsMath.Hypot(dx, dy);
-            if (dist > S["range"] || Math.Abs(t.z - p.z) > S["range"] || dist < EPS || (dx * fx + dy * fy) / dist < cosHalf) continue;
+            if (dist > ReachOf(p, t, S["range"]) || Math.Abs(seen.z - p.z) > S["range"] || dist < EPS || (dx * fx + dy * fy) / dist < cosHalf) continue;
             if (dist < bd)
             {
                 bd = dist;
@@ -338,7 +346,7 @@ public sealed partial class Game
         bool hit = ApplyKnockback(best, fx, fy, (fin ? U(def.kb) : S["kb"]) * (crit ? C.CRIT_KB_MULT : 1), fin ? U(def.up) : S["up"], fin ? def.stun ?? C.STUN_MS : S["stun"], gain, new Src(p.id, "push"), fin, new KbOpts(!fin, fin, chained || shot == 2));
         if (hit)
         {
-            double stop = (fin ? C.BASIC_FINISH_HITSTOP_MS : C.BASIC_HITSTOP_MS) * (crit ? C.CRIT_HITSTOP_MULT : 1) * (best.counterAt == time ? C.COUNTER_HITSTOP_MULT : 1);
+            double stop = comic ? ComicStop(best, crit) : (fin ? C.BASIC_FINISH_HITSTOP_MS : C.BASIC_HITSTOP_MS) * (crit ? C.CRIT_HITSTOP_MULT : 1) * (best.counterAt == time ? C.COUNTER_HITSTOP_MULT : 1);
             best.freezeUntil = time + stop;
         }
         bool ok = hit && !SameTeam(p, best);
@@ -499,6 +507,7 @@ public sealed partial class Game
         bool teammate = src != null && SameTeam(GetPlayer(src.by), t);
         if (teammate) return false; // 팀전에서 같은 팀 공격은 아무 효과 없음
         // 판별 조정 (Tune): 남을 때린 타의 피해 % — 아래 아머 길·보통 길 둘 다 이 값으로
+        if (comic) CxHitBefore(t, src != null ? GetPlayer(src.by) : null, src, ref dx, ref dy, ref speed, ref up, ref gain);
         var tuneBy = tune != null && src != null && src.by != t.id ? GetPlayer(src.by) : null;
         if (tuneBy != null) gain *= tune!.DmgDealt(tuneBy.@char);
         // 탱크 아머 (F 돌진 중·R 떠오르는 동안): 넉백·경직 없이 피해 % 만. 마무리 타·필살기면 깨지고 보통처럼
@@ -513,6 +522,7 @@ public sealed partial class Game
                 t.damage += gain;
                 GainUlt(t, src, gain);
                 Emit(o => o.P("type", "armor").P("who", t.id).P("by", src != null ? src.by : null));
+                if (comic) (t.hitLaunch, t.hitFixed) = (false, opts.fixed_);
                 Log($"  [아머] {t.name} ← {name} 버팀 ({t.name} {JsNumber.ToJs(t.damage)}%)");
                 return true;
             }
@@ -544,10 +554,16 @@ public sealed partial class Game
         // 연타를 이어 가는 중인 타(opts.chained)는 COMBO_MS 가 지나도 시간 마무리가 아님
         bool finisher = !teammate && t.comboHits >= 2 && (opts.finish || (time - t.comboStartAt >= C.COMBO_MS && !opts.chained));
         bool fixed_ = opts.fixed_ && !finisher;
-        if (!fixed_) speed *= finisher ? C.COMBO_FINISH_KB : heavy ? 1 : C.COMBO_LIGHT_KB;
+        bool launch = comic && !fixed_ && IsLaunch(speed, finisher, heavy, opts, src); // 날리기 타: 가벼운 타 배율을 안 곱함
+        if (!fixed_) speed *= finisher ? C.COMBO_FINISH_KB : heavy || launch ? 1 : C.COMBO_LIGHT_KB;
         // 광전사 분노: 주는 넉백 × (1 + 자기 피해 % × 계수). 고정 넉백 중간 타는 빼고. R 마지막 날림은 R 시작 때 피해 % (src.rage)
         var rager = !teammate && src != null && src.by != t.id ? GetPlayer(src.by) : null;
         if (!fixed_ && rager != null && rager.@char == "berserker") speed *= RageMult(src!.rage ?? rager.damage);
+        if (comic && !fixed_ && rager != null)
+        {
+            speed *= ByChar(C.COMIC_KB_DEALT_BY_COUNT, roundPlayerCount, rager.@char);
+            if (rager.mods != null) speed *= rager.mods.kbDealt;
+        }
         if (!fixed_ && tuneBy != null) speed *= tune!.KbDealt(tuneBy.@char); // 판별 조정: 주는 넉백 (분노처럼 고정 넉백 중간 타는 빼고)
         if (!teammate && t.comboHits >= 2 && src != null) Emit(o => o.P("type", "combo").P("by", src.by).P("target", t.id).P("n", t.comboHits).P("finish", finisher));
         // 맞아서 끊긴 공격: 쿨타임·게이지를 돌려주고 interrupt 이벤트
@@ -633,8 +649,13 @@ public sealed partial class Game
         }
         double taken = t.@char == "tank" ? C.TANK_KB_TAKEN : t.@char == "ninja" ? C.NINJA_KB_TAKEN : 1; // 탱크 패시브: 덜 밀림, 닌자 약점: 잘 밀림
         if (tune != null) taken *= tune.KbTaken(t.@char); // 판별 조정: 받는 넉백
+        if (comic)
+        {
+            taken *= ByChar(C.COMIC_KB_TAKEN_BY_COUNT, roundPlayerCount, t.@char);
+            if (t.mods != null) taken *= t.mods.kbTaken;
+        }
         double vuln = !teammate && time < t.vulnUntil ? C.BARD_VULN_MULT : 1; // 바드 취약의 노래 (% 배율 넉백에만)
-        double mult = fixed_ ? 1 : (C.DAMAGE_KB_BASE + t.damage * C.DAMAGE_KB_PER_PERCENT) * taken * vuln;
+        double mult = fixed_ ? 1 : (C.DAMAGE_KB_BASE + t.damage * (comic ? C.COMIC_KB_PER_PERCENT : C.DAMAGE_KB_PER_PERCENT)) * taken * vuln;
         t.damage += gain;
         GainUlt(t, src, gain);
         double len = JsMath.Hypot(dx, dy);
@@ -642,13 +663,62 @@ public sealed partial class Game
         t.kbx = dx / len * speed * mult;
         t.kby = dy / len * speed * mult;
         t.kbHit = true; // 맞은 넉백 — 빙판이면 착지 뒤 남은 미끄러짐이 길어짐
+        double power = speed * mult; // 최종 옆 속도
+        if (launch) (up, stunMs) = LaunchUp(t, power, up, stunMs);
         t.vz = up;
         t.grounded = false;
         t.wallBounced = false; // 벽 튕김은 맞을 때마다 한 번
         t.stunUntil = time + stunMs;
         t.freezeUntil = time + C.HITSTOP_MS * (counter ? C.COUNTER_HITSTOP_MULT : 1); // 멈칫 뒤에 날아간다
+        if (comic)
+        {
+            (t.hitLaunch, t.hitFixed) = (launch, fixed_);
+            t.freezeUntil = time + ComicStop(t); // 때린 쪽·치명타는 부른 곳이 (BasicHit·ComicStopBoth)
+            if (launch) Emit(o => o.P("type", "launch").P("who", t.id).P("by", src != null ? src.by : null).P("power", power).P("dx", dx / len).P("dy", dy / len));
+        }
         if (finisher) EndCombo(t, t.stunUntil, true);
+        if (comic) CxHitAfter(t, src != null ? GetPlayer(src.by) : null, src, power, launch);
         return true;
+    }
+
+    // ---------- 넉백 배율·멈칫 ----------
+    static double ByChar(Dictionary<string, Dictionary<string, double>> table, double n, string? ch) =>
+        ch != null && GameUtil.ByCount(table, n).TryGetValue(ch, out var v) ? v : 1;
+
+    // 날리기 타: 마무리 타·무거운 타·LAUNCH_KINDS. 옆 속도가 없는 띄우기 (솟는 땅) 는 아님
+    static bool IsLaunch(double speed, bool finisher, bool heavy, KbOpts opts, Src? src) =>
+        speed > 0 && (finisher || opts.finish || heavy || (src != null && C.LAUNCH_KINDS.Contains(src.kind)));
+
+    // 방금 맞은 t 의 멈칫 ms (치명·카운터마다 COMIC_STOP_MULT, 상한 COMIC_STOP_MAX_MS)
+    public double ComicStop(Player t, bool crit = false)
+    {
+        double ms = C.COMIC_STOP_MS[t.hitLaunch ? "launch" : t.hitFixed ? "light" : "single"];
+        if (crit) ms *= C.COMIC_STOP_MULT;
+        if (t.counterAt == time) ms *= C.COMIC_STOP_MULT;
+        return Math.Min(C.COMIC_STOP_MAX_MS, ms);
+    }
+
+    // 스킬로 맞혔을 때: 때린 쪽도 같이 멈칫 (둘만)
+    void ComicStopBoth(Player p, Player t)
+    {
+        t.freezeUntil = time + ComicStop(t);
+        p.freezeUntil = Math.Max(p.freezeUntil, t.freezeUntil);
+    }
+
+    // 날리기 타의 위 속도·경직: 세게 맞을수록 높이, 나는 동안 거의 못 움직임
+    (double up, double stunMs) LaunchUp(Player t, double power, double up, double stunMs)
+    {
+        up = Math.Max(up, Math.Min(C.LAUNCH_UP_MAX, C.LAUNCH_UP_BASE + C.LAUNCH_UP_K * power));
+        double airMs = 2 * up / ComicGravity(t).grav * 1000; // 같은 높이로 돌아올 때까지
+        return (up, Math.Max(stunMs, Math.Min(C.LAUNCH_STUN_MAX_MS, airMs * C.LAUNCH_STUN_K)));
+    }
+
+    // 평타 사거리: 때리는 쪽 reach + 맞는 쪽 reachTaken (카드)
+    static double ReachOf(Player p, Player t, double range)
+    {
+        if (p.mods != null) range += p.mods.reach;
+        if (t.mods != null) range += t.mods.reachTaken;
+        return range;
     }
 
     // 필살기 게이지: 피해 % 를 주거나 받은 만큼

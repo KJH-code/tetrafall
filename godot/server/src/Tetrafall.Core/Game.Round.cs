@@ -9,7 +9,12 @@ public sealed partial class Game
     // ---------- 판 흐름 ----------
     public bool StartRound()
     {
-        if (!CanStart()) return false;
+        if (!(matchStep ? CanPlay() : match == null && CanStart())) return false; // 매치 중에는 매치만 다음 판을 엶
+        if (comic)
+        {
+            roundEvents = fieldItems = false; // 만화 판은 돌발 이벤트·필드 아이템 없음 (켜는 길이 있어도 여기서 끔)
+            edge = 0;
+        }
         if (tuneBase != null) tune = tuneBase.For(mode); // 모드 덮기 (킬 점수전 밸런스 표 등). 덮기 없는 모드는 tuneBase 그대로
         int fielded = Participants().Count - (mode == "master" ? 1 : 0);
         sky = skyStairs && mode != "master"; // 블록 마스터는 자동 블록이 없음
@@ -72,8 +77,8 @@ public sealed partial class Game
             p.stunUntil = 0;
             p.freezeUntil = 0;
             p.jumpUntil = 0;
-            p.airJumps = C.AIR_JUMPS;
-            p.airDashes = C.AIR_DASHES;
+            p.airJumps = AirJumpsMax(p);
+            p.airDashes = AirDashesMax(p);
             p.ghostUntil = 0;
             p.speedUntil = 0;
             p.bombs = 0;
@@ -97,6 +102,11 @@ public sealed partial class Game
             p.skillReadyAt = 0;
             p.ult = 0;
             ResetCharState(p);
+            if (comic)
+            {
+                p.track.Clear();
+                CxResetPlayer(p);
+            }
         }
         if (mode == "master")
         {
@@ -109,10 +119,17 @@ public sealed partial class Game
             m.y = D / 2.0;
             m.z = H + 4;
         }
+        if (comic)
+        {
+            CxRoundStart(); // 난간·소품을 격자에 놓음
+            baseAvgHeight = AvgHeight();
+            gridVersion++;
+            gridDirty = true;
+        }
         if (countdownMs > 0)
         {
             phase = "countdown";
-            countdownEndsAt = time + countdownMs;
+            countdownEndsAt = time + (matchStep && match!.n > 1 ? C.MATCH_COUNTDOWN_MS : countdownMs);
         }
         else BeginPlay();
         return true;
@@ -179,7 +196,7 @@ public sealed partial class Game
         powerItemNextAt = time + C.ITEM_FIRST_SPAWN_MS;
         string lv = ps.Any(p => p.isBot) ? $", 봇 {BOT_LEVEL_KO[botLevel]}" : "";
         var sorted = ps.OrderBy(p => p.slot).ToList();
-        Log($"===== ROUND {JsNumber.ToJs(roundNumber)} 시작 ({ps.Count}명: {string.Join(" ", sorted.Select(p => p.name))}, 맵 {Maps.MAPS[mapId].Log}{lv}) =====");
+        Log($"===== ROUND {JsNumber.ToJs(roundNumber)} 시작 ({ps.Count}명: {string.Join(" ", sorted.Select(p => p.name))}, 맵 {Maps.InfoOf(mapId).Log}{lv}) =====");
         if (teamMode) Log($"  팀: {TeamLine()}");
         if (sky) Log("  하늘 계단: 켬");
         if (hpMode) Log($"  체력전: 켬 (HP {JsNumber.ToJs(HpMax())})");
@@ -297,6 +314,7 @@ public sealed partial class Game
             foreach (var (k, v) in totalsByCount)
                 Log($"    {k} 판 {JsNumber.ToJs(v["rounds"])}판: 압사 {JsNumber.ToJs(v["crush"])} / 낙사 {JsNumber.ToJs(v["fall"])} / 용암 {JsNumber.ToJs(v["lava"])} → {ShareText(v["crush"], v["fall"], v["lava"])}");
         }
+        if (match != null) MatchRoundEnd();
     }
 
     double ScoreOf(int id) => scores.TryGetValue(id, out var v) ? v : 0;
@@ -425,8 +443,8 @@ public sealed partial class Game
         p.stunUntil = 0;
         p.freezeUntil = 0;
         p.jumpUntil = 0;
-        p.airJumps = C.AIR_JUMPS;
-        p.airDashes = C.AIR_DASHES;
+        p.airJumps = AirJumpsMax(p);
+        p.airDashes = AirDashesMax(p);
         p.ghostUntil = 0;
         p.speedUntil = 0;
         p.bombs = 0;
@@ -479,6 +497,7 @@ public sealed partial class Game
         if (mode == "master" && phase == "playing" && !p.master && Master() != null) JoinMasterSide(p);
         if (mode == "practice") p.respawnAt = time + C.PRACTICE_RESPAWN_MS; // 연습 ("안 죽음" 끔): 잠깐 뒤 제자리
         p.ghostReadyAt = time; // 유령 투하: 죽자마자 첫 1개
+        if (comic) CxKill(p, cause);
     }
 
     // 낙사한 쪽: 필드 밖이면 가장 가까운 필드 점에서 그 사람 쪽, 필드 안이면 가장 가까운 가장자리 바깥 (단위 벡터)

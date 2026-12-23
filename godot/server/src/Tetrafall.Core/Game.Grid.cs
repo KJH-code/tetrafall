@@ -5,7 +5,17 @@ namespace Tetrafall.Core;
 // server/game-grid.js — 격자: 칸 읽기·판 크기·기둥 높이
 public sealed partial class Game
 {
-    public bool InXY(int cx, int cy) => cx >= 0 && cx < W && cy >= 0 && cy < D;
+    // edge: 무너진 바깥 줄 (만화 판만, 보통 0)
+    public bool InXY(int cx, int cy) => cx >= edge && cx < W - edge && cy >= edge && cy < D - edge;
+
+    // 자동 블록·층 지우기가 안 쓰는 바깥 줄 수: 만화 판은 난간 줄 하나 (구멍이 막히지 않게) 또는 무너진 줄까지
+    public int PlayMargin() => comic ? Math.Max(1, edge) : 0;
+
+    bool InPlay(int cx, int cy)
+    {
+        int m = PlayMargin();
+        return cx >= m && cx < W - m && cy >= m && cy < D - m;
+    }
 
     // 판 크기: 필드에 나가는 사람·봇 수 → FIELD_SIZES (블록 마스터는 마스터 빼고)
     public double FieldSizeFor(double n) => GameUtil.ByCount(C.FIELD_SIZES, n);
@@ -21,7 +31,7 @@ public sealed partial class Game
     }
 
     // 넓이 배율 (10×10 = 1)
-    public double AreaScale() => (double)(W * D) / (C.GRID_W * C.GRID_D);
+    public double AreaScale() => (double)((W - 2 * edge) * (D - 2 * edge)) / (C.GRID_W * C.GRID_D);
 
     public double ItemMax() => JsMath.Round(C.ITEM_MAX_ON_FIELD * AreaScale());
 

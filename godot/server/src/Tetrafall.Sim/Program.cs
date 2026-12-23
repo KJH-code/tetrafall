@@ -9,6 +9,7 @@ try
 {
     var o = BotSim.ParseArgs(args);
     string root = FindRoot();
+    if (o.match) return RunMatches(o, root);
     JsonElement? baseSum = null;
     if (o.@base != null)
     {
@@ -50,6 +51,38 @@ catch (ArgumentException e)
 {
     Console.Error.WriteLine(e.Message);
     return 1;
+}
+
+// --match on: 만화 판 매치 (MatchSim.cs). sim-logs/<시각>-match/summary.json + match.txt
+static int RunMatches(SimOptions o, string root)
+{
+    var jobs = MatchSim.Plan(o);
+    string outDir = o.@out ?? Path.Combine(root, "sim-logs", DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss") + "-match");
+    Directory.CreateDirectory(outDir);
+    Console.WriteLine($"봇 매치 {jobs.Count}개 (인원 {string.Join("·", o.players)}{(o.mirror ? ", 자리 바꿔 2번" : "")}, 난이도 {o.level}, 시드 {o.seed}) · 워커 {Math.Min(o.workers, jobs.Count)}개");
+    var sw = Stopwatch.StartNew();
+    var s = MatchSim.Summarize(MatchSim.RunParallel(jobs, o, o.log ? outDir : null, (d, n) =>
+    {
+        if (!Console.IsOutputRedirected) Console.Write($"\r  {d}/{n}");
+    }));
+    Console.WriteLine($"{(Console.IsOutputRedirected ? "" : "\r")}  {sw.Elapsed.TotalSeconds:F1}초 걸림\n");
+    Console.WriteLine(MatchSim.Format(s));
+    File.WriteAllText(Path.Combine(outDir, "summary.json"), MatchSim.SummaryJson(Commit(root), o, s), new UTF8Encoding(false));
+    Console.WriteLine($"\n저장: {Path.GetRelativePath(Environment.CurrentDirectory, outDir)}/summary.json");
+    return 0;
+}
+
+static string? Commit(string root)
+{
+    try
+    {
+        string head = File.ReadAllText(Path.Combine(root, ".git", "HEAD")).Trim();
+        return head.StartsWith("ref: ") ? File.ReadAllText(Path.Combine(root, ".git", head[5..])).Trim() : head;
+    }
+    catch (IOException)
+    {
+        return null;
+    }
 }
 
 // 레포 뿌리 (shared/config.js 가 있는 곳): TF_ROOT 또는 위로 찾기

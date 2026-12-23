@@ -46,6 +46,7 @@ public class ServerProcessTests
             psi.Environment["TF_ROOT"] = RepoRoot();
             psi.Environment["TF_LOG_DIR"] = logDir;
             psi.Environment["TF_STDIN_CONTROL"] = "1";
+            psi.Environment["TF_CLASSIC"] = "1"; // 여기 테스트들은 예전 방의 접속·로그·끄기를 봄 (만화 판은 새 방에 봇이 저절로 들어감). 기본값은 MatchTests 가 봄
             foreach (var (k, v) in env ?? new Dictionary<string, string>()) psi.Environment[k] = v;
             proc = Process.Start(psi)!;
             var started = new TaskCompletionSource<int>();

@@ -88,14 +88,22 @@ public sealed partial class Game
     public Tune? tune; // 지금 모드의 표 = tuneBase.For(mode): 모드가 바뀌는 곳 (SetMode·StartPractice) 과 StartRound 가 고름 — 판 밖 대기실 HpMax 도
                        // 고른 모드 표 (사이클 5 리뷰 F6). 판 중엔 모드를 못 바꿔 안 바뀜. 덮기 없는 모드면 tuneBase 그대로
 
-    // countdownMs: 판 시작 전 카운트다운 (서버 C.ROUND_COUNTDOWN_MS, 테스트 기본 0). characters·skyStairs·hpMode: JS 옵션과 같음. tune: 고도 판 전용
-    public Game(Action<string>? log = null, bool characters = false, bool skyStairs = false, double countdownMs = 0, bool hpMode = false, Tune? tune = null)
+    public readonly bool comic; // 만화 판 (매치 + 카드 + 날아가기, 고도 판 전용 — ConfigComic.cs). false 면 계산·난수·스냅샷·로그가 예전과 글자까지 같음
+
+    // countdownMs: 판 시작 전 카운트다운 (서버 C.ROUND_COUNTDOWN_MS, 테스트 기본 0). characters·skyStairs·hpMode: JS 옵션과 같음. tune·comic: 고도 판 전용
+    public Game(Action<string>? log = null, bool characters = false, bool skyStairs = false, double countdownMs = 0, bool hpMode = false, Tune? tune = null, bool comic = false)
     {
         logOut = log ?? (_ => { });
         this.countdownMs = countdownMs;
         this.characters = characters;
         this.skyStairs = skyStairs;
         this.hpMode = hpMode;
+        this.comic = comic;
+        if (comic)
+        {
+            this.skyStairs = this.hpMode = false; // 만화 판은 하늘 계단·체력전 없음
+            mapChoice = mapId = C.COMIC_MAP;
+        }
         tuneBase = tune;
         this.tune = tune?.For(mode); // 처음 모드 (MODE_DEFAULT) 의 표
         grid = new byte[W * D * H];
@@ -151,6 +159,8 @@ public sealed partial class Game
         FlushLogs();
         time += dtMs;
         if (phase == "countdown" && time >= countdownEndsAt) BeginPlay();
+        if (comic) UseCmds(); // 만화 판: 사람마다 입력 하나
+        if (match != null && phase == "over") UpdateMatch(); // 만화 판: 판 사이 (보여주기·카드 고르기·표지)
         if (phase != "playing") return;
         prof?.Begin();
         double dt = dtMs / 1000;
@@ -178,10 +188,17 @@ public sealed partial class Game
         foreach (var p in Players()) if (p.grounded && p.alive && OnField(p)) p.lastGround = GroundKind(p);
         prof?.Lap("physics");
         UpdateCombat();
+        if (comic) CxTick(dtMs);
         prof?.Lap("combat");
         if (hpMode) HpKnockouts();
         foreach (var p in Players().ToList())
         {
+            if (comic && OnField(p) && p.z < C.COMIC_VOID_Z)
+            {
+                bool saved = false;
+                CxVoid(p, ref saved);
+                if (saved) continue;
+            }
             if (OnField(p) && p.z < C.FALL_DEATH_Z) Kill(p, "fall");
         }
         if (mode == "kills")
@@ -197,6 +214,7 @@ public sealed partial class Game
         if (shells.Count > 0) UpdateShells(dt);
         if (notes.Count > 0) UpdateNotes(dt);
         UpdateBombs();
+        if (comic) RecordTrack(); // 이 틱 끝 자리 = 스냅샷에 실리는 자리 (되감기)
         prof?.Lap("rest");
         if (C.ROUND_TIME_LIMIT_MS > 0 && time - roundStartTime >= C.ROUND_TIME_LIMIT_MS)
         {
@@ -207,4 +225,32 @@ public sealed partial class Game
         CheckRoundEnd();
         prof?.Lap("rest");
     }
+
+    // ---------- 만화 판 (comic) 연결점 ----------
+    // 부르는 자리는 여기저기 심어 두고 본문은 Game.CxWire.cs 하나에서 구현 (docs/remake/interfaces.md 1절). 구현이 없으면 컴파일러가 부르는 줄까지 지움.
+    // 부르는 줄은 모두 comic 일 때만 지나감 → 끈 판은 예전과 비트까지 같음
+    public int edge; // 무너진 바깥 줄 수 (0 = 없음). InXY 가 씀 → 바닥·블록·봇이 한꺼번에 따라옴
+
+    partial void CxRoundStart(); // StartRound 끝, 카운트다운 전
+    partial void CxResetPlayer(Player p); // 판 시작마다 사람별 (연습에서 제자리로 돌아갈 때도)
+    partial void CxCardsChanged(Player p); // p.cards 가 바뀐 뒤 → p.mods 다시 계산
+    partial void CxTick(double dtMs); // UpdateCombat 뒤, 낙사 검사 앞 (playing)
+    partial void CxHitBefore(Player t, Player? by, Src? src, ref double dx, ref double dy, ref double speed, ref double up, ref double gain);
+    partial void CxHitAfter(Player t, Player? by, Src? src, double power, bool launch);
+    partial void CxBasic(Player p, Atk atk, bool landed);
+    partial void CxDash(Player p);
+    partial void CxLand(Player p, double fallSpeed); // vz 를 0 으로 만들기 전 값 (양수)
+    partial void CxWall(Player p, int axis, List<int[]> hits, double speed, ref bool pass); // pass = true 면 막지 않고 지나감
+    partial void CxVoid(Player p, ref bool saved); // z < COMIC_VOID_Z 인 틱마다
+    partial void CxCrush(Player p, Piece piece, ref bool saved);
+    partial void CxKill(Player p, string cause);
+    partial void CxGravity(Player p, ref double grav, ref double airDamp);
+    partial void CxSnapshot(Js.JsonOut o); // roof 객체
+    partial void CxSnapshotPlayer(Js.JsonOut o, Player p); // bal
+
+    // ---------- 카드 배율 (mods 가 null 이면 원래 값 그대로) ----------
+    public static double AirJumpsMax(Player p) => p.mods != null ? p.mods.airJumps : C.AIR_JUMPS;
+    public static double AirDashesMax(Player p) => p.mods != null ? p.mods.airDashes : C.AIR_DASHES;
+    public static double DashCdMs(Player p) => p.mods != null ? C.DASH_COOLDOWN_MS * p.mods.dashCd : C.DASH_COOLDOWN_MS;
+    public static double DashSpeed(Player p) => p.mods != null ? C.DASH_SPEED * p.mods.dash : C.DASH_SPEED;
 }

@@ -27,7 +27,7 @@ public sealed partial class Game
             id = id,
             slot = slot,
             color = FreeColor(),
-            name = $"P{slot + 1}{(isBot ? "(봇)" : "")}",
+            name = comic && isBot ? ComicBotName(slot) : $"P{slot + 1}{(isBot ? "(봇)" : "")}",
             isBot = isBot,
             x = sp.x,
             y = sp.y,
@@ -35,10 +35,13 @@ public sealed partial class Game
             alive = !InRound(), // 진행 중(카운트다운 포함) 난입은 관전 (죽은 상태)
         };
         p.team = SmallerTeam();
-        p.@char = characters ? (isBot ? C.CHARACTERS[(int)Math.Floor(rng() * C.CHARACTERS.Length)] : C.CHAR_DEFAULT) : null; // 봇은 무작위
+        var cast = comic ? C.COMIC_CHARS : C.CHARACTERS;
+        p.@char = characters ? (isBot ? cast[(int)Math.Floor(rng() * cast.Length)] : C.CHAR_DEFAULT) : null; // 봇은 무작위
         players[id] = p;
         if (hostId == null && !isBot) hostId = id;
         Log($"{p.name} 접속 (slot {slot}){(hostId == id ? " — 호스트" : "")}");
+        if (match != null && !isBot) JoinMatch(p);
+        if (!isBot) SyncAutoBots();
         return p;
     }
 
@@ -91,6 +94,7 @@ public sealed partial class Game
         var p = GetPlayer(id);
         if (p == null || p.isBot || p.away == on) return false;
         p.away = on;
+        ResetCmds(id); // 대리 봇이 조종, 돌아오면 번호가 1부터 다시
         if (on)
         {
             // 연습·튜토리얼 방은 봇이 대신 조종하지 않음 (허수아비와 싸우며 60초 노는 것 방지) — 입력만 0
@@ -134,12 +138,13 @@ public sealed partial class Game
             hostId = next?.id;
         }
         foreach (var pc in pieces) if (pc.controller == id) pc.controller = null;
-        if (InRound() && p.alive && !p.zombie)
+        if (RoundLive() && p.alive && !p.zombie)
         {
             // 카운트다운 중에 나가도 사망 목록에 남긴다 (판 시계는 아직 0)
             deaths.Add(new Death { name = p.name, cause = "disconnect", t = phase == "playing" ? time - roundStartTime : 0 });
             CheckRoundEnd();
         }
+        if (!p.isBot) SyncAutoBots();
     }
 
     // 봇 난이도 이름 (BOT_LEVELS 키 순서)
@@ -156,6 +161,7 @@ public sealed partial class Game
 
     public bool SetMap(string choice)
     {
+        if (comic) return choice == C.COMIC_MAP; // 만화 판은 늘 옥상
         if (choice != "random" && !Maps.MAP_IDS.Contains(choice)) return false;
         if (mode == "practice" && InRound()) return PracticeMap(choice); // 연습은 판 중에도 바로
         if (InRound()) return false;
@@ -202,7 +208,7 @@ public sealed partial class Game
     // 게임 모드 (판 사이에만). 블록 마스터는 1 대 다라 팀전을 끈다
     public bool SetMode(string m)
     {
-        if (InRound() || !C.MODE_NAMES.ContainsKey(m) || mode == m) return false;
+        if (comic || InRound() || !C.MODE_NAMES.ContainsKey(m) || mode == m) return false; // 만화 판은 생존 매치 하나
         mode = m;
         tune = tuneBase?.For(mode); // 대기실 HpMax (스냅샷 players[].hpMax) 도 새 모드 표로 (Game.cs tune)
         Log($"[호스트] 모드: {C.MODE_NAMES[m]}");
@@ -216,7 +222,7 @@ public sealed partial class Game
 
     public bool SetSkyStairs(bool on)
     {
-        if (InRound() || skyStairs == on) return false;
+        if (comic || InRound() || skyStairs == on) return false;
         skyStairs = on;
         Log($"[호스트] 하늘 계단 {(on ? "켬" : "끔")}");
         return true;
@@ -225,7 +231,7 @@ public sealed partial class Game
     // 체력전 켜고 끄기 (판 사이에만, 연습 방은 안 됨)
     public bool SetHpMode(bool on)
     {
-        if (InRound() || mode == "practice" || hpMode == on) return false;
+        if (comic || InRound() || mode == "practice" || hpMode == on) return false;
         hpMode = on;
         Log($"[호스트] 체력전 {(on ? "켬" : "끔")}");
         return true;
@@ -251,7 +257,7 @@ public sealed partial class Game
     {
         var p = GetPlayer(id);
         bool live = mode == "practice" && InRound();
-        if (p == null || !characters || p.dummy || (InRound() && !live) || !C.CHARACTERS.Contains(c) || p.@char == c) return false;
+        if (p == null || !characters || p.dummy || (InRound() && !live) || !(comic ? C.COMIC_CHARS : C.CHARACTERS).Contains(c) || p.@char == c) return false;
         p.@char = c;
         Log($"{p.name} 캐릭터: {C.CHAR_NAMES[c]}");
         if (live && p.alive)
@@ -336,12 +342,15 @@ public sealed partial class Game
 
     public bool IsHost(int id) => hostId == id;
 
-    public bool CanStart()
+    public bool CanStart() => (!InRound() || match?.stage == "cover") && CanPlay(); // 우승 표지 중에는 새 매치를 시작할 수 있음
+
+    // 사람 수·팀이 판을 열 만한지
+    public bool CanPlay()
     {
         var ps = Participants();
-        if (mode == "practice") return ps.Count >= 1 && !InRound(); // 연습: 혼자도
+        if (mode == "practice") return ps.Count >= 1; // 연습: 혼자도
         if (teamMode && !(ps.Any(p => p.team == "red") && ps.Any(p => p.team == "blue"))) return false; // 팀마다 한 명 이상
-        return ps.Count >= C.MIN_PLAYERS && !InRound();
+        return ps.Count >= C.MIN_PLAYERS;
     }
 
     // ---------- 팀전 ----------
@@ -418,6 +427,6 @@ public sealed partial class Game
         return true;
     }
 
-    // 판 진행 중 (카운트다운 포함)
-    public bool InRound() => phase == "playing" || phase == "countdown";
+    // 판 진행 중 (카운트다운 포함). 만화 판은 매치가 도는 동안 판 사이에도 참 → 캐릭터·색·봇·팀을 못 바꿈
+    public bool InRound() => RoundLive() || match != null;
 }
