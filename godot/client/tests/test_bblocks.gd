@@ -123,7 +123,7 @@ func test_colors_linear_like_three() -> void:
 	var want := BL.lerp_lin(Color.hex((int(C.BB_LOOK.plateCold) << 8) | 0xff), Color.hex((int(C.BB_LOOK.plateHot) << 8) | 0xff), 0.5)
 	check(mid.is_equal_approx(want), "빛 판 가운데 = 선형 섞기")
 	var sh := FileAccess.get_file_as_string("res://world/bblock.gdshader")
-	check(sh.find("base *= 0.22") > sh.find("vec3 base = g3_lin(c.rgb);"), "금 0.22 는 선형 색에 (three diffuseColor)")
+	check(sh.find("c.rgb *= 0.5") > 0 and sh.find("v_base = c.rgb") > sh.find("c.rgb *= 0.5"), "금은 바탕색을 어둡게 한 뒤 망점 빛을 받음")
 	var bb := BB.new()
 	var mat := func(k: String) -> Material: return bb.pools[k].mm.mesh.material
 	check(mat.call("strap").next_pass != null, "쇠 띠도 외곽선 (bblocks.js strap = toon)")

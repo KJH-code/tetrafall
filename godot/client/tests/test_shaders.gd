@@ -4,6 +4,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const G3 := preload("res://shaders/g3.gd")
 const K := preload("res://shaders/g3_config.gd")
+const PR := preload("res://core/print_config.gd")
 
 var errors: Array = []
 
@@ -24,8 +25,8 @@ func test_toon_steps_match_js() -> void:
 func test_outline_next_pass() -> void:
 	var m := G3.toon_material(Color.WHITE)
 	check(m.next_pass != null and m.next_pass.shader == G3.OUTLINE, "외곽선 기본 켬 (next_pass)")
-	check(is_equal_approx(m.next_pass.get_shader_parameter("thickness"), C.OUTLINE_THICKNESS), "굵기 = config OUTLINE_THICKNESS")
-	check(m.next_pass.get_shader_parameter("line_color") == K.OUTLINE_COLOR, "색 = render.js OutlineEffect [0.08, 0.05, 0.1]")
+	check(is_equal_approx(m.next_pass.get_shader_parameter("ink_px"), PR.INK_PX.default), "굵기 = 화면 px (print_config INK_PX)")
+	check(m.next_pass.get_shader_parameter("line_color") == PR.INK, "색 = 먹")
 	check(G3.toon_material(Color.WHITE, {"outline": false}).next_pass == null, "outline false")
 	check(G3.no_outline(G3.toon_material(Color.WHITE)).next_pass == null, "no_outline")
 	var t := G3.toon_material(Color.WHITE, {"opacity": 0.5})
@@ -66,21 +67,19 @@ func test_game_light_sky() -> void:
 func test_low_gfx_switch() -> void:
 	G3.low = false
 	var tm := G3.terrain_material("crystal")
-	var pm := G3.piece_material("volcano", null, {"rim": 0.75})
 	var hm := G3.hazard_material("volcano", null, false)
 	var world := Node3D.new()
 	var gl = G3.game_light(world)
-	check(tm.get_shader_parameter("tf_disp") > 0.0 and pm.get_shader_parameter("crack") > 0.0 and pm.get_shader_parameter("rim") > 0.0 and hm.shader == G3.hazard_shader(1, false, true), "보통 값")
+	check(tm.get_shader_parameter("tf_disp") > 0.0 and hm.shader == G3.hazard_shader(1, false, true), "보통 값")
 	hm.set_shader_parameter("uZ", 2.5) # 판마다 바뀌는 값은 낮춤이 건드리지 않음
 	G3.set_low(world, true)
 	check(hm.get_shader_parameter("uZ") == 2.5, "위험 표면 높이 그대로")
 	check(G3.low and tm.get_shader_parameter("tf_disp") == 0.0 and tm.get_shader_parameter("tf_step") == 0.0, "지형 낮춤 (흔들기·높낮이 끔)")
-	check(pm.get_shader_parameter("crack") == 0.0 and pm.get_shader_parameter("fresnel") == 0.0 and pm.get_shader_parameter("rim") == 0.0, "칸 낮춤 (금·빛 테·테두리 끔)")
 	check(hm.shader == G3.hazard_shader(1, false, false) and hm.get_meta("hz_low") == true, "위험 낮춤 (반짝임 끔·파도 반)")
 	check(gl.low and not gl.is_on(), "판 빛 끔")
 	check(G3.terrain_material("crystal").get_shader_parameter("tf_disp") == 0.0 and G3.piece_mesh("crystal") == G3.piece_mesh("crystal", true), "인자 없으면 G3.low")
 	G3.set_low(world, false)
-	check(tm.get_shader_parameter("tf_disp") > 0.0 and pm.get_shader_parameter("rim") > 0.0 and hm.shader == G3.hazard_shader(1, false, true) and not gl.low, "되돌림")
+	check(tm.get_shader_parameter("tf_disp") > 0.0 and hm.shader == G3.hazard_shader(1, false, true) and not gl.low, "되돌림")
 	world.free()
 
 
@@ -248,14 +247,10 @@ func test_c6_dark_sky_floor() -> void:
 	var world := Node3D.new()
 	G3.apply_theme(world, "volcano", false)
 	var m: ShaderMaterial = world.get_node("G3Env/Sky").material_override
-	check((m.get_shader_parameter("horizon") as Vector3).is_equal_approx(G3._lin3(TT.TUNE.volcano.sky.horizon)), "보통: 하늘 구에 덮어쓴 지평선 색")
+	check(m.get_shader_parameter("base_col") == PR.SKY_LOOK.base and m.get_shader_parameter("dot_col") == PR.SKY_LOOK.dot, "하늘은 맵과 상관없이 노랑 바탕 + 주황 점")
 	check(is_equal_approx(G3.global_value("g3_hemi_energy"), TT.TUNE.volcano.hemi[2]), "하늘빛 세기도 덮어쓴 값")
-	check((G3.global_value("g3_fog_color") as Vector3).is_equal_approx(G3._lin3(TT.TUNE.volcano.fog[0])), "안개 색도")
-	G3.apply_theme(world, "volcano", true)
-	check((m.get_shader_parameter("horizon") as Vector3).is_equal_approx(G3._lin3(TT.TUNE.volcano.sky.horizon) * TT.SKY_LOW_DIM), "낮춤: 지평선 × SKY_LOW_DIM")
-	check((m.get_shader_parameter("top") as Vector3).is_equal_approx(G3._lin3(TT.TUNE.volcano.sky.top) * TT.SKY_LOW_DIM), "낮춤: 꼭대기도")
 	G3.apply_theme(world, "meadow", true)
-	check((m.get_shader_parameter("horizon") as Vector3).is_equal_approx(G3._lin3(C.WORLD_THEMES.meadow.sky.horizon)), "밝은 테마는 낮춤이어도 원래 색")
+	check(m.get_shader_parameter("base_col") == PR.SKY_LOOK.base, "낮춤·다른 맵도 같은 하늘")
 	check(is_equal_approx(G3.global_value("g3_hemi_energy"), C.WORLD_THEMES.meadow.hemi[2]), "밝은 테마 하늘빛 그대로")
 	world.free()
 	_globals_back(keep)
@@ -299,8 +294,6 @@ static func _band_contrast(id) -> float:
 
 
 func test_c6_sky_band_theme_contrast() -> void:
-	check(G3.SKY.code.contains("uniform float band_mix = %s;" % TT.SKY_BAND_MIX) and G3.SKY.code.contains("uniform float band_lift = %s;" % TT.SKY_BAND_LIFT), "셰이더 기본값 = 기본 상수 (안 넣어도 예전 띠 색)")
-	check(G3.SKY.code.contains("mix(horizon, mid, band_mix)") and G3.SKY.code.contains("(1.0 + band_lift)"), "띠 색이 uniform 을 씀")
 	for id in TT.SKY_BAND_THEME:
 		check(C.WORLD_THEMES.has(id), "%s: 있는 테마" % id)
 		var o: Dictionary = TT.SKY_BAND_THEME[id]
@@ -322,20 +315,6 @@ func test_c6_sky_band_theme_contrast() -> void:
 	check(C.WORLD_THEMES.size() - TT.SKY_BAND_THEME.size() == 6, "나머지 여섯 테마")
 	var was: float = TT.SKY_BAND_K * (1.0 - TT.SKY_BAND_MIX) * _band_contrast("skycastle") / (float(sc.band_k) * (1.0 - float(sc.band_mix)))
 	check(was < 0.1 and _band_contrast("skycastle") > others, "하늘 성 띠 대비 %.3f (예전 %.3f — 일곱 테마 중 가장 낮았음) > 다른 테마 최대 %.3f" % [_band_contrast("skycastle"), was, others])
-	# 판에 실제로 들어감 + 낮춤이면 꺼짐
-	var keep := _globals_keep()
-	var world := Node3D.new()
-	G3.apply_theme(world, "skycastle", false)
-	var m: ShaderMaterial = world.get_node("G3Env/Sky").material_override
-	check(is_equal_approx(m.get_shader_parameter("band_k"), sc.band_k) and is_equal_approx(m.get_shader_parameter("band_mix"), sc.band_mix) and is_equal_approx(m.get_shader_parameter("band_lift"), sc.band_lift), "하늘 성 하늘 재질에 띠 값")
-	G3.set_low(world, true)
-	check(m.get_shader_parameter("band_k") == 0.0, "set_low 켬: 하늘 성 띠 끔")
-	G3.set_low(world, false)
-	check(is_equal_approx(m.get_shader_parameter("band_k"), sc.band_k), "set_low 끔: 하늘 성 띠 다시")
-	G3.apply_theme(world, "meadow", false)
-	check(is_equal_approx(m.get_shader_parameter("band_mix"), TT.SKY_BAND_MIX) and is_equal_approx(m.get_shader_parameter("band_lift"), TT.SKY_BAND_LIFT) and is_equal_approx(m.get_shader_parameter("band_k"), TT.SKY_BAND_K), "다른 테마로 바꾸면 띠 값이 기본으로 돌아옴")
-	world.free()
-	_globals_back(keep)
 
 
 func test_c6_sky_band_low_off() -> void:
@@ -345,34 +324,12 @@ func test_c6_sky_band_low_off() -> void:
 	check(TT.sky_band("volcano", false) == {"band_k": TT.SKY_BAND_K, "band_glow": TT.SKY_BAND_GLOW}.merged(tone), "밤 테마 (sky.glow 있음): glow 섞기")
 	check(TT.sky_band(null, false) == {"band_k": TT.SKY_BAND_K, "band_glow": 0.0}.merged(tone), "예전 노을: 띠만")
 	check(TT.SKY_BAND_K > 0.0 and TT.SKY_BAND_K <= 1.0 and TT.SKY_BAND_GLOW >= 0.0 and TT.SKY_BAND_GLOW <= 1.0, "띠 값 범위")
-	var names := []
-	for u in G3.SKY.get_shader_uniform_list():
-		names.append(u.name)
-	for u in ["top", "mid", "horizon", "below", "sun_dir", "glow", "disc", "disc_size", "stars", "band_k", "band_glow", "band_mix", "band_lift"]:
-		check(names.has(u), "하늘 셰이더 uniform %s (예전 이름 그대로 + 띠 넷)" % u)
-	check(not G3.SKY.code.contains("sampler2D"), "띠는 텍스처 없이")
-	var keep := _globals_keep()
-	var world := Node3D.new()
-	G3.apply_theme(world, "crystal", false)
-	var m: ShaderMaterial = world.get_node("G3Env/Sky").material_override
-	check(is_equal_approx(m.get_shader_parameter("band_k"), TT.SKY_BAND_K) and is_equal_approx(m.get_shader_parameter("band_glow"), TT.SKY_BAND_GLOW), "보통: 띠 켬")
-	G3.set_low(world, true)
-	check(m.get_shader_parameter("band_k") == 0.0 and m.get_shader_parameter("band_glow") == 0.0, "set_low 켬: 띠 끔")
-	G3.set_low(world, false)
-	check(is_equal_approx(m.get_shader_parameter("band_k"), TT.SKY_BAND_K) and is_equal_approx(m.get_shader_parameter("band_glow"), TT.SKY_BAND_GLOW), "set_low 끔: 띠 다시 (그 테마 값)")
-	G3.apply_theme(world, "crystal", true)
-	check(m.get_shader_parameter("band_k") == 0.0, "낮춤으로 테마 적용: 띠 끔")
-	G3.apply_theme(world, "meadow", false)
-	check(is_equal_approx(m.get_shader_parameter("band_k"), TT.SKY_BAND_K) and m.get_shader_parameter("band_glow") == 0.0, "낮 테마: glow 섞기 없음")
-	G3.apply_theme(world, null, false)
-	check(is_equal_approx(m.get_shader_parameter("band_k"), TT.SKY_BAND_K), "예전 노을에도 띠")
+	check(not G3.SKY.code.contains("sampler2D"), "하늘은 텍스처 없이")
 	var bare := Node3D.new() # 테마를 안 깐 판에 set_low: 하늘 노드가 없어도 조용히
 	G3.set_low(bare, true)
 	G3.set_low(bare, false)
 	check(bare.get_node_or_null("G3Env") == null, "set_low 가 하늘 노드를 만들지 않음")
 	bare.free()
-	world.free()
-	_globals_back(keep)
 
 
 # ===== C8 (겉모습 3 — 세계 색 마감): 구름 바다 색 공간 · 어두운 바다 · 사막 보조색 · 성 하늘 =====

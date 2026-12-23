@@ -6,6 +6,7 @@ const WC := preload("res://world/world_config.gd")
 const OF := preload("res://world/outline_far.gd")
 const Body := preload("res://chars/body.gd")
 const G3 := preload("res://shaders/g3.gd")
+const PR := preload("res://core/print_config.gd")
 
 var errors: Array = []
 
@@ -52,7 +53,7 @@ func test_far_state_hysteresis() -> void:
 
 func test_shader_and_globals() -> void:
 	var sh := FileAccess.get_file_as_string("res://shaders/outline.gdshader")
-	check(sh.contains("g3_outline_far") and sh.contains("far_taper") and sh.contains("0.70021"), "셰이더: 전역 g3_outline_far + far_taper (몸 외곽선만)")
+	check(sh.contains("g3_outline_far") and sh.contains("ink_min") and sh.contains("0.70021"), "셰이더: 전역 g3_outline_far + ink_min (멀어도 남는 굵기)")
 	var pj := FileAccess.get_file_as_string("res://project.godot")
 	check(pj.contains("g3_outline_far={"), "project.godot 에 전역 값 선언")
 	# 셰이더 식 = outline_far.gd 식 (tan 35° 상수)
@@ -73,7 +74,7 @@ func test_body_outline_far_switch() -> void:
 	check(b._ol.size() >= 1, "외곽선 재질을 모음 (%d)" % b._ol.size())
 	for e in b._ol:
 		var np: ShaderMaterial = (e[0] as Material).next_pass as ShaderMaterial
-		check(np != null and float(np.get_shader_parameter("far_taper")) == 1.0, "가까울 땐 굵기가 거리로 줄어드는 사본")
+		check(np != null and float(np.get_shader_parameter("ink_min")) == PR.INK_MIN.person, "가까울 땐 사람 굵기 사본 (멀어도 INK_MIN.person)")
 		check(e[1] == np, "붙은 것 = 기억해 둔 사본")
 	b.set_outline_far(true)
 	var all_off := true
@@ -153,7 +154,7 @@ func test_c8_near_cut_shader() -> void:
 	# 값: 몸 외곽선 사본에만
 	var o: ShaderMaterial = G3.outline_material()
 	var f := G3.far_outline(o) as ShaderMaterial
-	check(f != o and Vector2(f.get_shader_parameter("near_cut")) == K.NEAR_CUT and float(f.get_shader_parameter("far_taper")) == 1.0, "G3.far_outline 사본: near_cut = NEAR_CUT (%s)" % str(f.get_shader_parameter("near_cut")))
+	check(f != o and Vector2(f.get_shader_parameter("near_cut")) == K.NEAR_CUT and float(f.get_shader_parameter("ink_min")) == PR.INK_MIN.person, "G3.far_outline 사본: near_cut = NEAR_CUT (%s)" % str(f.get_shader_parameter("near_cut")))
 	check(o.get_shader_parameter("near_cut") == null or Vector2(o.get_shader_parameter("near_cut")) == Vector2.ZERO, "원본 외곽선은 0")
 	check(float(f.get_shader_parameter("near_shell")) == K.NEAR_CUT_SHELL and o.get_shader_parameter("near_shell") == null, "사본에만 몸 두께 어림 %s" % str(f.get_shader_parameter("near_shell")))
 	var so: ShaderMaterial = G3.shared_outline()
@@ -209,7 +210,7 @@ func test_c8_near_cut_values() -> void:
 				var np := bm.next_pass as ShaderMaterial
 				if np != null:
 					lined += 1
-					check(Vector2(np.get_shader_parameter("near_cut")) == K.NEAR_CUT and float(np.get_shader_parameter("far_taper")) == 1.0, "부품 %s 외곽선 사본도 같은 값" % pt.mi.name)
+					check(Vector2(np.get_shader_parameter("near_cut")) == K.NEAR_CUT and float(np.get_shader_parameter("ink_min")) == PR.INK_MIN.person, "부품 %s 외곽선 사본도 같은 값" % pt.mi.name)
 			else:
 				check(nc == null or Vector2(nc) == Vector2.ZERO, "1인칭 쌍둥이 부품 %s 는 0 (%s)" % [pt.mi.name, str(nc)])
 		if third:
@@ -377,7 +378,7 @@ func test_c8_fix_closeup_uncut() -> void:
 		for l in lined:
 			var np := (l[0] as ShaderMaterial).next_pass as ShaderMaterial
 			var onc = np.get_shader_parameter("near_cut") if np != null else null
-			check(np != null and np != l[1] and (onc == null or Vector2(onc) == Vector2.ZERO) and float(np.get_shader_parameter("far_taper")) == 1.0, "%s 끈 동안 외곽선 = 안 깎는 사본 (선은 남음, 거리 굵기 그대로)" % tag)
+			check(np != null and np != l[1] and (onc == null or Vector2(onc) == Vector2.ZERO) and float(np.get_shader_parameter("ink_min")) == PR.INK_MIN.person, "%s 끈 동안 외곽선 = 안 깎는 사본 (선은 남음, 거리 굵기 그대로)" % tag)
 			check(Vector2((l[1] as ShaderMaterial).get_shader_parameter("near_cut")) == K.NEAR_CUT, tag + ": 나눠 쓰는 사본 값은 안 바뀜 (다른 몸은 그대로)")
 		# 끈 동안 외곽선 거리·설정이 바뀌어도 안 깎는 사본
 		bd.set_outline_far(true)

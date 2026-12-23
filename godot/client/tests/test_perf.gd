@@ -297,15 +297,13 @@ func test_outline_setting_toggles() -> void:
 	var G3 = load("res://shaders/g3.gd")
 	var a: ShaderMaterial = G3.toon_material(Color.RED)
 	var b: ShaderMaterial = G3.toon_material(Color.BLUE)
-	var nf: ShaderMaterial = G3.toon_material(Color.BLUE, {"no_fog": true})
 	var pc: ShaderMaterial = G3.piece_material(null, false)
 	check(a.next_pass != null and a.next_pass == b.next_pass, "같은 외곽선 재질 하나를 나눠 씀")
-	check(nf.next_pass != a.next_pass and nf.next_pass.get_shader_parameter("no_fog") == true and a.next_pass.get_shader_parameter("no_fog") == false, "안개 안 받음은 따로")
 	G3.set_outline_on(false)
 	var c: ShaderMaterial = G3.toon_material(Color.GREEN)
 	check(a.next_pass == null and pc.next_pass == null and c.next_pass == null, "끄면 이미 만든 것·새로 만든 것 모두 없음")
 	G3.set_outline_on(true)
-	check(a.next_pass != null and pc.next_pass != null and c.next_pass != null and nf.next_pass.get_shader_parameter("no_fog") == true, "켜면 다시 (안개 값 그대로)")
+	check(a.next_pass != null and pc.next_pass != null and c.next_pass != null, "켜면 다시")
 	check(G3.toon_material(Color.WHITE, {"opacity": 0.5}).next_pass == null and G3.toon_material(Color.WHITE, {"outline": false}).next_pass == null, "반투명·outline false 는 그대로 없음")
 
 

@@ -2,10 +2,21 @@
 # FILES 의 test_*.gd 에서 test_ 로 시작하는 함수를 전부 돌림. 실패 = check 실패 (errors) · 그 테스트 동안 난 엔진·스크립트 오류
 # (없는 함수·null 접근·타입 오류 — GDScript 는 예외가 없어 그냥 넘어가므로 Logger 로 잡음) · 파일을 못 읽음 · test_ 함수가 하나도 없음.
 # 하나라도 실패하면 종료 코드 1. 묶음마다 test_<묶음>.gd 를 만들고 FILES 에 한 줄 더함 (godot/PLAN.md 7절)
+# 인쇄 만화 (docs/remake) 테스트는 tests/comic/test_*.gd 로 만들면 줄을 안 더해도 돌아감
 extends SceneTree
 
 const Body := preload("res://chars/body.gd")
 const FILES := ["res://tests/test_core.gd", "res://tests/test_ui.gd", "res://tests/test_audio.gd", "res://tests/test_world.gd", "res://tests/test_shaders.gd", "res://tests/test_fx.gd", "res://tests/test_chars.gd", "res://tests/test_bblocks.gd", "res://tests/test_perf.gd", "res://tests/test_tutorial_ui.gd", "res://tests/test_block_style.gd", "res://tests/test_batch.gd", "res://tests/test_title.gd", "res://tests/test_sharp.gd", "res://tests/test_feel.gd", "res://tests/test_ui_js.gd", "res://tests/test_ui_nodes.gd", "res://tests/test_gfx.gd", "res://tests/test_ui_scale.gd", "res://tests/test_baked.gd", "res://tests/test_ui_bake.gd", "res://tests/test_external.gd", "res://tests/test_ext_clips.gd", "res://tests/test_web.gd", "res://tests/test_hitch.gd", "res://tests/test_adapt.gd", "res://tests/test_relod.gd", "res://tests/test_outline.gd", "res://tests/test_shadow.gd", "res://tests/test_dagger.gd", "res://tests/test_w34.gd", "res://tests/test_w37.gd", "res://tests/test_w39.gd", "res://tests/test_w42.gd", "res://tests/test_w41.gd", "res://tests/test_w40.gd", "res://tests/test_w43.gd", "res://tests/test_motion_qa.gd", "res://tests/test_w45.gd", "res://tests/test_w46.gd", "res://tests/test_w47.gd", "res://tests/test_w48.gd", "res://tests/test_w49.gd", "res://tests/test_w50.gd", "res://tests/test_w51.gd", "res://tests/test_w52.gd", "res://tests/test_round_events.gd", "res://tests/test_complete.gd", "res://tests/test_baked_look.gd", "res://tests/test_w53.gd", "res://tests/test_w54.gd"]
+const COMIC := "res://tests/comic"
+
+
+static func files() -> Array:
+	var out := FILES.duplicate()
+	for f in DirAccess.get_files_at(COMIC): # 이름 순
+		if f.begins_with("test_") and f.ends_with(".gd"):
+			out.append(COMIC.path_join(f))
+	return out
+
 
 # 테스트 동안 난 오류를 모음 (경고는 뺌). 다른 스레드에서도 불릴 수 있어 잠금
 class ErrorLog extends Logger:
@@ -38,7 +49,7 @@ func _initialize() -> void:
 	var passed := 0
 	var failed := 0
 	var only := OS.get_environment("TF_TESTS") # 확인용: 이 글자가 든 파일만 (예: TF_TESTS=perf)
-	for path in FILES:
+	for path in files():
 		if only != "" and not path.contains(only):
 			continue
 		log.take()
