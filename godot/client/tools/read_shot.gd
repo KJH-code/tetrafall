@@ -7,6 +7,8 @@
 # 숫자가 기준 (core/print_config.gd READ) 에 못 미치면 종료 코드 1 (--no-check 면 알리기만). 어느 화소가 누구인지는 같은 자리를 단색으로 한 번 더 그려서 앎
 extends "res://tools/roof_shot.gd"
 
+const PR := preload("res://core/print_config.gd")
+
 const DIRS := {"back": 90.0, "sun": -90.0, "left": 180.0, "right": 0.0} # 보는 쪽 (도, 게임 좌표). 해는 −y·−x 쪽
 const PANEL := Vector2i(960, 540) # 붙인 사진 한 칸
 const TILE := 12 # 점 대비를 재는 네모 한 변 (화소)
@@ -270,6 +272,21 @@ static func dots(img: Image, k: PackedByteArray, want: int) -> Dictionary:
 	return {"mid": sd[sd.size() / 2], "top": sd[sd.size() * 3 / 4], "lum": ml / sd.size(), "n": sd.size()}
 
 
+# 기준에 못 미친 것 (없으면 빈 목록)
+static func short_of(r: Dictionary) -> Array:
+	var R: Dictionary = PR.READ
+	var out := []
+	if r.edge < float(R.min_edge):
+		out.append("사람 둘레와 배경의 밝기 차 %.2f < %.2f" % [r.edge, R.min_edge])
+	if r.hue < float(R.min_hue):
+		out.append("몸 색과 배경의 색 차 %.2f < %.2f" % [r.hue, R.min_hue])
+	if r.city.mid > r.thing.mid * float(R.max_city):
+		out.append("도시 점 대비 %.3f > 물건 %.3f × %.2f" % [r.city.mid, r.thing.mid, R.max_city])
+	if r.cover > 0.5:
+		out.append("앞 사람을 %d%% 가림" % (r.cover * 100))
+	return out
+
+
 static func count(k: PackedByteArray, id: int) -> int:
 	return k.count(id)
 
@@ -306,6 +323,10 @@ func _do_read() -> void:
 			rows.append(row)
 			print("읽힘 %d명 %-5s 둘레 차 %.2f (도시 앞 %.2f) · 몸색 차 %.2f · 도시 점 %.3f/%.3f 밝기 %.2f · 물건 점 %.3f/%.3f 밝기 %.2f · 앞 사람 가림 %d%% · 내 키 %d%%" % [n, dir, row.edge, row.edge_city, row.hue,
 				city.mid, city.top, city.lum, thing.mid, thing.top, thing.lum, row.cover * 100, row.tall * 100])
+			for e in short_of(row):
+				print("   못 미침: %s" % e)
+				if strict:
+					errors.lines.append("%d명 %s: %s" % [n, dir, e])
 	var sheet := Image.create(PANEL.x * 4, PANEL.y * counts.size(), false, Image.FORMAT_RGB8)
 	for i in panels.size():
 		var p: Image = panels[i].duplicate()

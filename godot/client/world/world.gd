@@ -215,7 +215,7 @@ func _ready() -> void:
 					opts.emissive = o.emissive
 				return G3.toon_material(Color.WHITE, opts)
 		pieces_view.mats = [G3.toon_material(Color.WHITE, {"vertex_color": true}), G3.toon_material(Color.WHITE, {"vertex_color": true, "opacity": WC.PIECE_SKY_ALPHA})]
-		_paper_rim(not bool(View.settings.get("lowGfx", false)))
+		paper_rim(G3, not bool(View.settings.get("lowGfx", false)))
 	apply_theme("")
 	# 확인용 명령줄 (-- 뒤): --world-view over|third|first · --map <맵 id> · --mode <모드> · --hp (체력전) (방장이면 대기실에서 바꿈)
 	var args := {}
@@ -264,7 +264,7 @@ func _ready() -> void:
 			set_msaa(View.settings.lowGfx)
 			post.set_on(PrintPost.wanted(bool(View.settings.lowGfx)))
 			if G3 != null:
-				_paper_rim(not bool(View.settings.lowGfx))
+				paper_rim(G3, not bool(View.settings.lowGfx))
 			apply_theme(str(theme_id)) # 지형 셰이더·튀어나온 조각도 낮춤으로
 		elif k == "shadows": # 설정 '그림자'·'외곽선' (W12: 예전엔 듣는 쪽이 없어 체크가 아무것도 안 바꿈)
 			set_shadows(shadows_wanted())
@@ -279,9 +279,9 @@ func _ready() -> void:
 
 # 해 그림자: 설정 '그림자' 켬이고 그래픽 낮춤 (화질 낮음) 이 아닐 때
 # 사람 먹선 바깥의 얇은 종이색 테 (V1): 어두운 도시·그늘 앞에서도 몸이 배경과 갈라짐. 몸들이 나눠 쓰는 먹선 사본 (G3.far_outline) 뒤에 한 겹 더 — 먹선보다 먼저 그려 먹선 밖으로 나온 만큼만 보이고, 깊이는 몸 뒤로 밀어 팔과 몸통 사이엔 안 생김
-func _paper_rim(on: bool) -> void:
+static func paper_rim(g3, on: bool) -> void:
 	for cut in [true, false]:
-		var ink: ShaderMaterial = G3.far_outline(G3.shared_ink(PR.INK_PX.person), cut)
+		var ink: ShaderMaterial = g3.far_outline(g3.shared_ink(PR.INK_PX.person), cut)
 		if not on:
 			ink.next_pass = null
 		elif ink.next_pass == null:

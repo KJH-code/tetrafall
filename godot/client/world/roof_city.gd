@@ -165,7 +165,7 @@ static func build(half: float, low := false) -> Parts:
 				roof = Co.color(K.roof_green if i % 3 != 1 else K.roof_gray)
 			var c := Vector3(c2.x, c2.y, 0)
 			_tower(p, Vector3(c.x, c.y, (top + base) / 2.0), Vector3(sx, sy, top - base), k, roof)
-			var wk := k.lerp(win, 0.85 - t * 0.55)
+			var wk := k.lerp(win, float(K.win_k[0]) - t * float(K.win_k[1]))
 			# 판 쪽을 보는 두 벽에만 창
 			var fill := float(K.win_fill) * (0.6 if low else 1.0)
 			if absf(c.x) > half:
