@@ -67,6 +67,26 @@ func test_feed_words() -> void:
 	check(said.call(Hud.feed_words("범준", "", "fall")) == "범준 혼자 떨어짐", "혼자 떨어짐")
 
 
+# 킬 말칸은 새 판 카운트다운에 비움 (같은 판이면 그대로)
+func test_feed_clears_on_new_round() -> void:
+	var was := [Store.state, Store.my_id]
+	var h = Hud.new()
+	h._ready()
+	Store.my_id = 1
+	var st := {"phase": "countdown", "teamMode": false, "players": [{"id": 1, "slot": 0, "color": 0, "char": "ninja", "name": "재혁", "wins": 0, "damage": 0.0, "alive": true, "cards": []}], "round": {"n": 2, "countdownLeft": 900.0}}
+	Store.state = st
+	h.refresh(st)
+	h._feed({"type": "death", "who": 1, "cause": "fall", "by": null})
+	h.refresh(st)
+	check(h.feed.get_children().filter(func(c): return not c.is_queued_for_deletion()).size() == 1, "같은 판이면 그대로")
+	st.round.n = 3
+	h.refresh(st)
+	check(h.feed.get_children().filter(func(c): return not c.is_queued_for_deletion()).is_empty(), "새 판이면 비움")
+	h.free()
+	Store.state = was[0]
+	Store.my_id = was[1]
+
+
 # '클릭하면 계속': 마우스가 안 잡혔고 다른 창이 없을 때만
 func test_click_note() -> void:
 	check(U.click_note("playing", true, false, false) and U.click_note("countdown", true, false, false), "안 잡히면 뜸")
@@ -94,3 +114,9 @@ func test_cover_awards() -> void:
 	check(lines == ["범준, 혼자 3번 떨어짐", "봇 만두, 2번 납작해짐", "재혁, 그래도 1번밖에 안 날아감"], "세 줄 %s" % [lines])
 	A.match_add(t, {"type": "matchStart"})
 	check(A.match_lines(t, {1: "재혁"}).is_empty(), "새 매치면 처음부터")
+	for i in 5:
+		A.match_add(t, {"type": "death", "who": 2, "cause": "fall", "by": null})
+		A.match_add(t, {"type": "railBreak", "x": 1, "y": 0, "who": 2})
+		A.match_add(t, {"type": "launch", "who": 1})
+	var two := A.match_lines(t, {1: "재혁", 2: "범준"})
+	check(two.size() == 3 and two.filter(func(x): return x.begins_with("범준")).size() == 2, "둘이면 한 사람이 두 줄 %s" % [two])

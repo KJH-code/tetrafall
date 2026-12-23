@@ -252,23 +252,24 @@ static func match_add(t: Dictionary, e: Dictionary) -> void:
 			bump.call(e.get("who"), "stomp")
 
 
-# 표지 문구 최대 3줄. names = id → 이름 (나간 사람은 빠짐)
+# 표지 문구 최대 3줄: 되도록 서로 다른 사람으로, 모자라면 (둘이 붙은 매치) 같은 사람의 다른 일도. names = id → 이름 (나간 사람은 빠짐)
 static func match_lines(t: Dictionary, names: Dictionary, _winner = null) -> Array:
 	var out := []
 	var used := {}
 	var keys := {}
-	for a in MATCH_AWARDS:
-		if out.size() >= MAX_LINES or keys.has(a[0]):
-			continue
-		var best = null
-		for id in names:
-			var v := int(t.get(id, {}).get(a[0], 0))
-			if v >= int(a[1]) and not used.has(id) and (best == null or v > int(t[best].get(a[0], 0))):
-				best = id
-		if best == null:
-			continue
-		used[best] = true
-		keys[a[0]] = true
-		var text := str(a[2])
-		out.append(text % ([names[best], int(t[best][a[0]])] if text.contains("%d") else [names[best]]))
+	for again in [false, true]:
+		for a in MATCH_AWARDS:
+			if out.size() >= MAX_LINES or keys.has(a[0]):
+				continue
+			var best = null
+			for id in names:
+				var v := int(t.get(id, {}).get(a[0], 0))
+				if v >= int(a[1]) and (again or not used.has(id)) and (best == null or v > int(t[best].get(a[0], 0))):
+					best = id
+			if best == null:
+				continue
+			used[best] = true
+			keys[a[0]] = true
+			var text := str(a[2])
+			out.append(text % ([names[best], int(t[best][a[0]])] if text.contains("%d") else [names[best]]))
 	return out

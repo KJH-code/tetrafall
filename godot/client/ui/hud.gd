@@ -30,6 +30,7 @@ var cards_row: Control # 아래 사람 칸 줄
 var cards := {} # id → {panel: Plate, col}
 var cards_key := ""
 var feed: VBoxContainer
+var feed_round = null # 지금 킬 말칸이 어느 판 것인지
 var feed_drop := 0.0 # 렉 알림이 떠 있으면 그만큼 아래로 (ui.gd)
 var skills: Control # F·R 칸 두 장의 받침
 var slab_f: Slab
@@ -423,6 +424,10 @@ func refresh(st: Dictionary) -> void:
 	var vp := _vp()
 	var me := Store.me()
 	if st.phase == "countdown":
+		if feed_round != st.round.get("n"): # 새 판: 지난 판 킬 말칸은 떼고 시작
+			feed_round = st.round.get("n")
+			for c in feed.get_children():
+				c.queue_free()
 		var n := str(maxi(1, int(ceil(float(st.round.countdownLeft) / 1000.0))))
 		if big.text != n or not big.visible:
 			_say(n, Color.WHITE, M.COUNT.fs, 1.2)
