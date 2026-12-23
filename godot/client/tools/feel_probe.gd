@@ -4,7 +4,7 @@
 #   누름 → 화면: 앞 키·점프·대시를 누른 프레임부터 내 화면 자리 (Store.view_pos) 가 움직인 프레임까지 (1 = 누른 그 프레임)
 #   뛰어다님: --run 초 동안 넉백 없이 방향·점프·대시를 무작위로 → 스냅샷마다 고친 크기 (95%·최대) 와 바로 맞춘 횟수. --blocks 면 블록이 떨어지는 채로
 #   평타: 누름 → 휘두름 소리 · 팔 뻗기 (fx punch_amount) · 몸 공격 자세 (body.cur_act) · 맞음 이벤트 도착
-# 끝 줄 '손맛 재기: …' 와 표. --json 이면 한 줄 JSON 을 덧붙임 (여러 번 돌려 한 표로 모을 때)
+# 끝 줄 '손 느낌 재기: …' 와 표. --json 이면 한 줄 JSON 을 덧붙임 (여러 번 돌려 한 표로 모을 때)
 extends SceneTree
 
 const C := preload("res://core/config.gd")
@@ -52,7 +52,7 @@ static func now() -> float:
 
 
 func _die(why: String) -> void:
-	print("손맛 재기 실패: %s" % why)
+	print("손 느낌 재기 실패: %s" % why)
 	quit(1)
 
 
@@ -255,17 +255,17 @@ static func _n(v, f := "%.0f") -> String:
 
 
 func _report() -> void:
-	print("[%s] 예측 %s · 만화 판 %s · 핑 %sms" % [out.label, "켬" if out.predict else "끔", out.comic, _n(out.ping)])
+	print("[%s] 먼저 움직임 %s · 만화 판 %s · 핑 %sms" % [out.label, "켬" if out.predict else "끔", out.comic, _n(out.ping)])
 	for id in ["fwd", "jump", "dash"]:
 		print("  %s → 화면 %s프레임 (최대 %s) · %sms" % [{"fwd": "앞 키", "jump": "점프", "dash": "대시"}[id], out[id].frames, out[id].frames_max, _n(out[id].ms)])
 	var R: Dictionary = out.roam
 	print("  뛰어다님 %.0f초: 스냅샷 %d · 고침 %d번 · 95%% %s칸 (고친 것만 %s) · 최대 %s칸 · 바로 맞춤 %s · 줄 여유 %sms" % [R.sec, R.snapshots, R.fixes, _n(R.p95, "%.3f"), _n(R.p95_fixes, "%.3f"), _n(R.max, "%.3f"), R.snap, _n(R.spare)])
 	if out.attack != null:
-		print("  평타 → 소리 %sms · 팔 뻗기 %sms · 공격 자세 %sms · 맞음 %sms (%d번)" % [_n(out.attack.sound, "%.1f"), _n(out.attack.arm), _n(out.attack.pose), _n(out.attack.hit), out.attack.n])
+		print("  평타 → 소리 %sms · 팔 휘두름 %sms · 공격 자세 %sms · 맞음 %sms (%d번)" % [_n(out.attack.sound, "%.1f"), _n(out.attack.arm), _n(out.attack.pose), _n(out.attack.hit), out.attack.n])
 	if str(opt.json) != "":
 		var f := FileAccess.open(str(opt.json), FileAccess.READ_WRITE if FileAccess.file_exists(str(opt.json)) else FileAccess.WRITE)
 		f.seek_end()
 		f.store_line(JSON.stringify(out))
 		f.close()
-	print("손맛 재기: 끝")
+	print("손 느낌 재기: 끝")
 	quit(0)

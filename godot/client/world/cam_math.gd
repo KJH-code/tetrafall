@@ -2,6 +2,8 @@
 # 정답 자료: tools/fixtures.mjs → tests/fixtures/camera.json
 extends RefCounted
 
+const C := preload("res://core/config.gd")
+
 
 # center {x,y,z} 를 바라보며 yaw·pitch 둘레를 돎 (pitch 음수 = 내려다봄 → 카메라는 위). dist 원하는 거리.
 # solid_at: Callable(x, y, z) -> bool (없으면 가림 검사 안 함). 돌려줌 {x, y, z, dist} (막혔으면 dist 줄어듦)
@@ -31,3 +33,225 @@ static func follow_dist(cur, want: float, dt: float, rate: float) -> float:
 # 전체 보기 거리 배율: 판이 기본(GRID_W)보다 크면 그만큼 멀리
 static func overview_scale(side: float, base: float) -> float:
 	return maxf(1.0, side / base)
+
+
+# ---------- 3인칭 카메라 (인쇄 만화 판, 고도 판 전용 수치 — C.TP_* 는 JS 에서 만든 옛 값이라 안 씀) ----------
+# 바라보는 쪽은 마우스 그대로 (늦추지 않음). 부드럽게 하는 것은 자리와 거리뿐
+const TP := {
+	"dist": 4.8, # 피벗에서 카메라까지 (칸)
+	"side": 0.5, # 피벗을 오른쪽으로 (내 몸이 화면 가운데를 안 가리게)
+	"up": 1.5, # 피벗 높이 (발에서)
+	"tilt": 0.22, # 카메라가 마우스보다 이만큼 더 위에서 돎 (라디안)
+	"look": 0.17, # 화면은 마우스보다 이만큼 아래를 봄 — 지평선이 화면 위쪽 1/3, 내 발밑 바닥이 보임
+	"min_z": 0.3, # 카메라는 발보다 이만큼 위까지만 (올려다볼 때)
+	"fov_k": 65.0 / 75.0, # 3인칭 시야각 = 설정값 × 이것
+	"follow_ms": 25.0, # 카메라 자리가 몸을 따라가는 시간 상수 (3배 = 75ms 면 거의 다 따라감)
+	"cut": 6.0, # 칸. 한 프레임에 이보다 멀리 옮겨지면 (부활·새 판) 바로
+	"r": 0.12, # 카메라 굵기 (가까운 자름 면 모서리가 칸 속에 안 들어가게)
+	"margin": 0.25, # 막힌 칸 앞 여백
+	"min": 0.02, # 가장 가까운 거리 (벽에 등을 붙임)
+	"hide": 0.9, # 이보다 가까우면 내 몸을 숨김 (머리 속)
+	"side_margin": [0.2, 0.06], # 옆 벽에서 피벗까지 여백 [원하는, 적어도]
+	"side_in": 5.0, # 옆 벽에 미리 비키는 빠르기 (칸/초)
+	# 가림이 닥치기 전에 미리 다가감 → 모퉁이를 돌거나 뛰어내릴 때 뚝 끊기지 않음. 지금 빠르기로 몇 초 뒤의 카메라 길 (ahead) 과, 서 있다 갑자기 돌 때를 위한 양옆 (feel, 라디안)
+	"ahead": [0.06, 0.11, 0.16, 0.21, 0.27, 0.33, 0.4], # 초
+	"ahead_r": 0.25, # 미리 보는 길의 굵기 (스치는 모서리도 먼저 알아채게 r 보다 굵게)
+	"lead": 0.1, # 그보다 이만큼 (초) 일찍 다 와 있게 (카메라 굵기 몫)
+	"feel": [0.14, 0.32, 0.6, 1.0],
+	"feel_span": 1.3, # 이 각이면 영향 0
+	"feel_near": [1.0, 1.5], # 아주 가까운 (near_at) 모퉁이는 더 넓게 살핌 — 걷기 시작하면 순식간에 가리므로
+	"near_at": 0.75, # 칸
+	"near_span": 2.0,
+	"in": 16.0, # 미리 다가가기를 이 빠르기 (칸/초) 로 셈함
+	"in_max": 29.0, # 늦게 알아챘을 때 따라잡는 빠르기. 카메라 길이 정말 막히면 이것과 상관없이 바로
+	"slip": 33.0, # 길이 갑자기 막혀도 카메라는 이 빠르기 (칸/초) 까지만 — 그 자리가 칸 속이 아닐 때만 (모서리 너머에서 한두 프레임 미끄러져 옴)
+	"rate_ms": 25.0, # 몸·시점 빠르기를 고르게 재는 시간 상수
+	# 등 뒤가 막히면 (2칸 높이 벽 등) 피벗을 머리 위로 올려 넘겨다봄 — 머리 속으로 들어가지 않게
+	"raise": 0.85, # 올리는 높이 (칸)
+	"raise_at": 0.62, # 원하는 거리가 dist × 이것보다 짧아지면
+	"raise_gain": 0.8, # 올려서 이만큼 (칸) 은 멀어질 때만
+	"raise_in": 5.0, # 올리는 빠르기 (칸/초)
+	"raise_out": 1.6, # 내리는 빠르기
+	"out": 4.0, # 멀어지는 빠르기 (1/초)
+}
+
+
+# from 에서 dir (단위 벡터) 로 max_t 까지 가다 처음 단단한 칸에 닿는 거리 (안 닿으면 max_t). 칸 경계를 따라가므로 빠뜨리는 칸이 없음
+static func ray(from: Vector3, dir: Vector3, max_t: float, solid: Callable) -> float:
+	var cx := floori(from.x)
+	var cy := floori(from.y)
+	var cz := floori(from.z)
+	var sx := 1 if dir.x > 0.0 else -1
+	var sy := 1 if dir.y > 0.0 else -1
+	var sz := 1 if dir.z > 0.0 else -1
+	var ax := absf(dir.x)
+	var ay := absf(dir.y)
+	var az := absf(dir.z)
+	var tx := INF if ax < 1e-9 else ((cx + 1 - from.x) if sx > 0 else (from.x - cx)) / ax
+	var ty := INF if ay < 1e-9 else ((cy + 1 - from.y) if sy > 0 else (from.y - cy)) / ay
+	var tz := INF if az < 1e-9 else ((cz + 1 - from.z) if sz > 0 else (from.z - cz)) / az
+	var t := 0.0
+	while true:
+		if solid.call(cx + 0.5, cy + 0.5, cz + 0.5):
+			return t
+		if tx <= ty and tx <= tz:
+			t = tx
+			tx += 1.0 / ax
+			cx += sx
+		elif ty <= tz:
+			t = ty
+			ty += 1.0 / ay
+			cy += sy
+		else:
+			t = tz
+			tz += 1.0 / az
+			cz += sz
+		if t >= max_t:
+			return max_t
+	return max_t
+
+
+# 궤도 방향 (피벗 → 카메라). pitch 음수 = 내려다봄 → 카메라는 위
+static func orbit_dir(yaw: float, pitch: float) -> Vector3:
+	return Vector3(-cos(pitch) * cos(yaw), -cos(pitch) * sin(yaw), -sin(pitch))
+
+
+# 굵은 길: 카메라 자리의 네 모서리 (r) 로 가는 선 + 가운데 선. 막히면 margin 앞. floor_z 아래로는 안 내려감
+static func reach(pivot: Vector3, dir: Vector3, dist: float, floor_z: float, solid: Callable, cfg: Dictionary = TP) -> float:
+	var d := dist
+	if dir.z < -1e-6:
+		d = minf(d, maxf(float(cfg.min), (pivot.z - floor_z) / -dir.z))
+	var right := Vector3(-dir.y, dir.x, 0.0)
+	right = right.normalized() if right.length_squared() > 1e-9 else Vector3.RIGHT
+	var up := right.cross(dir)
+	var r: float = cfg.r
+	var full := d
+	for o in [Vector3.ZERO, right * r + up * r, right * r - up * r, -right * r + up * r, -right * r - up * r]:
+		var v: Vector3 = dir * full + o
+		var l := v.length()
+		var hit := ray(pivot, v / l, l, solid)
+		if hit < l:
+			d = minf(d, near_of(hit * full / l, cfg))
+	return d
+
+
+# 막힌 칸까지 hit 일 때 카메라 거리: margin 앞, 아주 가까우면 그 절반
+static func near_of(hit: float, cfg: Dictionary = TP) -> float:
+	return maxf(hit - float(cfg.margin), minf(hit * 0.5, float(cfg.margin)))
+
+
+# 원하는 거리: x = 미리 다가가기까지 넣은 것, y = 지금 길이 막힌 곳 (x ≤ y). vel 피벗 빠르기 (칸/초), turn 시점 도는 빠르기 (라디안/초), drop 떨어지는 중이면 발밑 바닥까지 (칸, 아니면 0)
+static func want_dist(pivot: Vector3, yaw: float, pitch: float, floor_z: float, solid: Callable, vel := Vector3.ZERO, turn := 0.0, drop := 0.0, cfg: Dictionary = TP) -> Vector2:
+	var dist: float = cfg.dist
+	var hard := reach(pivot, orbit_dir(yaw, pitch), dist, floor_z, solid, cfg)
+	var soft := hard
+	for a in cfg.feel:
+		soft = minf(soft, _feel(pivot, yaw, pitch, float(a), float(cfg.feel_span), dist, solid, cfg))
+	for a in cfg.feel_near:
+		soft = minf(soft, _feel(pivot, yaw, pitch, float(a), float(cfg.near_span), float(cfg.near_at), solid, cfg))
+	if vel.length_squared() > 0.01 or absf(turn) > 0.05:
+		for t in cfg.ahead:
+			var at := pivot + vel * float(t)
+			if drop > 0.0:
+				at.z = maxf(at.z - 0.5 * C.GRAVITY * float(t) * float(t), pivot.z - drop) # 떨어지는 중: 바닥까지
+			if solid.call(at.x, at.y, at.z):
+				break # 벽에 막혀 거기까지 안 감
+			var dir := orbit_dir(yaw + turn * float(t), pitch)
+			var right := Vector3(-sin(yaw + turn * float(t)), cos(yaw + turn * float(t)), 0.0)
+			var low := right.cross(dir)
+			low = low if low.z < 0.0 else -low
+			for o in [low + right, low - right]: # 막는 것은 바닥에서 솟으니 아래 두 모서리만
+				var v: Vector3 = dir * dist + o * float(cfg.ahead_r)
+				var l := v.length()
+				var hit := ray(at, v / l, l, solid)
+				if hit < l:
+					soft = minf(soft, near_of(hit, cfg) + float(cfg["in"]) * maxf(0.0, float(t) - float(cfg.lead)))
+	return Vector2(soft, hard)
+
+
+# 카메라 길에서 양옆으로 a (라디안) 벌어진 선이 far 안에서 막히면: 가까운 각일수록 그 거리에, span 이면 dist 그대로
+static func _feel(pivot: Vector3, yaw: float, pitch: float, a: float, span: float, far: float, solid: Callable, cfg: Dictionary) -> float:
+	var dist: float = cfg.dist
+	var out := dist
+	var k := smoothstep(0.0, 1.0, a / span)
+	for s in [-a, a]:
+		var hit := ray(pivot, orbit_dir(yaw + s, pitch), far, solid)
+		if hit < far:
+			out = minf(out, lerpf(near_of(hit, cfg), dist, k))
+	return out
+
+
+# 거리 한 프레임: 미리 다가갈 땐 in_max (칸/초) 까지, 길이 막혔으면 바로, 멀어질 땐 천천히. cur 이 null 이면 원하는 거리
+static func step_dist(cur, want: Vector2, dt: float, cfg: Dictionary = TP) -> float:
+	if cur == null:
+		return want.x
+	var c: float = cur
+	if want.x < c:
+		c = maxf(want.x, c - float(cfg.in_max) * dt)
+	else:
+		c += (want.x - c) * (1.0 - exp(-float(cfg.out) * dt))
+	return minf(c, want.y)
+
+
+# 카메라 상자 (굵기 r) 가 단단한 칸에 안 걸리는가
+static func is_free(at: Vector3, solid: Callable, cfg: Dictionary = TP) -> bool:
+	var r: float = float(cfg.r) * 0.5
+	for x in [-r, r]:
+		for y in [-r, r]:
+			for z in [-r, r]:
+				if solid.call(at.x + x, at.y + y, at.z + z):
+					return false
+	return true
+
+
+# 지난 프레임 자리 from 에서 to 로: 한 프레임에 slip × dt 까지만 (마우스를 휙 돌린 만큼 swing 은 더 — 시점엔 안 늦음). 그만큼 간 자리가 칸 속이면 조금 덜 가 보고, 다 안 되면 바로 to
+static func slip(from: Vector3, to: Vector3, dt: float, swing: float, solid: Callable, cfg: Dictionary = TP) -> Vector3:
+	var far := from.distance_to(to)
+	var step := maxf(float(cfg.slip) * dt, swing * 1.1 + 0.1)
+	if far <= step:
+		return to
+	for k in [1.0, 0.8, 0.6, 0.4, 0.2]:
+		var at := from.lerp(to, step * k / far)
+		if is_free(at, solid, cfg):
+			return at
+	return to
+
+
+# 카메라가 따라가는 몸 자리: 짧게 부드럽게, 멀리 옮겨졌으면 바로
+static func follow_pos(cur, to: Vector3, dt: float, cfg: Dictionary = TP) -> Vector3:
+	if cur == null or (cur as Vector3).distance_to(to) > float(cfg.cut):
+		return to
+	return (cur as Vector3).lerp(to, 1.0 - exp(-dt * 1000.0 / float(cfg.follow_ms)))
+
+
+# 옥상 난간의 윗칸 (철망) — 뒤가 비쳐 보이니 카메라를 안 막음. rails 는 둘레를 (0,0)→(W−1,0)→(W−1,D−1)→(0,D−1)→(0,1) 한 바퀴 (interfaces.md roof)
+static func wire_cells(rails: String, w: int, d: int) -> Dictionary:
+	var out := {}
+	var n := rails.length()
+	if w < 2 or d < 2 or n != 2 * (w - 1) + 2 * (d - 1):
+		return out
+	for i in n:
+		if rails[i] == "0":
+			continue
+		var x := i
+		var y := 0
+		if i >= 2 * (w - 1) + (d - 1):
+			x = 0
+			y = d - 1 - (i - 2 * (w - 1) - (d - 1))
+		elif i >= (w - 1) + (d - 1):
+			x = w - 1 - (i - (w - 1) - (d - 1))
+			y = d - 1
+		elif i >= w - 1:
+			x = w - 1
+			y = i - (w - 1)
+		out[Vector3i(x, y, 1)] = true
+	return out
+
+
+# 카메라를 막는 칸: 격자 (solid) 와 떨어지는 칸 (pieces), 철망 (wires) 은 뺌. solid 는 (x, y, z) → bool
+static func blocker(solid: Callable, pieces: Dictionary, wires: Dictionary) -> Callable:
+	if pieces.is_empty() and wires.is_empty():
+		return solid
+	return func(x: float, y: float, z: float) -> bool:
+		var c := Vector3i(floori(x), floori(y), floori(z))
+		return pieces.has(c) or (solid.call(x, y, z) and not wires.has(c))
