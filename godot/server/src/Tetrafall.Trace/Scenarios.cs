@@ -281,6 +281,70 @@ public static class Scenarios
         return (ticks, g.phase);
     }
 
+    // ---------- 만화 판 (매치 + 카드 + 옥상) C# 자체 기준선 — comichash, fixtures/comic-hash.json ----------
+    // human: 첫 자리는 번호 붙은 입력을 보내는 사람 (난수로 움직임) → 입력 줄·pr·되감기·카드 고르기까지
+    public sealed record ComicScenario(string name, int n, uint seed, bool human = false, bool team = false, string level = "normal", int maxTicks = 9000);
+
+    public static readonly List<ComicScenario> COMIC = new()
+    {
+        new("매치 2인", 2, 101, maxTicks: 18000),
+        new("매치 4인", 4, 102),
+        new("매치 8인", 8, 103, maxTicks: 6000),
+        new("매치 4인 팀전 어려움", 4, 104, team: true, level: "hard"),
+        new("매치 3인 사람", 3, 105, human: true),
+    };
+
+    public static (int ticks, string phase) RunComic(ComicScenario sc, Action<List<string>, string> onTick)
+    {
+        double TICK = 1000 / C.TICK_RATE;
+        var rnd = new Mulberry32(sc.seed);
+        var hand = new Mulberry32(sc.seed ^ 0x51ed27); // 사람 손
+        var logs = new List<string>();
+        var g = new Game(logs.Add, characters: true, countdownMs: C.ROUND_COUNTDOWN_MS, comic: true) { rng = rnd.AsFunc(), matchRng = new Mulberry32(sc.seed ^ 0x5bd1e995).AsFunc() };
+        g.SetBotLevel(sc.level);
+        if (sc.human) g.AddPlayer(1);
+        for (int i = sc.human ? 1 : 0; i < sc.n; i++) g.AddBot();
+        foreach (var p in g.Players().ToList()) g.SetChar(p.id, C.COMIC_CHARS[(int)Math.Floor(rnd.Next() * C.COMIC_CHARS.Length)]);
+        if (sc.team) g.SetTeamMode(true);
+        if (!g.StartMatch()) throw new InvalidOperationException($"{sc.name}: 매치 시작 못 함");
+        var input = new InputMsg();
+        int ticks = 0;
+        while (ticks < sc.maxTicks && g.match is { stage: not "cover" } m)
+        {
+            if (sc.human)
+            {
+                if (ticks % 12 == 0) input = new InputMsg { fwd = hand.Next() < 0.7 ? 1 : 0, strafe = Math.Floor(hand.Next() * 3) - 1, jump = hand.Next() < 0.2, yaw = hand.Next() * 2 * Math.PI, pitch = 0 };
+                var cmd = new CmdMsg { seq = ticks + 1, input = input, vt = g.time - 50 };
+                if (ticks % 7 == 0) cmd.acts.Add(new[] { "push", "push", "dash", "jump", "skill", "ult" }[(int)Math.Floor(hand.Next() * 6)]);
+                g.QueueCmd(1, cmd);
+                if (m.stage == "pick" && ticks % 40 == 0) g.CardPick(1, Math.Floor(hand.Next() * 3));
+            }
+            g.Tick(TICK);
+            ticks++;
+            var events = g.DrainEvents();
+            onTick(logs.ToList(), g.Snapshot(ticks % 300 == 0, o =>
+            {
+                o.Key("events").Arr();
+                foreach (var e in events) o.Raw(e);
+                o.EndArr();
+            }));
+            logs.Clear();
+        }
+        return (ticks, g.match?.stage ?? g.phase);
+    }
+
+    public static string HashComic(ComicScenario sc, out int ticks, out string phase, Action<string>? onSnap = null)
+    {
+        using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        (ticks, phase) = RunComic(sc, (logs, snap) =>
+        {
+            foreach (var l in logs) h.AppendData(Encoding.UTF8.GetBytes($"L{l}\n"));
+            h.AppendData(Encoding.UTF8.GetBytes(snap));
+            onSnap?.Invoke(snap);
+        });
+        return Convert.ToHexString(h.GetHashAndReset()).ToLowerInvariant();
+    }
+
     // trace.mjs 한 줄: {"t":틱,"logs":[...],"snap":"스냅샷 글자"}
     public static string TraceLine(int t, List<string> logs, string snap)
     {
