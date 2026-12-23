@@ -193,9 +193,13 @@ func test_stage_spots() -> void:
 		check(spots.size() == n, "%d명 자리" % n)
 		for i in n:
 			var q: Dictionary = spots[i]
-			var dist: float = q.y - S.cam[0].y
+			var dist: float = q.y - S.cam.lobby[0].y
 			var sx: float = 0.5 + q.x / (dist * tan(deg_to_rad(S.fov / 2.0)) * 16.0 / 9.0) / 2.0
 			check(sx > 0.02 and sx < 0.52, "%d명 중 %d 번째: 화면 가로 %.2f" % [n, i, sx])
+			var up: Vector3 = S.cam.lobby[1] - S.cam.lobby[0]
+			var head: float = 0.5 - tan(atan((q.z + C.PLAYER_HEIGHT - S.cam.lobby[0].z) / dist) - atan(up.z / up.y)) / tan(deg_to_rad(S.fov / 2.0)) / 2.0
+			var foot: float = 0.5 - tan(atan((q.z - S.cam.lobby[0].z) / dist) - atan(up.z / up.y)) / tan(deg_to_rad(S.fov / 2.0)) / 2.0
+			check(head > 0.48 and foot < 0.99, "%d명 중 %d 번째: 명단 칸 아래 ~ 화면 안 (머리 %.2f 발 %.2f)" % [n, i, head, foot])
 			for j in i:
 				check(Vector2(q.x - spots[j].x, q.y - spots[j].y).length() > 0.7, "%d명: %d·%d 안 겹침" % [n, i, j])
 	var chars := []
@@ -235,3 +239,26 @@ func test_quiet_screen_and_labels() -> void:
 	Labels.paper(nodes)
 	check(not tag.visible and not nodes[4].paper_text.visible, "숨으면 같이 숨음")
 	root.free()
+
+
+# 메뉴·대기실에서 숨은 판은 멈춤 (노드 처리 끔·위험 화면 지움), 깨어나면 입장부터 다시. 트리 밖 (테스트) 이면 안 잠
+func test_hidden_world_sleeps() -> void:
+	var w = preload("res://world/world.gd").new()
+	var names := ["scenery", "roof_view", "grid_view", "pieces_view", "bodies", "sky_aids", "items_view", "ghost_aim", "marks", "light_fx", "shots", "hook_fx", "body_fx"]
+	for n in names:
+		var dummy := Node3D.new()
+		w.set(n, dummy)
+		w.add_child(dummy)
+	w.hazard_view = preload("res://world/hazard_view.gd").new()
+	w.add_child(w.hazard_view)
+	w._entered = true
+	check(not w._asleep(false, 0.016) and w._entered, "보이는 동안은 그대로")
+	check(w._asleep(true, 0.016) and not w._entered, "숨으면 잠")
+	for n in names:
+		check(w.get(n).process_mode == Node.PROCESS_MODE_DISABLED, "%s 멈춤" % n)
+	w._asleep(false, 0.016)
+	for n in names:
+		check(w.get(n).process_mode == Node.PROCESS_MODE_INHERIT, "%s 다시 돎" % n)
+	w.sun.free()
+	w.fx_root.free()
+	w.free()

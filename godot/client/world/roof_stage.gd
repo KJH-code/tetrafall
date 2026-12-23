@@ -184,10 +184,11 @@ func _ink(body: Node3D) -> void:
 
 func _cam() -> void:
 	var S: Dictionary = WC.STAGE
-	var a := at(S.cam[0])
+	var c: Array = S.cam[screen]
+	var a := at(c[0])
 	if not still:
 		a += Vector3(sin(t * TAU / float(S.sway[2])) * float(S.sway[0]), 0, sin(t * TAU / float(S.sway[2]) * 1.7) * float(S.sway[1]))
-	cam.look_at_from_position(Co.gpos(a), Co.gpos(at(S.cam[1])), Vector3.UP)
+	cam.look_at_from_position(Co.gpos(a), Co.gpos(at(c[1])), Vector3.UP)
 
 
 func _mesh(p: City.Parts) -> MeshInstance3D:

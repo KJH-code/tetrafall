@@ -6,6 +6,7 @@
 #   crumble  무너지기 3초 전·0.4초 전·무너지는 중·무너진 뒤
 #   brk      난간이 부서지는 순간 연속 3장
 #   count    사람 없는 판 전체와 도시 + 크레인만의 그리기 수 (사진 없음)
+#   maps     옛 맵 id 를 차례로 켰다가 옥상으로 돌아옴 (오류 0줄 확인)
 #   duel     look-fight.jpg 와 나란히 볼 판 장면
 #   stage    메뉴·대기실 무대 (world/roof_stage.gd)
 # 끝 줄 '화풍 사진: …', 스크립트 오류가 있으면 종료 코드 1
@@ -15,10 +16,11 @@ const RV := preload("res://world/roof_view.gd")
 const STAGE := "res://world/roof_stage.gd"
 const FIRST := 200 # 첫 장면은 몸·도시를 나눠 짓는 입장 몫까지 기다림
 var first := true
+var map_id := MAP
 
 
 func _init() -> void:
-	what = ["size", "close", "crumble", "brk", "count", "duel", "stage"]
+	what = ["size", "close", "crumble", "brk", "count", "maps", "duel", "stage"]
 
 
 # 가짜 옥상: states = {난간 번호: "0"|"2"} 를 덮음
@@ -54,7 +56,7 @@ func _roof(n: int, roof: Dictionary, players: Array, pieces: Array, stack: Dicti
 	time += 1000.0
 	store.my_id = 1 if not players.is_empty() else null
 	store._on_state({"phase": "playing", "mode": "survival", "comic": true, "time": time, "recvAt": float(Time.get_ticks_msec()), "gridVersion": ver, "grid": Array(g), "roof": roof,
-		"field": {"w": n, "d": n, "h": h}, "map": {"id": MAP, "choice": MAP}, "players": players, "pieces": pieces, "items": [], "events": events,
+		"field": {"w": n, "d": n, "h": h}, "map": {"id": map_id, "choice": map_id}, "players": players, "pieces": pieces, "items": [], "events": events,
 		"lava": {"active": false, "z": C.LAVA_START_Z}, "round": {"n": 1, "winnerId": null}})
 	var wait := frames + (FIRST if first else 0)
 	first = false
@@ -158,6 +160,16 @@ func _do_count() -> void:
 		print("그리기 수 %d칸 눈높이, 도시·크레인·우리 건물 끔: %s" % [n, _info()])
 		v.city.visible = true
 		v.body.visible = true
+
+
+func _do_maps() -> void:
+	var C2: GDScript = load("res://core/config.gd")
+	for id: String in Array(C2.WORLD_MAP_THEME.keys()) + [MAP]:
+		map_id = id
+		await _roof(12, fake_roof(12) if id == MAP else {"edge": 0, "warn": null, "rails": "", "props": []}, _men(12), [], {"L": [[2, 6, 0], [2, 7, 0], [2, 8, 0], [3, 8, 0]]}, 90)
+		_aim(Vector3(5.0, -1.5, 3.4), Vector3(6.4, 9.0, 0.6), 65.0)
+		await _shot("map-%s.png" % id)
+		print("맵 %s: 옥상 %s · %s" % [id, world.roof_view.visible, _info()])
 
 
 func _frames(k: int) -> void:
