@@ -1,7 +1,7 @@
 # 자동 조종 (헤드리스 확인용, main.gd --auto): host 는 방 만들고 봇 넣고 시작, guest 는 --room 으로 들어감.
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
-# 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
+# 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤. show 는 슬로모션이 끝나 도장판이 뜬 뒤부터 셈 — 1.4초쯤 떠 있어 더 길게 주면 끝나기 직전), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
 # 매치 끝까지 (Z1): --at-stage "pick:1=drop,pick:2=leave,cover=start" (cover=lobby 는 표지의 '대기실로', 아래 _stage_act), 두 클라 시험은 tools/e2e_match.sh
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
 #   --ui-open code|list|skill|help|keys|motion|settings|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·설정 창·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
@@ -251,7 +251,10 @@ func _stage_act(stage: String, n: int) -> void:
 				args["quit-after"] = 0.0
 
 
-# 지금이 --shot-at card·between·cover 를 찍을 때인가
+const SHOW_LAST_MS := 600.0 # show: --shot-after 가 도장판이 떠 있는 시간보다 길면 이만큼 남았을 때 찍음 (안 그러면 사진 없이 끝남)
+
+
+# 지금이 --shot-at card·show·between·cover 를 찍을 때인가
 func _match_shot(st: Dictionary) -> bool:
 	if not (st.get("match") is Dictionary):
 		return false
@@ -263,7 +266,7 @@ func _match_shot(st: Dictionary) -> bool:
 			return match_stage == "pick" and (as_ == "" or (as_ == "lose") == lost) and since >= float(args.get("shot-after", 1.6))
 		"show": # 승자 도장판
 			var u := get_tree().root.find_child("UI", true, false)
-			return u != null and u.get("round_page") != null and u.round_page.win.visible and match_stage == "show" and u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0
+			return u != null and u.get("round_page") != null and u.round_page.win.visible and match_stage == "show" and (u.round_page.win_t >= float(args.get("shot-after", 0.7)) * 1000.0 or u.round_page.left() < SHOW_LAST_MS)
 		"between":
 			return match_stage == "reveal" and since >= float(args.get("shot-after", 0.4))
 		"cover":

@@ -17,7 +17,8 @@ signal picked(i: int) # 내가 고른 순간 (서버로 보낸 뒤)
 var page: Control # 밀려 들어오는 쪽
 var bg: Control
 var win: Control # 승자 도장판
-var win_t := -1.0
+var win_t := -1.0 # 도장판이 뜬 뒤 흐른 실제 ms. 프레임 dt 를 더하면 안 됨 — 엔진이 50ms 로 잘라 초당 20장 아래에선 도장이 찍히기 전에 쪽이 넘어갔음
+var win_at := 0.0
 var key := "" # 지금 쪽 (판 번호 + 나의 처지 + 화면 크기)
 var stage := ""
 var faces: Array = [] # 내 카드 세 장 (Cards.Card)
@@ -109,6 +110,7 @@ func _win_step(st: Dictionary, m: Dictionary, vp: Vector2) -> void:
 	var on: bool = stage == "show" and str(View.victory_stage) == "closeup" and View.time_scale >= 1.0 # 판 끝 첫 프레임엔 슬로모션 전인데 closeup 으로 옴
 	if on and not win.visible:
 		win_t = 0.0
+		win_at = now_ms()
 		win.set_meta("said", false)
 		win.visible = true
 		win.size = vp
@@ -532,7 +534,7 @@ func _exit_tree() -> void:
 
 func _process(dt: float) -> void:
 	if win.visible:
-		win_t += dt * 1000.0
+		win_t = now_ms() - win_at
 		win.queue_redraw()
 	if not page.visible:
 		return

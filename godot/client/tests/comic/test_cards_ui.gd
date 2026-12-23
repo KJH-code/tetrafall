@@ -119,6 +119,9 @@ func test_win_panel_waits_for_slowmo() -> void:
 	p.refresh(_st("show"))
 	check(p.win.visible and p.win_t == 0.0, "끝나면 뜸")
 	check(M.WIN.stamp_at + M.WIN.stamp_ms <= 700.0, "도장은 0.7초 안에")
+	OS.delay_msec(60)
+	p._process(0.01) # 느린 PC: 엔진이 프레임 dt 를 50ms 로 자름 (project.godot max_physics_steps_per_frame) → 실제 흐른 시간으로 셈
+	check(p.win_t >= 55.0, "느린 프레임에도 도장 시각은 실제 시간 (%.0f)" % p.win_t)
 	View.victory_stage = "pick"
 	p.refresh(_st("pick"))
 	check(not p.win.visible, "고르기 쪽이 덮으면 치움")
