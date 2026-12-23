@@ -45,9 +45,9 @@ public static partial class C
     // 왕주먹: 주는 넉백 · 평타 사거리 더하기 · 평타 후딜
     public static readonly double[] CARD_FIST_KB = { 1.35, 1.7 }, CARD_FIST_REACH = { 0.4, 0.6 }, CARD_FIST_REC = { 1.15, 1.2 };
     // 콩알: 걷기 · 대시 쿨 · 나를 때리는 사거리 더하기 · 받는 넉백
-    public static readonly double[] CARD_BEAN_WALK = { 1.25, 1.4 }, CARD_BEAN_DASH_CD = { 0.6, 0.45 }, CARD_BEAN_REACH_TAKEN = { -0.45, -0.6 }, CARD_BEAN_KB_TAKEN = { 1.1, 1.15 };
+    public static readonly double[] CARD_BEAN_WALK = { 1.25, 1.4 }, CARD_BEAN_DASH_CD = { 0.6, 0.45 }, CARD_BEAN_REACH_TAKEN = { -0.45, -0.6 }, CARD_BEAN_KB_TAKEN = { 1.05, 1.1 };
     // 스프링 신발: 점프 속도 · 세게 착지할 때 (CARD_STOMP_FALL 이상) 둘레 반경·피해·넉백
-    public static readonly double[] CARD_SPRING_JUMP = { 10, 11.5 }, CARD_STOMP_R = { 1.6, 2.4 }, CARD_STOMP_DMG = { 6, 10 }, CARD_STOMP_KB = { 5, 6.5 };
+    public static readonly double[] CARD_SPRING_JUMP = { 10, 11.5 }, CARD_STOMP_R = { 1.6, 2.4 }, CARD_STOMP_DMG = { 5, 8 }, CARD_STOMP_KB = { 4.5, 6 };
     public const double CARD_STOMP_FALL = 9, CARD_STOMP_UP = 5, CARD_STOMP_CD_MS = 500;
     // 10톤 엉덩이: 받는 넉백 · 걷기 (2단 점프 없음)
     public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.45, 0.3 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
@@ -64,13 +64,13 @@ public static partial class C
     public static readonly double[][] CARD_ECHO_MS = { new double[] { 600 }, new double[] { 500, 1000 } };
     public static readonly double[] CARD_ECHO_K = { 0.7, 1 };
     // 거꾸로 주먹: 주는 넉백 (방향은 늘 반대)
-    public static readonly double[] CARD_MAGNET_KB = { 1.2, 1.5 };
+    public static readonly double[] CARD_MAGNET_KB = { 1.35, 1.7 };
     // 풍선 주먹: 풍선 수마다 중력 · 가는 시간 · 공중 넉백 감쇠
     public static readonly double[] CARD_BALLOON_GRAV = { 0.85, 0.72, 0.6 }, CARD_BALLOON_MS = { 3000, 4000 }, CARD_BALLOON_AIR = { 0.25, 0.1 };
     public const double CARD_BALLOON_HEAD = 0.05; // 머리 위 이만큼 안에 블록이 있으면 터짐
     // 화분 배달: 몇 개 · 맞고 몇 ms 뒤 · 화분 사이 · 몇 칸 위에서 · 한 칸 떨어지는 ms · 한 사람당 쿨 · 아직 경직이면 풀릴 때까지 이만큼은 더 기다림
     public static readonly double[] CARD_PLANT_N = { 1, 3 };
-    public const double CARD_PLANT_DELAY_MS = 500, CARD_PLANT_GAP_MS = 250, CARD_PLANT_UP = 5, CARD_PLANT_STEP_MS = 150, CARD_PLANT_CD_MS = 2500, CARD_PLANT_WAIT_MS = 1500;
+    public const double CARD_PLANT_DELAY_MS = 500, CARD_PLANT_GAP_MS = 250, CARD_PLANT_UP = 5, CARD_PLANT_STEP_MS = 240, CARD_PLANT_CD_MS = 5000, CARD_PLANT_WAIT_MS = 1500;
     public static readonly string[] CARD_PLANT_SKILLS = { "charge", "slash", "wallkick" }; // 날리기 타가 아니어도 화분이 가는 F
     // 바꿔치기: 판마다 몇 번 · 마지막으로 맞은 지 이 안
     public static readonly double[] CARD_SWAP_USES = { 1, 2 };

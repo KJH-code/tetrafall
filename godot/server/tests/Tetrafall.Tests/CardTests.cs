@@ -71,8 +71,8 @@ public class CardTests
 
     [Theory]
     [InlineData(0, 1, 1, 0, 1)]
-    [InlineData(1, 1.25, 0.6, -0.35, 1.2)]
-    [InlineData(2, 1.4, 0.45, -0.5, 1.3)]
+    [InlineData(1, 1.25, 0.6, -0.45, 1.05)]
+    [InlineData(2, 1.4, 0.45, -0.6, 1.1)]
     public void Bean_is_quick_and_hard_to_reach_but_light(int lv, double walk, double cd, double reach, double taken)
     {
         var (g, a, t) = Duel();
@@ -92,8 +92,8 @@ public class CardTests
 
     [Theory]
     [InlineData(0, 7.5, 0, 0)]
-    [InlineData(1, 10, 1.6, 6)]
-    [InlineData(2, 11.5, 2.4, 10)]
+    [InlineData(1, 10, 1.6, 5)]
+    [InlineData(2, 11.5, 2.4, 8)]
     public void Spring_jumps_high_and_stomps(int lv, double jump, double r, double dmg)
     {
         var (g, a, t) = Duel();
@@ -134,8 +134,8 @@ public class CardTests
 
     [Theory]
     [InlineData(0, 1, 1, 1)]
-    [InlineData(1, 0.6, 0.88, 0)]
-    [InlineData(2, 0.42, 0.8, 0)]
+    [InlineData(1, 0.45, 0.95, 0)]
+    [InlineData(2, 0.3, 0.9, 0)]
     public void Weight_barely_flies(int lv, double taken, double walk, double airJumps)
     {
         var (g, a, t) = Duel();
@@ -175,8 +175,8 @@ public class CardTests
 
     [Theory]
     [InlineData(0, 1)]
-    [InlineData(1, 1)]
-    [InlineData(2, 1.35)]
+    [InlineData(1, 1.35)]
+    [InlineData(2, 1.7)]
     public void Magnet_throws_behind_me(int lv, double kb)
     {
         var (g, a, t) = Duel();
@@ -387,8 +387,8 @@ public class CardTests
     // ---------- 풍선 ----------
     [Theory]
     [InlineData(0, 0, 1)]
-    [InlineData(1, 3000, 1)]
-    [InlineData(2, 4000, 0.6)]
+    [InlineData(1, 3000, 0.25)]
+    [InlineData(2, 4000, 0.1)]
     public void Balloons_lift_the_target(int lv, double ms, double air)
     {
         var (g, a, t) = Duel();
@@ -434,28 +434,47 @@ public class CardTests
         g.ApplyKnockback(t, 1, 0, 1, 1, 100, 1, new Src(1, "push"), false, new KbOpts(true, false, true)); // 잔타에는 안 감
         Run(g, 700);
         Assert.Empty(g.pieces);
-        for (int i = 0; i < 2; i++) g.ApplyKnockback(t, 1, 0, 4, 2, 300, 5, new Src(1, "charge")); // 0.8초에 한 번
+        for (int i = 0; i < 2; i++) g.ApplyKnockback(t, 1, 0, 4, 2, 300, 5, new Src(1, "charge")); // CARD_PLANT_CD_MS 에 한 번
         Place(t, 10.5, 9.5);
-        t.shieldUntil = g.time + 2500; // 세는 동안 안 깔리게
+        t.shieldUntil = double.PositiveInfinity; // 세는 동안 안 깔리게
+        double stunEnd = t.stunUntil = g.time + C.CARD_PLANT_DELAY_MS + 300;
         var got = new List<JsonElement>();
-        for (int i = 0; i < 60; i++)
+        double first = 0;
+        for (int i = 0; i < 100; i++)
         {
             g.Tick(TICK);
             got.AddRange(Events(g).Where(e => e.IsType("cardUse", "plant")));
+            if (first == 0 && got.Count > 0) first = g.time;
         }
         Assert.Equal(pots, got.Count);
+        if (lv > 0) Assert.InRange(first, stunEnd, stunEnd + TICK + 1); // 경직이 풀린 뒤에 → 보고 피할 수 있게
         if (lv == 0) return;
         Assert.Equal((10.5, 9.5, 1.0, 2.0), (got[0].Num("x"), got[0].Num("y"), got[0].Num("who"), got[0].Num("with")));
         Assert.Equal(pots, g.ColumnTop(10, 9)); // 쌓인 칸으로 남음
         Assert.Equal(Pieces.CELL.GHOST_BASE + a.color, g.GridAt(10, 9, 0));
         // 깔리면 내 킬
-        Run(g, 1000);
+        Run(g, C.CARD_PLANT_CD_MS);
         Place(t, 14.5, 9.5);
         (t.shieldUntil, t.comboHits, t.iframeUntil) = (0, 0, 0);
         g.ApplyKnockback(t, 1, 0, 0.01, 0, 100, 5, new Src(1, "charge"), true);
         Place(t, 14.5, 9.5);
-        for (int i = 0; i < 60 && t.alive; i++) g.Tick(TICK);
+        for (int i = 0; i < 120 && t.alive; i++) g.Tick(TICK);
         Assert.Equal((false, "crush", 1), (t.alive, t.deathCause, g.lastDeath!.by));
+    }
+
+    // 내 화분은 내 머리에선 깨지기만 (맞은 사람을 따라가며 때리다 제 화분에 안 깔림)
+    [Fact]
+    public void Own_pot_breaks_on_my_head()
+    {
+        var (g, a, t) = Duel("tank", "builder", 3);
+        Give(g, a, "plant");
+        g.ApplyKnockback(t, 1, 0, 4, 2, 300, 5, new Src(1, "charge"));
+        for (int i = 0; i < 60 && g.pieces.Count == 0; i++) g.Tick(TICK);
+        var pc = Assert.Single(g.pieces);
+        Place(a, pc.px + 0.5, pc.py + 0.5);
+        Place(t, 2, 15);
+        Run(g, 1500);
+        Assert.True(a.alive && g.pieces.Count == 0 && g.ColumnTop(pc.px, pc.py) == 0);
     }
 
     // ---------- 뽑기·표 ----------

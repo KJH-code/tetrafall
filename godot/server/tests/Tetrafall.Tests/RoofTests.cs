@@ -294,6 +294,20 @@ public class RoofTests
         for (int x = 0; x < g.W; x++) for (int y = 0; y < g.D; y++) if (!g.InXY(x, y)) for (int z = 0; z < g.H; z++) Assert.Equal(0, g.grid[g.Idx(x, y, z)]);
     }
 
+    // 무너지기 시작한 뒤 기둥이 높아지면 맨 아래 층이 지워짐 (구덩이에 갇혀 안 끝나는 판 막기). 그 전에는 그대로
+    [Fact]
+    public void Tall_columns_sink_once_the_roof_is_crumbling()
+    {
+        var g = Roof(2);
+        foreach (var p in g.Players()) Place(p, 5, 5);
+        for (int z = 0; z < 9; z++) g.grid[g.Idx(3, 6, z)] = 4;
+        g.GridChanged();
+        g.Tick(TICK);
+        Assert.Equal(9, g.ColumnTop(3, 6));
+        Run(g, 25100);
+        Assert.Equal((1, C.ROOF_SINK_H - 1), (g.edge, g.ColumnTop(3, 6)));
+    }
+
     // 층 지우기: 소품 칸도 한 층으로 세어 내려앉고, 스냅샷 표가 격자를 따라감. 난간은 그대로
     [Fact]
     public void Props_follow_layer_clears()

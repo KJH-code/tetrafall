@@ -333,6 +333,7 @@ public sealed partial class Game
             var d = plants[i];
             if (time < d.at || (time < d.at + C.CARD_PLANT_WAIT_MS && GetPlayer(d.target) is { } t && time < t.stunUntil)) continue; // 경직이 풀리길 기다림: 보고 피할 수 있게
             plants.RemoveAt(i--);
+            foreach (var q in plants) if (q.by == d.by && q.target == d.target && q.at >= d.at) q.at += time - d.at; // 늦어진 만큼 뒤 화분도 밀어 사이를 지킴 (겹치면 자리가 없어 사라짐)
             DropPlant(d);
         }
     }

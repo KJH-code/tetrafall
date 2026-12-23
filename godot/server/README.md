@@ -34,6 +34,21 @@ dotnet run -c Release --project godot/server/src/Tetrafall.Sim -- --rounds 200 -
 
 `--items on` (고도 판 전용, 기본 off): 방 옵션 '필드 아이템' (`Game.SetFieldItems` — `Game.Items.cs`) 을 켠 판. 판마다 `ITEM_POOL` 6종이 필드에 나옴 (첫 `ITEM_FIRST_SPAWN_MS` 4초, 다음까지 `ITEM_RESPAWN_MS` 6초, 동시에 `ItemMax()` = round(2 × 면적비) 개 — 블록 마스터 판에도, 연습·튜토리얼은 안 나옴. 전역 `ITEMS_ENABLED` 는 끈 채). 로그에 `  [아이템] …`·`[투척]`·`[발사]`·`[폭탄]` 줄, summary.json `options.items`. 끄면 예전과 같은 판 (rng 도 안 부름 — `FieldItemTests`)
 
+`--match on` (고도 판 전용): 만화 판 매치 (옥상 + 카드 12장, 먼저 5승 / 6명부터 3승) 를 표지까지. `--rounds` 는 매치 수. 표: 판 길이·난간 파손·두 승 뒤진 사람 역전·사망 원인·캐릭터 ×기대·카드별 다음 판 ×기대. 수치는 `ConfigRoof.cs` (난간·소품·붕괴·카드·봇) 와 `ConfigComic.cs` (매치·인원별 넉백 `COMIC_KB_*_BY_COUNT`)
+
+만화 판 밸런스 기준 (`--match on --rounds 200 --players 2,4,8`, 인원마다 68매치. 기본 시드 / `--seed 777`. 수치는 기본 시드로만 맞췄고 777 은 맞춘 뒤 확인용):
+
+| | 목표 | 2인 | 4인 | 8인 |
+|---|---|---|---|---|
+| 판 길이 중앙값 (초) | 22~38 · 35~55 · 45~70 | 32.3 / 32.6 | 45.7 / 45.9 | 56.2 / 56.9 |
+| 낙사 % | 75 이상 | 80.2 / 78.5 | 77.5 / 76.5 | 78.6 / 79.6 |
+| 난간 파손/판 | 4인 1.0 이상 | 1.37 / 1.25 | 1.83 / 1.75 | 2.51 / 2.47 |
+| 두 승 뒤진 사람 역전 % | 2인 22~40 | 24.2 / 24.3 | 12.0 / 11.2 | 3.4 / 4.5 |
+| 닌자 판 승 ×기대 (괄호 매치 승) | 0.8~1.25 | 1.06 (1.13) / 1.01 (1.03) | 0.97 (0.84) / 0.97 (1.03) | 0.89 (0.87) / 0.91 (0.80) |
+| 탱크 판 승 ×기대 (괄호 매치 승) | 0.8~1.25 | 0.92 (0.83) / 0.98 (0.97) | 1.03 (1.16) / 1.03 (0.97) | 1.11 (1.13) / 1.13 (1.30) |
+
+카드별 다음 판 ×기대는 0.83~1.28 / 0.81~1.42 (목표 0.8~1.5, 낮은 쪽 화분·냄비·콩알, 높은 쪽 스프링·바꿔치기). 시간 초과 0. 매치 승은 표본이 68개라 ±0.2 쯤 흔들림
+
 `--tune <캐릭터.키=값,…>` (고도 판 전용, 예 `--tune ninja.kbTaken=0.95,hook.kbDealt=1.1`): 이 실행의 판들만 캐릭터별 수치를 덮어씀 (`Tune.cs` — 판마다 `new Game(…, tune:)`, 전역 표 `C.*` 는 안 고침). 키 6개: 배율 `kbTaken` (받는 넉백)·`kbDealt` (주는 넉백)·`dmgDealt` (주는 피해 %)·`skillCd` (F 쿨타임)·`ultGain` (필살기 게이지 — 건축가 블록 폭발 패시브 `BUILDER_BLAST_ULT` 는 제외) — 없으면 1, 그리고 `hpMult` (체력전 HP — 배율이 아니라 `HP_CHAR_MULT` 대신 쓰는 값, `--hp-mult` 와 같은 뜻. 같은 캐릭터가 둘 다에 있으면 `--tune` 이 이김). 모르는 캐릭터·키, 0 이하는 종료 코드 1. `모드:캐릭터.키=값` (예 `kills:ninja.kbDealt=1.6`, 모드는 survival·master·kills) 은 그 모드 판에서만 바꿈 (모르는 모드도 종료 코드 1). 우선순위 (`--balance on` 일 때): 모드 없는 `--tune` 값은 모든 모드에서 이김 (표의 킬 덮기 같은 자리도), `모드:` 값은 그 모드에서만 이김. summary.json `options.tune` (줬을 때만, 모드 값이 있으면 끝에 `modes`). 안 주면 예전과 같은 판
 
 `--balance on` (고도 판 전용, 기본 off): 서버 방과 같은 밸런스 표 (`ConfigBalance.cs` `C.BALANCE` + 킬 점수전 덮기 `C.BALANCE_KILLS`) 로 돌림 — 킬 점수전 밖은 `--tune <C.BALANCE 글자>` 와 같은 판. `--tune` 을 같이 주면 표 위에 덮음 (같은 캐릭터·키면 `--tune` 이 이김), 그 위에 `--hp-mult`. summary.json `options.balance` (켰을 때만). 끄면 예전과 같은 판·같은 summary.json. 표를 고치면 `--rounds 1000 --players 2,4,8 --balance on` 을 시드 1·2·3 으로 돌려 ×기대 평균을 봄 (킬 표는 `--rounds 300 --players 4,8 --mode kills --balance on`)
@@ -87,6 +102,7 @@ Tetrafall.Server --online          # 또는 dotnet run --project godot/server/sr
 | `dotnet run --project godot/server/src/Tetrafall.Trace -- trace <번호> cs.jsonl [--ticks N]` | 같은 판을 C# 로 같은 JSONL (아직 안 옮긴 메서드에 닿으면 거기까지 쓰고 멈춤). `c<번호>` = CS 판 (아래 `cshash`, `--list` 끝에 목록) |
 | `dotnet run --project godot/server/src/Tetrafall.Trace -- hash [--verbose]` | `node tools/game-hash.js` 와 같은 해시 (34판 다 돌면 = 규칙 이식 끝) |
 | `dotnet run --project godot/server/src/Tetrafall.Trace -- cshash [--verbose] [--write <경로>]` | 고도 판 전용 C# 자체 기준선: `Scenarios.CS` 14판 (시드 2001~, 맵 7개, 캐릭터·하늘 계단·밸런스 표 + 돌발 이벤트 — 생존·킬 점수전·팀·체력전·봇 대리, 블록 마스터는 이벤트 켜도 안 돎, 연습은 밸런스 표만, 끝 두 판은 필드 아이템 옵션 켬) 의 틱별 해시 (`hash` 와 같은 방식, JS 와 비교 안 함). 끝 줄 `cs 판 N개 해시 … (틱 합 T, X초)`, `--verbose` 판마다 `해시16 틱 phase 이름`, `--write` = `[[이름, 해시, 틱, phase], …]` 한 판 한 줄 → `tests/Tetrafall.Tests/fixtures/cs-hash.json` (`CsHashTests`) |
+| `dotnet run --project godot/server/src/Tetrafall.Trace -- comichash [--verbose] [--write <경로>]` | 만화 판 C# 자체 기준선: `Scenarios.COMIC` 5매치 (2·4·8명, 4명 팀전 어려움, 3명 중 하나는 번호 붙은 입력을 보내는 사람) 의 틱별 해시. 방식은 `cshash` 와 같음 → `fixtures/comic-hash.json` (`ComicHashTests`) |
 | `node godot/server/tools/tutorial-trace.mjs <캐릭터> js.jsonl` | 튜토리얼 판 (자동 조종 `shared/tutorial-pilot.js` 으로 끝까지, S4 검증). C# 는 `Tetrafall.Trace trace tut:<캐릭터>` (`TutorialPilot.cs`) |
 | `node godot/server/tools/scenario-logs.mjs <폴더>` · `dotnet …Tetrafall.Trace.dll logs <폴더>` | 34판 로그를 방 로그 파일 모양으로 (양쪽 같은 파일 → `npm run stats -- <폴더>` 비교) |
 | `node godot/server/tools/load.mjs [틱]` · `dotnet …Tetrafall.Server.dll load [틱] [--serial] [--prof]` | 서버 부하: 진짜 Rooms·가짜 소켓, 방 4개 × 8명 (사람 1 + 봇 7) 의 서버 루프 한 번 (rooms.tick + broadcast) 시간 평균·중앙값·99%·최대·16ms/33ms 넘은 틱 수. `--serial` 방을 한 스레드에서 차례로 (예전), `--prof` 구간 표 (봇·블록 자리 고르기 spawn·낙하·착지·물리·전투·나머지·스냅샷) + 느린 틱 10개 (`Profiler`, Game.prof) |
@@ -102,9 +118,12 @@ Tetrafall.Server --online          # 또는 dotnet run --project godot/server/sr
 - 2026-11-17 c9 돌발 이벤트 '번개' (`EVENT_KINDS` 5→6, 끝에 `bolt`) 때 다시 고정: 종류 고르기가 floor(r×5)·floor(r×4) → floor(r×6)·floor(r×5) 로 바뀌어 이벤트가 도는 9판 중 6판이 바뀜 (`cs 8명 생존 이벤트`·`cs 8명 생존 팀 이벤트`·`cs 4명 킬 점수전 이벤트`·`cs 8명 킬 점수전 이벤트`·`cs 4명 킬 점수전 팀 체력전 이벤트`·`cs 4명 생존 체력전 이벤트` — 뽑히는 종류가 달라지고 번개가 섞임, 봇이 번개 예고를 피함). `cs 2명 생존 이벤트`·`cs 4명 생존 이벤트`·`cs 4명 생존 끊긴 사람 봇 대리 이벤트` 는 그 판에서 뽑힌 종류가 6종에서도 같아 그대로, 블록 마스터 2판·연습 (이벤트가 안 돎) 도 그대로. 34판 해시 `bf2e2951…` 그대로 (이벤트를 끈 판은 새 길을 안 탐). 번개 규칙은 `EventBoltTests`
 - 2026-11-15 병합 (최신 고도 작업 `6ba2e4d` 를 합침) 때 다시 고정: 최신 쪽 규칙 변경 둘 때문에 12판 중 3판이 바뀜 (틱 수·끝 phase 는 그대로, 34판 해시는 최신 쪽 값 `bf2e2951…` 과 같음 = 이벤트·밸런스 표를 끈 규칙은 온전). `cs 8명 생존 이벤트`·`cs 8명 킬 점수전 이벤트` — 마지막 틱 한 줄만 다름: 판이 끝날 때 바드 폼이 metal → bard 로 돌아감 (`fffd995` '바드 판 끝 음유시인 폼'). `cs 4명 생존 이벤트` — 틱 2067 부터: 판 밖 (y < 0) 에 나간 봇의 yaw 가 달라짐 (`bd2dc9e` S10 `columnTop` 판 밖 검사 — 예전엔 판 밖 칸이 옆 칸 높이로 읽혀 봇이 엉뚱한 쪽으로 돎) + 마지막 틱은 위 바드 폼 변경 (`fffd995`) 도 같이 받음 — 이 판에 바드가 있어 둘 중 하나만 넣어도 판 해시가 달라짐 (2×2 확인: 둘 다 없음 `35b5…` · 바드 폼만 `ce96…` · S10 만 `04de…` · 둘 다 `416f…`). 확인: 병합 전·뒤 `trace c<번호>` 를 `tools/trace-diff.mjs` 로 비교
 
+**만화 판 기준선** (`comic-hash.json`): 같은 규칙으로 `comichash --write tests/Tetrafall.Tests/fixtures/comic-hash.json`. 옥상·카드·봇·매치 수치를 의도해 바꾸면 다시 고정하고 까닭을 적음. `hash`·`cshash` 는 `comic` 을 끈 판이라 만화 판을 고쳐도 그대로여야 함
+
 ## 구조
 
 - `src/Tetrafall.Core/` — 규칙 (`Game.cs` + 묶음 `Game.<묶음>.cs` partial, `Player.cs`), `Js/` = JS 와 같은 숫자 부품 (`JsMath` V8 수학, `JsNumber` 숫자 글자·toFixed, `JsonOut` JSON.stringify, `Mulberry32`)
+- 만화 판 (`new Game(…, comic: true)`): `Game.CxWire.cs` = S1 연결점 (`Cx…`) 본문을 한자리에서 나눠 줌 · `Game.Roof.cs` 난간 (금·부서짐)·소품·볼링·붕괴 (무너지기 시작한 뒤 기둥이 `ROOF_SINK_H` 에 닿으면 맨 아래 층을 지움 — 좁은 판에서 구덩이에 갇혀 안 끝나는 것 막기) · `Game.CardFx.cs` 카드 12장 · `Bot.Comic.cs` 봇 (구멍으로 몰기·곧 무너질 줄 피하기·카드 쓰기). 테스트 `RoofTests`·`CardTests`·`BotComicTests`
 - `src/Tetrafall.Server/` — `Program.cs` (Kestrel·정적 파일 (+ `/play/` = 고도 웹 빌드 godot/client/build/web)·잘못된 주소 400·WebSocket (NET_MAX_PAYLOAD_BYTES 넘으면 그 연결만 1009)·30Hz 루프 스레드 하나·표준 입력 터널 주소), `Rooms.cs` (rooms.js 전부, `OrderedMap` = JS Map 순서. 방마다 게임 틱·스냅샷 글자는 병렬 `Parallel.For` — 방끼리 공유 상태 없음, 끊김 만료·방 닫기·보내기는 루프 스레드에서 방 순서대로), `WsSocket.cs`, `StaticFiles.cs` (resolveFile·배포 폴더 `web/`·방 로그 파일), `Tunnel.cs` (`--online` 터널)
 - `src/Tetrafall.Sim/` — 봇 판 시뮬레이션 (`Sim.cs` = tools/sim.js planJobs·runJob·runParallel·summarizeSim·formatSim, summary.json 은 JSON.stringify(…, null, 1) 모양)
 - `src/Tetrafall.Trace/` — 판 기록기: `Scenarios.cs` (game-hash.js 시나리오 34개·runScenario 그대로), trace JSONL·해시
