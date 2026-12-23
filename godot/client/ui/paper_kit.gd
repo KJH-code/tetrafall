@@ -86,9 +86,12 @@ class Stamp extends Control:
 		draw_rect(r.grow(-P.STAMP_W * 1.6 * k), color, false, maxf(1.0, P.STAMP_W * 0.35 * k), true)
 		var z := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		draw_string(FONT, Vector2(-z.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
-		for i in P.STAMP_SPECKS:
-			var at := Vector2((Box.rnd(i, 1) - 0.5) * m.x, (Box.rnd(i, 2) - 0.5) * m.y) * 0.96
-			draw_circle(at, lerpf(0.5, 2.1, Box.rnd(i, 3)) * k, back)
+		for i in P.STAMP_SPECKS: # 잉크가 덜 묻은 자리는 테두리에만 (글자는 또렷하게)
+			var u := Box.rnd(i, 1)
+			var edge := (Box.rnd(i, 2) - 0.5) * P.STAMP_W * 2.0 * k
+			var top := 1.0 if i % 4 < 2 else -1.0
+			var at := Vector2(lerpf(r.position.x, r.end.x, u), r.size.y * 0.5 * top + edge) if i % 2 == 0 else Vector2(r.size.x * 0.5 * top + edge, lerpf(r.position.y, r.end.y, u))
+			draw_circle(at, lerpf(0.5, 1.7, Box.rnd(i, 3)) * k, back)
 		draw_set_transform(Vector2.ZERO)
 
 
@@ -104,3 +107,26 @@ static func sky() -> ColorRect:
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.resized.connect(func(): m.set_shader_parameter("px", r.size))
 	return r
+
+
+# 창 뒤 화면 덮기: 비치는 판 대신 먹 망점 (작은 무늬를 이어 붙임 — 그리기 한 번)
+static func tone() -> TextureRect:
+	if _tone_tex == null:
+		var n := P.TONE_PX
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var d := INF
+				for c in [Vector2.ZERO, Vector2(n, 0), Vector2(0, n), Vector2(n, n), Vector2(n, n) * 0.5]:
+					d = minf(d, Vector2(x + 0.5, y + 0.5).distance_to(c))
+				img.set_pixel(x, y, Color(P.INK, clampf(P.TONE_R - d + 0.5, 0.0, 1.0)))
+		_tone_tex = ImageTexture.create_from_image(img)
+	var t := TextureRect.new()
+	t.texture = _tone_tex
+	t.stretch_mode = TextureRect.STRETCH_TILE
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	t.mouse_filter = Control.MOUSE_FILTER_STOP
+	return t
+
+
+static var _tone_tex: ImageTexture = null

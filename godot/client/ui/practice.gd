@@ -1,20 +1,22 @@
-# 연습 방 화면 (G6, main.js updatePractice·setPracticeOpen 자리): 연습 키 (기본 Tab) 로 왼쪽 작은 창 — 토글 (F 쿨 없음·R 가득·블록 없음·안 죽음)·내 피해·캐릭터·맵·허수아비 (추가·피해 %·삭제)·연습 나가기.
+# 연습 방 화면 (G6, main.js updatePractice·setPracticeOpen 자리): 연습 키 (기본 Tab) 로 왼쪽 작은 창 — 토글 (F 쿨 없음·R 가득·블록 없음·안 죽음)·내 피해·캐릭터·허수아비 (추가·피해 %·삭제)·연습 나가기.
 # 오른쪽엔 허수아비 콤보 기록 (진행 중 노랑, 끝나면 흰 글씨로 잠깐). 튜토리얼 방엔 없음. 창이 열리면 마우스가 풀림. main.gd 가 붙임
 extends CanvasLayer
 const Opts := preload("res://core/opts.gd")
 
 const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
 const Keys := preload("res://core/keys.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 
 const TOGGLES := [["noCooldown", "F 쿨 없음"], ["fullUlt", "R 항상 가득"], ["noBlocks", "블록·용암 없음"], ["noDeath", "안 죽음"]]
 
+const WIN_W := 300.0
+
 var win := PanelContainer.new()
 var checks := {}
 var my_dmg := SpinBox.new()
 var char_sel := OptionButton.new()
-var map_sel := OptionButton.new()
 var add_btn: Button
 var close_btn: Button
 var dummies_box := VBoxContainer.new()
@@ -30,77 +32,54 @@ func _ready() -> void:
 	layer = 15
 	add_to_group("ui_blocker") # ui.gd 가 blocking() 을 보고 게임 키·마우스 잡기를 막음
 	add_to_group("status_avoid") # ui.gd 가 avoid_rects() 를 보고 판 중 상태 글 받침을 비킴
-	# JS #practice: 남색 판 (rgba(26,35,71,.94)→rgba(9,14,30,.95), 테마 빛 테두리 없음) + 잘린 모서리 16px, left 14 top 70, 폭 252, padding 12 16
-	var wb := StyleBoxFlat.new()
-	wb.bg_color = Color8(18, 25, 51, 241)
-	wb.corner_radius_top_right = 16
-	wb.corner_radius_bottom_left = 16
-	wb.corner_detail = 1
-	wb.anti_aliasing = true
-	wb.shadow_color = Color(0, 0, 0, 0.35)
-	wb.shadow_size = 1
-	wb.shadow_offset = Vector2(0, 5)
-	wb.content_margin_left = 16
-	wb.content_margin_right = 16
-	wb.content_margin_top = 12
-	wb.content_margin_bottom = 12
-	win.add_theme_stylebox_override("panel", wb)
+	win.add_theme_stylebox_override("panel", S.paper("pane", 71, P.MID).pad(16, 12))
 	win.position = Vector2(14, 70)
-	win.custom_minimum_size = Vector2(252, 0)
+	win.custom_minimum_size = Vector2(WIN_W, 0)
 	add_child(win)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	win.add_child(v)
 	var head := HBoxContainer.new()
-	var title := S.label("연습", 18, S.ACCENT) # JS h4: 18px 노랑 자간 1
-	title.add_theme_font_override("font", S.spaced(1))
-	head.add_child(title)
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(S.title("연습", P.FS_L))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
-	head.add_child(S.button("연습 나가기", func():
+	head.add_child(S.button("나가기", func():
 		set_open(false)
-		Store.leave(), "leave", 12)) # JS #pr-leave .leave (빨강 빛 테두리)
-	close_btn = S.button("닫기", func(): set_open(false), "ghost", 12)
+		Store.leave(), "leave", P.FS_S))
+	close_btn = S.button("닫기", func(): set_open(false), "ghost", P.FS_S)
 	head.add_child(close_btn)
 	v.add_child(head)
 	for t in TOGGLES:
-		var c: CheckBox = S.body(S.style_check(CheckBox.new(), 14)) # JS #practice label system-ui
-		c.text = t[1]
-		c.toggled.connect(func(on): if not syncing: Store.send_room({"type": "practiceSet", "key": t[0], "value": on}))
-		checks[t[0]] = c
-		v.add_child(c)
+		var key: String = t[0]
+		var c := S.toggle(func(on): if not syncing: Store.send_room({"type": "practiceSet", "key": key, "value": on}))
+		checks[key] = c
+		var row := _row(t[1], c)
+		c.size_flags_horizontal = Control.SIZE_SHRINK_END
+		row.get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(row)
 	my_dmg.max_value = C.PRACTICE_DAMAGE_MAX
 	my_dmg.step = 10
 	my_dmg.suffix = "%"
 	my_dmg.value_changed.connect(func(x): if not syncing: Store.send_room({"type": "practiceSet", "key": "myDamage", "value": roundi(x)}))
+	S.style_spin(my_dmg)
 	v.add_child(_row("내 피해", my_dmg))
-	for c in C.CHARACTERS:
+	for c in P.PLAYABLE:
 		char_sel.add_item(str(C.CHAR_NAMES[c]))
 		char_sel.set_item_metadata(char_sel.item_count - 1, c)
 	char_sel.item_selected.connect(func(i):
 		var ch: String = char_sel.get_item_metadata(i)
 		Prefs.set_value("char", ch)
 		Store.send_room({"type": "setChar", "char": ch}))
+	S.style_option(char_sel, P.FS_S)
 	v.add_child(_row("캐릭터", char_sel))
-	for id in ["random"] + Array(C.MAP_IDS):
-		map_sel.add_item("무작위" if id == "random" else str(C.MAPS[id].name))
-		map_sel.set_item_metadata(map_sel.item_count - 1, id)
-	map_sel.item_selected.connect(func(i): Store.send_room({"type": "setMap", "map": map_sel.get_item_metadata(i)}))
-	v.add_child(_row("맵", map_sel))
-	add_btn = S.button("추가", func(): Store.send_room({"type": "dummyAdd"}), "ghost", 13)
+	add_btn = S.button("추가", func(): Store.send_room({"type": "dummyAdd"}), "ghost", P.FS_S)
 	v.add_child(_row("허수아비", add_btn))
 	v.add_child(dummies_box)
 	win.visible = false
-	hint = S.body_label("", 12, S.DIM) # JS #practice-hint: left 14 top 70, 12px 흐림, rgba(8,12,26,.5), padding 3 10, 사선
-	var hb := StyleBoxFlat.new()
-	hb.bg_color = Color8(8, 12, 26, 128)
-	hb.skew = Vector2(0.3, 0)
-	hb.content_margin_left = 10
-	hb.content_margin_right = 10
-	hb.content_margin_top = 3
-	hb.content_margin_bottom = 3
-	hint.add_theme_stylebox_override("normal", hb)
+	hint = S.title("", P.FS_S)
+	hint.add_theme_stylebox_override("normal", S.paper("note", 73, P.SMALL).pad(10, 3))
 	hint.position = Vector2(14, 70)
 	add_child(hint)
 	combo.custom_minimum_size.x = 284 # JS #pcombo: right 16, top 32%, 줄 사이 4
@@ -117,7 +96,7 @@ func _ready() -> void:
 
 func _row(label: String, c: Control) -> HBoxContainer:
 	var h := HBoxContainer.new()
-	var l := S.body_label(label, 13, S.TEXT) # JS #practice 13px system-ui
+	var l := S.title(label, P.FS_S)
 	l.custom_minimum_size.x = 80
 	h.add_child(l)
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -177,11 +156,10 @@ func _process(_dt: float) -> void:
 	if open:
 		syncing = true
 		for k in checks:
-			checks[k].button_pressed = bool(pr.get(k, false))
+			S.set_toggle(checks[k], bool(pr.get(k, false)))
 		if not my_dmg.get_line_edit().has_focus():
 			my_dmg.value = roundi(float(me.get("damage", 0)))
 		_select(char_sel, me.get("char"))
-		_select(map_sel, st.get("map", {}).get("choice") if st.get("map") is Dictionary else null)
 		syncing = false
 		add_btn.disabled = dummies.size() >= C.PRACTICE_DUMMY_MAX
 		close_btn.text = "닫기 (%s)" % Keys.key_label(str(PlayerInput.binds.get("practice", "Tab")))
@@ -198,9 +176,9 @@ func _process(_dt: float) -> void:
 		var tag := ("%s · " % _name_of(Store.player(d.id))) if dummies.size() > 1 else ""
 		var dn = done.get(int(d.id))
 		if c is Dictionary and c.get("active", false) and int(c.get("hits", 0)) > 0:
-			lines.append([tag + _combo_text(c), S.ACCENT, 1.0])
+			lines.append([tag + _combo_text(c), true, 1.0])
 		elif dn != null and now < dn.until:
-			lines.append([tag + _combo_text(dn), S.TEXT, minf(1.0, (dn.until - now) / 400.0)])
+			lines.append([tag + _combo_text(dn), false, minf(1.0, (dn.until - now) / 400.0)])
 	while combo.get_child_count() > lines.size():
 		var x := combo.get_child(combo.get_child_count() - 1)
 		combo.remove_child(x)
@@ -213,22 +191,15 @@ func _process(_dt: float) -> void:
 		l.scroll_active = false
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		l.add_theme_font_override("normal_font", S.BODY) # JS #pcombo system-ui (타 수 b 만 disp)
-		l.add_theme_font_size_override("normal_font_size", 13)
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0.03, 0.05, 0.1, 0.6)
-		bg.skew = Vector2(0.3, 0) # JS .c clip-path 8px 사선
-		bg.content_margin_left = 12
-		bg.content_margin_right = 12
-		bg.content_margin_top = 3
-		bg.content_margin_bottom = 3
-		l.add_theme_stylebox_override("normal", bg)
+		l.add_theme_font_size_override("normal_font_size", P.FS_BODY)
+		l.add_theme_color_override("default_color", P.INK)
+		l.add_theme_stylebox_override("normal", S.paper("pane", 75, P.SMALL).pad(12, 3))
 		l.size_flags_horizontal = Control.SIZE_SHRINK_END
 		combo.add_child(l)
 	for i in lines.size():
 		var l: RichTextLabel = combo.get_child(i)
-		var live: bool = lines[i][1] == S.ACCENT # 진행 중 = 노란 타 수, 끝 = 흰 글씨
-		l.text = "[right]%s[/right]" % (lines[i][0] as String).replace("{b}", "[font=%s][font_size=19][color=#%s]" % [S.FONT_PATH, "ffd23a" if live else "ffffff"]).replace("{/b}", "[/color][/font_size][/font]")
-		l.add_theme_color_override("default_color", S.TEXT if live else Color("d6dcf0"))
+		var live: bool = lines[i][1] # 진행 중 = 빨간 타 수
+		l.text = "[right]%s[/right]" % (lines[i][0] as String).replace("{b}", "[font=%s][font_size=19][color=#%s]" % [S.FONT_PATH, (P.RED if live else P.INK).to_html(false)]).replace("{/b}", "[/color][/font_size][/font]")
 		l.modulate.a = lines[i][2]
 
 
@@ -255,7 +226,7 @@ func _dummy_rows(dummies: Array) -> void:
 		for d in dummies:
 			var row := HBoxContainer.new()
 			row.set_meta("id", int(d.id))
-			var n := S.body_label(_name_of(Store.player(d.id)), 13, S.TEXT)
+			var n := S.note(_name_of(Store.player(d.id)))
 			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(n)
 			var pct := SpinBox.new()
@@ -263,8 +234,9 @@ func _dummy_rows(dummies: Array) -> void:
 			pct.step = 10
 			pct.suffix = "%"
 			pct.value_changed.connect(func(x): if not syncing: Store.send_room({"type": "dummySet", "id": d.id, "damage": roundi(x)}))
+			S.style_spin(pct)
 			row.add_child(pct)
-			row.add_child(S.button("삭제", func(): Store.send_room({"type": "dummyRemove", "id": d.id}), "ghost", 12))
+			row.add_child(S.button("삭제", func(): Store.send_room({"type": "dummyRemove", "id": d.id}), "ghost", P.FS_S))
 			dummies_box.add_child(row)
 	syncing = true
 	for row in dummies_box.get_children():

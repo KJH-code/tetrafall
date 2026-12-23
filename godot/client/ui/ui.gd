@@ -1,5 +1,5 @@
-# G4 화면 뿌리 (CanvasLayer UI): 메뉴 · 대기실 판 · 방장 판 · (판 HUD·결과·설정 — 다음 단계) · 화면 전환 슬래시 · 접속 글·핑.
-# 지금 화면 = ui_calc.screen_of (JS shared/wipe.js screenOf), 바뀌면 슬래시가 다 덮는 순간 뒤 화면을 바꿈 (JS updateScreen)
+# 화면 뿌리 (CanvasLayer UI): 메뉴 · 대기실 쪽 · 플레이어 판 · 판 HUD · 결과 · 설정 · 화면 전환 (만화 칸 가르기) · 접속 글·핑.
+# 지금 화면 = ui_calc.screen_of, 바뀌면 칸이 다 덮는 순간 뒤 화면을 바꿈
 extends CanvasLayer
 const Opts := preload("res://core/opts.gd")
 
@@ -8,6 +8,7 @@ const Gate := preload("res://core/entry_gate.gd")
 
 const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
+const P := preload("res://ui/paper_config.gd")
 const U := preload("res://ui/ui_calc.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const Coords := preload("res://core/coords.gd")
@@ -15,7 +16,7 @@ const Prefs := preload("res://ui/ui_prefs.gd")
 const Baked := preload("res://ui/baked_panel.gd")
 
 var menu: Control
-var lobby: PanelContainer
+var lobby: Control
 var host_players: PanelContainer
 var hud: Control
 var hud_extra: Control # 판 HUD 나머지 (배너·경고·알림·콤보·이모트 바퀴·도움말·버프·아이템 칸 …)
@@ -23,8 +24,8 @@ var results: PanelContainer
 var settings: Control
 var wipe: Control
 var status: Label
-var status_box: PanelContainer # 상태 글 받침 (판 중에만 어두운 반투명 — ui_calc STATUS_BACK)
-var status_style: StyleBoxFlat
+var status_box: PanelContainer # 상태 글 말칸 (연결 중·끊김일 때만)
+var band_holder: Control # 위 점수 띠 자리 (대기실에선 숨김 — 승수는 매치 안에서만)
 var ping: Label
 var net_warn: Label # 렉·끊김 알림 (JS #netWarn: 핑 아래 빨강 칸)
 var net_box: VBoxContainer
@@ -32,7 +33,6 @@ var shown := "" # 지금 보이는 화면 (menu·lobby·game·results)
 var target := "" # 바뀌려는 화면 (슬래시가 덮으면 shown 이 됨)
 var menu_since := -1.0 # 메뉴가 뜬 시각 (PORTRAIT_WARM_MS 뒤 카드 초상 미리 그리기)
 var warmed := false
-var theme_seen = null # View.ui_theme 가 바뀌면 빛 색을 다시 칠함 (S.restyle)
 var covers_key := "" # View.covers 를 바뀔 때만 넣음
 
 
@@ -50,8 +50,8 @@ func _ready() -> void:
 	lobby = load("res://ui/lobby.gd").new()
 	var lb := Baked.wrap(lobby)
 	root.add_child(lb)
-	if lb != lobby: # 큰 3D 캐릭터·그 위 '스킬 보기' 는 매 프레임 바뀌어 굽지 않음 (스킬 카드가 덮으면 숨김)
-		lb.live([lobby.stage_3d, lobby.skill_btn], func(): return lobby.skill_card.visible)
+	if lb != lobby: # 도는 3D 몸·그 위 이름 칸·버튼은 매 프레임 바뀌어 굽지 않음 (덮는 종이가 열리면 숨김)
+		lb.live([lobby.stage_3d, lobby.cap_box, lobby.skill_btn], func(): return lobby.skill_card.visible or lobby.help_card.visible)
 	host_players = load("res://ui/host_players.gd").new()
 	root.add_child(Baked.wrap(host_players))
 	hud = load("res://ui/hud.gd").new()
@@ -59,22 +59,19 @@ func _ready() -> void:
 	hud_extra = load("res://ui/hud_extra.gd").new()
 	hud_extra.hud = hud
 	root.add_child(hud_extra)
-	# 위 점수 띠는 화면 뿌리로 (판 HUD 가 숨는 대기실·결과에도 보임 — JS #score 는 판 사이에도 승수, body.ui-dark 빛 판)
-	hud.score_panel.reparent(root)
+	# 위 점수 띠는 화면 뿌리로 (판 HUD 가 숨는 결과에도 보임)
+	band_holder = Control.new()
+	band_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	band_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(band_holder)
+	hud.score_panel.reparent(band_holder)
 	hud.score_panel.visible = false
 	results = load("res://ui/results.gd").new()
 	root.add_child(results)
-	status = S.label("연결 중...", 16, S.TEXT)
-	status_style = StyleBoxFlat.new()
-	status_style.bg_color = U.status_back(false)
-	status_style.set_corner_radius_all(U.STATUS_RADIUS)
-	status_style.content_margin_left = U.STATUS_PAD.x
-	status_style.content_margin_right = U.STATUS_PAD.x
-	status_style.content_margin_top = U.STATUS_PAD.y
-	status_style.content_margin_bottom = U.STATUS_PAD.y
+	status = S.title("연결 중...", P.FS_S)
 	status_box = PanelContainer.new()
 	status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_box.add_theme_stylebox_override("panel", status_style)
+	status_box.add_theme_stylebox_override("panel", S.paper("note", 19, P.SMALL).pad(U.STATUS_PAD.x, U.STATUS_PAD.y))
 	status_box.position = U.status_box_pos(false)
 	status_box.add_child(status)
 	root.add_child(status_box)
@@ -83,12 +80,6 @@ func _ready() -> void:
 	root.add_child(Baked.wrap(settings))
 	menu.open_settings.connect(func(): settings.visible = true)
 	lobby.open_settings.connect(func(): settings.visible = true)
-	menu.open_tutorial.connect(func(): View.open_panel.emit("tutorial")) # G6 ui/tutorial_ui.gd
-	settings.open_tutorial.connect(func():
-		settings.visible = false
-		if Store.in_room():
-			Store.leave() # JS settings-tutorial: 방 안이면 나와서 (튜토리얼은 따로 혼자 방)
-		View.open_panel.emit("tutorial"))
 	wipe = load("res://ui/wipe.gd").new()
 	root.add_child(wipe)
 	wipe.covered.connect(func(): _show(target))
@@ -180,41 +171,27 @@ func _show(screen: String) -> void:
 	host_players.visible = false
 	hud.visible = screen == "game"
 	hud_extra.visible = screen == "game"
+	if band_holder != null:
+		band_holder.visible = screen != "lobby"
 	results.visible = screen == "results"
 	if screen == "menu":
 		hud.score_panel.visible = false
 
 
-# 접속 표시 (JS #net: 오른쪽 12 · 위 52 — ui_calc NET_RIGHT·NET_TOP, 세로 줄 gap 4, 오른쪽 맞춤): 핑 칸 (어두운 사선 칸, 렉이면 노랑·빨강) + 알림 칸. 테스트도 부름
+# 접속 표시 (세로 줄, 오른쪽 맞춤): 핑 칸 (작은 말칸, 렉이면 노랑·빨강) + 렉·끊김 알림 칸. 자리는 _net_draw. 테스트도 부름
 func make_net() -> VBoxContainer:
 	net_box = VBoxContainer.new()
-	net_box.add_theme_constant_override("separation", 4)
+	net_box.add_theme_constant_override("separation", 6)
 	net_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	net_box.z_index = 5
-	ping = S.label("", 12, S.DIM)
-	ping.size_flags_horizontal = Control.SIZE_SHRINK_END
-	ping.add_theme_stylebox_override("normal", _net_box(12, 2))
-	net_box.add_child(ping)
-	net_warn = S.label("", 15, Color.WHITE)
-	net_warn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var wb := _net_box(16, 4)
-	wb.bg_color = U.net_look("bad").bg
-	net_warn.add_theme_stylebox_override("normal", wb)
+	ping = S.title("", P.FS_MIN)
+	net_warn = S.title("", P.FS_S, P.PAPER)
+	for it in [[ping, "pane", 10, 2], [net_warn, "danger", 14, 4]]:
+		it[0].size_flags_horizontal = Control.SIZE_SHRINK_END
+		it[0].add_theme_stylebox_override("normal", S.paper(it[1], 5, [2.0, Vector2.ZERO]).pad(it[2], it[3]))
+		net_box.add_child(it[0])
 	net_warn.visible = false
-	net_box.add_child(net_warn)
 	return net_box
-
-
-# 핑 칸 (JS #netPing: padding 2 12, 7px 사선) · 알림 칸 (#netWarn: padding 4 16)
-func _net_box(side: int, tb: int) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new()
-	b.bg_color = U.net_look("ok").bg
-	b.skew = Vector2(S.SKEW, 0)
-	b.content_margin_left = side
-	b.content_margin_right = side
-	b.content_margin_top = tb
-	b.content_margin_bottom = tb
-	return b
 
 
 # client/net.js draw (+ reconnect 동안 '연결 끊김 · 다시 연결 중 n'): 핑 글·색 단계, 알림 글
@@ -229,19 +206,21 @@ func _net_draw() -> void:
 		w = "연결 끊김"
 	var vp := get_viewport().get_visible_rect().size
 	# 바뀔 때만 (W15: 글자 색 덮어쓰기·칸 바탕색·reset_size 를 프레임마다 — 테마 바뀜 알림·다시 배치가 판 중 HUD 비용의 절반이던 것)
-	var key := [pt, look.fg, look.bg, w, vp]
+	var key := [pt, look.fg, look.bg, w, vp, shown]
 	if key == _net_key:
 		return
 	_net_key = key
 	ping.text = pt
 	S.ov_color(ping, "font_color", look.fg)
-	var sb := ping.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb.bg_color != look.bg:
-		sb.bg_color = look.bg
+	var sb = ping.get_theme_stylebox("normal")
+	if sb.fill != look.bg:
+		sb.fill = look.bg
+		ping.queue_redraw()
+	ping.visible = shown != "menu" # 메뉴는 조용하게 (끊기면 알림 칸·상태 글)
 	net_warn.text = w
 	net_warn.visible = w != ""
 	net_box.reset_size()
-	net_box.position = U.net_pos(vp, net_box.size.x)
+	net_box.position = U.net_pos(vp, net_box.size.x) if shown != "lobby" else U.net_pos_lobby(vp, net_box.size.y)
 
 
 var _net_key := []
@@ -254,11 +233,7 @@ func _process(_d: float) -> void:
 
 
 func _prof_process(_d: float) -> void:
-	if View.get("ui_theme") != theme_seen:
-		theme_seen = View.get("ui_theme")
-		S.restyle()
 	_net_draw()
-	menu.visible = shown == "menu" and not View.title_on # 타이틀 동안은 메뉴 판 숨김 (title/title.gd)
 	_put_covers()
 	if not warmed and shown == "menu" and menu_since >= 0.0 and Time.get_ticks_msec() - menu_since >= C.PORTRAIT_WARM_MS and Portrait.inst != null:
 		warmed = true
@@ -270,9 +245,8 @@ func _prof_process(_d: float) -> void:
 	PlayerInput.ui_blocking = settings.visible or shown in ["menu", "lobby", "results"] or focus is LineEdit or others
 	PlayerInput.typing = focus is LineEdit or focus is TextEdit
 	status_box.visible = not Net.is_open() # 연결 중·끊김 글만 (판 시간은 HUD)
-	# 판 중엔 판 시간 아래 + 받침, 가운데 위 알림·튜토리얼 띠·연습 힌트·연습 창과 겹치면 그 아래 (아래 HUD 에 닿으면 그 옆)
+	# 판 중엔 판 시간 아래, 가운데 위 알림·튜토리얼 띠·연습 힌트·연습 창과 겹치면 그 아래 (아래 HUD 에 닿으면 그 옆)
 	status_box.position = U.status_box_pos(hud.visible, status_box.size, _avoid_rects(), U.status_room(get_viewport().get_visible_rect().size, _bottom_rects()))
-	status_style.bg_color = U.status_back(hud.visible)
 	var now := _screen_now()
 	if now != target:
 		var kind = U.wipe_kind(target, now)

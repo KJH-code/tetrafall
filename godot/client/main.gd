@@ -13,6 +13,7 @@ const AutoPilot := preload("res://core/autopilot.gd")
 const Seat := preload("res://core/seat.gd")
 
 var args := {}
+var world_on := true # 판을 보이는 중 (메뉴·대기실에선 거짓)
 
 
 func _boot(what: String) -> void: # W41 --boot-log: 켜는 동안 단계별 ms (엔진 시작부터)
@@ -48,12 +49,9 @@ func _ready() -> void:
 	_boot("world 불러옴")
 	add_child(world)
 	_boot("world 추가")
-	if ResourceLoader.exists("res://title/title.gd") and not "title" in skip_x: # 타이틀 + 메뉴 3D 배경: 켜져 있는 동안 판 (world) 은 숨김 (빛·안개가 섞이지 않게)
+	if not "title" in skip_x: # 메뉴·대기실 뒤 옥상 그림: 켜져 있는 동안 판 (world) 은 숨김 (빛·이름표가 섞이지 않게)
 		var title: Node = load("res://title/title.gd").new()
-		title.active_changed.connect(func(on): world.visible = not on)
-		title.skip = args.has("room") or args.has("replay") or (args.has("auto") and not args.has("title")) # 확인용: --auto … --title <테마> 면 타이틀부터
-		title.fixed_theme = str(args.get("title", ""))
-		title.auto_press = float(args.get("title-press", -1))
+		title.active_changed.connect(func(on): _show_world(world, not on))
 		add_child(title)
 	_boot("title 추가")
 	if not "ui" in skip_x: add_child(_scene_or("res://ui/ui.tscn", "res://core/dev_ui.gd"))
@@ -70,7 +68,7 @@ func _ready() -> void:
 	_boot("audio 추가")
 	Seat.profile = str(args.get("profile", ""))
 	if args.has("room"):
-		Store.pending_code = str(args.room).to_upper() # (타이틀은 --room 이면 건너뜀)
+		Store.pending_code = str(args.room).to_upper()
 	if args.has("auto"):
 		var ap := AutoPilot.new()
 		ap.args = args
@@ -94,6 +92,28 @@ func _ready() -> void:
 		qa.args = args
 		add_child(qa)
 	Net.start(Net.default_url(args))
+
+
+# 판을 숨김/보임. CanvasLayer (머리 위 이름표 등) 는 부모 Node3D 를 숨겨도 그대로 보여서 같이
+# (숨긴 동안 스스로 켜지는 층 — 1인칭 팔 — 은 다시 끄고, 돌아올 때 주인의 on 을 따름)
+func _show_world(world: Node, on: bool) -> void:
+	world_on = on
+	world.set("visible", on)
+	for l: CanvasLayer in world.find_children("*", "CanvasLayer", true, false):
+		if not l.has_meta("title_watch"):
+			l.set_meta("title_watch", true)
+			l.visibility_changed.connect(func(): if not world_on and l.visible: _hide_layer(l), CONNECT_DEFERRED) # 신호 안에서 바로 끄면 엔진이 다시 켬
+		if not on and l.visible:
+			_hide_layer(l)
+		elif on and l.has_meta("title_hid"):
+			l.remove_meta("title_hid")
+			var own = l.get_parent().get("on")
+			l.visible = own if own is bool else true
+
+
+func _hide_layer(l: CanvasLayer) -> void:
+	l.set_meta("title_hid", true)
+	l.visible = false
 
 
 func _scene_or(scene_path: String, fallback_script: String) -> Node:

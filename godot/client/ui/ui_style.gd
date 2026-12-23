@@ -375,6 +375,18 @@ static func style_option(o: OptionButton, size := P.FS_BODY) -> OptionButton:
 	return o
 
 
+# 숫자 칸 (연습 창 피해 %)
+static func style_spin(s: SpinBox) -> SpinBox:
+	var e := s.get_line_edit()
+	for st in [["normal", "flat"], ["focus", "note"], ["read_only", "off"]]:
+		e.add_theme_stylebox_override(st[0], paper(st[1], 7, P.SMALL).pad(8, 3))
+	for c in ["font_color", "caret_color", "font_selected_color"]:
+		e.add_theme_color_override(c, P.INK)
+	for c in ["up_icon_modulate", "up_hover_icon_modulate", "up_pressed_icon_modulate", "down_icon_modulate", "down_hover_icon_modulate", "down_pressed_icon_modulate"]:
+		s.add_theme_color_override(c, P.INK)
+	return s
+
+
 # ---------- 움직임 ----------
 
 # 움직임 줄이기·그래픽 낮춤 (등장 애니 끔)

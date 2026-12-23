@@ -1,7 +1,8 @@
 # 자동 조종 (헤드리스 확인용, main.gd --auto): host 는 방 만들고 봇 넣고 시작, guest 는 --room 으로 들어감.
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
-# 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby = 시작 안 함,
+# 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
+#   --ui-open code|list|skill|help|keys|motion: 찍기 1초 전에 그 말풍선·종이·설정 탭을 폄
 # tab = 판 중 점수표 (킬 점수전에서만 보임 → --mode kills), settings = 설정 창, results = 판이 끝나고 --shot-after 초 (기본 1.5) 뒤.
 # --mode survival|master|kills 면 시작 전에 모드를 바꿈. 창 크기는 고도 --resolution 1280x720
 # 성능 비교 (G3): --view first|third|spectate (third 는 설정 3인칭, spectate 는 방장이 관전) · --map <맵 id> · --perf-log 에 1% low·메모리 한 줄 더
@@ -119,7 +120,7 @@ func _on_left(reason: String) -> void:
 
 
 func _on_rooms(_list: Dictionary) -> void:
-	if role == "host" and not shot_at in ["menu", "title"] and not created and not Store.in_room() and Store.pending_code == "" and (Net.now_ms() - start_ms) / 1000.0 >= float(args.get("menu-wait", 0)): # W41 --menu-wait <초>: 메뉴에서 이만큼 있다가 방 만들기
+	if role == "host" and shot_at != "menu" and not created and not Store.in_room() and Store.pending_code == "" and (Net.now_ms() - start_ms) / 1000.0 >= float(args.get("menu-wait", 0)): # W41 --menu-wait <초>: 메뉴에서 이만큼 있다가 방 만들기
 		created = true
 		Store.create_room("", str(args.get("name", "고도")))
 	if role in ["practice", "tutorial"] and not created and not Store.in_room(): # G6 연습·튜토리얼 방 (혼자, 바로 판)
@@ -179,7 +180,7 @@ func _on_state(st: Dictionary, _prev: Dictionary) -> void:
 		color_sent = -1.0
 	if ph == "lobby" and lobby_ms < 0.0:
 		lobby_ms = Net.now_ms()
-	if (role == "host" or is_host) and shot_at != "lobby" and not started and ph == "lobby" and (Net.now_ms() - lobby_ms) / 1000.0 >= float(args.get("start-delay", 0)) and (not args.has("mode") or st.get("mode") == str(args["mode"])) and st.get("canStart", false) and (Store.player(Store.my_id).size() > 0 or str(args.get("view", "")) == "spectate") and int(st.players.size()) >= int(args.get("wait-players", 2)):
+	if (role == "host" or is_host) and not shot_at in ["lobby", "settings"] and not started and ph == "lobby" and (Net.now_ms() - lobby_ms) / 1000.0 >= float(args.get("start-delay", 0)) and (not args.has("mode") or st.get("mode") == str(args["mode"])) and st.get("canStart", false) and (Store.player(Store.my_id).size() > 0 or str(args.get("view", "")) == "spectate") and int(st.players.size()) >= int(args.get("wait-players", 2)):
 		started = true
 		Store.send_room({"type": "start"})
 		_log("시작 (%d명)" % st.players.size())
@@ -216,7 +217,7 @@ func _process(_d: float) -> void:
 	if args.has("mem-log") and el >= _mem_next: # W45: 영상 메모리 (그림·버퍼·합) 를 2초마다 — 어느 단계에서 얼마 늘었나 (소프트웨어 렌더에서도 믿을 만한 값)
 		_mem_next = el + 2.0
 		print("[메모리] %.1fs %s/%s 그림 %.1f buf %.1f 합 %.1f MB" % [el, "방" if Store.in_room() else "메뉴", Store.phase(), Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
-	if role == "host" and args.has("menu-wait") and not created and el >= float(args["menu-wait"]) and not Store.in_room() and Store.pending_code == "" and not shot_at in ["menu", "title"]:
+	if role == "host" and args.has("menu-wait") and not created and el >= float(args["menu-wait"]) and not Store.in_room() and Store.pending_code == "" and shot_at != "menu":
 		created = true
 		Store.create_room("", str(args.get("name", "고도")))
 	# 판 중: 가장 가까운 상대 쪽으로 걷고 가끔 평타
@@ -287,6 +288,9 @@ func _process(_d: float) -> void:
 	var ui := get_tree().root.find_child("UI", true, false) # G4 ui/ui.gd (없으면 dev_ui — 그땐 tab·settings 안 함)
 	if ui != null and shot_at == "tab" and ui.get("hud") is Object:
 		ui.get("hud").set("scores_held", Store.phase() == "playing")
+	if ui != null and args.has("ui-open") and el >= float(args.get("shot-after", 8)) - 1.0 and not has_meta("ui_opened"):
+		set_meta("ui_opened", true)
+		_ui_open(ui, str(args["ui-open"]))
 	if ui != null and shot_at == "settings" and ui.get("settings") is Control and el >= float(args.get("shot-after", 8)) - 1.0:
 		(ui.get("settings") as Control).visible = true
 		# --ui-pick <글자> (W9): 설정 창 'UI 크기' 의 그 칸을 누름 (자동·80%·…·200%) — 찍기 0.5초 전
@@ -311,18 +315,6 @@ func _process(_d: float) -> void:
 		shot_time = left_ms >= 0.0 and now - left_ms >= float(args.get("shot-after", 2)) * 1000.0
 	if args.has("vis-log"):
 		_vis_log(now)
-	# 타이틀 (W8, --title <테마> 와 같이): 시간을 타이틀 시계로 — 느린 xvfb 에서도 JS 스샷 (로고 완성 + 3.5초 · 메뉴 들어오고 4초) 과 같은 순간
-	#   --shot-at title: 로고 완성 뒤 --title-ms (기본 3500) · --shot-at menu: 완성 + 3500 에 Enter → 메뉴 카메라 자리 잡고 --menu-ms (기본 4000)
-	var tn := get_tree().root.find_child("Title", true, false)
-	if args.has("title") and tn != null and tn.get("scene") != null:
-		var sc = tn.scene
-		var after := float(sc.t) - float(sc.done_at)
-		if shot_at == "title":
-			shot_time = after >= float(args.get("title-ms", 3500))
-		elif shot_at == "menu":
-			if tn.title_mode and not tn.pressed and after >= 3500.0:
-				tn._go()
-			shot_time = sc.in_menu() and float(sc.menu_t) >= float(args.get("menu-ms", 4000))
 	if args.has("perf-log"):
 		if not perf_rt:
 			perf_rt = true
@@ -396,7 +388,7 @@ func _process(_d: float) -> void:
 	var done_rounds := rounds >= int(args.get("quit-after-rounds", 999999))
 	var done_time := args.has("quit-after") and el >= float(args["quit-after"])
 	if (done_rounds or done_time) and not get_meta("ui_census_busy", false):
-		var ok := (snapshots > 0 or shot_at in ["menu", "title"]) and (not args.has("drop-at") or rejoined) and (not args.has("quit-after-rounds") or done_rounds) and (not args.has("min-moved") or moved >= float(args["min-moved"])) and (not args.has("expect-left") or left_reason != "")
+		var ok := (snapshots > 0 or shot_at == "menu") and (not args.has("drop-at") or rejoined) and (not args.has("quit-after-rounds") or done_rounds) and (not args.has("min-moved") or moved >= float(args["min-moved"])) and (not args.has("expect-left") or left_reason != "")
 		var sfx := get_tree().root.find_child("Sfx", true, false)
 		var music := get_tree().root.find_child("Music", true, false)
 		var snd := (" | 효과음 %d번, 곡 %s" % [sfx.played, music.song_key]) if sfx != null and music != null else ""
@@ -528,6 +520,17 @@ func _combo_air(now: float) -> void:
 
 
 # --act-shots: 내 공격 동작 동안 프레임마다 화면 저장 (--act-freeze 면 멈춘 단계마다 한 장)
+# --ui-open code|list (메뉴 말풍선) · skill|help (대기실 종이) · keys|motion (설정 탭)
+func _ui_open(ui: Node, what: String) -> void:
+	match what:
+		"code", "list":
+			ui.get("menu").open(what)
+		"skill", "help":
+			ui.get("lobby")._sheet(ui.get("lobby").get(what + "_card"))
+		_:
+			ui.get("settings").open_tab.call_deferred(what)
+
+
 func _act_shot() -> void:
 	if not args.has("act-shots") or DisplayServer.get_name() == "headless":
 		return

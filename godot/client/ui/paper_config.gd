@@ -58,6 +58,8 @@ const HOVER := {"pane": MINE, "mine": YELLOW, "go": Color("ffe45c"), "danger": C
 # 망점: [칸 간격, 가장 작은 반지름, 가장 큰 반지름] (px)
 const DOTS := [8.0, 0.8, 3.4]
 const DOT_TEX := 32 # 부드러운 점 그림 크기
+const TONE_PX := 8 # 창 뒤 덮는 먹 망점 무늬 [간격, 반지름]
+const TONE_R := 2.3
 
 # 로고 글자마다 색·기울기·위아래 (기준 그림 mock/ui.gd logo)
 const LOGO := "TETRAFALL"
@@ -85,8 +87,9 @@ const MENU_TAG := Rect2(1094, 14, 162, 86)
 const MENU_NICK := Rect2(944, 640, 304, 54)
 const MENU_MSG := Vector2(70, 648)
 const MENU_CODE := Rect2(424, 312, 380, 92) # '코드로 들어가기' 말풍선
-const MENU_LIST := Rect2(424, 268, 500, 330) # '공개 방' 말풍선
-const MENU_ROW_H := 62.0
+const MENU_LIST := Rect2(424, 372, 500, 330) # '공개 방' 말풍선
+const MENU_ROW_H := 66.0 # 방 한 줄 + 사이
+const MENU_LIST_HEAD := 62.0 # 말풍선 제목 줄 + 안쪽 여백
 const TAIL := [26.0, 24.0] # 말풍선 꼬리 [길이, 폭]
 
 # 대기실 (오른쪽 한 쪽, 1280×720 자리 — 쪽 왼쪽 위 기준)
@@ -98,7 +101,8 @@ const LOBBY_TOOLS := Rect2(214, 0, 326, 66)
 const LOBBY_CELLS := Rect2(0, 80, 540, 296)
 const LOBBY_SOON := Rect2(0, 390, 540, 70)
 const LOBBY_ME := Rect2(0, 476, 540, 38)
-const LOBBY_ROOM := Rect2(0, 528, 540, 40)
+const LOBBY_ROOM := Rect2(0, 522, 540, 50) # 종이 한 장, 칸은 안쪽 LOBBY_ROOM_PAD
+const LOBBY_ROOM_PAD := Vector2(12, 8)
 const LOBBY_NOTE := Rect2(0, 588, 176, 84)
 const LOBBY_START := Rect2(190, 584, 350, 88)
 const LOBBY_PICK := [0.64, 0.10] # 고른 칸 폭 (쪽 폭 배), 칸 사이 사선이 기운 만큼
