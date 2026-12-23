@@ -97,7 +97,7 @@ func _build(vp: Vector2, host: bool) -> void:
 	var who: Dictionary = info.who
 	if not who.is_empty():
 		var r: Rect2 = M.COVER.body
-		body = Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "win", 3.0, [0.52, 1.0, 24.0])
+		body = Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "win", 3.0, body_cam(who.get("cards", [])))
 		body.hot = true
 		body.spin = 0.12
 		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k)
@@ -121,6 +121,14 @@ func _build(vp: Vector2, host: bool) -> void:
 	sheet.add_child(out)
 	out.reset_size()
 	out.position = Vector2(vp.x - 40.0 * k - out.size.x, (more.position.y if host else vp.y - 18.0 * k) - out.size.y - 14.0 * k)
+
+
+# 콩알 카드로 작아진 우승자도 표지에선 크게: 몸이 준 만큼 카메라를 당김 [보는 높이, 거리 배, 도는 각]
+static func body_cam(cards: Array) -> Array:
+	var Props = load("res://chars/card_props.gd")
+	var o: Dictionary = Props.shape(Props.levels(cards))
+	var s := minf(1.0, float(o.body) * lerpf(1.0, float(o.head), M.COVER.head)) # 머리는 덜 줄어듦
+	return [0.52 * s, s, 24.0]
 
 
 func _draw_sheet() -> void:

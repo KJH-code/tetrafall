@@ -72,7 +72,7 @@ const PAGE := {
 const WIN := {"x": 58.0, "y": 420.0, "fs": 76.0, "slot": 58.0, "slot_gap": 12.0, "in_ms": 220.0, "stamp_at": 260.0, "stamp_ms": 130.0, "stamp_from": 3.2} # 승자 도장판
 
 # ---------- 우승 표지 (cover_page.gd) ----------
-const COVER := {"in_ms": 320.0, "body": Rect2(420, 60, 640, 660), "title": 92.0, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # lock_ms: 뜬 직후 잘못 누르기 막기
+const COVER := {"in_ms": 320.0, "body": Rect2(420, 60, 640, 660), "title": 92.0, "head": 0.4, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # head: 키에서 머리가 차지하는 몫, lock_ms: 뜬 직후 잘못 누르기 막기
 
 
 # 피해 % 글자색: 먹 → 검붉음 → 빨강

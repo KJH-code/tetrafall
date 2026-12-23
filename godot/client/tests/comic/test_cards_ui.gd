@@ -183,4 +183,6 @@ func test_practice_sheet_cycles() -> void:
 	check(sent == [1, 2, 0].map(func(l): return {"type": "practiceCard", "id": "fart", "lv": l}), "없음→1단→2단→없음 %s" % [sent])
 	pr.press_card(-1)
 	check(sent.size() == 3, "칸 밖은 안 보냄")
+	for c in [pr.win, pr.my_dmg, pr.char_sel, pr.dummies_box, pr.combo]: # 화면을 안 만들어 (_ready 안 부름) 부모가 없는 칸
+		c.free()
 	pr.free()

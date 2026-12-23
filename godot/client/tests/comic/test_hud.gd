@@ -120,3 +120,14 @@ func test_cover_awards() -> void:
 		A.match_add(t, {"type": "launch", "who": 1})
 	var two := A.match_lines(t, {1: "재혁", 2: "범준"})
 	check(two.size() == 3 and two.filter(func(x): return x.begins_with("범준")).size() == 2, "둘이면 한 사람이 두 줄 %s" % [two])
+
+
+# 표지: 콩알 카드로 작아져도 우승자는 크게 (몸이 준 만큼 당김), 커지는 카드로는 안 물러남
+func test_cover_winner_stays_big() -> void:
+	var Cover := preload("res://ui/cover_page.gd")
+	var Props = load("res://chars/card_props.gd")
+	check(Cover.body_cam([])[1] == 1.0 and Cover.body_cam([["weight", 2, -1]])[1] == 1.0, "평소·큰 몸은 그대로")
+	for lv in [1, 2]:
+		var body: float = Props.shape(Props.levels([["bean", lv, -1]])).body
+		var s: float = Cover.body_cam([["bean", lv, -1]])[1]
+		check(s < 0.9 and s > body, "콩알 %d단: %s 배로 당김 (몸은 %s)" % [lv, s, body])
