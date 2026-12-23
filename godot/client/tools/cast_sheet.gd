@@ -159,7 +159,7 @@ func _grid(name: String, rows: Array, dx := 1.9, dy := 2.55, deg := 70.0) -> voi
 			if e == null:
 				continue
 			var b := _man(e.ch, (c - (cols - 1) / 2.0) * dx, 0, e.get("deg", deg), RED if e.ch == "ninja" else BLUE)
-			b.get_parent().position.y = -r * dy + (0.25 if e.get("air", false) else 0.0)
+			b.get_parent().position.y = -r * dy + float(e.get("z", 0.25 if e.get("air", false) else 0.0))
 			b.cground = not e.get("air", false)
 			if e.has("setup"):
 				e.setup.call(b)
@@ -361,3 +361,120 @@ func _do_fp() -> void:
 				await _save("fp-%s-%s" % [ch, {"rest": "0rest", "찌르기": "1jab", "앞차기": "2kick", "올려 차기": "3high", "내려 차기": "4dive", "주먹": "1punch", "방패 올려치기": "2up", "tankCharge": "3charge", "tankSlam": "4slam"}[nm]])
 		vm.free()
 		_clear()
+
+
+# 초상 (ui/portrait.gd) 과 대기실 큰 캐릭터 칸 (ui/char_stage.gd) 에서 새 몸이 안 잘리는지
+func _do_ui() -> void:
+	_clear()
+	_floor(false)
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	root.add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color("ffd447")
+	bg.size = Vector2(1280, 720)
+	layer.add_child(bg)
+	var P := load("res://ui/portrait.gd")
+	if root.find_children("*", "", true, false).filter(func(n): return n.get_script() == P).is_empty():
+		root.add_child(P.new())
+	var i := 0
+	for ch in chars:
+		for full in [false, true]:
+			var t: Texture2D = null
+			for k in 60:
+				t = P.tex(ch, RED if ch == "ninja" else BLUE, 220, full)
+				if t != null:
+					break
+				await process_frame
+			var r := TextureRect.new()
+			r.texture = t
+			r.position = Vector2(20 + (i % 2) * 240, 20 + (i / 2) * 340)
+			r.custom_minimum_size = Vector2(220, 220)
+			layer.add_child(r)
+			print("초상 %s %s %s" % [ch, "전신" if full else "얼굴", t.get_size() if t != null else "없음"])
+			i += 1
+	var x := 520
+	for ch in chars:
+		var s = load("res://ui/char_stage.gd").new()
+		s.position = Vector2(x, 60)
+		s.size = Vector2(340, 560)
+		layer.add_child(s)
+		s.show_char(ch, RED if ch == "ninja" else BLUE)
+		x += 370
+	for k in 40:
+		await process_frame
+	await _save("ui")
+	layer.free()
+	_floor(true)
+
+
+# 실제 길 (이벤트 → body.pose) 로 돈 움직임을 3프레임 (0.05초) 마다 한 칸씩: 걷기 시작 → 멈춤 · 콤보 · 점프 · 날아갔다 일어남
+func _do_motion() -> void:
+	var C := preload("res://core/config.gd")
+	var EM := preload("res://chars/ext_motion.gd")
+	for ch in chars:
+		var now := [20.0]
+		EM.clock = func(): return now[0]
+		var rows := []
+		for r in 4:
+			var b := Body.new()
+			b.build(ch, RED)
+			var p := {"id": 7, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}
+			var set_: Array = C.BASIC_ATTACKS[ch].chain
+			var hits := {} # 프레임 → 이벤트
+			if r == 1:
+				var f := 4
+				for n in mini(3, set_.size()):
+					hits[f] = {"type": "attack", "who": 7, "char": ch, "n": n + 1, "air": false, "name": set_[n].name, "windup": set_[n].windup}
+					f += int(round(float(set_[n].windup) * 0.06))
+					hits[f] = {"type": "swing", "who": 7}
+					f += int(round(float(set_[n].rec) * 0.06)) - 2
+			var row := []
+			var step: int = [3, 3, 3, 6][r]
+			for f in 14 * step + 20:
+				now[0] += 1.0 / 60.0
+				var k := f - 20 # 앞 20프레임은 자세 굳히기
+				if k >= 0:
+					match r:
+						0: p.x += 4.5 / 60.0 if k < 30 else 0.0
+						2:
+							p.z = maxf(0.0, 5.6 * k / 60.0 - 9.0 * pow(k / 60.0, 2.0))
+							p.x += 3.0 / 60.0 if k < 36 else 0.0
+							if k == 14:
+								b.on_event({"type": "airJump", "who": 7})
+						3:
+							if k == 2:
+								p.stunned = true
+								b.on_event({"type": "launch", "who": 7, "by": 9, "power": 9.0, "dx": -1.0, "dy": 0.0, "damage": 70.0})
+							if k > 11:
+								var t := (k - 11) / 60.0
+								p.z = maxf(0.0, 4.2 * t - 8.0 * t * t)
+								p.x -= 6.0 / 60.0 if p.z > 0.0 else 0.0
+							if k == 56:
+								p.stunned = false
+					if hits.has(k):
+						b.on_event(hits[k])
+				b.pose(p, now[0] * 1000.0)
+				if k >= 0 and k % step == 0:
+					row.append({"ch": ch, "q": b.cq.duplicate(), "expr": b.cface_now, "deg": 72.0, "air": not b.cground, "z": p.z})
+			rows.append(row)
+			b.free()
+		EM.clock = Callable()
+		await _grid("motion-" + ch, rows, 1.45, 2.9)
+
+
+# 메아리 주먹: 이벤트 하나로 먹 그림자가 그 자리에 나와 같은 주먹을 치는지 (타격 순간)
+func _do_echo() -> void:
+	_clear()
+	var i := 0
+	for ch in chars:
+		var b := _man(ch, -2.2 + i * 3.6, 0, 74.0, RED if ch == "ninja" else BLUE)
+		b.pid = 7
+		b.posed = true
+		b.on_event({"type": "echo", "who": 7, "x": -1.3 + i * 3.6, "y": 0.5, "z": 0.0, "yaw": deg_to_rad(-16.0), "n": 1, "air": false})
+		i += 1
+	_look(Vector3(0.4, 1.6, 9.0), Vector3(0.4, 1.0, 0), 32.0)
+	await create_timer(0.1).timeout
+	await _save("echo")
+	await create_timer(0.5).timeout
+	await _save("echo-after")

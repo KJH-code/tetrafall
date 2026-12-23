@@ -132,10 +132,15 @@ static func fly(ch: String, q: PackedFloat32Array, kind: int, t: float, dx: floa
 		for i in 2:
 			var s := 1.0 if i else -1.0
 			var a := t * 21.0 + i * PI
-			hands.append(Vector3(cos(a) * 0.38 + 0.06, s * 0.44, sin(a) * 0.4 + 0.2) if ch == "tank" else Vector3(cos(a) * 0.36 + 0.1, s * 0.34, sin(a) * 0.4 + 0.12))
+			hands.append((Vector3(cos(a) * 0.2 - 0.3, 0.5, sin(a) * 0.16 + 0.34) if i else Vector3(cos(a) * 0.38 + 0.06, -0.44, sin(a) * 0.4 + 0.2)) if ch == "tank" else Vector3(cos(a) * 0.36 + 0.1, s * 0.34, sin(a) * 0.4 + 0.12))
+			# 방패 든 왼팔은 등 뒤·머리 너머에서 작게 돎 — 얼굴 (양동이·눈) 과 통을 안 가림
 			var b := t * 17.0 + i * PI
 			feet.append(Vector3(0.2 + cos(b) * 0.22, s * 0.15, -0.34 + sin(b) * 0.14))
 		_lay(ch, q, dx, dy, 1.0 + 0.12 * sin(t * 9.0), 1.28 + 0.16 * sin(t * 9.0 + 1.0), 0.6, up + 0.05, hands, feet)
+		if ch == "tank":
+			var n := M.rot(q[6], q[7], q[8]) * Vector3(-0.35, 0.35, 0.87) # 뚜껑 면은 머리 위쪽을 봄 (옆에서 보면 비스듬한 타원)
+			q[39] = atan2(n.y, n.x)
+			q[40] = -asin(clampf(n.z, -1.0, 1.0))
 	else: # 뺑글뺑글: 큰대 자로 뻗어 통째로 돎
 		for i in 2:
 			var s := 1.0 if i else -1.0
