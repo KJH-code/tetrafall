@@ -552,9 +552,10 @@ public sealed class Rooms
                 break;
             case "kick":
             {
-                // 호스트: 내보내기 (자기 자신은 안 됨, 판 사이에만). 사람은 방 밖 목록으로 돌려보내고, 봇은 바로 뺀다
+                // 호스트: 내보내기 (자기 자신은 안 됨, 판 사이에만). 사람은 방 밖 목록으로 돌려보내고, 봇은 바로 뺀다.
+                // 만화 판 매치는 길어서 사람은 아무 때나 (나간 것과 같은 처리)
                 int target = Target();
-                if (!host || target == id || !game.players.ContainsKey(target) || game.InRound()) break;
+                if (!host || target == id || !game.players.TryGetValue(target, out var kicked) || (game.InRound() && (game.match == null || kicked.isBot))) break;
                 room.@out.Log($"[호스트] {game.players[target].name} 내보냄");
                 if (game.players[target].isBot) game.autoBots = false;
                 var tconn = room.conns.Get(target);

@@ -41,7 +41,7 @@ public sealed partial class Game
         if (hostId == null && !isBot) hostId = id;
         Log($"{p.name} 접속 (slot {slot}){(hostId == id ? " — 호스트" : "")}");
         if (match != null && !isBot) JoinMatch(p);
-        if (!isBot) SyncAutoBots();
+        if (!isBot) SyncAutoBots(true);
         return p;
     }
 
@@ -53,11 +53,11 @@ public sealed partial class Game
         return 0;
     }
 
-    // 색 고르기: 판 사이에만, 팔레트 안 번호, 방에서 다른 사람이 쓰는 색은 안 됨. raw 는 JS 값 (정수 double 만)
+    // 색 고르기: 판 사이에만 (만화 판은 매치 중에 막 들어온 사람도), 팔레트 안 번호, 방에서 다른 사람이 쓰는 색은 안 됨. raw 는 JS 값 (정수 double 만)
     public bool SetColor(int id, object? raw)
     {
         var p = GetPlayer(id);
-        if (p == null || InRound() || raw is not double c || c != Math.Floor(c) || !double.IsFinite(c) || c < 0 || c >= C.PLAYER_PALETTE.Length) return false;
+        if (p == null || (InRound() && !Newcomer(p)) || raw is not double c || c != Math.Floor(c) || !double.IsFinite(c) || c < 0 || c >= C.PLAYER_PALETTE.Length) return false;
         if (c == p.color) return true;
         if (Players().Any(o => o != p && o.color == c)) return false;
         p.color = (int)c;
@@ -144,7 +144,7 @@ public sealed partial class Game
             deaths.Add(new Death { name = p.name, cause = "disconnect", t = phase == "playing" ? time - roundStartTime : 0 });
             CheckRoundEnd();
         }
-        if (!p.isBot) SyncAutoBots();
+        if (!p.isBot) SyncAutoBots(true);
     }
 
     // 봇 난이도 이름 (BOT_LEVELS 키 순서)
@@ -252,12 +252,15 @@ public sealed partial class Game
         foreach (var p in Players().ToList()) if (p.alive && OnField(p) && p.damage >= HpMax(p)) Kill(p, "hp");
     }
 
-    // 캐릭터 고르기 (판 사이에만, 연습은 판 중에도)
+    // 매치 중에 들어와 첫 판을 기다리는 사람
+    bool Newcomer(Player p) => match != null && p.newcomer;
+
+    // 캐릭터 고르기 (판 사이에만, 연습은 판 중에도, 매치 중에 막 들어온 사람은 첫 판 전까지)
     public bool SetChar(int id, string c)
     {
         var p = GetPlayer(id);
         bool live = mode == "practice" && InRound();
-        if (p == null || !characters || p.dummy || (InRound() && !live) || !(comic ? C.COMIC_CHARS : C.CHARACTERS).Contains(c) || p.@char == c) return false;
+        if (p == null || !characters || p.dummy || (InRound() && !live && !Newcomer(p)) || !(comic ? C.COMIC_CHARS : C.CHARACTERS).Contains(c) || p.@char == c) return false;
         p.@char = c;
         Log($"{p.name} 캐릭터: {C.CHAR_NAMES[c]}");
         if (live && p.alive)
@@ -368,6 +371,7 @@ public sealed partial class Game
         if (on && mode == "master") return false; // 블록 마스터는 팀전 없음
         teamMode = on;
         Log($"[호스트] 팀전 {(teamMode ? "켬" : "끔")}");
+        if (comic && on) BalanceTeams();
         return true;
     }
 
@@ -376,6 +380,7 @@ public sealed partial class Game
         var p = GetPlayer(id);
         if (p == null || InRound() || (team != "red" && team != "blue")) return false;
         p.team = team;
+        p.teamPicked = true;
         Log($"[호스트] {p.name} {TEAM_KO[team]}팀으로");
         return true;
     }
@@ -390,7 +395,7 @@ public sealed partial class Game
             int j = (int)Math.Floor(rng() * (i + 1));
             (ps[i], ps[j]) = (ps[j], ps[i]);
         }
-        for (int i = 0; i < ps.Count; i++) ps[i].team = i < Math.Ceiling(ps.Count / 2.0) ? "red" : "blue";
+        for (int i = 0; i < ps.Count; i++) (ps[i].team, ps[i].teamPicked) = (i < Math.Ceiling(ps.Count / 2.0) ? "red" : "blue", false);
         Log($"[호스트] 팀 섞기: {TeamLine()}");
         return true;
     }
@@ -415,11 +420,11 @@ public sealed partial class Game
         return true;
     }
 
-    // 이름 바꾸기: 판 사이에만. 제어 문자 빼고 공백 하나로, NAME_MAX_LEN 글자까지 (코드 포인트 단위)
+    // 이름 바꾸기: 판 사이에만 (만화 판은 매치 중에도 — 매치가 길어 친구가 'P3' 으로 뛰게 됨). 제어 문자 빼고 공백 하나로, NAME_MAX_LEN 글자까지 (코드 포인트 단위)
     public bool SetNick(int id, object? raw)
     {
         var p = GetPlayer(id);
-        if (p == null || InRound()) return false;
+        if (p == null || (InRound() && !comic)) return false;
         string nick = JsText.Clean(JsText.String(raw), C.NAME_MAX_LEN); // TEXT_RAW_MAX 로 먼저 자르고 제어 문자·공백 정리 (rooms 이름 정리와 같음)
         if (nick == p.nick) return true;
         p.nick = nick;

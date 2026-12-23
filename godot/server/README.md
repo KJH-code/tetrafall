@@ -20,7 +20,9 @@ PORT=3200 dotnet run --project src/Tetrafall.Server # 서버 → 브라우저 ht
 node godot/server/tools/online-cs.mjs               # (레포 뿌리에서) npm run online 의 C# 판: C# 서버 + Cloudflare 터널
 ```
 
-환경 변수: `PORT` (0 이면 빈 포트, 시작 줄에 실제 포트), `TF_ROOT` (레포 뿌리), `TF_LOG_DIR` (로그 폴더, 기본 `<뿌리>/logs`), `TF_STDIN_CONTROL=1` (표준 입력 한 줄 `{"type":"publicUrl","url":…}` 로 터널 주소 받기 — online-cs.mjs 가 씀, JS 서버의 node IPC 자리), `TF_BALANCE=off` (방 밸런스 표 끔 — 아래).
+환경 변수: `PORT` (0 이면 빈 포트, 시작 줄에 실제 포트), `TF_ROOT` (레포 뿌리), `TF_LOG_DIR` (로그 폴더, 기본 `<뿌리>/logs`), `TF_STDIN_CONTROL=1` (표준 입력 한 줄 `{"type":"publicUrl","url":…}` 로 터널 주소 받기 — online-cs.mjs 가 씀, JS 서버의 node IPC 자리), `TF_BALANCE=off` (방 밸런스 표 끔 — 만화 판에서는 튜토리얼 방만, 아래).
+
+**밸런스 표는 예전 판 (`TF_CLASSIC=1`) 의 방과 튜토리얼 방에만** 듦: 만화 판의 대전·연습 방은 안 쓰고 (그쪽 밸런스는 `ConfigComic.cs` 의 `COMIC_KB_*_BY_COUNT`) `TF_BALANCE` 를 바꿔도 그대로. 만화 판으로 켜면 시작 줄 끝에 `튜토리얼 방만` 이 붙음. 아래는 표가 드는 방 이야기.
 
 방은 기본으로 밸런스 표 (`ConfigBalance.cs` `C.BALANCE` — 캐릭터별 넉백 배율 `kbTaken`·`kbDealt` 만, 층은 `Tune.cs`): 대전·연습·튜토리얼 방의 판마다 `new Game(…, tune:)` 로 넘김 (고도 판 전용, JS 와 다른 규칙). 킬 점수전 판은 그 위에 `C.BALANCE_KILLS` (주는 넉백 `kbDealt` 만, Tune 모드 덮기 — 같은 캐릭터·키를 곱하지 않고 바꿈) 를 덮음: 방은 Game 하나를 계속 쓰고 판마다 `StartRound` 가 `tuneBase.For(mode)` 로 그 모드 표를 고름. 시작할 때 콘솔에 `밸런스 표: … · 킬 점수전: …` 한 줄 (`ServerBalance.cs`), `TF_BALANCE=off` 면 표 없는 예전 판 (킬 덮기도 같이 꺼짐). sim·Trace·테스트가 만드는 Rooms 는 표 없음 (`new Rooms(tune:)` 를 안 줌) → 34판 해시·JS 정답 자료는 그대로.
 

@@ -433,6 +433,137 @@ public class MatchTests
         Assert.Equal(1, g.match!.n);
     }
 
+    static int Gap(Game g) => g.Participants().Sum(p => p.team == "red" ? 1 : -1);
+
+    static void Say(Rooms rooms, Conn c, string body) => rooms.MessageText(c, $"{{\"type\":{body}}}");
+
+    // 자동 봇이 빠질 때 많은 팀에서 빠지고, 그래도 어긋나면 옮겨 맞춤. 팀전을 먼저 켜도 나중에 켜도
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    [InlineData(5, true)]
+    public void Teams_stay_even_as_friends_come_and_go(int friends, bool teamFirst)
+    {
+        var (rooms, host, _, g) = Room();
+        if (teamFirst) Say(rooms, host, "\"teamMode\",\"on\":true");
+        var guests = new List<Conn>();
+        for (int i = 0; i < friends; i++)
+        {
+            guests.Add(Join(rooms, host));
+            if (teamFirst) Assert.InRange(Gap(g), -1, 1);
+        }
+        if (!teamFirst) Say(rooms, host, "\"teamMode\",\"on\":true");
+        Assert.InRange(Gap(g), -1, 1);
+        foreach (var c in guests)
+        {
+            Say(rooms, c, "\"leave\"");
+            Assert.InRange(Gap(g), -1, 1);
+        }
+    }
+
+    // 방장이 직접 정한 팀은 그대로 두고 나머지만 옮김. 매치가 끝나도 드나든 사람이 없으면 안 섞음
+    [Fact]
+    public void Hand_picked_teams_are_kept()
+    {
+        var (rooms, host, _, g) = Room();
+        Say(rooms, host, "\"teamMode\",\"on\":true");
+        var bots = g.Players().Where(p => p.isBot).ToList();
+        foreach (var b in bots) Say(rooms, host, $"\"setTeam\",\"target\":{b.id},\"team\":\"blue\"");
+        Say(rooms, host, $"\"setTeam\",\"target\":{host.id},\"team\":\"red\"");
+        Assert.Equal(-2, Gap(g)); // 1 대 3
+        var a = Join(rooms, host); // 빨강으로 → 많은 파랑의 봇이 빠져 2 대 2
+        Assert.Equal((0, 2, "red"), (Gap(g), g.bots.Count, g.players[a.id].team));
+        Say(rooms, host, $"\"setTeam\",\"target\":{a.id},\"team\":\"blue\""); // 다시 1 대 3 으로
+        Say(rooms, host, "\"start\"");
+        Assert.Equal(-2, Gap(g));
+        g.match!.goal = 1;
+        while (g.phase == "countdown") g.Tick(TICK);
+        WinRound(g, host.id);
+        To(g, "cover");
+        while (g.match != null) g.Tick(TICK);
+        Assert.Equal(-2, Gap(g));
+        Join(rooms, host); // 새로 드나들면 다시 맞춤
+        Assert.InRange(Gap(g), -1, 1);
+    }
+
+    // 매치 중에 들어온 친구가 접속 직후 보내는 이름·캐릭터·색. 첫 판이 열리면 캐릭터·색은 잠기고 이름은 늘 됨
+    [Fact]
+    public void Friend_joining_mid_match_can_introduce_himself()
+    {
+        var (rooms, host, _, g) = Room();
+        Say(rooms, host, "\"start\"");
+        var c = Join(rooms, host);
+        var p = g.players[c.id];
+        Assert.False(p.alive);
+        Say(rooms, c, "\"setName\",\"name\":\"친구\"");
+        Say(rooms, c, "\"setChar\",\"char\":\"ninja\"");
+        Say(rooms, c, "\"setColor\",\"color\":9");
+        Assert.Equal(("친구", "ninja", 9), (p.nick, p.@char, p.color));
+        Say(rooms, c, $"\"setColor\",\"color\":{g.players[host.id].color}"); // 쓰는 색은 그대로 안 됨
+        Say(rooms, c, "\"setChar\",\"char\":\"bard\"");
+        Say(rooms, host, "\"setChar\",\"char\":\"ninja\""); // 뛰고 있던 사람은 매치 동안 못 바꿈
+        Say(rooms, host, "\"setColor\",\"color\":8");
+        Assert.Equal(("ninja", 9, "tank", 0), (p.@char, p.color, g.players[host.id].@char, g.players[host.id].color));
+        WinRound(g, host.id);
+        To(g, "pick");
+        Say(rooms, c, "\"setChar\",\"char\":\"tank\""); // 아직 한 판도 안 뜀
+        Assert.Equal("tank", p.@char);
+        To(g, "play");
+        Assert.True(p.alive);
+        Say(rooms, c, "\"setChar\",\"char\":\"ninja\"");
+        Say(rooms, c, "\"setColor\",\"color\":8");
+        Say(rooms, c, "\"setName\",\"name\":\"새이름\"");
+        Say(rooms, host, "\"setName\",\"name\":\"방장\"");
+        Assert.Equal(("새이름", "tank", 9, "방장"), (p.nick, p.@char, p.color, g.players[host.id].nick));
+    }
+
+    // 방장은 매치의 아무 단계에서나 사람을 내보냄 (끊겨 자리만 남은 사람도). 봇·자기 자신·방장이 아닌 사람은 안 됨
+    [Theory]
+    [InlineData("play")]
+    [InlineData("show")]
+    [InlineData("pick")]
+    [InlineData("reveal")]
+    [InlineData("cover")]
+    public void Host_can_remove_people_in_any_stage(string stage)
+    {
+        var (rooms, host, _, g) = Room();
+        var (a, b) = (Join(rooms, host), Join(rooms, host));
+        Say(rooms, host, "\"start\"");
+        if (stage != "play")
+        {
+            if (stage == "cover") g.match!.goal = 1;
+            WinRound(g, host.id);
+            if (stage == "reveal")
+            {
+                To(g, "pick");
+                foreach (var o in g.match!.offers.ToList()) g.CardPick(o.id, 0);
+            }
+            To(g, stage);
+        }
+        else while (g.phase == "countdown") g.Tick(TICK);
+        int bot = g.bots.Keys.First();
+        string Kick(int id) => $"\"kick\",\"target\":{id}";
+        Say(rooms, a, Kick(b.id));
+        Say(rooms, host, Kick(bot));
+        Say(rooms, host, Kick(host.id));
+        Assert.Equal(4, g.players.Count);
+        Say(rooms, host, Kick(a.id));
+        Assert.Equal((3, true), (g.players.Count, a.room == null));
+        Assert.Contains("내보냈습니다", ((Sock)a.ws).Last("left").Str("reason"));
+        rooms.Disconnect(b); // 자리만 남음
+        Assert.True(g.players[b.id].away);
+        Say(rooms, host, Kick(b.id));
+        Assert.Equal(new[] { host.id, bot }, g.players.Keys);
+        Assert.Single(g.bots); // 매치 중에는 봇을 안 채움
+        if (stage == "play") Assert.Equal(2, g.deaths.Count(d => d.cause == "disconnect"));
+        for (int i = 0; i < 30; i++) g.Tick(TICK);
+        Assert.NotNull(g.match); // 둘이 남아 매치는 이어짐
+    }
+
     [Fact]
     public void Bad_card_messages_are_ignored()
     {
@@ -500,6 +631,8 @@ public class MatchTests
     {
         using var srv = new ServerProcessTests.Server(new Dictionary<string, string> { ["TF_CLASSIC"] = classic });
         Assert.Equal(classic != "1", srv.Saw("만화 판: 매치 + 카드"));
+        Assert.True(srv.Saw("밸런스 표: "));
+        Assert.Equal(classic != "1", srv.Saw("튜토리얼 방만")); // 만화 판 대전 방은 밸런스 표를 안 씀
         using var ws = new System.Net.WebSockets.ClientWebSocket();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{srv.port}/"), cts.Token);

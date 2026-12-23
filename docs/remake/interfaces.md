@@ -37,6 +37,7 @@ partial void CxSnapshotPlayer(JsonOut o, Player p);                  // bal
 - `{"type":"input","seq":n,"fwd":f,"strafe":f,"jump":b,"yaw":f,"pitch":f,"acts":["jump"|"dash"|"push"|"fire"|"skill"|"ult",…],"vt":ms}` — seq 는 1부터 1씩. `vt` = 화면에 그리던 상대의 서버 시각(`Store.view_time - INTERP_DELAY_MS`). seq 가 없으면 예전 처리. comic 방에서 seq 를 쓰는 클라는 위 여섯 행동을 `action` 으로 따로 안 보냄(이모트·유령 투하는 예전 그대로).
 - `{"type":"cardPick","i":0|1|2}` · `{"type":"cardHover","i":-1|0|1|2}` · `{"type":"practiceCard","id":"fist","lv":0|1|2}` (연습 방만, 0 = 뗌).
 - `{"type":"start"}` 는 `cover` 때도 받아 새 매치.
+- 매치 중에도 받는 것: `setName` (누구나), `setChar`·`setColor` (매치 중에 들어와 아직 한 판도 안 뛴 사람만), 방장의 `{"type":"kick","target":id}` (사람만).
 - 잘못된 값은 조용히 무시(방을 닫지 않음).
 
 ## 3. 스냅샷 (comic 일 때만 실음)
