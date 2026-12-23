@@ -165,7 +165,7 @@ static func build(half: float, low := false) -> Parts:
 				roof = Co.color(K.roof_green if i % 3 != 1 else K.roof_gray)
 			var c := Vector3(c2.x, c2.y, 0)
 			_tower(p, Vector3(c.x, c.y, (top + base) / 2.0), Vector3(sx, sy, top - base), k, roof)
-			var wk := k.lerp(win, 0.85 - t * 0.55)
+			var wk := k.lerp(win, float(K.win_k[0]) - t * float(K.win_k[1]))
 			# 판 쪽을 보는 두 벽에만 창
 			var fill := float(K.win_fill) * (0.6 if low else 1.0)
 			if absf(c.x) > half:
@@ -185,10 +185,9 @@ static func build(half: float, low := false) -> Parts:
 	return p
 
 
-# 건물 상자: 해를 등진 벽은 바탕을 밝혀 둠 (그늘 색을 곱하면 먹빛 덩어리가 되어 사람보다 무거워짐)
+# 건물 상자 (도시는 점 없는 2단 색이라 벽마다 색을 안 바꿈 — 재질 flat_two, WC.CITY.flat)
 static func _tower(p: Parts, c: Vector3, s: Vector3, k: Color, roof: Color) -> void:
-	p.box(c, s, k, Basis(), ["-z", "+x", "+y"], roof)
-	p.box(c, s, k.lightened(float(WC.CITY.shade_up)), Basis(), ["-z", "+z", "-x", "-y"])
+	p.box(c, s, k, Basis(), ["-z"], roof)
 
 
 static func _in_crane(half: float, c: Vector2, r: float) -> bool:

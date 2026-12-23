@@ -30,6 +30,13 @@ const FADE_FOV := 65.0
 const INK_PX := {"default": 2.0, "person": 3.2, "piece": 2.8, "stack": 2.0, "prop": 1.8, "city": 1.2}
 const INK_MIN := {"default": 1.0, "person": 2.0}
 
+# 판에서 읽히게 (V1): 어느 쪽을 보든 사람·블록이 도시보다 또렷하고, 역광에서도 제 색이 남게
+#   shade·v_min·graze 는 셰이더 상수 (shaders/print_dots.gdshaderinc PR_SHADE·PR_V_MIN·PR_GRAZE) 와 같은 값 — 테스트 tests/comic/test_read.gd
+#   shade 그늘 색 (SHADE) 을 이만큼 밝게 · 그다음 흰 쪽으로 · v_min 가장 어두운 곳에도 남는 밝은 점 (DOT.v_min 보다 큰 쪽을 씀) = 그늘 점이 덮는 넓이의 상한 · graze 면이 눈과 이루는 각 (sin) 이 이 사이에서 점 → 평평한 색
+#   rim 사람 먹선 바깥의 종이색 테 [px, 멀어도 이만큼 (px), 몸 뒤로 미는 양 (칸 — 팔과 몸통 사이엔 안 생기게)], 그래픽 낮춤이면 끔
+#   min_edge·min_hue·max_city·tall: tools/read_shot.gd 사진 기준 — 사람 둘레와 배경의 밝기 차, 몸 색과 배경의 색 차, 도시 점 대비 ÷ 판 안 물건 점 대비 · tall 내 키 ÷ 화면 높이 [적어도, 많아야]
+const READ := {"shade": Vector2(1.6, 0.15), "v_min": 0.3, "graze": Vector2(0.2, 0.55), "rim": [1.8, 1.3, 0.45], "min_edge": 0.3, "min_hue": 0.4, "max_city": 0.5, "tall": [0.22, 0.3]}
+
 # 해 (게임 좌표, 해가 있는 쪽): 앞면 (−y) 은 다 밝음, 왼면 (−x) 은 중간 망점, 나머지 두 면은 어두운 망점
 const SUN_DIR := [-0.31, -0.62, 0.72]
 const SUN_BIAS := 0.08

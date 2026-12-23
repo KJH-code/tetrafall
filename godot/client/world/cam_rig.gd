@@ -354,12 +354,16 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	tp_yaw = yaw
 	tp_pitch = pitch
 	var right := Vector3(sin(yaw), -cos(yaw), 0.0)
-	var orbit := maxf(-PI / 2 + 0.05, pitch - float(T.tilt))
+	var orbit := Cam.orbit_pitch(pitch)
 	var floor_z := s.z + float(T.min_z)
 	var drop := 0.0 if tp_vel.z > -0.5 else Cam.ray(s + Vector3(0, 0, 0.05), Vector3(0, 0, -1), 8.0, block)
 	var head := s + Vector3(0, 0, float(T.up))
 	var wall := Cam.ray(head, right, float(T.side) + float(T.side_margin[0]), block)
 	var side := clampf(wall - float(T.side_margin[0]), 0.0, float(T.side))
+	for a in T.side_diag: # 오른쪽 뒤 모퉁이: 피벗이 그 바로 앞으로 비키면 카메라가 한꺼번에 당겨지므로 덜 비킴
+		var hit := Cam.ray(head, right * cos(a) + Cam.orbit_dir(yaw, 0.0) * sin(a), float(T.side_far), block)
+		if hit < float(T.side_far):
+			side = minf(side, maxf(0.0, hit * cos(a) - float(T.side_margin[0])))
 	if tp_side == null:
 		tp_side = side
 	elif side < tp_side:
@@ -388,7 +392,7 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 		e = Cam.slip(tp_eye, e, dt, swing * float(T.dist), block)
 	tp_eye = e
 	eye = {"x": e.x, "y": e.y, "z": e.z}
-	var vp := maxf(-PI / 2 + 0.05, pitch - float(T.look))
+	var vp := Cam.view_pitch(pitch, tp_up)
 	look.merge({"x": e.x + cos(vp) * cos(yaw), "y": e.y + cos(vp) * sin(yaw), "z": e.z + sin(vp)}, true)
 
 
@@ -460,6 +464,8 @@ func spec_thin(dt: float, shown: Dictionary, look: Dictionary, on: bool) -> void
 			was.set_see_thru(1.0) # 몸을 새로 만든 경우: 앞 몸은 되돌림
 		if body != null:
 			body.set_see_thru(float(next[id].k))
+			for o in body.get("_thin_ol").values() if body.get("_thin_ol") is Dictionary else []:
+				o.next_pass = null # 옅은 동안은 이 몸만의 먹선 사본: 종이색 테 (world.gd paper_rim) 를 뗌 — 빠진 화소 뒤로 비치지 않게
 			_thin_bodies[id] = weakref(body)
 		else:
 			_thin_bodies.erase(id)

@@ -38,11 +38,12 @@ static func overview_scale(side: float, base: float) -> float:
 # ---------- 3인칭 카메라 (인쇄 만화 판, 고도 판 전용 수치 — C.TP_* 는 JS 에서 만든 옛 값이라 안 씀) ----------
 # 바라보는 쪽은 마우스 그대로 (늦추지 않음). 부드럽게 하는 것은 자리와 거리뿐
 const TP := {
-	"dist": 4.8, # 피벗에서 카메라까지 (칸)
-	"side": 0.5, # 피벗을 오른쪽으로 (내 몸이 화면 가운데를 안 가리게)
-	"up": 1.5, # 피벗 높이 (발에서)
-	"tilt": 0.22, # 카메라가 마우스보다 이만큼 더 위에서 돎 (라디안)
-	"look": 0.17, # 화면은 마우스보다 이만큼 아래를 봄 — 지평선이 화면 위쪽 1/3, 내 발밑 바닥이 보임
+	"dist": 5.09, # 피벗에서 카메라까지 (칸). 내 키가 화면의 22~30%: 판정 상자 (1.6칸) 는 22% 위, 그려진 몸 (머리가 크고 발을 벌려 상자보다 1/3 큼, tools/read_shot.gd) 은 30% 아래. 틈이 좁음: 4.95 면 몸 30.7%, 5.2 면 상자 21.6%
+	"side": 0.8, # 피벗을 오른쪽으로 (내 몸이 바로 앞 상대를 안 가리게)
+	"up": 1.6, # 피벗 높이 (발에서)
+	"tilt": 0.38, # 카메라가 마우스보다 이만큼 더 위에서 돎 (라디안)
+	"tilt_down": [0.22, 0.6], # 마우스가 이만큼 (라디안, 뒤 값) 아래를 보면 더하는 각이 앞 값까지 줄어듦 — 이미 위에서 보니 더 올릴 까닭이 없고, 모퉁이에서 카메라가 덜 튐
+	"look": 0.2, # 화면은 마우스보다 이만큼 아래를 봄 — 지평선이 화면 위쪽 1/3, 내 발밑 바닥이 보임
 	"min_z": 0.3, # 카메라는 발보다 이만큼 위까지만 (올려다볼 때)
 	"fov_k": 65.0 / 75.0, # 3인칭 시야각 = 설정값 × 이것
 	"follow_ms": 25.0, # 카메라 자리가 몸을 따라가는 시간 상수 (3배 = 75ms 면 거의 다 따라감)
@@ -52,6 +53,8 @@ const TP := {
 	"min": 0.02, # 가장 가까운 거리 (벽에 등을 붙임)
 	"hide": 0.9, # 이보다 가까우면 내 몸을 숨김 (머리 속)
 	"side_margin": [0.2, 0.06], # 옆 벽에서 피벗까지 여백 [원하는, 적어도]
+	"side_diag": [0.4, 0.8], # 오른쪽에서 뒤로 이만큼 (라디안) 돌린 쪽도 봄 — 모퉁이가 바로 뒤에 있으면 덜 비킴
+	"side_far": 1.4, # 그 길이 (칸)
 	"side_in": 5.0, # 옆 벽에 미리 비키는 빠르기 (칸/초)
 	# 가림이 닥치기 전에 미리 다가감 → 모퉁이를 돌거나 뛰어내릴 때 뚝 끊기지 않음. 지금 빠르기로 몇 초 뒤의 카메라 길 (ahead) 과, 서 있다 갑자기 돌 때를 위한 양옆 (feel, 라디안)
 	"ahead": [0.06, 0.11, 0.16, 0.21, 0.27, 0.33, 0.4], # 초
@@ -65,9 +68,11 @@ const TP := {
 	"in": 16.0, # 미리 다가가기를 이 빠르기 (칸/초) 로 셈함
 	"in_max": 29.0, # 늦게 알아챘을 때 따라잡는 빠르기. 카메라 길이 정말 막히면 이것과 상관없이 바로
 	"slip": 33.0, # 길이 갑자기 막혀도 카메라는 이 빠르기 (칸/초) 까지만 — 그 자리가 칸 속이 아닐 때만 (모서리 너머에서 한두 프레임 미끄러져 옴)
+	"slip_lift": [0.0, 0.5, 1.2], # 그 길이 칸에 막히면 이만큼 위로 비스듬히
 	"rate_ms": 25.0, # 몸·시점 빠르기를 고르게 재는 시간 상수
 	# 등 뒤가 막히면 (2칸 높이 벽 등) 피벗을 머리 위로 올려 넘겨다봄 — 머리 속으로 들어가지 않게
 	"raise": 0.85, # 올리는 높이 (칸)
+	"raise_look": 0.17, # 다 올랐을 때 화면이 이만큼 (라디안) 더 아래를 봄 — 내 몸이 화면 밑 (HUD 뒤) 으로 안 빠지게
 	"raise_at": 0.62, # 원하는 거리가 dist × 이것보다 짧아지면
 	"raise_gain": 0.8, # 올려서 이만큼 (칸) 은 멀어질 때만
 	"raise_in": 5.0, # 올리는 빠르기 (칸/초)
@@ -114,6 +119,16 @@ static func ray(from: Vector3, dir: Vector3, max_t: float, solid: Callable) -> f
 # 궤도 방향 (피벗 → 카메라). pitch 음수 = 내려다봄 → 카메라는 위
 static func orbit_dir(yaw: float, pitch: float) -> Vector3:
 	return Vector3(-cos(pitch) * cos(yaw), -cos(pitch) * sin(yaw), -sin(pitch))
+
+
+# 피벗을 도는 각: 마우스보다 tilt 만큼 더 위에서 (내려다볼수록 덜)
+static func orbit_pitch(pitch: float, cfg: Dictionary = TP) -> float:
+	return maxf(-PI / 2 + 0.05, pitch - lerpf(float(cfg.tilt), float(cfg.tilt_down[0]), clampf(-pitch / float(cfg.tilt_down[1]), 0.0, 1.0)))
+
+
+# 화면이 보는 각: 마우스보다 look 만큼 아래, 피벗이 올라갔으면 (up 칸) 그만큼 더
+static func view_pitch(pitch: float, up: float, cfg: Dictionary = TP) -> float:
+	return maxf(-PI / 2 + 0.05, pitch - float(cfg.look) - float(cfg.raise_look) * up / float(cfg.raise))
 
 
 # 굵은 길: 카메라 자리의 네 모서리 (r) 로 가는 선 + 가운데 선. 막히면 margin 앞. floor_z 아래로는 안 내려감
@@ -210,10 +225,12 @@ static func slip(from: Vector3, to: Vector3, dt: float, swing: float, solid: Cal
 	var step := maxf(float(cfg.slip) * dt, swing * 1.1 + 0.1)
 	if far <= step:
 		return to
-	for k in [1.0, 0.8, 0.6, 0.4, 0.2]:
-		var at := from.lerp(to, step * k / far)
-		if is_free(at, solid, cfg):
-			return at
+	var dir := (to - from) / far
+	for lift: float in cfg.slip_lift: # 모퉁이가 곧은 길을 막으면 그 위로 넘어감
+		var v := (dir + Vector3(0, 0, lift)).normalized() * step
+		for k in [1.0, 0.8, 0.6, 0.4, 0.2]:
+			if is_free(from + v * k, solid, cfg):
+				return from + v * k
 	return to
 
 

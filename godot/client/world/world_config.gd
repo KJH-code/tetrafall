@@ -89,11 +89,11 @@ const STAGE := {"w": 16, "d": 13, "fov": 42.0, "cam": {"menu": [Vector3(0.0, -0.
 		"lobby": {"O": [[-6, 8, 0], [-5, 8, 0], [-6, 8, 1], [-5, 8, 1]], "L": [[1, 8, 0], [2, 8, 0], [3, 8, 0], [3, 8, 1]], "J": [[5, 7, 0], [5, 8, 0], [5, 8, 1]]}},
 	"props": [{"k": "ac", "x": -2, "y": 10, "w": 2, "d": 1, "h": 1}, {"k": "stair", "x": -7, "y": 9, "w": 2, "d": 2, "h": 2}], "cloth": [Vector3(-0.4, 9.4, 0), Vector3(4.6, 9.7, 0), 2.35]}
 const ROOF_PROP := {"ac": 0x9ea3b2, "ac_dark": 0x74778e, "stair": 0xb7aac0, "door": 0x5f7f8f, "tank": 0x5b94a0, "tank_dark": 0x40627a, "frame": 0x8c7d86, "step": 0xb08f66, "step_dark": 0x8d7053, "inset": 0.03}
-# 도시 배경 (메시 하나 + 거리 판): near·mid·far = 둘레 줄 [판 끝에서 거리 (칸), 폭, 건물 수, 꼭대기 높이 (옥상 바닥 = 0), 한 변, 색 단계 0~1]
+# 도시 배경 (메시 하나 + 거리 판): near·mid·far = 둘레 줄 [판 끝에서 거리 (칸), 폭, 건물 수, 꼭대기 높이 (옥상 바닥 = 0), 한 변, 색 단계 0~1] · flat 점 없는 2단 색 (빛 받는 면·그늘 면 밝기 배율 — 그늘 면은 그늘 색 쪽으로 반만, V1)
 const CITY := {"seed": 11, "street": 0xa58fae, "road": 0x8a78a0, "mark": 0xd9cbd0, "tones": [0x574d92, 0x6b528c, 0x95637c, 0xc9805c], "window": 0xd8c07a, "roof_green": 0x7d9d8c, "roof_gray": 0x9a8fb0,
 	"near": [9.0, 7.0, 13, [-7.5, -2.5], [6.0, 9.0], 0.1], "mid": [21.0, 9.0, 15, [1.0, 11.0], [8.0, 13.0], 0.25], "far": [40.0, 16.0, 20, [6.0, 19.0], [8.0, 15.0], 0.72],
-	"crane": 0xe3ad34, "crane_at": [13.0, 27.0], "wire": 0x2a2440, "wire_r": 0.035, "chimney": [0xb0625a, 0xd9cdb8], "win": [0.5, 0.72, 1.5, 1.9], "win_fill": 0.42,
-	"cloth": [0xd9cdb8, 0x7f9cb4, 0xc98a7c, 0xc9b26a], "car": [0xc98a7c, 0x7f9cb4, 0xc9b26a, 0xd9cdb8], "ink_px": 1.2, "dots": 0.7, "shade_up": 0.42, "size": 170.0}
+	"crane": 0xe3ad34, "crane_at": [13.0, 27.0], "wire": 0x2a2440, "wire_r": 0.035, "chimney": [0xb0625a, 0xd9cdb8], "win": [0.5, 0.72, 1.5, 1.9], "win_fill": 0.42, "win_k": [0.62, 0.4], # win 창 폭·높이·칸 간격 · win_fill 불 켜진 비율 · win_k 창 색이 벽 색에서 멀어지는 양 (가까운 줄, 먼 줄로 갈수록 덜)
+	"cloth": [0xd9cdb8, 0x7f9cb4, 0xc98a7c, 0xc9b26a], "car": [0xc98a7c, 0x7f9cb4, 0xc9b26a, 0xd9cdb8], "ink_px": 1.2, "flat": Vector2(1.12, 1.2), "size": 170.0}
 const LOBBY_DARK_ON := false # 대기실 어두운 무대 (lobby_dark.gd): 끔 — 대기실은 옥상 무대 (roof_stage.gd)
 const CAM_CLIP := [0.05, 900.0] # 카메라 가까운·먼 자름
 const BLOCK_ROUGH := [0.9, 0.6] # 쌓인 칸, 떨어지는 칸 거칠기

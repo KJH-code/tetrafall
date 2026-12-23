@@ -41,7 +41,7 @@ void fragment() {
 	v_amb = g3_lin(emissive) * emissive_energy;
 	g3_hazard(v_wp, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, v_base, v_amb);
 	v_rho = pr_world_rho(top || v_kind < -0.5 ? UV : vec2(UV.x + UV.y, UV.x - UV.y), pr_surf(VIEWPORT_SIZE.y));
-	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
+	v_even = max(pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]), pr_graze(dot(n, VIEW)));
 	ALBEDO = vec3(1.0);
 	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 #ifdef TOON_ALPHA
