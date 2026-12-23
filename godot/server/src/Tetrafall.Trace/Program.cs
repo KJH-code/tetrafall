@@ -9,6 +9,7 @@ using Tetrafall.Trace;
 //   dotnet run --project src/Tetrafall.Trace -- logs <폴더>                                  → 34판 로그를 방 로그 파일 모양으로 (tools/scenario-logs.mjs 와 같은 파일, npm run stats 비교)
 //   dotnet run --project src/Tetrafall.Trace -- hash [--verbose]                             → node tools/game-hash.js 와 같은 해시면 34판 동등
 //   dotnet run --project src/Tetrafall.Trace -- cshash [--verbose] [--write <경로>]          → 고도 판 전용 CS 판 해시 (C# 자체 기준선, fixtures/cs-hash.json)
+//   dotnet run --project src/Tetrafall.Trace -- cards [--gd <경로>] [--check]                → 카드 12장 이름·설명 (Cards.cs) 을 클라 표 godot/client/core/cards.gd 로. --check 는 다르면 종료 코드 1
 var a = args.ToList();
 if (a.Count == 0 || a[0] == "--list")
 {
@@ -136,5 +137,43 @@ if (a[0] == "cshash")
     Console.WriteLine($"cs 판 {Scenarios.CS.Count}개 해시 {Convert.ToHexString(all.GetHashAndReset()).ToLowerInvariant()} (틱 합 {tickSum}, {sw.Elapsed.TotalSeconds:F1}초)");
     return 0;
 }
-Console.Error.WriteLine("명령: --list | trace <번호|c번호> <출력> [--ticks N] | hash [--verbose] | cshash [--verbose] [--write <경로>]");
+if (a[0] == "cards")
+{
+    // 경로를 안 주면 레포의 클라 표 (어느 폴더에서 돌려도 위로 찾음)
+    int gi = a.IndexOf("--gd");
+    string path = gi >= 0 && gi + 1 < a.Count && !a[gi + 1].StartsWith("--") ? a[gi + 1] : ClientPath("core/cards.gd");
+    string text = CardsGd();
+    if (a.Contains("--check"))
+    {
+        bool same = File.Exists(path) && File.ReadAllText(path) == text;
+        Console.WriteLine(same ? $"카드 표 같음: {path}" : $"카드 표가 다름: {path} — cards --gd 로 다시 만들 것");
+        return same ? 0 : 1;
+    }
+    File.WriteAllText(path, text, new UTF8Encoding(false));
+    Console.WriteLine($"카드 {Tetrafall.Core.Cards.ALL.Length}장 → {path}");
+    return 0;
+}
+Console.Error.WriteLine("명령: --list | trace <번호|c번호> <출력> [--ticks N] | hash [--verbose] | cshash [--verbose] [--write <경로>] | cards [--gd <경로>] [--check]");
 return 1;
+
+static string CardsGd()
+{
+    static string Q(string v) => "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    var sb = new StringBuilder();
+    sb.Append("extends RefCounted\n");
+    sb.Append("# 만들어진 파일 — 고치지 않음. 원본은 godot/server/src/Tetrafall.Core/Cards.cs\n");
+    sb.Append("# 다시 만들기: (godot/server 에서) dotnet run --project src/Tetrafall.Trace -- cards --gd ../client/core/cards.gd\n\n");
+    sb.Append("const CARDS := {\n");
+    foreach (var c in Tetrafall.Core.Cards.ALL) sb.Append($"\t{Q(c.id)}: {{\"name\": {Q(c.name)}, \"desc\": [{Q(c.desc1)}, {Q(c.desc2)}]}},\n");
+    sb.Append("}\n\nconst ORDER := [").Append(string.Join(", ", Tetrafall.Core.Cards.ALL.Select(c => Q(c.id)))).Append("]\n");
+    return sb.ToString();
+}
+
+// godot/client/<rel> — 지금 폴더나 실행 파일 폴더에서 위로 찾음
+static string ClientPath(string rel)
+{
+    foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+        for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "godot", "client", "core"))) return Path.Combine(d.FullName, "godot", "client", rel);
+    throw new DirectoryNotFoundException("godot/client 를 못 찾음 — --gd <경로> 로 줄 것");
+}

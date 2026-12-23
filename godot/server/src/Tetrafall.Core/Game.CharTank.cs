@@ -27,6 +27,7 @@ public sealed partial class Game
             p.kbx = 0;
             p.kby = 0;
             bool hit = ApplyKnockback(t, p.chargeDir!.x, p.chargeDir.y, C.TANK_CHARGE_KB_SPEED, C.TANK_CHARGE_KB_UP, C.TANK_CHARGE_STUN_MS, C.TANK_CHARGE_DAMAGE, new Src(p.id, "charge"));
+            if (hit && comic) ComicStopBoth(p, t);
             Emit(o => o.P("type", "hit").P("kind", "charge").P("by", p.id).P("target", t.id).P("ok", hit));
             Log($"  [돌진] {p.name} → {t.name} {(hit ? $"({t.name} {JsNumber.ToJs(t.damage)}%)" : "무적이라 무시")}");
             return;
@@ -57,6 +58,7 @@ public sealed partial class Game
             double len = JsMath.Hypot(dx, dy);
             bool hit = ApplyKnockback(t, len > 0.05 ? dx : JsMath.Cos(a), len > 0.05 ? dy : JsMath.Sin(a), C.TANK_SLAM_KB_SPEED, C.TANK_SLAM_KB_UP, C.TANK_SLAM_STUN_MS, C.TANK_SLAM_DAMAGE, new Src(p.id, "slam"), true);
             if (hit) n++;
+            if (hit && comic) ComicStopBoth(p, t);
             Emit(o => o.P("type", "hit").P("kind", "slam").P("by", p.id).P("target", t.id).P("ok", hit));
         }
         Emit(o => o.P("type", "slam").P("who", p.id).P("x", p.x).P("y", p.y).P("z", p.z).P("r", C.TANK_SLAM_RANGE));

@@ -181,6 +181,11 @@ public sealed partial class Game
             for (int y = 0; y < D_; y++)
             {
                 int t = ColumnTop(x, y);
+                if (!InPlay(x, y)) // 만화 판 난간 줄·무너진 줄: 못 놓는 칸 → 꽉 찬 것으로 (가장 낮은 층·빈 칸 덩어리에서 빠짐)
+                {
+                    tops[y * W_ + x] = short.MaxValue;
+                    continue;
+                }
                 tops[y * W_ + x] = (short)t;
                 if (t < L) L = t;
             }
@@ -390,6 +395,7 @@ public sealed partial class Game
         var shapes = C.CLEAR_BIAS > 0 && C.CLEAR_PICK_SHAPE ? Pieces.SHAPE_NAMES : new[] { randomShape };
         var sc = PlacementScorer();
         int W_ = W;
+        int margin = PlayMargin(); // 만화 판: 난간 줄·무너진 줄에는 안 떨어짐
         var busy = new byte[W * D];
         foreach (var pc in pieces) foreach (var c in pc.cells) if (InXY(pc.px + c[0], pc.py + c[1])) busy[(pc.py + c[1]) * W_ + pc.px + c[0]] = 1;
         var cands = new List<AutoCand>();
@@ -400,9 +406,9 @@ public sealed partial class Game
             {
                 var cells = Pieces.RotatedCells(shape, r);
                 var (w, d) = Pieces.Footprint(cells);
-                for (int px = 0; px <= W - w; px++)
+                for (int px = margin; px <= W - margin - w; px++)
                 {
-                    for (int py = 0; py <= D - d; py++)
+                    for (int py = margin; py <= D - margin - d; py++)
                     {
                         int landZ = 0;
                         bool hit = false;
@@ -446,7 +452,7 @@ public sealed partial class Game
     public double LowestLayer()
     {
         double L = double.PositiveInfinity;
-        for (int x = 0; x < W; x++) for (int y = 0; y < D; y++) L = Math.Min(L, ColumnTop(x, y));
+        for (int x = 0; x < W; x++) for (int y = 0; y < D; y++) if (InPlay(x, y)) L = Math.Min(L, ColumnTop(x, y));
         return L;
     }
 
@@ -460,7 +466,7 @@ public sealed partial class Game
         if (holes > 0) return -S["HOLE"] * holes - (z - L);
         if (z != L) return -(z - L);
         var covered = new HashSet<int>(piece.cells.Select(c => (piece.px + c[0]) * 100 + (piece.py + c[1])));
-        bool Open(int x, int y) => ColumnTop(x, y) == L && !covered.Contains(x * 100 + y);
+        bool Open(int x, int y) => InPlay(x, y) && ColumnTop(x, y) == L && !covered.Contains(x * 100 + y);
         int remaining = 0, bad = 0;
         var seen = new HashSet<int>();
         for (int x = 0; x < W; x++)

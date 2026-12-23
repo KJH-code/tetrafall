@@ -32,13 +32,14 @@ public sealed partial class Game
         // 길 위의 상대: 지나갈 선분에서 NINJA_SLASH_WIDTH 안. 처음 만나는 상대 바로 뒤(NINJA_BLINK_BEHIND)에서 멈춤
         double? OnPath(Player t, double len)
         {
-            double along = (t.x - fromX) * fx + (t.y - fromY) * fy;
-            return along >= 0 && along <= len && JsMath.Hypot(fromX + fx * along - t.x, fromY + fy * along - t.y) <= C.NINJA_SLASH_WIDTH ? along : null;
+            var s = SeenPos(p, t); // 만화 판: 벤 사람이 보던 자리
+            double along = (s.x - fromX) * fx + (s.y - fromY) * fy;
+            return along >= 0 && along <= len && JsMath.Hypot(fromX + fx * along - s.x, fromY + fy * along - s.y) <= C.NINJA_SLASH_WIDTH ? along : null;
         }
         double wall = best;
         foreach (var t in Players())
         {
-            if (!Foe(p, t) || Math.Abs(t.z - p.z) > C.PLAYER_HEIGHT) continue;
+            if (!Foe(p, t) || Math.Abs(SeenPos(p, t).z - p.z) > C.PLAYER_HEIGHT) continue;
             var along = OnPath(t, best);
             if (along != null) best = Math.Min(best, along.Value + C.NINJA_BLINK_BEHIND);
         }
@@ -53,10 +54,11 @@ public sealed partial class Game
         int n = 0;
         foreach (var t in Players().ToList())
         {
-            if (!Foe(p, t) || Math.Abs(t.z - p.z) > C.PLAYER_HEIGHT) continue;
+            if (!Foe(p, t) || Math.Abs(SeenPos(p, t).z - p.z) > C.PLAYER_HEIGHT) continue;
             if (OnPath(t, best) == null) continue;
             bool hit = ApplyKnockback(t, fx, fy, C.NINJA_SLASH_KB_SPEED, C.NINJA_SLASH_KB_UP, C.NINJA_SLASH_STUN_MS, C.NINJA_SLASH_DAMAGE, new Src(p.id, "slash"));
             if (hit) n++;
+            if (hit && comic) ComicStopBoth(p, t);
             Emit(o => o.P("type", "hit").P("kind", "slash").P("by", p.id).P("target", t.id).P("ok", hit).P("streak", hit ? p.streak : 0));
         }
         bool kicked = blocked && best >= wall - 1e-9; // 상대 뒤에서 먼저 멈췄으면 벽 차기 아님
@@ -80,6 +82,7 @@ public sealed partial class Game
             double d = JsMath.Hypot(dx, dy);
             if (d > C.NINJA_WALLKICK_RANGE || Math.Abs(t.z - p.z) > C.PLAYER_HEIGHT) continue;
             bool hit = ApplyKnockback(t, d > 0.05 ? dx : -fx, d > 0.05 ? dy : -fy, C.NINJA_WALLKICK_KB_SPEED, C.NINJA_WALLKICK_KB_UP, C.NINJA_WALLKICK_STUN_MS, C.NINJA_WALLKICK_DAMAGE, new Src(p.id, "wallkick"));
+            if (hit && comic) ComicStopBoth(p, t);
             Emit(o => o.P("type", "hit").P("kind", "wallkick").P("by", p.id).P("target", t.id).P("ok", hit));
             if (hit) hits.Add(t.name);
         }
@@ -111,7 +114,7 @@ public sealed partial class Game
             bool touch = PieceWorldCells(pc).Any(c => c[0] < box.x1 + pad && c[0] + 1 > box.x0 - pad && c[1] < box.y1 + pad && c[1] + 1 > box.y0 - pad && c[2] < box.z1 + pad && c[2] + 1 > box.z0 - pad);
             if (!touch) continue;
             p.touchPiece = pc.id;
-            p.airJumps = C.AIR_JUMPS;
+            p.airJumps = AirJumpsMax(p);
             Emit(o => o.P("type", "ninjaTouch").P("who", p.id).P("piece", pc.id));
             return;
         }

@@ -37,8 +37,8 @@ public sealed partial class Game
         double ix = 0, iy = 0;
         if (p.grounded)
         {
-            p.airJumps = C.AIR_JUMPS; // 땅에 닿아 있으면 2단 점프 다시
-            p.airDashes = C.AIR_DASHES;
+            p.airJumps = AirJumpsMax(p); // 땅에 닿아 있으면 2단 점프 다시
+            p.airDashes = AirDashesMax(p);
         }
         if (time < p.chargeUntil)
         {
@@ -73,12 +73,14 @@ public sealed partial class Game
                     (p.amp != null ? C.BARD_AMP_MOVE_MULT : 1) * // 바드 앰프 연주 중
                     (time < p.slowUntil ? 1 - C.BARD_SLOW : 1) * // 둔화
                     (p.dive != null ? C.BARD_DIVE_MOVE_MULT : 1); // 기타 꽂기 낙하 중
+                if (p.mods != null) speed *= p.mods.walk;
                 ix = mv.x * speed;
                 iy = mv.y * speed;
             }
             if ((p.input.jump || time < p.jumpQueuedUntil) && p.grounded)
             {
                 p.vz = time < p.jumpUntil ? C.JUMP_BOOST_SPEED : C.JUMP_SPEED;
+                if (p.mods != null) p.vz *= p.mods.jump;
                 p.grounded = false;
                 p.jumpQueuedUntil = 0;
             }
@@ -86,12 +88,14 @@ public sealed partial class Game
             {
                 // 2단 점프: 공중에서 점프를 새로 누르면 한 번 더. 땅에 닿으면 다시 생김
                 p.vz = C.AIR_JUMP_SPEED;
+                if (p.mods != null) p.vz *= p.mods.jump;
                 p.airJumps--;
                 Emit(o => o.P("type", "airJump").P("who", p.id));
             }
         }
         p.airJumpQueued = false;
         double kbDamp = p.grounded ? C.KB_DAMPING_GROUND : C.KB_DAMPING_AIR;
+        if (comic && !p.grounded) kbDamp = ComicGravity(p).airDamp;
         // 돌발 이벤트 빙판: 맞은 넉백만 땅에서 덜 줄어 멀리 미끄러짐 (끄면 곱하지도 않음). 대시는 kbHit 를 끄고, 대포 반동은 남은 맞은 넉백이 없을 때만 꺼서 평소 그대로
         if (roundEvents && p.grounded && p.kbHit) kbDamp *= GroundDampMult();
         double damp = JsMath.Exp(-kbDamp * dt);
@@ -110,6 +114,7 @@ public sealed partial class Game
         // 돌발 이벤트 저중력 (바드 활공과 곱해짐, 끄면 곱하지도 않음). 탱크 R 내려찍기 준비 (slamAt) 중엔 평소 중력:
         // 내려찍기는 땅에 닿을 때가 아니라 시각 (TANK_SLAM_WINDUP_MS) 에 터져서, 저중력이면 아직 공중이라 바닥의 적이 높이 판정에서 빠짐
         if (roundEvents && !Truthy(p.slamAt)) grav *= GravityMult();
+        if (comic) grav = ComicGravity(p).grav;
         p.vz -= grav * dt;
         if (p.glideUntil != 0 && p.vz < -C.BARD_GLIDE_FALL) p.vz = -C.BARD_GLIDE_FALL;
         if (p.dive != null && p.vz > -C.BARD_DIVE_SPEED) p.vz = -C.BARD_DIVE_SPEED; // 기타 꽂기: 빠르게 아래로
@@ -117,6 +122,14 @@ public sealed partial class Game
         MoveAxis(p, 1, (iy + p.kby) * dt);
         p.grounded = false;
         MoveAxis(p, 2, p.vz * dt);
+    }
+
+    // 만화 판의 중력·공중 넉백 감쇠 (바드 활공·풍선 등을 다 곱한 값). 물리와 스냅샷 pr 이 같이 씀
+    public (double grav, double airDamp) ComicGravity(Player p)
+    {
+        double grav = C.GRAVITY * (p.glideUntil != 0 ? C.BARD_GLIDE_GRAVITY : 1) * p.gravMult, airDamp = C.KB_DAMPING_AIR * p.airMult;
+        CxGravity(p, ref grav, ref airDamp);
+        return (grav, airDamp);
     }
 
     public (double x0, double x1, double y0, double y1, double z0, double z1) Aabb(Player p) =>
@@ -165,8 +178,10 @@ public sealed partial class Game
                 double top = double.NegativeInfinity;
                 foreach (var h in hits) if (h[2] + 1 > top) top = h[2] + 1;
                 p.z = top;
+                double fall = -p.vz;
                 p.vz = 0;
                 p.grounded = true;
+                if (comic && fall > 0) CxLand(p, fall); // 서 있는 동안에도 틱마다 (작은 값)
             }
             else
             {
@@ -176,6 +191,17 @@ public sealed partial class Game
                 p.vz = 0;
             }
             return;
+        }
+        if (comic)
+        {
+            // 난간: 부수고 지나가면 (pass) 남은 칸만 다시 봄
+            bool pass = false;
+            CxWall(p, axis, hits, Math.Abs(axis == 0 ? p.kbx : p.kby), ref pass);
+            if (pass)
+            {
+                hits = OverlappingSolid(Aabb(p));
+                if (hits.Count == 0) return;
+            }
         }
         if (delta > 0)
         {

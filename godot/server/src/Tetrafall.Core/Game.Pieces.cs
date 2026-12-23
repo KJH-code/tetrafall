@@ -331,6 +331,7 @@ public sealed partial class Game
                 piece.pz--;
                 RefreshPieceCells();
                 CrushCheck(piece);
+                if (comic && !pieces.Contains(piece)) break; // 냄비 모자가 부숨
                 if (MeltsInLava(piece))
                 {
                     MeltPiece(piece);
@@ -386,6 +387,13 @@ public sealed partial class Game
                     LastHit? src = piece.controller != null ? new LastHit { by = piece.controller.Value, kind = "control" }
                         : piece.thrownBy != null ? new LastHit { by = piece.thrownBy.Value, kind = "thrown" }
                         : piece.ghostBy != null ? new LastHit { by = piece.ghostBy.Value, kind = "ghost" } : null;
+                    if (comic)
+                    {
+                        bool saved = false;
+                        CxCrush(p, piece, ref saved);
+                        if (!pieces.Contains(piece)) return; // 블록이 없어졌으면 다른 사람도 안 깔림
+                        if (saved) break;
+                    }
                     Kill(p, "crush", src);
                     break;
                 }
@@ -432,7 +440,7 @@ public sealed partial class Game
         byte cell = PieceCellValue(piece); // 색 구분용
         foreach (var c in PieceWorldCells(piece))
         {
-            if (c[2] >= 0 && c[2] < H)
+            if (c[2] >= 0 && c[2] < H && InXY(c[0], c[1])) // 무너진 줄에는 안 남음
             {
                 grid[Idx(c[0], c[1], c[2])] = cell;
                 gridPiece[Idx(c[0], c[1], c[2])] = piece.id;
@@ -468,6 +476,11 @@ public sealed partial class Game
     // 한 층이 꽉 차면 제거하고 위의 블록·플레이어·아이템을 내린다 (용암도 같이)
     public void ClearLayers()
     {
+        if (comic)
+        {
+            ClearPlayLayers();
+            return;
+        }
         int layerSize = W * D;
         var full = new List<int>();
         for (int z = 0; z < H; z++)
@@ -478,6 +491,43 @@ public sealed partial class Game
         }
         if (full.Count == 0) return;
         DropLayers(full);
+        Emit(o => o.P("type", "clear").P("n", full.Count));
+        Log($"  [층 클리어] z={string.Join(",", full)} 제거 → 위 블록·플레이어 {full.Count}칸 내려앉음");
+    }
+
+    // 만화 판: 난간 줄·무너진 줄을 뺀 안쪽 (InPlay) 만 한 층으로 봄. 안쪽 기둥만 내려앉고 난간은 그대로
+    void ClearPlayLayers()
+    {
+        int m = PlayMargin();
+        var full = new List<int>();
+        for (int z = 0; z < H; z++)
+        {
+            bool ok = true;
+            for (int y = m; y < D - m && ok; y++) for (int x = m; x < W - m && ok; x++) if (grid[Idx(x, y, z)] == 0) ok = false;
+            if (ok) full.Add(z);
+        }
+        if (full.Count == 0) return;
+        for (int y = m; y < D - m; y++)
+        {
+            for (int x = m; x < W - m; x++)
+            {
+                int dst = 0;
+                for (int z = 0; z < H; z++)
+                {
+                    if (full.Contains(z)) continue;
+                    grid[Idx(x, y, dst)] = grid[Idx(x, y, z)];
+                    gridPiece[Idx(x, y, dst)] = gridPiece[Idx(x, y, z)];
+                    dst++;
+                }
+                for (; dst < H; dst++) grid[Idx(x, y, dst)] = 0;
+            }
+        }
+        gridVersion++;
+        gridDirty = true;
+        foreach (var p in Players())
+            if (InPlay((int)Math.Floor(p.x), (int)Math.Floor(p.y))) p.z -= full.Count(z => p.z >= z + 1 - 1e-3);
+        foreach (var q in quakes)
+            q.cells = q.cells.Where(c => !InPlay(c[0], c[1]) || !full.Contains(c[2])).Select(c => InPlay(c[0], c[1]) ? new[] { c[0], c[1], c[2] - full.Count(f => f < c[2]) } : c).ToList();
         Emit(o => o.P("type", "clear").P("n", full.Count));
         Log($"  [층 클리어] z={string.Join(",", full)} 제거 → 위 블록·플레이어 {full.Count}칸 내려앉음");
     }
@@ -552,6 +602,7 @@ public sealed partial class Game
     public void UpdateLava(double dtMs)
     {
         if (mode == "practice" && PracticeNoBlocks()) return; // 연습: 용암 없음
+        if (comic) return; // 만화 판은 용암 대신 바깥 줄이 무너짐 (CxTick)
         if (mode == "kills") return; // 킬 점수전은 용암 대신 아래층을 지움 (sinkIfTall)
         if (!lava.active)
         {
@@ -605,6 +656,7 @@ public sealed partial class Game
         double fx = Math.Floor(rx), fy = Math.Floor(ry);
         if (!double.IsFinite(fx) || !double.IsFinite(fy) || fx < 0 || fx >= W || fy < 0 || fy >= D) return Fail("outside");
         int x = (int)fx, y = (int)fy;
+        if (!InXY(x, y)) return Fail("outside"); // 무너진 줄
         int top = ColumnTop(x, y);
         if (top >= H) return Fail("full");
         if (pieces.Any(pc => pc.cells.Any(c => pc.px + c[0] == x && pc.py + c[1] == y))) return Fail("busy");
@@ -623,7 +675,7 @@ public sealed partial class Game
             pc.controlEndsAt = 0;
         });
         UpdateLanding(piece);
-        p.ghostReadyAt = time + C.GHOST_DROP_CD_MS;
+        p.ghostReadyAt = time + (comic ? C.COMIC_GHOST_CD_MS : C.GHOST_DROP_CD_MS);
         Emit(o => o.P("type", "ghostDrop").P("who", p.id).P("x", x).P("y", y).P("z", pz).P("slot", p.slot).P("color", p.color));
         Log($"  [유령] {p.name} → ({x},{y}) 투하");
         return piece;

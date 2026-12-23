@@ -27,7 +27,7 @@ public sealed partial class Game
         practice = new PracticeToggles { noCooldown = false, fullUlt = false, noBlocks = true, noDeath = true };
         skyStairs = false;
         hpMode = false; // 연습·튜토리얼은 체력전 없음
-        mapChoice = "flat";
+        mapChoice = comic ? C.COMIC_MAP : "flat";
         countdownMs = 0;
         if (!StartRound()) return false;
         foreach (var p in Players()) p.home = new XY(p.x, p.y);
@@ -156,6 +156,11 @@ public sealed partial class Game
         p.prevZ = p.z;
         p.prevDamage = p.damage;
         p.prevCombo = 0;
+        if (comic)
+        {
+            p.track.Clear();
+            CxResetPlayer(p); // 연습: 판마다 몇 번짜리 카드도 다시 참
+        }
         if (cause != null) Emit(o => o.P("type", "practiceReset").P("who", p.id).P("cause", cause));
     }
 

@@ -76,7 +76,7 @@ public sealed partial class Game
         o.Key("teamWins").Obj().P("red", teamWins["red"]).P("blue", teamWins["blue"]).EndObj();
         o.P("mode", mode);
         o.Key("teamScores").Obj().P("red", teamScores["red"]).P("blue", teamScores["blue"]).EndObj();
-        o.Key("map").Obj().P("choice", mapChoice).P("id", mapId).P("name", Maps.MAPS[mapId].Name).EndObj();
+        o.Key("map").Obj().P("choice", mapChoice).P("id", mapId).P("name", Maps.InfoOf(mapId).Name).EndObj();
         o.Key("items").Arr();
         foreach (var it in items) it.Write(o);
         o.EndArr();
