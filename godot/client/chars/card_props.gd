@@ -338,11 +338,11 @@ static func _swap(o: Array, tank: bool, two: bool) -> void:
 	_put(o, "face", k, "mask")
 
 
-# 맞은 사람 허리에 달린 풍선 1~3 (스냅샷 bal): 양옆으로 벌어져 둥둥 (얼굴·몸통·이름표를 안 가리게). 조각마다 따로 흔들리고 몸이 엎어져도 위로 뜸 (body.gd _card_motion)
+# 맞은 사람 허리에 달린 풍선 1~3 (스냅샷 bal): 둘은 양옆, 하나는 뒤통수 위로 둥둥 (얼굴·몸통을 안 가리게, 이름표는 늘 맨 위에 그려짐). 조각마다 따로 흔들리고 몸이 엎어져도 위로 뜸 (body.gd _card_motion)
 static func balloons(n: int) -> Array:
 	var o := []
 	const COL := ["red", "yellow", "green"]
-	const P := [Vector3(-0.1, 0.6, 0.74), Vector3(-0.12, -0.62, 0.86), Vector3(-0.3, 0.86, 1.08)]
+	const P := [Vector3(-0.06, 0.5, 0.92), Vector3(-0.1, -0.5, 1.06), Vector3(-0.34, 0.1, 1.38)]
 	for i in mini(n, 3):
 		var k = _kit()
 		var c: Vector3 = P[i]

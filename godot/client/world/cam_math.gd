@@ -210,6 +210,18 @@ static func see_dist(pivot: Vector3, dir: Vector3, dist: float, at: Vector3, sol
 	return minf(d, dist)
 
 
+# 고개만 돌려 at (고도 좌표) 이 화면 가운데에서 세로 시야 절반의 k 배 안에 들게
+static func keep_in(cam: Camera3D, at: Vector3, k: float) -> void:
+	var to := (at - cam.position).normalized()
+	var d := -cam.basis.z
+	var most := deg_to_rad(cam.fov) * 0.5 * k
+	var a := d.angle_to(to)
+	if a <= most or absf(to.y) > 0.99:
+		return
+	d = d.slerp(to, 1.0 - most / a)
+	cam.look_at_from_position(cam.position, cam.position + d, Vector3.UP)
+
+
 # 카메라 길에서 양옆으로 a (라디안) 벌어진 선이 far 안에서 막히면: 가까운 각일수록 그 거리에, span 이면 dist 그대로
 static func _feel(pivot: Vector3, yaw: float, pitch: float, a: float, span: float, far: float, solid: Callable, cfg: Dictionary) -> float:
 	var dist: float = cfg.dist
@@ -240,6 +252,8 @@ const STAR := {
 	"lifts": [0.0, 0.35, 0.7, 1.05, 1.4], # 위로 드는 각 (높은 블록에 둘러싸이면 위에서)
 	"turn_cost": 0.45, # 등 뒤 (PI) 까지 돌면 잃는 점수. 점수 = 트인 거리 ÷ 원하는 거리
 	"lift_cost": 0.3, # 1 라디안 들면 잃는 점수
+	"torso": 0.6, # 바라볼 점 아래 이만큼 (칸, 허리) 도
+	"torso_cost": 0.3, # 안 보이면 잃는 점수
 	"keep": 0.12, # 지금 각에 더하는 점수 (왔다 갔다 안 하게)
 	"good": 0.92, # 이만큼 트였으면 지금 각 그대로
 	"min": 1.3, # 바라볼 점에서 이보다 가까우면 못 씀 (머리·블록 속이 화면을 덮음)
@@ -259,10 +273,11 @@ static func star_angle(at: Vector3, yaw: float, lift: float, dist: float, floor_
 		was = Vector2.ZERO
 	var first: Vector2 = Vector2.ZERO if was == null else was
 	var d := reach(at, star_dir(yaw, lift, first), dist, floor_z, solid)
-	if d >= dist * float(STAR.good) and first == Vector2.ZERO:
+	var hid := _torso_hid(at, star_dir(yaw, lift, first) * d, floor_z, solid)
+	if d >= dist * float(STAR.good) and first == Vector2.ZERO and hid == 0.0:
 		return Vector3(0.0, 0.0, d)
 	var out := Vector3(first.x, first.y, d)
-	var best := -INF if was == null else _star_score(first, d, dist) + float(STAR.keep)
+	var best := -INF if was == null else _star_score(first, d, dist) - hid + float(STAR.keep)
 	for l: float in STAR.lifts:
 		for t: float in STAR.turns:
 			var a := Vector2(t, l)
@@ -271,9 +286,19 @@ static func star_angle(at: Vector3, yaw: float, lift: float, dist: float, floor_
 			d = reach(at, star_dir(yaw, lift, a), dist, floor_z, solid)
 			var k := _star_score(a, d, dist)
 			if k > best:
+				k -= _torso_hid(at, star_dir(yaw, lift, a) * d, floor_z, solid)
+			if k > best:
 				best = k
 				out = Vector3(t, l, d)
 	return out
+
+
+# 카메라 (at + to) 에서 승자 허리가 가리면 잃는 점수
+static func _torso_hid(at: Vector3, to: Vector3, floor_z: float, solid: Callable) -> float:
+	var low := Vector3(at.x, at.y, maxf(at.z - float(STAR.torso), floor_z))
+	var v := at + to - low
+	var l := v.length()
+	return float(STAR.torso_cost) if l > 0.01 and ray(low, v / l, l, solid) < l - 0.05 else 0.0
 
 
 static func _star_score(a: Vector2, d: float, dist: float) -> float:

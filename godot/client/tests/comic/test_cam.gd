@@ -198,6 +198,7 @@ func test_star_camera_in_blocks() -> void:
 	var hid := 0
 	var near := 9.0
 	var cover_hid := 0
+	var far := 0.0
 	for k in 200:
 		var m := _roof()
 		var f: Sim.Field = m.f
@@ -229,11 +230,13 @@ func test_star_camera_in_blocks() -> void:
 		for stage in [["playing", "play", 10], ["over", "show", 70], ["over", "cover", 70]]:
 			Store.state = {"phase": stage[0], "players": ps, "pieces": pieces, "field": {"w": N, "d": N}, "roof": {"rails": m.rails}, "round": {"n": 1, "winnerIds": [star]}, "match": {"stage": stage[1], "winner": star, "winnerTeam": null}}
 			for i in stage[2]:
-				View.time_scale = 0.3 if stage[1] == "show" and i < 20 else 1.0 # 앞은 느린 화면
+				View.time_scale = 0.3 if stage[1] == "show" and i > 0 and i < 20 else 1.0 # 앞은 느린 화면 (서버 단계가 한 프레임 먼저 옴)
 				rig.update_victory()
 				rig.place(DT, shown, solid)
 				if stage[0] == "over" and hit.call(rig.eye.x, rig.eye.y, rig.eye.z) and not (i < 20 and star == 1): # 느린 화면 동안의 내 3인칭 (철망은 지나감) 은 위 테스트가 봄
 					inside += 1
+				if star == 2 and stage[1] == "show" and i > 0: # 내가 진 판: 느린 화면부터 끝까지 승자 곁
+					far = maxf(far, (Vector3(rig.eye.x, rig.eye.y, rig.eye.z) - me).length())
 			if stage[0] != "over":
 				continue
 			var e := Vector3(rig.eye.x, rig.eye.y, rig.eye.z)
@@ -247,7 +250,8 @@ func test_star_camera_in_blocks() -> void:
 					cover_hid += 1
 		rig.cam.free()
 		rig.free()
-	print("   [카메라] 둘러싸인 승자 200자리: 칸 속 %d · 얼굴이 가림 %d (표지 %d) · 가장 가까운 거리 %.2f칸" % [inside, hid, cover_hid, near])
+	print("   [카메라] 둘러싸인 승자 200자리: 칸 속 %d · 얼굴이 가림 %d (표지 %d) · 가장 가까운 거리 %.2f칸 · 진 사람이 볼 때 가장 먼 거리 %.2f칸" % [inside, hid, cover_hid, near, far])
+	check(far <= float(load("res://world/victory.gd").MATCH.slow.dist) + 1.5, "승자에서 멀어짐 %.2f" % far)
 	check(inside == 0, "칸 속에 들어간 프레임 %d" % inside)
 	check(hid == 0 and cover_hid == 0, "얼굴이 가린 자리 %d · 표지 %d" % [hid, cover_hid])
 	check(near >= 1.1, "가장 가까운 거리 %.2f" % near)

@@ -2786,7 +2786,7 @@ func _card_motion(dt: float) -> void:
 				n.visible = cq[o + 2] > -9.0
 			"bal0", "bal1", "bal2":
 				var i := int(e.tag.right(1))
-				n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), -0.42 * cwob.x + 0.1 * sin(ct * 1.3 + i) + sw * 0.5, 0)) # 몸이 엎어져도 풍선은 위로
+				n.basis = _upright(n.get_parent()) * Basis.from_euler(Vector3(0.12 * sin(ct * 1.7 + i * 2.1), clampf(-BALLOON_TRAIL[0] * cwob.x + sw * 0.25, -BALLOON_TRAIL[1], BALLOON_TRAIL[1]) + 0.1 * sin(ct * 1.3 + i), 0)) # 몸이 엎어져도 풍선은 위로
 
 
 # 부모 노드가 기운 만큼 되돌리는 회전 (몸 앞·위 기준). 트리 밖에서도 되게 손으로 올라감
@@ -2926,6 +2926,7 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 
 # 풍선이 달려 뜬 동안: 허리가 매달린 채 앞으로 엎어져 두 팔은 헤엄치듯 휘젓고 다리는 헛발질
 const FLOAT := {"blend": 6.0, "pelvis": 0.62, "chest": 0.9, "head": 0.15, "arm": 13.0, "leg": 16.0, "swing": 2.4, "sway": 0.2}
+const BALLOON_TRAIL := [0.2, 0.3] # 풍선이 가는 쪽 반대로 눕는 각: 빠르기 배, 한도 (라디안)
 var cfloat := 0.0 # 섞인 정도 0~1
 
 

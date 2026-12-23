@@ -310,7 +310,7 @@ class Card extends Control:
 		var a := art()
 		var bg: Color = c.bg
 		draw_rect(a, bg)
-		Ink.rays(self, a.get_center() + Vector2(0, a.size.y * 0.1), a.size.x * 0.3, a.size.x * 0.52, 16, bg.lerp(Color.WHITE, 0.32), 0.09, idx * 31)
+		Ink.rays(self, a.get_center() + Vector2(0, a.size.y * 0.1), a.size.x * 0.3, a.size.x * 0.52, 16, bg.lerp(Color.WHITE, 0.32), 0.09, idx * 31, PackedVector2Array([a.position, Vector2(a.end.x, a.position.y), a.end, Vector2(a.position.x, a.end.y)]))
 		Box.dot_field(get_canvas_item(), Rect2(a.position + Vector2(5.0 * k, a.size.y * 0.5), Vector2(a.size.x - 13.0 * k, a.size.y * 0.5 - 4.0 * k)), bg.darkened(0.42), 9.0 * k, 0.6 * k, 4.4 * k)
 		draw_rect(a, P.INK, false, 4.0 * k, true)
 
@@ -319,7 +319,7 @@ class Card extends Control:
 		var a := art()
 		var c: Dictionary = M.CARD.get(id, M.CARD.fist)
 		var at: Array = c.word_at # 소리 글자는 몸 앞에
-		Ink.sfx(over, str(c.word), a.position + a.size * Vector2(at[0], at[1]), f.word_fs * k, P.RED if c.bg == P.YELLOW else P.YELLOW, at[2])
+		Ink.sfx(over, str(c.word), a.position + a.size * Vector2(at[0], at[1]), f.word_fs * k, P.PAPER if c.bg == P.YELLOW else P.YELLOW, at[2])
 		# 이름 띠: 그림 아래 끝에 비뚤게 걸침
 		var fs := roundi(f.name_fs * k)
 		var nm := Ink.card_name(id)
@@ -331,7 +331,7 @@ class Card extends Control:
 		over.draw_string(FONT, Vector2(17.0 * k, 43.0 * k), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
 		over.draw_set_transform(Vector2.ZERO)
 		if lv >= 2:
-			Ink.shout(over, "2단!", Vector2(size.x - 48.0 * k, (f.name_y + 40.0) * k), 34.0 * k, P.RED, 0.14)
+			Ink.sfx(over, "2단!", Vector2(size.x - 48.0 * k, (f.name_y + 40.0) * k), 34.0 * k, P.YELLOW, 0.14)
 		var ds := P.fs(f.desc_fs, k)
 		var y: float = f.desc_y * k + ds
 		for line in Ink.wrap(BODY, Ink.card_desc(id, lv), ds, size.x - 40.0 * k):

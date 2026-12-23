@@ -78,7 +78,7 @@ func on_event(e: Dictionary) -> bool:
 			for i in FXC.POP_COLORS.size(): # 찢어진 풍선 조각: 먹 + 풍선 색
 				fx.bits("chip", p, null, _n(P[2]), P[3], P[4], FXC.POP_COLORS[i])
 			fx.lines(p, Vector3.ZERO, _n(P[5]), P[6], P[7], 1.0, 0.5)
-			_pop("pop", p + Vector3(0, 0, 0.5), "big" if me else "small", me)
+			_pop("pop", p + Vector3(0, 0, 0.4), "big", me, {"tint": FXC.COL.sky})
 		"cardUse":
 			card(e, me)
 		"land": # 기다리던 화분이 떨어짐

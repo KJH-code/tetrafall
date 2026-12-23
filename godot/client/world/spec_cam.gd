@@ -6,7 +6,7 @@
 # 당기기로는 안 됨: 바로 옆 (0.6 m) 사람 앞으로 당기면 렌즈가 대상 몸에 닿음
 # c11: 유령 투하 조준 상자의 면이 화면에서 대상 몸·이름표를 덮으면 면을 지움 (screen_rect·ghost_fill — world/ghost_aim.gd, 테두리는 남김),
 # 아래 안내 띠의 조작 줄은 관전 시작·조작 뒤 hint_ms 동안만 (hint_full — ui/hud.gd _spectate)
-# 쓰는 곳: world/cam_rig.gd (관전 갈래·pull_in·몸 옅게), world/pieces_view.gd (가까운 칸 옅게), world/ghost_aim.gd (조준 상자 면), ui/hud.gd (안내 띠 접기)
+# 쓰는 곳: world/cam_rig.gd (관전 갈래·몸 옅게), world/pieces_view.gd (가까운 칸 옅게), world/ghost_aim.gd (조준 상자 면), ui/hud.gd (안내 띠 접기)
 extends RefCounted
 
 const SPEC := {
