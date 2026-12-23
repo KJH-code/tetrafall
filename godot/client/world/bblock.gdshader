@@ -28,7 +28,7 @@ void fragment() {
 	v_amb = vec3(v_cf.y);
 	g3_hazard(v_wp, world_n, v_base, v_amb);
 	v_rho = pr_world_rho(pr_face(v_wp, world_n), pr_surf(VIEWPORT_SIZE.y));
-	v_flat = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
+	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
 	if (unlit) { // 빛 판: light() 몫을 0 으로, 색은 EMISSION
 		v_base = vec3(0.0);
 		v_amb = vec3(0.0);

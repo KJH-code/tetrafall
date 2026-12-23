@@ -123,7 +123,3 @@ pr_lit={
 "type": "vec3",
 "value": Vector3(1.1218128, 1.0984551, 1.2278193)
 }
-pr_mode={
-"type": "float",
-"value": 0.0
-}

@@ -64,8 +64,6 @@ func _initialize() -> void:
 			low = true
 		elif a[i] == "--dot-yaw":
 			dot_yaw = float(a[i + 1])
-		elif a[i] == "--dot-mode": # 비교: 1 = 화면 점 + 카메라 회전만큼 밀기
-			RenderingServer.global_shader_parameter_set("pr_mode", float(a[i + 1]))
 	if DisplayServer.get_name() == "headless" or out_dir == "" or DirAccess.make_dir_recursive_absolute(out_dir) != OK:
 		print("화풍 사진: 화면 (xvfb-run) 과 --out <폴더> 가 필요합니다")
 		quit(2)

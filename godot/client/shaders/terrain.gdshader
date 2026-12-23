@@ -18,7 +18,7 @@ uniform vec3 tf_field_edge = vec3(0.0); // 띠 색 (선형)
 uniform vec3 tf_field_w = vec3(0.0); // 띠 폭 · 그 안쪽 어두운 선 폭 (칸) · 어두운 선 배율 (선형)
 
 varying vec3 v_w; varying vec3 v_cell; varying float v_open; varying float v_ao; varying float v_lift;
-varying vec2 v_plan; // 깎기·흔들기 전 자리 (게임 x·y) — 낭떠러지 테는 이걸로 재서 깎인 윗면 가장자리에도 같은 폭으로 놓임
+varying vec2 v_flat; // 깎기·흔들기 전 자리 (게임 x·y) — 낭떠러지 테는 이걸로 재서 깎인 윗면 가장자리에도 같은 폭으로 놓임
 
 vec3 g(vec3 v) { return vec3(v.x, -v.z, v.y); }
 vec3 gd(vec3 v) { return vec3(v.x, v.z, -v.y); }
@@ -38,7 +38,7 @@ void vertex() {
 	float open = INSTANCE_CUSTOM.r;
 	v_cell = cell; v_open = open; v_ao = INSTANCE_CUSTOM.g; v_lift = INSTANCE_CUSTOM.b * tf_step;
 	vec3 w0 = cell + position;
-	v_plan = w0.xy;
+	v_flat = w0.xy;
 	vec3 ex = vec3(0.0);
 	if (position.x > 0.49) ex.x = tf_bit(open, 1.0); else if (position.x < -0.49) ex.x = -tf_bit(open, 2.0);
 	if (position.y > 0.49) ex.y = tf_bit(open, 4.0); else if (position.y < -0.49) ex.y = -tf_bit(open, 8.0);
@@ -66,7 +66,7 @@ void fragment() {
 		base *= 1.0 - tf_grid.x * clamp(1.5 - 0.5 * aa / tf_grid.y, 0.0, 1.0) * (1.0 - smoothstep(tf_grid.y - aa, tf_grid.y + aa, gw));
 	}
 	if (up > 0.5 && tf_field.x > 0.0) { // 필드 바깥 변에 닿은 칸의 윗면: 변에서 폭 안쪽은 밝은 띠, 그 안쪽은 어두운 선 (안쪽 칸은 변까지 1칸 넘어 그대로)
-		float de = min(min(v_plan.x, tf_field.x - v_plan.x), min(v_plan.y, tf_field.y - v_plan.y));
+		float de = min(min(v_flat.x, tf_field.x - v_flat.x), min(v_flat.y, tf_field.y - v_flat.y));
 		float aa = fwidth(de) + 1e-4;
 		float ke = 1.0 - smoothstep(tf_field_w.x - aa, tf_field_w.x + aa, de);
 		float ki = (1.0 - ke) * (1.0 - smoothstep(tf_field_w.x + tf_field_w.y - aa, tf_field_w.x + tf_field_w.y + aa, de));
@@ -79,7 +79,7 @@ void fragment() {
 	v_amb = vec3(0.0);
 	g3_hazard(wp, wn, v_base, v_amb);
 	v_rho = pr_world_rho(pr_face(wp, wn), pr_surf(VIEWPORT_SIZE.y));
-	v_flat = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
+	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
 	ALBEDO = vec3(1.0);
 	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 }

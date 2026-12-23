@@ -53,7 +53,7 @@ varying vec3 v_clip; // 이 점의 화면 자리 (x, y, w)
 varying vec3 v_base; // 바탕색 (sRGB)
 varying vec3 v_amb; // 선형: 발광 (빛과 상관없는 몫)
 varying float v_rho; // 망점 문턱 반지름
-varying float v_flat; // 1 = 멀어서 점 대신 평평한 색
+varying float v_even; // 1 = 멀어서 점 대신 평평한 색
 
 vec3 g3_lin(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -105,7 +105,7 @@ float near_ign(vec2 p) {
 	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
-// TOON_CUSTOM: 셰이더가 vertex()·fragment() 를 직접 씀 (piece·floor·terrain·bblock) — NORMAL·v_base·v_amb·v_rho·v_flat·ALBEDO·EMISSION 을 아래처럼 채우고 light() 는 이것
+// TOON_CUSTOM: 셰이더가 vertex()·fragment() 를 직접 씀 (piece·floor·terrain·bblock) — NORMAL·v_base·v_amb·v_rho·v_even·ALBEDO·EMISSION 을 아래처럼 채우고 light() 는 이것
 #ifndef TOON_CUSTOM
 void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -153,7 +153,7 @@ void fragment() {
 	g3_hazard(v_wp, wn, v_base, v_amb);
 	float s = pr_step(VIEWPORT_SIZE.y);
 	v_rho = dot_world ? pr_world_rho(pr_face(v_wp, wn), pr_surf(VIEWPORT_SIZE.y)) : pr_screen_rho((v_clip.xy / v_clip.z - v_org) * 0.5 * VIEWPORT_SIZE, s);
-	v_flat = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
+	v_even = pr_flat(-VERTEX.z, PROJECTION_MATRIX[1][1]);
 	ALBEDO = vec3(1.0);
 	EMISSION = g3_sun_on > 0.5 ? vec3(0.0) : pr_unlit(v_base, v_amb);
 #ifdef TOON_ALPHA
@@ -164,7 +164,7 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		float m = pr_light(max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION, v_rho, v_flat, dots);
+		float m = pr_light(max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION, v_rho, v_even, dots);
 		DIFFUSE_LIGHT += g3_lin(min(v_base * mix(pr_shade, pr_lit, m), vec3(1.0))) + v_amb; // 선형 (고도가 sRGB 로)
 	}
 }

@@ -6,7 +6,6 @@ global uniform vec4 pr_tone; // 또렷한 경계 아래·위 · 망점 밝기 ·
 global uniform vec4 pr_fade; // 평평해지기 시작·끝 거리 · tan(기준 시야각 ÷ 2) · 면에 붙은 점의 간격 배율
 global uniform vec3 pr_shade; // 그늘 (바탕색에 곱함, sRGB)
 global uniform vec3 pr_lit; // 빛 받은 곳 (바탕색에 곱함, sRGB)
-global uniform float pr_mode; // 점 붙이기 비교용 (tools/print_shot.gd): 0 = 면에 붙음, 1 = 화면 점 + 카메라 회전만큼 밀기
 
 float pr_step(float vh) { // 점 간격 (화소)
 	return pr_dot.x * max(vh, pr_dot.w) / 720.0;
@@ -67,9 +66,4 @@ float pr_light(float v, float rho, float flat_k, float dots) {
 	float d = 1.0 - smoothstep(r - pr_dot.z, r + pr_dot.z, rho);
 	d = mix(d, min(PI * r * r, 1.0), flat_k);
 	return max(smoothstep(pr_tone.x, pr_tone.y, v), d * pr_tone.z * dots);
-}
-
-// 비교용 (pr_mode = 1): 화면 점 + 카메라 회전만큼 밀기
-float pr_turn_rho(vec2 uv, vec2 vs, mat4 iv, float p11, float s) {
-	return pr_screen_rho((uv - 0.5) * vec2(1.0, -1.0) * vs + pr_turn(iv, p11 * vs.y * 0.5, s * 1.41421356), s);
 }
