@@ -129,8 +129,9 @@ func _draw_sheet() -> void:
 	var c: Color = info.get("col", P.ORANGE)
 	var base := c.lerp(P.YELLOW, 0.2) if c.get_luminance() < 0.75 else P.ORANGE
 	sheet.draw_rect(Rect2(-40, 0, z.x + 80, z.y), base)
+	sheet.draw_rect(Rect2(-46, -6, z.x + 92, z.y + 12), P.INK, false, 12.0)
 	var at := Vector2(z.x * 0.58, z.y * 0.56)
-	Ink.rays(sheet, at, z.y * 0.1, z.x, 26, base.lerp(P.PAPER, 0.5), 0.075, volume)
+	Ink.rays(sheet, at, z.y * 0.1, z.x, 26, base.lerp(P.PAPER, 0.5), 0.075, volume, PackedVector2Array([Vector2(-40, 0), Vector2(z.x + 40, 0), Vector2(z.x + 40, z.y), Vector2(-40, z.y)]))
 	Box.dot_field(sheet.get_canvas_item(), Rect2(0, z.y * 0.42, z.x, z.y * 0.58), base.darkened(0.42), 14.0 * k, 0.4, 6.4 * k)
 	# 우승자 뒤 삐죽 말풍선
 	var pts := PackedVector2Array()

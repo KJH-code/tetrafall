@@ -426,7 +426,7 @@ func _draw_bg() -> void:
 	var edge := PackedVector2Array([Vector2(-46.0 * k, 0), Vector2(z.x + 46.0 * k, 0), Vector2(z.x + 8.0, z.y), Vector2(-8.0, z.y)])
 	Box.poly(ci, edge, bg_col, P.INK, 12.0 * k)
 	var light := bg_col.lerp(P.YELLOW if bg_col == P.ORANGE else P.SKY, 0.62)
-	Ink.rays(bg, Vector2(z.x * 0.5, z.y * 0.58), z.y * 0.2, z.x * 0.75, int(M.PAGE.rays), light, 0.06, bg_seed * 17)
+	Ink.rays(bg, Vector2(z.x * 0.5, z.y * 0.58), z.y * 0.2, z.x * 0.75, int(M.PAGE.rays), light, 0.06, bg_seed * 17, Geometry2D.offset_polygon(edge, -5.0 * k)[0])
 	Box.dot_field(ci, Rect2(0, z.y * 0.5, z.x, z.y * 0.5), bg_col.darkened(0.3), 13.0 * k, 0.5, 5.8 * k)
 	Ink.shout(bg, title, Vector2(44.0 * k + Ink.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x * 0.5, 54.0 * k), M.PAGE.title * k, P.YELLOW if bg_col == P.BLUE else P.PAPER, -0.035, false)
 	_draw_fuse(z, k)

@@ -113,13 +113,15 @@ static func sticker(ci: CanvasItem, at: Vector2, px: float, id: String, lv: int,
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-# 집중선: 가운데 c 에서 바깥으로 벌어지는 쐐기 n 개
-static func rays(ci: CanvasItem, c: Vector2, r0: float, r1: float, n: int, col: Color, w := 0.045, seed_n := 0) -> void:
+# 집중선: 가운데 c 에서 바깥으로 벌어지는 쐐기 n 개. clip = 이 모양 안만 (쪽이 밀려 들어올 때 밖으로 안 삐져나오게)
+static func rays(ci: CanvasItem, c: Vector2, r0: float, r1: float, n: int, col: Color, w := 0.045, seed_n := 0, clip := PackedVector2Array()) -> void:
 	for i in n:
 		var a := TAU * (i + 0.6 * Box.rnd(seed_n + i, 1)) / n
 		var h := w * (0.5 + Box.rnd(seed_n + i, 2))
 		var from := r0 * (0.8 + 0.5 * Box.rnd(seed_n + i, 4))
-		ci.draw_colored_polygon(PackedVector2Array([c + Vector2.from_angle(a) * from, c + Vector2.from_angle(a - h) * r1, c + Vector2.from_angle(a + h) * r1]), col)
+		var tri := PackedVector2Array([c + Vector2.from_angle(a) * from, c + Vector2.from_angle(a - h) * r1, c + Vector2.from_angle(a + h) * r1])
+		for q in ([tri] if clip.is_empty() else Geometry2D.intersect_polygons(tri, clip)):
+			ci.draw_colored_polygon(q, col)
 
 
 # '이거!' 도장 (고른 카드 위): 두꺼운 겹테 동그라미
