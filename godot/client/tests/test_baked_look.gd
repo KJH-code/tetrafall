@@ -601,7 +601,7 @@ func test_look_outline_thin() -> void:
 		# c7-u1: 양면 천 몸 (표의 outline_push — 탱크·사냥꾼·갈고리) 은 같은 굵기의 깊이로 민 외곽선, 나머지는 나눠 쓰는 얇은 것 그대로
 		var push := float(LK.LOOK[ch].get("outline_push", 0.0))
 		check((push > 0.0) == (Look.outline_for(ch) != G3.shared_outline(thin)) and is_equal_approx(_push_of(Look.outline_for(ch)), push), "%s 외곽선 재질 갈래 (push %s)" % [ch, push])
-		check(np != null and np == Look.outline_for(ch) and is_equal_approx(float(np.get_shader_parameter("thickness")), thin), "%s 묶음 외곽선 굵기 × 0.45" % ch)
+		check(np != null and np == Look.outline_for(ch) and is_equal_approx(float(np.get_shader_parameter("ink_px")), preload("res://core/print_config.gd").INK_PX.default * LK.OUTLINE), "%s 묶음 외곽선 굵기 × 0.45" % ch)
 		check(Vector3(m.get_shader_parameter("toon_steps")).is_equal_approx(LK.TOON_STEPS), "%s 툰 단" % ch)
 		check(is_equal_approx(float(m.get_shader_parameter("rim_strength")), float(LK.RIM[0])) and is_equal_approx(float(m.get_shader_parameter("rim_power")), float(LK.RIM[1])), "%s 림" % ch)
 		# 따로 그리는 툰 조각 (바드 몸통·건축가 체크 무늬·근육 홈…) 도 같은 선·단
@@ -611,11 +611,11 @@ func test_look_outline_thin() -> void:
 				continue
 			check(Vector3(dm.get_shader_parameter("toon_steps")).is_equal_approx(LK.TOON_STEPS), "%s 따로 그리는 조각 툰 단" % ch)
 			if dr.m.get("outline", true) and not dr.m.get("transparent", false):
-				check(dm.next_pass != null and is_equal_approx(float((dm.next_pass as ShaderMaterial).get_shader_parameter("thickness")), thin), "%s 따로 그리는 조각 외곽선" % ch)
+				check(dm.next_pass != null and is_equal_approx(float((dm.next_pass as ShaderMaterial).get_shader_parameter("ink_px")), preload("res://core/print_config.gd").INK_PX.default * LK.OUTLINE), "%s 따로 그리는 조각 외곽선" % ch)
 		# W31 먼 거리 외곽선: 얇은 외곽선 재질을 찾아 거리로 줄어드는 사본으로, 멀면 뗌
 		b.set_outline_far(false)
 		check(not b._ol.is_empty() and m.next_pass == G3.far_outline(Look.outline_for(ch)), "%s 가까움 = 얇은 외곽선의 먼 거리 사본" % ch)
-		check(is_equal_approx(float((m.next_pass as ShaderMaterial).get_shader_parameter("thickness")), thin), "%s 먼 거리 사본 굵기" % ch)
+		check(is_equal_approx(float((m.next_pass as ShaderMaterial).get_shader_parameter("ink_px")), preload("res://core/print_config.gd").INK_PX.person), "%s 먼 거리 사본 굵기" % ch)
 		b.set_outline_far(true)
 		check(m.next_pass == null, "%s 멀면 외곽선 뗌" % ch)
 		b.set_outline_far(false)
@@ -623,7 +623,7 @@ func test_look_outline_thin() -> void:
 		G3.set_outline_on(false)
 		check(m.next_pass == null, "%s 설정 끔" % ch)
 		G3.set_outline_on(true)
-		check(m.next_pass != null and is_equal_approx(float((m.next_pass as ShaderMaterial).get_shader_parameter("thickness")), thin), "%s 설정 다시 켬 = 얇은 외곽선" % ch)
+		check(m.next_pass != null and is_equal_approx(float((m.next_pass as ShaderMaterial).get_shader_parameter("ink_px")), preload("res://core/print_config.gd").INK_PX.default * LK.OUTLINE), "%s 설정 다시 켬 = 얇은 외곽선" % ch)
 		b.free()
 	G3.set_outline_on(was)
 

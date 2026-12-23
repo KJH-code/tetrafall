@@ -327,7 +327,7 @@ func test_hook_chunk_materials() -> void:
 	check(thrown.mat.next_pass != null or not hf.g3.outline_on, "설치 블록 덩어리: 떨어지는 칸처럼 외곽선")
 	check(build.mat.get_shader_parameter("albedo_tex") == preload("res://world/chunk_tex.gd").wood(), "건축가 덩어리 = 판자 그림")
 	check(piece.mesh is ArrayMesh and piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] is PackedColorArray, "테트리미노 덩어리 = 테마 칸 모양 + 꼭짓점 색")
-	check(piece.mat.get_shader_parameter("face_tex") != null, "테트리미노 덩어리 재질 = 테마 칸 재질 (면 그림)")
+	check(piece.mat.shader == hf.g3.PIECE, "테트리미노 덩어리 재질 = 판 위 칸 재질 (P1 인쇄 만화)")
 	var sky: Dictionary = hf.chunk_look({"v": 3, "sky": true}, col)
 	check(absf(sky.mat.get_shader_parameter("albedo").a - float(C.SKY_PIECE_OPACITY)) < 0.001, "하늘 덩어리는 반투명")
 	check(sky.mat.get_shader_parameter("albedo_tex") == preload("res://world/chunk_tex.gd").sand() and sky.mesh is BoxMesh, "하늘 덩어리 (반투명) 는 예전 모래 그림 상자 그대로")

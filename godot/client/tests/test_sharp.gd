@@ -51,8 +51,7 @@ func test_piece_textures_mipmapped_anisotropic() -> void:
 	for s in ["toy", "wood", "sandstone", "gem", "obsidian", "marble", "jelly", "stone"]:
 		var t: Texture2D = load("res://assets/pieces/%s.png" % s)
 		check(t != null and t.get_image().has_mipmaps(), "칸 면 그림 밉맵 %s (three CanvasTexture 기본)" % s)
-	check(_src("res://shaders/piece_common.gdshaderinc").contains("face_tex : source_color, filter_linear_mipmap_anisotropic"), "칸 면 그림 이방성 (textures.js anisotropy 4)")
-	check(_src("res://world/bblock.gdshader").contains("albedo_tex : source_color, filter_linear_mipmap_anisotropic"), "건축가 블록 판자 이방성 (bblocks.js anisotropy 4)")
+	check(not _src("res://shaders/piece_common.gdshaderinc").contains("sampler2D"), "P1: 판 위 칸은 면 그림 없이 셰이더로 (그림은 타이틀 글자만)")
 	check(int(ProjectSettings.get_setting("rendering/textures/default_filters/anisotropic_filtering_level", 2)) == 2, "고도 이방성 단계 2 = 4× (JS anisotropy 4)")
 
 
@@ -72,7 +71,7 @@ func test_plaid_repeat_and_nearest() -> void:
 func test_outline_like_three() -> void:
 	# three OutlineEffect calculateOutline: vec4 norm = normalize(pos - pos2); pos + norm * thickness * pos.w (w 까지 vec4 그대로) — 고도도 같음
 	var s := _src("res://shaders/outline.gdshader")
-	check(s.contains("vec4 n = normalize(pos - pos2);") and s.contains("POSITION = pos + n * thickness * k * pos.w;") and s.contains("float k = 1.0;"), "외곽선 = three calculateOutline (vec4 정규화, W31: 몸 외곽선만 거리 배율 k, 기본 1)")
+	check(s.contains("ink_px") and s.contains("VIEWPORT_SIZE") and not s.contains("thickness"), "P1: 외곽선 = 화면 px 먹선")
 
 
 func test_game_light_grade_is_css_filter() -> void:
@@ -108,8 +107,9 @@ func test_hazard_light_like_three_point_light() -> void:
 			names.append(u.name)
 		check(names.has("hz_light"), "위험 빛 include %s" % k)
 	bb.free()
+	check(_src("res://shaders/toon_common.gdshaderinc").contains("g3_hz_light(wp, wn)"), "위험 빛은 g3_hazard 한 곳에서")
 	for f in ["res://shaders/toon_common.gdshaderinc", "res://shaders/floor.gdshader", "res://shaders/piece_common.gdshaderinc", "res://shaders/terrain.gdshader", "res://world/bblock.gdshader"]:
-		check(_src(f).contains("g3_hz_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz"), "위험 빛 받음 %s" % f) # fragment 안 부름 (글자로)
+		check(_src(f).contains("	g3_hazard("), "위험 빛 받음 %s" % f) # fragment 안 부름 (글자로)
 	check(WC.HAZARD_LIGHT_DECAY == 1.4, "감쇠 1.4 (hazard.js)")
 	for g in ["g3_hz_lp", "g3_hz_lc", "g3_hz_ld"]:
 		check(ProjectSettings.has_setting("shader_globals/" + g), "전역 셰이더 값 %s" % g)
@@ -162,7 +162,7 @@ func test_hazard_vignette_and_steps() -> void:
 	w.free()
 	# 쌓인 칸 (건축·던진 칸) 재질: 물들임 받고 외곽선 없음 (render.js blockMeshes)
 	var gm: ShaderMaterial = preload("res://world/world.gd").grid_material(G3)
-	check(gm.get_shader_parameter("hz_tint") == true and gm.get_shader_parameter("use_vertex_color") == true and gm.next_pass == null, "격자 칸 재질 hz_tint·정점 색·외곽선 없음")
+	check(gm.shader == G3.PIECE and gm.next_pass != null and gm.next_pass.get_shader_parameter("ink_px") == preload("res://core/print_config.gd").INK_PX.stack, "격자 칸 재질 = 칸 재질 + 쌓인 블록 먹선 (P1)")
 
 
 # W3 검수: 판 중에 방을 나가면 (Store.state = {}) World 가 판 갱신을 멈춰 위험 update 가 더 안 불림 → 경고 판 (CanvasLayer 라 Node3D 를 숨겨도 그려짐)·

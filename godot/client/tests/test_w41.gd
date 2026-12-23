@@ -294,6 +294,7 @@ const WARM_TABLE := {
 	"sky.gdshader": "warm.scan (world 아래 하늘 재질)", "fx_glow.gdshader": "warm.scan (이펙트 풀)", "fx_smoke.gdshader": "warm.scan (이펙트 풀)",
 	"ghost_depth.gdshader": "world._warm_scan_step 유령 재질 (보통 갈래)", "vignette.gdshader": "light.vignette (GameLight.warm_canvas_step)",
 	"hazard_vignette.gdshader": "hazard_view.warm_canvas_step (k=0 으로 켬)",
+	"print_land.gdshader": "warm.scan (착지 칸 재질)", "print_post.gdshader": "첫 화면부터 늘 켜져 있음 (world/print_post.gd)", "print_dots.gdshaderinc": "include",
 	"bblock.gdshader": "warm.scan (건축가 블록 풀 7개)",
 	"toon_double.gdshader": "W30 몸 데우기 (대기실 몸 — 사냥꾼·갈고리 천)",
 	"basic.gdshader": "world._warm_scan_step (G3.basic_material) + W30 몸 데우기 (구운·코드 몸 눈)", "basic_alpha.gdshader": "world._warm_scan_step 유령 재질 (눈 반투명을 깊이 선으로 감싼 것)",

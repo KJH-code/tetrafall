@@ -138,9 +138,9 @@ func test_cell_lod_distance_and_hysteresis() -> void:
 func test_cell_lod_worth() -> void:
 	var keep: bool = WC.cell_lod
 	WC.cell_lod = true
-	var low: int = PV.mesh_tris(G3.piece_mesh("castle", true))
-	check(CellLod.worth(PV.mesh_tris(G3.piece_mesh("castle", false)), low), "성 테마 칸 (432) 은 낮은 모양 (108) 이 이득")
-	check(not CellLod.worth(PV.mesh_tris(G3.piece_mesh("crystal", false)), low), "수정 테마 칸 (56) 은 낮은 모양 (108) 이 오히려 큼 → 그대로")
+	var low := 108
+	check(CellLod.worth(432, low) and not CellLod.worth(56, low), "432 → 108 은 이득, 56 → 108 은 아님")
+	check(not CellLod.worth(PV.mesh_tris(G3.piece_mesh()), PV.mesh_tris(G3.piece_mesh(null, true))), "P1 인쇄 만화 칸 (12) 은 나눌 것이 없음")
 	check(not CellLod.worth(low, low), "화질 낮음 (이미 낮은 모양) 은 그대로")
 	WC.cell_lod = false
 	check(not CellLod.worth(432, 108), "--no-cell-lod 면 안 함")
@@ -154,7 +154,7 @@ func test_pieces_view_far_pieces_use_low_mesh() -> void:
 	_cam_at(Vector3.ZERO)
 	var pv = PV.new()
 	pv._ready()
-	pv.set_look(G3.piece_mesh("castle", false), [StandardMaterial3D.new(), StandardMaterial3D.new()], C_.SHAPE_COLORS, G3.piece_mesh("castle", true))
+	pv.set_look(SphereMesh.new(), [StandardMaterial3D.new(), StandardMaterial3D.new()], C_.SHAPE_COLORS, BoxMesh.new())
 	check(pv.low_mesh != null and pv.far_mmi.visible, "낮은 모양 준비됨")
 	var near_p := Co.gxyz(2.5, 2.5, 2.5)
 	_cam_at(near_p + Vector3(0, 3, 6)) # 칸에서 6.7m
@@ -178,7 +178,7 @@ func test_pieces_view_far_pieces_use_low_mesh() -> void:
 	check(pv.cells_mmi.multimesh.visible_instance_count == 1 and pv.far_mmi.multimesh.visible_instance_count == 0, "내가 조종하는 조각은 멀어도 칸 모양")
 	# 끄면 모두 가까운 쪽
 	WC.cell_lod = false
-	pv.set_look(G3.piece_mesh("castle", false), [StandardMaterial3D.new(), StandardMaterial3D.new()], C_.SHAPE_COLORS, G3.piece_mesh("castle", true))
+	pv.set_look(SphereMesh.new(), [StandardMaterial3D.new(), StandardMaterial3D.new()], C_.SHAPE_COLORS, BoxMesh.new())
 	check(pv.low_mesh == null and not pv.far_mmi.visible, "--no-cell-lod: 낮은 모양 안 씀")
 	pv.update(st, 1, {}, 0.0)
 	check(pv.far_mmi.multimesh.visible_instance_count == 0 and pv.cells_mmi.multimesh.visible_instance_count == 5, "--no-cell-lod: 전부 칸 모양")
@@ -194,7 +194,7 @@ func test_grid_view_regroup() -> void:
 	_cam_at(Co.gxyz(1.0, 1.0, 4.0))
 	var gv = GV.new()
 	gv._ready()
-	gv.set_piece_look(G3.piece_mesh("castle", false), StandardMaterial3D.new(), C_.SHAPE_COLORS, G3.piece_mesh("castle", true))
+	gv.set_piece_look(SphereMesh.new(), StandardMaterial3D.new(), C_.SHAPE_COLORS, BoxMesh.new())
 	check(gv.low_mesh != null and gv.piece_far.visible, "낮은 모양 준비됨")
 	var w := 40
 	var d := 4
@@ -221,7 +221,7 @@ func test_grid_view_regroup() -> void:
 			near_x += 1
 	check(near_x == 3, "가까운 칸이 카메라 쪽 (x 30 이상) 으로 바뀜 (%d)" % near_x)
 	WC.cell_lod = false
-	gv.set_piece_look(G3.piece_mesh("castle", false), StandardMaterial3D.new(), C_.SHAPE_COLORS, G3.piece_mesh("castle", true))
+	gv.set_piece_look(SphereMesh.new(), StandardMaterial3D.new(), C_.SHAPE_COLORS, BoxMesh.new())
 	gv.rebuild(grid, w, d, 3)
 	check(gv.piece_mmi.multimesh.instance_count == 6 and gv.piece_far.multimesh.instance_count == 0, "--no-cell-lod: 전부 칸 모양")
 	gv.free()

@@ -542,7 +542,7 @@ func test_blender_tank_body() -> void:
 	check(not lods_seen.has(str(b.ext.info.cfg.lods.stage)), "stage LOD 메시는 없음 (%s)" % [lods_seen.keys()])
 	var m: ShaderMaterial = b.ext.parts[0].mi.material_override
 	check(m.get_shader_parameter("use_vertex_color") == true and m.get_shader_parameter("skin_multiply") == true and (m.get_shader_parameter("skin_tint") as Color).is_equal_approx(Color(0.2, 0.5, 1.0, 1.0)), "몸 색 칸 = 플레이어 색 곱하기")
-	check(m.next_pass != null and float((m.next_pass as ShaderMaterial).get_shader_parameter("thickness")) < C.OUTLINE_THICKNESS, "외곽선 얇게 (외부 모델 outline 배율)")
+	check(m.next_pass != null and float((m.next_pass as ShaderMaterial).get_shader_parameter("ink_px")) < preload("res://core/print_config.gd").INK_PX.default, "외곽선 얇게 (외부 모델 outline 배율) — 판에서는 set_outline_far 가 사람 굵기 사본으로 바꿈")
 	check(float(m.get_shader_parameter("rim_strength")) > 0.0, "림 빛")
 	b.free()
 
@@ -1969,14 +1969,7 @@ func test_c7_rim_tint_default_off() -> void:
 	var m: ShaderMaterial = G3c7.toon_material()
 	var v = m.get_shader_parameter("rim_tint")
 	check(v == null or Vector2(v) == Vector2.ZERO, "보통 툰 재질의 rim_tint 는 (0, 0) (얻음 %s)" % str(v))
-	var src := FileAccess.get_file_as_string("res://shaders/toon_common.gdshaderinc")
-	check(src.contains("uniform vec2 rim_tint = vec2(0.0);"), "셰이더 기본값 vec2(0.0)")
-	var names := []
-	for u in m.shader.get_shader_uniform_list():
-		names.append(str(u.name))
-	check(names.has("rim_tint") and names.has("rim_gate"), "툰 셰이더에 rim_tint·rim_gate 가 있음")
-	var d = RenderingServer.shader_get_parameter_default(m.shader.get_rid(), "rim_tint")
-	check(d == null or Vector2(d) == Vector2.ZERO, "렌더 서버가 아는 기본값도 0 (얻음 %s)" % str(d))
+	check(not FileAccess.get_file_as_string("res://shaders/toon_common.gdshaderinc").contains("rim_"), "P1: 툰 셰이더에 림 빛 없음")
 	check(Vector2(K.EXT_DEFAULTS.rim_tint[0], K.EXT_DEFAULTS.rim_tint[1]) == Vector2.ZERO and not K.EXT_DEFAULTS.double and float(K.EXT_DEFAULTS.outline_push) == 0.0, "EXT_DEFAULTS 는 전부 끔 (json 이 켬)")
 
 
@@ -2037,18 +2030,14 @@ func test_c7_vm_no_rim_tint() -> void:
 # 구운 갈고리 코트 겉) 으로 가르지 않고, light() 는 ndl 을 또 뒤집지 않음. 엔진의 그림자 띄움 (normal bias) 몫으로 vertex() 가 꼭짓점 법선을 눈 쪽으로 (갈고리 코트 줄무늬)
 func test_c7_double_backface_normal() -> void:
 	var src := FileAccess.get_file_as_string("res://shaders/toon_common.gdshaderinc")
-	check(src.count("#ifdef TOON_DOUBLE") == 2, "양면 갈래는 vertex·fragment 한 군데씩")
+	check(src.count("#ifdef TOON_DOUBLE") == 1, "양면 갈래는 vertex 한 군데 (P1: 면 법선은 늘 화면 미분이라 fragment 갈래가 없음)")
 	var v0 := src.find("void vertex()")
 	var v1 := src.find("void fragment()")
 	var vtx := src.substr(v0, v1 - v0)
 	check(vtx.contains("#ifdef TOON_DOUBLE") and vtx.contains("if (dot(MODELVIEW_NORMAL_MATRIX * NORMAL, (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) > 0.0) NORMAL = -NORMAL;"), "vertex: 엔진에 넘기는 꼭짓점 법선을 눈 쪽으로 (그림자 띄움 방향)")
 	check(vtx.find("world_n =") >= 0 and vtx.find("world_n =") < vtx.find("#ifdef TOON_DOUBLE"), "world_n 은 돌리기 전 법선")
-	var i0 := src.find("#ifdef TOON_DOUBLE", v1)
-	var i1 := src.find("#endif", i0)
-	var blk := src.substr(i0, i1 - i0)
-	check(i0 >= 0 and blk.contains("vec3 dn = cross(dFdx(VERTEX), dFdy(VERTEX));") and blk.contains("bool inner = dot(nv, dn) * dot(dn, VIEW) < 0.0;"), "fragment: 보이는 쪽 = 면 법선 (화면 미분) 으로 가름")
-	check(blk.contains("wn = -wn;") and blk.contains("NORMAL = nv;") and blk.contains("ndv = inner ? 1.0"), "안쪽이면 world_n 뒤집기 · NORMAL 다시 넣기 · 안쪽 면 림 끔")
-	var code := "\n".join(Array(blk.split("\n")).filter(func(l): return not str(l).strip_edges().begins_with("//")))
+	check(src.substr(v1).contains("pr_facet(dFdx("), "fragment: 법선 = 보이는 면 (화면 미분, 늘 눈 쪽)")
+	var code := src.substr(v1)
 	check(not code.contains("FRONT_FACING") and not code.contains("ndv < 0.0") and not src.contains("ndl = -ndl"), "FRONT_FACING·눈 방향 내적으로 가르지 않음 · light() 가 ndl 을 또 뒤집지 않음")
 
 
@@ -2065,7 +2054,7 @@ func test_c7_double_material() -> void:
 	check(E.is_double(m) and E.opaque_toon(m), "양면·불투명 판정")
 	var thin: float = C.OUTLINE_THICKNESS * 0.45
 	var po: ShaderMaterial = E.push_outline(thin, 0.04)
-	check(m.next_pass == po and is_equal_approx(float(po.get_shader_parameter("push")), 0.04) and is_equal_approx(float(po.get_shader_parameter("thickness")), thin), "깊이로 민 얇은 외곽선")
+	check(m.next_pass == po and is_equal_approx(float(po.get_shader_parameter("push")), 0.04) and is_equal_approx(float(po.get_shader_parameter("ink_px")), preload("res://core/print_config.gd").INK_PX.default * 0.45), "깊이로 민 얇은 외곽선")
 	check(po == E.push_outline(thin, 0.04) and po != E.push_outline(thin, 0.02) and po != G3c7.shared_outline(thin), "굵기·push 마다 하나 (나눠 씀)")
 	# c7-fix F1: push 는 뷰 공간 거리 (m) — 상한을 넘으면 자름, 셰이더는 깊이만 '눈에서 push m 더 먼 점' 의 것으로 (클립 z 에 push × w 를 더하던 예전 식이면 먼 몸의 선이 바닥·제 몸 뒤로 숨음)
 	check(is_equal_approx(float(E.push_outline(thin, 5.0).get_shader_parameter("push")), K.OUTLINE_PUSH_MAX) and E.push_outline(thin, 5.0) == E.push_outline(thin, K.OUTLINE_PUSH_MAX), "push 상한 %s m" % K.OUTLINE_PUSH_MAX)

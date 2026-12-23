@@ -807,20 +807,19 @@ func test_c10_fix_fade_material_follows() -> void:
 	for u in a.shader.get_shader_uniform_list():
 		check(f.get_shader_parameter(u.name) == a.get_shader_parameter(u.name), "사본 값 %s 같음" % u.name)
 	# 원본이 제자리에서 바뀜 (그래픽 낮춤·판 빛 테두리): 다음에 옅게 그리기 시작할 때 따라감
-	a.set_shader_parameter("rim", 0.0)
-	a.set_shader_parameter("crack", 0.0)
+	a.set_shader_parameter("edge_px", 0.5)
 	CellLod.test_cam = {"pos": at + Vector3(0, 30, 0), "fov": 75.0}
 	pv.update(st, 1, {}, 0.0)
 	check(pv.fade_n == 0, "멀어짐: 옅은 칸 0")
 	CellLod.test_cam = {"pos": at, "fov": 75.0}
 	pv.update(st, 1, {}, 0.0)
-	check(pv.fade_n == 1 and pv.fade_mmi.material_override == f and float(f.get_shader_parameter("rim")) == 0.0 and float(f.get_shader_parameter("crack")) == 0.0 and f.render_priority == int(SpecCam.SPEC.fade_order), "다시 옅게: 같은 사본이 원본 값을 따라감 (순서는 그대로)")
+	check(pv.fade_n == 1 and pv.fade_mmi.material_override == f and float(f.get_shader_parameter("edge_px")) == 0.5 and f.render_priority == int(SpecCam.SPEC.fade_order), "다시 옅게: 같은 사본이 원본 값을 따라감 (순서는 그대로)")
 	# 재질이 바뀌면 (테마 적용 set_look) 사본도 새로
 	var b: ShaderMaterial = G3.piece_material("desert", false, {"transparent": true, "opacity": 1.0})
 	pv.mats = [pv.mats[0], b]
 	pv.update(st.duplicate(true), 1, {}, 0.0)
 	var f2 := pv.fade_mmi.material_override as ShaderMaterial
-	check(f2 != f and f2 != b and f2.get_shader_parameter("face_tex") == b.get_shader_parameter("face_tex") and f2.render_priority == int(SpecCam.SPEC.fade_order), "새 재질의 사본")
+	check(f2 != f and f2 != b and f2.get_shader_parameter("panel") == b.get_shader_parameter("panel") and f2.render_priority == int(SpecCam.SPEC.fade_order), "새 재질의 사본")
 	pv.free()
 	_spec_restore(keep, null)
 
