@@ -42,6 +42,7 @@ var held_thin := {} # c11-fix F7: 관전에서 시선을 막아 옅어진 몸 (w
 
 
 func _ready() -> void:
+	PlayerInput.action_sent.connect(_on_action)
 	var a := Opts.args()
 	lod_on = not a.has("--no-pose-lod")
 	if Opts.web():
@@ -60,6 +61,16 @@ func _ready() -> void:
 	held_view = HeldView.new()
 	held_view.name = "HeldView"
 	add_child(held_view)
+
+
+# 내 평타: 누른 프레임에 내 몸만 먼저 준비 자세 (F1 — 서버 attack 은 확인만, chars/body.gd press_attack)
+func _on_action(a: Dictionary) -> void:
+	var id = Store.my_id
+	if a.get("name") != "push" or id == null or Store.phase() != "playing" or not nodes.has(int(id)):
+		return
+	var b = nodes[int(id)].body
+	if b != null and b.has_method("press_attack"):
+		b.press_attack(Store.me())
 
 
 func _exit_tree() -> void:

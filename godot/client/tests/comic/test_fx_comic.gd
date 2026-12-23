@@ -1,0 +1,427 @@
+# 만화 타격 (F1, docs/remake/design.md 6절): 3단 (잔타 별 / 날리기 글자 / 치명 큰 글자)·글자 3개·화면 시계는 마지막 킬만·카메라는 내가 낀 것만·남끼리 50ms 늦게
+# · 움직임 줄이기 · 난간·카드 글자 · 가산 재질 없음 · 누른 프레임에 내 몸 준비 자세
+extends RefCounted
+
+const C := preload("res://core/config.gd")
+const FXC := preload("res://fx/fx_config.gd")
+const FX := preload("res://fx/fx.gd")
+const Effects := preload("res://fx/effects.gd")
+const Text := preload("res://fx/comic_text.gd")
+const Motion := preload("res://chars/ext_motion.gd")
+const BodyFx := preload("res://world/body_fx.gd")
+const Sheet := preload("res://tools/fx_sheet.gd")
+
+var errors: Array = []
+var t := {"ms": 50000.0}
+var keep := {}
+var fx: Node3D
+
+
+func check(cond: bool, msg: String) -> void:
+	if not cond:
+		errors.append(msg)
+
+
+func _man(id: int, x: float, ch := "ninja") -> Dictionary:
+	return {"id": id, "x": x, "y": 5.0, "z": 0.0, "alive": true, "slot": id - 1, "color": id - 1, "char": ch, "stunned": false, "controlling": false}
+
+
+# 8명 판 + 손으로 흘리는 시계. 나 = 1번
+func _open(me = 1) -> void:
+	keep = {"state": Store.state, "by": Store._players_by_id, "me": Store.my_id, "rm": View.settings.get("reducedMotion", false)}
+	var ps := []
+	var by := {}
+	for i in 8:
+		var p := _man(i + 1, 1.0 + i * 3.0, "tank" if i % 2 else "ninja")
+		ps.append(p)
+		by[i + 1] = p
+	Store.state = {"phase": "playing", "field": {"w": 26, "d": 10}, "players": ps}
+	Store._players_by_id = by
+	Store.my_id = me
+	View.settings.reducedMotion = false
+	Effects.time_src = func(): return t.ms
+	fx = FX.new()
+	fx.read_settings()
+
+
+func _close() -> void:
+	fx.free()
+	Effects.time_src = null
+	Store.state = keep.state
+	Store._players_by_id = keep.by
+	Store.my_id = keep.me
+	View.settings.reducedMotion = keep.rm
+	View.time_scale = 1.0
+
+
+func _step(ms: float) -> void: # 1/120 초씩
+	var left := ms
+	while left > 0.01:
+		var h := minf(left, 1000.0 / 120.0)
+		t.ms += h
+		left -= h
+		fx.step(h / 1000.0)
+
+
+func _hit(by: int, target: int, o := {}) -> Dictionary:
+	var e := {"type": "hit", "kind": "push", "by": by, "target": target, "ok": true, "crit": false, "n": 1}
+	e.merge(o, true)
+	return e
+
+
+func _launch(by: int, who: int) -> Dictionary:
+	return {"type": "launch", "who": who, "by": by, "power": 8.0, "dx": 1.0, "dy": 0.0}
+
+
+func _words() -> Array:
+	return fx.text.slots.filter(func(s): return s.on).map(func(s): return s.text)
+
+
+func _still() -> bool: # 카메라가 가만히 있음
+	return fx.effects.shake_offset() == Vector3.ZERO and fx.effects.kick_now() == Vector4.ZERO and fx.effects.vm_offset() == Vector3.ZERO
+
+
+func test_jab_star_only() -> void:
+	_open()
+	fx.on_event(_hit(1, 2))
+	check(fx.text.popped == 0 and not fx.text.focus.on, "잔타: 글자·집중선 없음 %s" % [_words()])
+	check(fx.effects.live.filter(func(s): return s.order == 2).size() == 1, "잔타: 흰 별 하나")
+	var star = fx.effects.live.filter(func(s): return s.order == 2)[0]
+	check(is_equal_approx(star.life, 0.12) and star.tint.is_equal_approx(Color.hex((FXC.COL.paper << 8) | 0xff).srgb_to_linear()), "흰 별 120ms")
+	_step(400.0)
+	check(fx.effects.live.is_empty(), "0.4초 뒤 다 사라짐")
+	_close()
+
+
+func test_launch_word_once() -> void:
+	_open()
+	fx.on_event(_launch(1, 2)) # 서버는 launch 를 hit 보다 먼저 보냄
+	fx.on_event(_hit(1, 2, {"n": 4, "finish": true}))
+	check(_words() == ["퍽!"] and fx.text.popped == 1, "날리기: 글자 하나 %s" % [_words()])
+	check(fx.pend.is_empty(), "launch 는 hit 이 가져감")
+	check(fx.text.focus.on, "내가 날림: 집중선")
+	_step(430.0)
+	check(fx.text.alive() == 1 and not fx.text.focus.on, "집중선은 180ms, 글자는 450ms")
+	_step(40.0)
+	check(fx.text.alive() == 0, "450ms 뒤 글자 없음")
+	fx.on_event(_launch(2, 1)) # hit 이 안 따라오는 날리기 (난간·카드): 이번 프레임 끝에 스스로
+	fx._flush(1)
+	check(_words() == ["쾅!"], "탱크가 날림 = 깡통 소리 %s" % [_words()])
+	_close()
+
+
+func test_grades() -> void:
+	check(FX.grade(_hit(1, 2), false) == "jab" and FX.grade(_hit(1, 2), true) == "smash" and FX.grade(_hit(1, 2, {"crit": true}), false) == "crit", "잔타·날리기·치명")
+	check(FX.grade(_hit(1, 2), false, true) == "crit", "카운터 = 치명 단계")
+	check(FXC.HIT.jab.word == "" and not FXC.HIT.jab.focus, "표: 잔타엔 글자·집중선 없음")
+	check(FXC.TEXT[FXC.HIT.crit.word].px > FXC.TEXT[FXC.HIT.smash.word].px, "치명 글자가 더 큼")
+	_open()
+	fx.on_event({"type": "counter", "target": 2, "who": 1})
+	fx.on_event(_hit(1, 2))
+	check(_words() == ["뻑!"] and fx.text.slots[0].kind == "ko", "카운터 = 큰 글자 %s" % [_words()])
+	_close()
+
+
+func test_text_three_max() -> void:
+	_open()
+	fx.on_event(_launch(1, 2))
+	fx.on_event(_hit(1, 2))
+	for i in range(3, 9): # 남들도 한꺼번에 여섯이 날아감
+		fx.on_event(_launch(i % 6 + 3, i))
+		fx.on_event(_hit(i % 6 + 3, i))
+	_step(60.0)
+	check(fx.text.alive() <= 3 and FXC.TEXT_MAX == 3 and fx.text.slots.size() == 3, "동시에 3개까지 (%d)" % fx.text.alive())
+	var mine: Array = fx.text.slots.filter(func(s): return s.on and s.mine)
+	check(mine.size() == 1 and mine[0].k == 1.0, "내 글자가 남음")
+	for s in fx.text.slots:
+		check(not s.on or s.mine or s.k < 1.0, "남의 글자는 내 것보다 작음")
+	fx.text.clear()
+	fx.text.pop("퍽!", Vector3(1, 1, 1), "big", {"mine": true})
+	fx.text.pop("쾅!", Vector3(1.5, 1, 1), "big", {"mine": false})
+	check(_words() == ["퍽!"], "내 글자 자리에 남의 글자가 안 겹침 %s" % [_words()])
+	fx.text.pop("와장창!", Vector3(1.5, 1, 1), "ko", {"mine": true})
+	check(_words() == ["와장창!"], "같은 자리면 더 큰 새 글자가 갈아치움 %s" % [_words()])
+	_close()
+
+
+# 화면 시계는 마지막 킬에만 느려짐
+func test_time_scale_only_final_kill() -> void:
+	_open()
+	for e in [_launch(1, 2), _hit(1, 2, {"crit": true}), _hit(2, 1, {"crit": true}), {"type": "death", "who": 2, "by": 1, "cause": "crush", "x": 4.0, "y": 5.0, "z": 0.0},
+			{"type": "death", "who": 3, "by": 1, "cause": "fall", "x": -1.0, "y": 5.0, "z": -2.0, "out": {"x": -1, "y": 0}}, {"type": "railBreak", "x": 0, "y": 5, "who": 3, "dx": -1.0, "dy": 0.0}]:
+		fx.on_event(e)
+		_step(20.0)
+		check(fx.ko.time_scale() == 1.0, "%s: 화면 시계 1" % e.type)
+	fx.on_event({"type": "finalKill", "who": 2, "by": 1, "x": 4.0, "y": 5.0, "z": 0.0})
+	check(is_equal_approx(fx.ko.time_scale(), 0.25), "마지막 킬 = 0.25배 (%s)" % fx.ko.time_scale())
+	t.ms += 1201.0
+	check(fx.ko.time_scale() == 1.0, "1.2초 뒤 원래대로")
+	_close()
+	for f in ["effects.gd", "fx.gd", "card_fx.gd", "comic_text.gd"]:
+		var src := FileAccess.get_file_as_string("res://fx/" + f)
+		check(src.count("View.time_scale =") == (1 if f == "fx.gd" else 0), "화면 시계를 만지는 곳은 하나 (%s)" % f)
+
+
+# 남끼리: 내 카메라는 그대로, 그림은 50ms 늦게 (화면 보간·소리와 같은 때). 내가 낀 것은 바로
+func test_others_late_and_still() -> void:
+	check(FXC.OTHERS_MS == C.INTERP_DELAY_MS, "늦추는 시간 = 남 몸 보간 지연")
+	_open()
+	fx.on_event(_launch(3, 4))
+	fx.on_event(_hit(3, 4, {"crit": true}))
+	check(fx.effects.made == 0 and fx.text.popped == 0, "아직 안 냄")
+	_step(41.0)
+	check(fx.effects.made == 0, "41ms: 아직")
+	_step(10.0)
+	check(fx.effects.made > 0 and fx.text.popped == 1, "50ms 뒤에 냄")
+	check(_still() and not fx.text.focus.on, "남끼리: 카메라·집중선 없음")
+	fx.on_event({"type": "death", "who": 5, "by": 6, "cause": "crush", "x": 13.0, "y": 5.0, "z": 0.0})
+	fx.on_event({"type": "land", "cells": [[2, 2, 0], [3, 2, 0]]})
+	fx.on_event({"type": "stomp", "who": 5, "x": 13.0, "y": 5.0, "z": 0.0, "r": 2.0})
+	fx.on_event({"type": "slam", "who": 4, "x": 10.0, "y": 5.0, "z": 0.0, "r": 2.0})
+	_step(80.0)
+	check(_still() and not fx.text.focus.on, "남의 죽음·착지·쿵 찍기에도 가만히")
+	var n: int = fx.effects.made
+	fx.on_event(_hit(1, 2))
+	check(fx.effects.made > n and not _still(), "내가 때림: 바로, 카메라도")
+	_close()
+	_open()
+	fx.on_event(_hit(2, 1))
+	check(not _still(), "내가 맞음: 바로, 카메라도")
+	_close()
+
+
+# 표창은 날아간 뒤에 맞는 그림
+func test_star_lands_later() -> void:
+	_open()
+	fx.on_event(_hit(1, 2, {"star": true}))
+	check(fx.effects.made == 0, "표창이 가는 동안엔 없음")
+	_step(C.STAR_FLY_MS + 10.0)
+	check(fx.effects.made > 0, "닿으면 별")
+	_close()
+
+
+func test_reduced_motion() -> void:
+	_open()
+	View.settings.reducedMotion = true
+	fx.read_settings()
+	fx.on_event(_launch(2, 1))
+	fx.on_event(_hit(2, 1, {"crit": true}))
+	fx.on_event({"type": "railBreak", "x": 0, "y": 5, "who": 1, "dx": -1.0, "dy": 0.0})
+	fx.on_event({"type": "death", "who": 1, "by": 2, "cause": "crush", "x": 1.0, "y": 5.0, "z": 0.0})
+	check(fx.effects.shake_offset() == Vector3.ZERO and fx.effects.sh.amp == 0.0 and fx.effects.kick_now() == Vector4.ZERO, "흔들림·반동 0")
+	check(not fx.text.focus.on, "집중선 없음")
+	check(fx.text.alive() > 0 and fx.effects.made > 0, "글자·별은 그대로")
+	_close()
+
+
+# 낙사: 비명 글자 → 소리 (comic.json starMs) 와 같은 때 별 반짝
+func test_fall_star_with_sound() -> void:
+	var js: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://audio/comic/comic.json"))
+	var ms = _find(js, "starMs")
+	check(ms != null and float(ms) == FXC.KO.star_ms, "별 반짝 때 = 소리 때 (%s · %s)" % [ms, FXC.KO.star_ms])
+	_open()
+	fx.on_event({"type": "death", "who": 2, "by": 1, "cause": "fall", "x": -1.0, "y": 5.0, "z": -2.0, "out": {"x": -1, "y": 0}})
+	check(_words() == ["으아아~"], "비명 글자 %s" % [_words()])
+	var star: Array = fx.effects.live.filter(func(s): return s.uv == FXC.uv("twinkle"))
+	check(star.size() == 1 and is_equal_approx(star[0].age, -1.1) and star[0].pos.x < -5.0, "별은 1.1초 뒤 떨어진 쪽 하늘에")
+	_step(1110.0)
+	check(star[0].age > 0.0 and fx.effects.live.has(star[0]), "반짝")
+	_close()
+
+
+static func _find(d, key: String):
+	if d is Dictionary:
+		if d.has(key):
+			return d[key]
+		for v in d.values():
+			var r = _find(v, key)
+			if r != null:
+				return r
+	return null
+
+
+# 옥상·카드 이벤트: 글자와 그림이 나옴
+func test_rail_and_cards() -> void:
+	_open()
+	var want := [[{"type": "railBreak", "x": 0, "y": 5, "who": 1, "dx": -1.0, "dy": 0.0}, "와장창!"], [{"type": "bowl", "who": 1, "target": 2, "by": 1}, "뻑!"],
+		[{"type": "fart", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "r": 1.4}, "뿌웅!"], [{"type": "stomp", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "r": 2.0}, "쿵!"],
+		[{"type": "cardUse", "who": 1, "card": "duck", "x": 1.0, "y": 5.0, "z": 0.0}, "꽥!"], [{"type": "cardUse", "who": 1, "card": "pot", "x": 1.0, "y": 5.0, "z": 0.0}, "텅!"],
+		[{"type": "cardUse", "who": 1, "card": "swap", "with": 2, "x": 1.0, "y": 5.0, "z": 0.0}, "바꿔!"]]
+	for w in want:
+		fx.clear()
+		var n: int = fx.effects.made
+		fx.on_event(w[0])
+		check(_words() == [w[1]] and fx.effects.made > n, "%s → %s (%s)" % [w[0].get("card", w[0].type), w[1], _words()])
+	fx.clear()
+	fx.on_event({"type": "cardUse", "who": 1, "card": "plant", "x": 4.0, "y": 4.0, "z": 0.0})
+	check(_words().is_empty(), "화분은 아직 떨어지는 중")
+	fx.on_event({"type": "land", "cells": [[9, 9, 0]]})
+	check(_words().is_empty(), "다른 칸 착지는 아님")
+	fx.on_event({"type": "land", "cells": [[4, 4, 0]]})
+	check(_words() == ["쨍그랑!"] and fx.cards.pots.is_empty(), "화분이 떨어진 칸에서 쨍그랑 %s" % [_words()])
+	fx.clear()
+	for e in [{"type": "railCrack", "x": 0, "y": 3}, {"type": "crumble", "ring": 0}, {"type": "echo", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "yaw": 0.0, "n": 1, "air": false}, {"type": "balloon", "who": 2, "n": 0}]:
+		var n: int = fx.effects.made
+		fx.on_event(e)
+		check(fx.effects.made > n and fx.text.alive() == 0, "%s: 그림만" % e.type)
+	check(fx.effects.live.size() <= FXC.MAX_STAMPS, "그림 상한")
+	_close()
+
+
+# 날아가는 몸 (world/body_fx.gd): 멈칫이 끝나면 먼지 → 꼬리 → 벽 '쿵!' → '철퍼덕!'
+class FlyBody:
+	var cfly = {"mode": "fly", "dir": Vector2(1, 0)}
+	var chold := 0.15
+	var cflat := -1.0
+
+
+func test_fly_trail() -> void:
+	_open()
+	var bf = BodyFx.new()
+	var b := FlyBody.new()
+	bf.effects = fx.effects
+	bf.bodies = {"nodes": {2: {"body": b}}, "shown": {}}
+	var d := {}
+	bf._fly(d, 2, Vector3(4, 5, 0), true, 0.016)
+	check(fx.effects.made == 0, "멈칫 동안엔 없음")
+	b.chold = 0.0
+	bf._fly(d, 2, Vector3(4, 5, 0), true, 0.016)
+	var n: int = fx.effects.made
+	check(n > 0 and fx.text.alive() == 0, "튀어나간 자리 먼지")
+	for i in 20:
+		bf._fly(d, 2, Vector3(4 + i * 0.12, 5, 1), true, 0.016)
+	check(fx.effects.made > n + 2, "꼬리 먼지 (%d)" % (fx.effects.made - n))
+	b.cflat = 0.0
+	bf._fly(d, 2, Vector3(6.4, 5, 1), true, 0.016)
+	check(_words() == ["쿵!"], "벽에 박힘 %s" % [_words()])
+	bf._fly(d, 2, Vector3(6.4, 5, 1), true, 0.016)
+	check(fx.text.popped == 1, "한 번만")
+	b.cflat = -1.0
+	b.cfly.mode = "butt"
+	fx.text.clear()
+	bf._fly(d, 2, Vector3(6.4, 5, 0), true, 0.016)
+	check(_words() == ["철퍼덕!"], "떨어짐 %s" % [_words()])
+	b.cfly = null
+	bf._fly(d, 2, Vector3(6.4, 5, 0), true, 0.016)
+	check(not d.has("fly"), "일어나면 끝")
+	bf.free()
+	_close()
+
+
+# 평소 화면에 빛을 더하는 (가산) 재질이 없음. 판 전체는 tools/fx_sheet.gd --what quiet 가 훑음 (트리가 있어야 지어짐)
+func test_no_additive() -> void:
+	var bad := MeshInstance3D.new()
+	bad.mesh = BoxMesh.new()
+	var m := StandardMaterial3D.new()
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bad.material_override = m
+	check(Sheet.additive(bad).size() == 1, "훑기가 가산 재질을 찾음")
+	bad.visible = false
+	check(Sheet.additive(bad).is_empty(), "안 보이면 안 셈")
+	bad.free()
+	_open()
+	var bf = BodyFx.new()
+	bf._ready()
+	var lf = preload("res://world/light_fx.gd").new()
+	var mk = preload("res://world/marks.gd").new()
+	mk.mark_circle(3, 3, 0, 1.5, 0xff3020, 500.0)
+	mk.mark_cells([[1, 1, 0]], 0xffd23a, 500.0)
+	fx.on_event(_launch(1, 2))
+	fx.on_event(_hit(1, 2, {"crit": true}))
+	_step(10.0)
+	for n in [fx, bf, lf, mk]:
+		check(Sheet.additive(n).is_empty(), "%s: 가산 재질 %s" % [n, Sheet.additive(n)])
+		if n != fx:
+			n.free()
+	_close()
+	for f in ["fx/effects.gd", "fx/ko.gd", "fx/fx.gd", "fx/card_fx.gd", "fx/comic_text.gd", "fx/comic.gdshader", "world/body_fx.gd", "world/marks.gd", "world/light_fx.gd", "world/shots.gd"]:
+		var src := FileAccess.get_file_as_string("res://" + f)
+		check(src != "" and not src.contains("BLEND_MODE_ADD") and not src.contains("blend_add"), "%s 에 가산 섞기 없음" % f)
+
+
+# ---------- 누른 프레임의 준비 자세 (chars/body.gd press_attack) ----------
+func _body(ch := "ninja"):
+	Motion.clock = func(): return t.ms / 1000.0
+	var b = load("res://chars/chars.gd").make_body(ch, Color(0.9, 0.3, 0.3))
+	b.pid = 1
+	return b
+
+
+func test_press_starts_now() -> void:
+	_open()
+	var bodies = preload("res://world/bodies.gd").new()
+	var b = _body()
+	bodies.nodes = {1: {"body": b, "root": b}}
+	bodies._on_action({"name": "dash"})
+	check(b.act == null, "대시는 아님")
+	bodies._on_action({"name": "push"})
+	check(b.act != null and b._act_for(0.0).phase == "wind", "누른 프레임에 준비 자세")
+	if b.act == null:
+		return
+	var id: int = b.act.id
+	var t0: float = b.act.t0
+	var first: Dictionary = C.BASIC_ATTACKS.ninja.chain[0]
+	t.ms += 60.0
+	var u: float = b._act_for(0.0).u
+	b.on_event({"type": "attack", "who": 1, "char": "ninja", "n": 1, "air": false, "name": first.name, "windup": first.windup, "finish": false})
+	check(b.act.id == id and b.act.t0 == t0 and not b.act.local and b._act_for(0.0).u >= u, "늦게 온 attack 은 확인만 — 처음부터 다시 안 틂")
+	t.ms += 180.0
+	check(b._act_for(0.0) != null, "확인됐으면 200ms 가 지나도 안 풀림")
+	b.on_event({"type": "swing", "who": 1, "char": "ninja", "n": 1})
+	check(b._act_for(0.0).phase == "strike", "swing 에 타격")
+	Store.state.phase = "over"
+	b.act = null
+	bodies._on_action({"name": "push"})
+	check(b.act == null, "판 중이 아니면 안 함")
+	b.free()
+	bodies.nodes = {}
+	bodies.free()
+	Motion.clock = Callable()
+	_close()
+
+
+func test_press_rejected_and_queue() -> void:
+	_open()
+	var b = _body()
+	var p := _man(1, 1.0)
+	b.press_attack(p)
+	t.ms += 190.0
+	check(b._act_for(0.0) != null, "190ms: 아직 기다림")
+	t.ms += 11.0
+	check(b._act_for(0.0) == null and b.act == null, "서버가 안 받은 공격은 200ms 안에 풀림")
+	for no in [{"stunned": true}, {"controlling": true}, {"alive": false}]:
+		var q := p.duplicate()
+		q.merge(no, true)
+		b.press_attack(q)
+		check(b.act == null, "못 때릴 때는 안 함 %s" % [no])
+	# 이어치기: 1타 → 후딜 중에 누름 → 후딜이 끝나는 프레임에 2타
+	var L: Array = C.BASIC_ATTACKS.ninja.chain
+	b.press_attack(p)
+	b.on_event({"type": "attack", "who": 1, "char": "ninja", "n": 1, "air": false, "name": L[0].name, "windup": L[0].windup})
+	var t0: float = b.act.t0
+	t.ms += L[0].windup
+	b.on_event({"type": "swing", "who": 1})
+	t.ms += 20.0
+	b.press_attack(p)
+	b.basic_step(p)
+	check(b.act.t0 == t0 and b.basic.queued, "후딜 중에 누르면 기억만")
+	t.ms += L[0].rec
+	b.basic_step(p)
+	check(b.act.local and b.act.move == L[1].name and not b.basic.queued, "후딜이 끝나면 다음 타 (%s)" % b.act.move)
+	# 내 어림과 서버가 다르면: 동작만 서버 것으로, 시각은 그대로
+	t0 = b.act.t0
+	t.ms += 50.0
+	b.on_event({"type": "attack", "who": 1, "char": "ninja", "n": 1, "air": false, "name": L[0].name, "windup": L[0].windup})
+	check(b.act.move == L[0].name and b.act.t0 == t0 and not b.act.get("local", false), "다른 타였으면 동작만 바꿈")
+	# 맞으면 미리 누른 것도 버림
+	b.basic.queued = true
+	b.on_event({"type": "interrupt", "who": 1, "kind": "attack"})
+	check(not b.basic.queued, "끊기면 미리 누른 평타를 버림")
+	# 남의 몸은 예전 그대로: attack 이 오면 시작
+	b.act = null
+	b.basic.ready = -1.0
+	b.on_event({"type": "attack", "who": 1, "char": "ninja", "n": 1, "air": false, "name": L[0].name, "windup": L[0].windup})
+	check(b.act != null and not b.act.get("local", false) and is_equal_approx(b.act.t0, t.ms / 1000.0), "누르지 않았으면 attack 에서 시작")
+	b.free()
+	Motion.clock = Callable()
+	_close()
