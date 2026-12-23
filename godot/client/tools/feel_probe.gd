@@ -4,7 +4,7 @@
 #   누름 → 화면: 앞 키·점프·대시를 누른 프레임부터 내 화면 자리 (Store.view_pos) 가 움직인 프레임까지 (1 = 누른 그 프레임)
 #   뛰어다님: --run 초 동안 넉백 없이 방향·점프·대시를 무작위로 → 스냅샷마다 고친 크기 (95%·최대) 와 바로 맞춘 횟수. --blocks 면 블록이 떨어지는 채로
 #   평타: 누름 → 휘두름 소리 · 팔 뻗기 (fx punch_amount) · 몸 공격 자세 (body.cur_act) · 맞음 이벤트 도착
-# 끝 줄 '손 느낌 재기: …' 와 표. --json 이면 한 줄 JSON 을 덧붙임 (여러 번 돌려 한 표로 모을 때)
+# 끝 줄 '조작 재기: …' 와 표. --json 이면 한 줄 JSON 을 덧붙임 (여러 번 돌려 한 표로 모을 때)
 extends SceneTree
 
 const C := preload("res://core/config.gd")
@@ -52,7 +52,7 @@ static func now() -> float:
 
 
 func _die(why: String) -> void:
-	print("손 느낌 재기 실패: %s" % why)
+	print("조작 재기 실패: %s" % why)
 	quit(1)
 
 
@@ -255,7 +255,7 @@ static func _n(v, f := "%.0f") -> String:
 
 
 func _report() -> void:
-	print("[%s] 먼저 움직임 %s · 만화 판 %s · 핑 %sms" % [out.label, "켬" if out.predict else "끔", out.comic, _n(out.ping)])
+	print("[%s] 미리 움직임 %s · 만화 판 %s · 핑 %sms" % [out.label, "켬" if out.predict else "끔", out.comic, _n(out.ping)])
 	for id in ["fwd", "jump", "dash"]:
 		print("  %s → 화면 %s프레임 (최대 %s) · %sms" % [{"fwd": "앞 키", "jump": "점프", "dash": "대시"}[id], out[id].frames, out[id].frames_max, _n(out[id].ms)])
 	var R: Dictionary = out.roam
@@ -267,5 +267,5 @@ func _report() -> void:
 		f.seek_end()
 		f.store_line(JSON.stringify(out))
 		f.close()
-	print("손 느낌 재기: 끝")
+	print("조작 재기: 끝")
 	quit(0)
