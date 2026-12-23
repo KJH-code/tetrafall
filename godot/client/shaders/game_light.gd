@@ -44,6 +44,7 @@ func _init() -> void: # 트리 밖에서도 바로 쓸 수 있게 (prewarm·테�
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Halos"
 	mi.multimesh = mm
+	mi.visible = ENABLED # 꺼져 있으면 빈 가산 재질도 화면에 안 둠
 	var m := ShaderMaterial.new()
 	m.shader = HALO
 	m.render_priority = 5 # JS renderOrder 5

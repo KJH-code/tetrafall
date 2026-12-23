@@ -303,7 +303,8 @@ func _draw_text(now: float) -> void:
 # 구석 (방 밖만): GPU·렌더러·창 크기·화질 + 하이브리드 안내
 func _corner(now: float) -> void:
 	corner_at = now
-	var show := not Store.in_room() and DisplayServer.get_name() != "headless"
+	var show := not Store.in_room() and DisplayServer.get_name() != "headless" and (PC.on or Gfx.hint != "") # GPU 한 줄은 F3 를 켰을 때만 (알림이 있으면 알림만)
+	corner_info.visible = PC.on
 	corner.visible = show
 	if not show:
 		return
