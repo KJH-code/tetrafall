@@ -137,4 +137,14 @@ func test_wipe_waits_covered_while_the_game_builds() -> void:
 	w.t0 -= 5000.0
 	w._process(0.016)
 	check(not w.busy() and hit[0] == 1, "다 지어지면 빠짐")
+	w.play("big", false) # 느린 화면: 엔진이 준 dt 는 50ms 로 잘려 있음 → 기다리는 상한은 실제 시계로
+	View.opening = true
+	w.t0 -= w.plan.coverMs + 1.0
+	w._process(0.05)
+	w.last_ms -= int(Wipe.P.WIPE_WAIT_MS) + 1
+	w._process(0.05)
+	w.t0 -= 5000.0
+	w._process(0.05)
+	check(not w.busy(), "오래 걸리면 실제 시간 상한에서 걷힘 (기다린 %.0f)" % w.waited)
+	View.opening = false
 	w.free()

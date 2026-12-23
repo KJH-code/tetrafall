@@ -11,6 +11,7 @@ signal covered
 var plan = null
 var t0 := 0.0
 var fired := false
+var last_ms := 0 # 직전 프레임 시각
 var waited := 0.0 # 다 덮은 채 판을 기다린 ms (R2)
 var hold_at := -1.0 # 확인용 (자동 조종 --ui-open wipe): 이 시각 (ms) 에 멈춰 둠
 
@@ -42,7 +43,13 @@ func busy() -> bool:
 	return plan != null
 
 
-func _process(d: float) -> void:
+func _process(_d: float) -> void:
+	var now := Time.get_ticks_msec()
+	_step(now)
+	last_ms = now
+
+
+func _step(now: int) -> void:
 	if plan == null:
 		return
 	var t := _t()
@@ -51,7 +58,7 @@ func _process(d: float) -> void:
 		View.covering = false
 		covered.emit()
 	elif fired and View.opening and waited < P.WIPE_WAIT_MS: # 판이 아직 지어지는 중: 덮은 채 기다림
-		waited += d * 1000.0
+		waited += now - last_ms # 실제 시계 (느린 프레임의 d 는 엔진이 50ms 로 자름)
 		t0 += t - plan.coverMs
 		t = plan.coverMs
 	if t >= plan.ms:

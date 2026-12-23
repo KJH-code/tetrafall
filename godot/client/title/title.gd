@@ -22,6 +22,7 @@ var screen := "" # 지금 켜 둔 화면 ("" 꺼짐 · "menu" · "lobby")
 var people_key := ""
 var prev_cam: Camera3D = null
 var headless := false
+var last_ms := 0 # 직전 프레임 시각
 var hold_ms := -1.0 # 판으로 넘어가려고 무대를 붙들기 시작한 뒤 지난 ms (−1 = 안 붙듦)
 
 
@@ -46,7 +47,10 @@ static func want(in_room: bool, phase: String, practice: bool) -> String:
 
 func _process(dt: float) -> void:
 	var w := "" if headless else want(Store.in_room(), Store.phase(), bool(Store.room.get("practice", false)) or bool(Store.room.get("tutorial", false)))
-	if hold(w, dt * 1000.0):
+	var now := Time.get_ticks_msec() # 실제 시계: 엔진이 느린 프레임의 dt 를 50ms 로 잘라서 (max_physics_steps_per_frame) dt 로 세면 상한이 몇 배로 늘어남
+	var gone := float(now - last_ms)
+	last_ms = now
+	if hold(w, gone):
 		pass
 	elif w != screen:
 		_drop()
