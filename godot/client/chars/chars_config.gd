@@ -25,7 +25,8 @@ const RAGDOLL_SLEEP_BLEND_MAX_S := 0.25 # W52 위 상한
 const RAGDOLL_WAKE_BELOW := 0.95 # 모터가 이보다 약할 때만 깨어 있음 (맞음·경직 회복 끝 무렵 0.95~1 은 물리가 목표와 거의 같아 쉼)
 # 1인칭 팔 SubViewport 다중 샘플 = 판 화면과 같음 (JS viewmodel 은 판과 같은 캔버스 = antialias) → world/world_config.gd msaa_3d (웹·PC·그래픽 낮춤)
 # W7 구운 몸 (assets/models/<캐릭터>.glb, 레포 뿌리 tools/bake-bodies.mjs): 있으면 그 파일로 몸을 만듦 (조립·묶기 없음). false 면 늘 예전 조립 (chars/data/bodies.bin)
-const GLB := true
+# B1 (2026-12): 인쇄 만화 몸 (chars/cast.gd) 으로 바뀌어 끔 — 옛 몸은 건축가·갈고리 먹 실루엣뿐이라 코드 조립이면 충분
+const GLB := false
 
 # W11 탱크 1인칭 방패를 왼손에 쥠 (재혁 2026-11-03: 3·4타 때 1인칭에서 방패가 손에 없이 몸에 고정됨 — JS viewmodel 은 허리에 붙은 채, 고도만 고침).
 # 방패 자리·방향을 정하고 왼손을 방패 안쪽 손잡이로 IK (viewmodel.gd _hold_shield). false 면 예전 (허리에 붙음, JS 와 같음)
@@ -47,7 +48,8 @@ const VM_SHIELD_PUSH := {
 
 # W14 외부 뼈대 모델 (assets/models/ext/<캐릭터>.glb, chars/external.gd, 안내 chars/EXTERNAL.md): 있으면 그 모델 (→ 없으면 구운 몸 → 코드 조립).
 # 지금 들어 있는 건 시험용 로봇 하나 (탱크 자리) 였는데, 2026-11-05 Tripo 모델 (탱크·닌자·사냥꾼) 이 들어와 기본 켬 — 끄려면 실행 인자 --no-ext (모델이 없는 캐릭터는 구운 몸 → 코드 몸, 테스트는 Body.use_ext)
-const EXT := true
+# B1 (2026-12): 끔 — 닌자·탱크는 chars/cast.gd 새 몸. 외부 모델 파일은 남겨 둠 (테스트는 Body.use_ext 로 스스로 켬)
+const EXT := false
 # 조정 값 기본 (모델마다 assets/models/ext/<캐릭터>.json 이 덮음): bones 뼈 이름 덮어쓰기 {우리 관절: 모델 뼈} · yaw 앞 방향 (도, glTF 앞 +Z → 게임 앞 = 90) ·
 # height 키 배율 (PLAYER_HEIGHT × FIGURE_SCALE 기준) · offset 몸 기준 옮김 [x, y, z] (고도 좌표, m) · tint 몸 색 "keep" 텍스처 그대로 / "band" + 허리 플레이어 색 띠 / "tint" 곱함 (tint_k) ·
 # band 띠 [반지름, 두께, 뼈 따라 올림] (모델 키 비율) · band_joint 띠를 붙일 관절 · keep 안쪽 몸에서 남길 소품 (refs 키, 예 "shields") · attach 따로 받은 물건 [{glb, joint, pos, rot, scale}] ·

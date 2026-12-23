@@ -9,6 +9,7 @@ const Body := preload("res://chars/body.gd")
 const G3 := preload("res://shaders/g3.gd")
 const K := preload("res://chars/chars_config.gd")
 const WC := preload("res://world/world_config.gd")
+const CK := preload("res://chars/cast_config.gd")
 
 const HALF_PI := PI / 2
 
@@ -123,6 +124,9 @@ func _sync(body) -> void:
 	char_id = body.char_id
 	twin = Body.new()
 	twin.build(char_id, body.skin_color, false) # 합치지 않음 (조각마다 보이기)
+	if twin.cast:
+		_sync_cast()
+		return
 	twin.set_hz_light(false) # 자기 SubViewport 장면 — 판의 위험 빛 안 받음 (JS viewmodel 은 따로 된 scene)
 	view.add_child(twin)
 	if twin.ext != null and body.ext != null: # W40: 3인칭 클립 팔 곡선
@@ -267,6 +271,9 @@ static func _star() -> ArrayMesh:
 
 # 매 프레임: 관절 베끼기 + 어깨 각 바꾸기 + 걷기·숨쉬기 흔들림 (viewmodel.js update)
 func _follow(_dt: float) -> void:
+	if twin.cast:
+		_follow_cast(_dt)
+		return
 	for i in pairs:
 		var s: Node3D = src.nodes[i]
 		var t: Node3D = twin.nodes[i]
@@ -513,3 +520,67 @@ func _cannon_hold(act, cannon: Node3D) -> Array:
 		var u: float = act.u
 		yaw = -0.6 * _e(u) if act.phase == "wind" else (-0.6 + 1.6 * _e(u) if act.phase == "strike" else 1.0 * (1.0 - _e(u)))
 	return [yaw, pitch, kick, 0.0, 0.0, 0.0]
+
+
+# ---------- B1 새 몸 (닌자·탱크): 몸을 통째로 카메라에 붙이고 팔 (과 차는 다리) 만 그림. 자세는 3인칭 몸의 칸 (cq) 그대로라 동작이 같음 ----------
+var _rest := 1.0 # 쉬는 손 자리로 섞인 정도 (동작 중 0)
+var _legs := [[], []] # 다리 조각 [오른, 왼]
+var _arms := [[], []]
+
+
+func _sync_cast() -> void:
+	twin.set_hz_light(false)
+	hold = false
+	spin = false
+	star = null
+	pips.clear()
+	veins.clear()
+	anchor.add_child(twin)
+	_rest = 1.0
+	_legs = [[], []]
+	_arms = [[], []]
+	for mi in twin.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 0
+	for i in 2:
+		_arms[i] = twin.shoulders[i].find_children("*", "MeshInstance3D", true, false)
+		_legs[i] = twin.thighs[i].find_children("*", "MeshInstance3D", true, false)
+	_local_light(anchor)
+
+
+func _follow_cast(dt: float) -> void:
+	var v: Dictionary = CK.VM[char_id]
+	var q: PackedFloat32Array = src.cq.duplicate()
+	_rest = move_toward(_rest, 0.0 if src.cur_act != null or src.cfly != null or int(src.emote_now()) >= 0 else 1.0, dt * CK.VM_REST_BLEND)
+	for i in 2:
+		for j in 3:
+			q[(15 if i else 12) + j] += float(v.rest[i][j]) * _rest
+		q[15 if i else 12] += float(v.fwd)
+		q[17 if i else 14] = maxf(q[17 if i else 14], CK.VM_LOW)
+		q[46 + i] = CK.VM_STRETCH
+		var e := 21 if i else 18 # 팔꿈치는 늘 아래·밖 (화면 밖에서 들어오는 팔)
+		q[e] = -0.2
+		q[e + 1] = 0.45 if i else -0.45
+		q[e + 2] = -1.0
+		for mi in _arms[i]:
+			mi.layers = 1 if q[15 if i else 12] - float(v.cam[0]) > float(v.hide) else 0
+		var o := 27 if i else 24
+		var show: bool = src.cur_act != null and q[o] > v.kick[0] and (q[o + 2] > v.kick[1] or not src.cground)
+		for mi in _legs[i]:
+			mi.layers = 1 if show else 0
+		if show:
+			q[o] += CK.VM_LEG[0]
+			q[o + 2] = maxf(q[o + 2], CK.VM_LEG[1])
+	twin.cq = q
+	twin.cground = false
+	twin.cleg = CK.VM_STRETCH
+	twin.chand = src.chand
+	twin.cshield = src.cshield * float(v.shield)
+	twin._cast_apply(0.0)
+	var amp := minf(1.0, src.hs / C.MOVE_SPEED)
+	var s: float = float(v.scale)
+	anchor.basis = Basis(Vector3.UP, PI / 2).scaled(Vector3.ONE * s)
+	var cc: Vector3 = twin.cast_chest() # twin 좌표 (고도)
+	anchor.position = anchor.basis * -cc + Vector3(sin(src.cph * TAU) * v.bob * 0.6 * amp, -float(v.cam[1]) * s + (absf(sin(src.cph * TAU)) - 0.5) * v.bob * amp, float(v.cam[0]) * s)
+	var fxn = src.get("fx_node")
+	if fxn != null and is_instance_valid(fxn) and fxn.has_method("vm_offset"):
+		anchor.position += fxn.vm_offset()

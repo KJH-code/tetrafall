@@ -23,6 +23,13 @@ const WC := preload("res://world/world_config.gd")
 const External := preload("res://chars/external.gd")
 const FXC := preload("res://fx/fx_config.gd")
 const SM := preload("res://audio/sound_math.gd")
+const Cast := preload("res://chars/cast.gd") # B1 닌자·탱크 새 몸
+const CK := preload("res://chars/cast_config.gd")
+const CM := preload("res://chars/cast_moves.gd")
+const Face := preload("res://chars/face.gd")
+const Launch := preload("res://chars/launch_pose.gd")
+const Props := preload("res://chars/card_props.gd")
+const PR := preload("res://core/print_config.gd")
 
 # 스킬·필살기 이벤트 → 몸 동작 (main.js handleEvent 의 renderer.skillMove). [동작, 준비 ms 를 e.ms 에서 받음]
 const SKILL_START := {"leapWarn": ["hunterLeap", true], "aim": ["hunterAim", true], "blink": ["ninjaDash", false], "wallKick": ["ninjaWallKick", false], "charge": ["tankCharge", false], "slamWarn": ["tankSlam", true], "wallWarn": ["builderWall", true], "bigBombWarn": ["builderBig", false], "padBoost": ["builderPad", false], "song": ["bardSong", false], "rush": ["berserkerLeap", false], "rushLand": ["berserkerSlam", false], "groundShot": ["cannonJump", false], "blockGrab": ["hookSlam", true]}
@@ -39,6 +46,8 @@ static var use_ext: bool = (K.EXT and not Opts.web() and not Opts.args().has("--
 var ext = null # 붙은 외부 모델 (External.Ext) — 있으면 안쪽 몸 (조각) 은 관절만, 그리는 건 외부 모델
 var ext_job = null # W45: 외부 모델을 프레임에 걸쳐 붙이는 중 (External.AttachJob) — world/bodies.gd 가 ext_step 을 부름. 다 붙기 전엔 몸을 안 보이고 pose 도 안 부름
 static var split_ext := false # W45: 켜져 있는 동안 만든 판 몸은 외부 모델을 바로 안 붙이고 ext_job 으로 (bodies.gd 만 켬, 끄기 --no-body-split)
+static var use_cast: bool = not Opts.args().has("--no-cast") # B1 새 몸 (cast.gd) — 있는 캐릭터는 외부·구운 몸보다 먼저
+var cast := false # 이 몸이 새 몸인가 — 자세는 아래 'B1 새 몸' 절 (_cast_anim·_cast_apply)
 static var use_glb: bool = K.GLB and not Opts.args().has("--no-glb") # 구운 몸이 있으면 씀 (테스트가 예전 조립과 둘 다 봄, 확인용 실행 인자 --no-glb 면 예전 조립)
 static var use_look: bool = not Opts.args().has("--no-look") # c6-u1 구운 몸 화풍 맞추기 (chars/baked_look.gd: 살색·옷 칸만 플레이어 색·작은 눈·얇은 선). 끄면 예전 구운 몸 그대로 (확인용 실행 인자 --no-look, 테스트는 끈 채로)
 var d := {} # 체형 (FIGURE_BODIES 한 줄)
@@ -180,11 +189,14 @@ func _build(char_id_: String, color: Color, merge: bool) -> void:
 	var body_kind: String = C.FIGURE_BODY.get(char_id, "lean")
 	d = C.FIGURE_BODIES.get(body_kind, C.FIGURE_BODIES.lean)
 	skin_color = color
-	var glb = Baked.load_char(char_id) if use_glb else null
+	cast = use_cast and Cast.has(char_id)
+	if cast:
+		d = Cast.shape(char_id)
+	var glb = Baked.load_char(char_id) if use_glb and not cast else null
 	var baked_batch = null
 	# W14: 외부 모델이 있으면 안쪽 몸은 조각 몸 (merge 끔 — 관절 노드만 쓰고 안 그림), 그 위에 외부 모델 (3단: 외부 → 구운 → 코드 조립)
 	var third := merge
-	var want_ext: bool = use_ext and not dummy and External.has_char(char_id) and (third or not External.vm_code(char_id)) # vm_code: 1인칭 쌍둥이는 코드 몸 (c9 리뷰 F1 대포수)
+	var want_ext: bool = use_ext and not cast and not dummy and External.has_char(char_id) and (third or not External.vm_code(char_id)) # vm_code: 1인칭 쌍둥이는 코드 몸 (c9 리뷰 F1 대포수)
 	if want_ext:
 		merge = false
 	if glb != null:
@@ -233,20 +245,22 @@ func ext_step() -> int:
 
 # 예전 조립: bodies.bin 의 노드 표대로 노드·메시를 하나씩 만듦
 func _build_pieces(color: Color) -> void:
-	var data := _data()
-	cd = data.chars.get(char_id, data.chars[C.FIGURE_CHARS[0]])
+	var data := {} if cast else _data()
+	cd = Cast.table(char_id) if cast else data.chars.get(char_id, data.chars[C.FIGURE_CHARS[0]])
 	frame = Node3D.new()
 	frame.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)) # 게임 x→x, y→-z, z→y (coords.gd 와 같은 돌림)
 	add_child(frame)
 	# 재질 (figure.js flat·costume·eyeWhiteMat…): 피부 = 플레이어 색, 근육 홈 = 피부 × FIGURE_MUSCLE_SHADE, 나머지는 옷 색 그대로
 	for m in cd.mats:
-		mats.append(_material(m, color))
+		mats.append(cast_material(color) if cast else _material(m, color))
 	# 노드 나무: 몸 안 게임 좌표 그대로 (three.js 와 같은 XYZ 회전 순서)
 	for e in cd.nodes:
 		var n: Node3D
 		if e.has("geo"):
 			var mi := MeshInstance3D.new()
-			mi.mesh = _mesh(data, int(e.geo))
+			mi.mesh = cd.meshes[int(e.geo)] if cast else _mesh(data, int(e.geo))
+			if cast:
+				mi.set_meta("tf_cast", true) # 묶음 (batch.gd) 이 정점 색 메시도 받게
 			mi.material_override = mats[int(e.mat)]
 			piece_mat[nodes.size()] = int(e.mat)
 			if e.get("noShadow", false):
@@ -400,7 +414,10 @@ func _after_build(merge: bool, baked_batch) -> void:
 			stars.append(st)
 	P = Motion.rest_pose(d)
 	V = Motion.zero_pose(P)
-	_apply(0.0)
+	if cast:
+		_cast_ready()
+	else:
+		_apply(0.0)
 	_sync_bones()
 
 
@@ -426,6 +443,10 @@ func _merge(cdat: Dictionary) -> void:
 # 움직이는 노드 (figureAnim 이 돌리거나 옮기거나 보이기를 바꾸는 것 + 처음에 숨긴 노드 + 맨 위)
 func _dyn_nodes(cdat: Dictionary) -> Dictionary:
 	var dyn := {}
+	if cast: # 새 몸: 부품이 스무 개 안팎이고 거의 다 움직임
+		for i in nodes.size():
+			dyn[i] = true
+		return dyn
 	# 움직이는 노드만 (figureAnim 이 돌리거나 보이기를 바꾸는 것). 손·발·몸통·코·악기 줄 등 refs 에 있어도 안 움직이는 건 주인 관절에 같이 합침
 	for key in ["rig", "hips", "waist", "neck", "shoulders", "elbows", "thighs", "knees", "pupils", "gun", "bow", "shields", "balls", "formParts", "mohawk", "hammer", "held", "waitMark", "cannon"]:
 		_collect_nodes(refs.get(key), dyn)
@@ -519,7 +540,11 @@ func _batch(cdat: Dictionary, baked_batch = null) -> void:
 		for i in piece_mat:
 			if cdat.mats[piece_mat[i]].get("skin", false):
 				nodes[i].set_meta("tf_skin", true) # 묶음이 피부 정점 표시 (UV2.x = 1) 로 씀 → 툰 skin_tint·skin_emissive
-		batch = G3.batch_mesh(frame)
+		batch = G3.BATCH.new()
+		batch.name = "G3Batch"
+		batch.cache_key = "cast/" + char_id if cast else "" # 새 몸은 색이 메시에 안 들어가 캐릭터마다 한 번만 묶음
+		frame.add_child(batch)
+		batch.build(frame, cast_material(skin_color) if cast else G3.toon_material(Color.WHITE, {"vertex_color": true, "outline": true}))
 		batch.set_process(false) # 뼈 맞추기는 pose 안에서 (_sync_bones)
 		batch.ready.connect(func(): batch.set_process(false), CONNECT_ONE_SHOT) # _process 가 있으면 고도가 ready 때 다시 켬 → 그 뒤에 끔
 	# 매 프레임 다시 맞출 뼈만 고름: 조각 → 부모 조각 (없으면 frame) 사이에 움직이는 노드가 있는 뼈. 나머지 뼈는 자세가 늘 같음 (만들 때 batch 가 한 번 맞춤)
@@ -786,6 +811,8 @@ var _ol_far := false
 
 
 func set_outline_far(far: bool) -> void:
+	if cast:
+		far = false # 사람 먹선은 멀어도 안 뗌 (2px 까지만 가늘어짐)
 	if not _ol_built:
 		_collect_outline()
 	if _ol.is_empty():
@@ -984,8 +1011,12 @@ func pose(p: Dictionary, now_ms: float) -> void:
 	var rw = _ragdoll(p)
 	if rw != null:
 		rw.restore(self)
-	_figure_anim(st, dt)
-	_apply(dt)
+	if cast:
+		_cast_anim(p, st, dt)
+		_cast_apply(dt)
+	else:
+		_figure_anim(st, dt)
+		_apply(dt)
 	t0 = _prof("몸 figureAnim", t0)
 	if rw != null:
 		_ragdoll_capture(rw, p, st, pos, dt)
@@ -1005,7 +1036,7 @@ func pose(p: Dictionary, now_ms: float) -> void:
 	_prof("몸 재질 (투명·색 효과)", t0)
 	# 맞은 순간 찌그러짐 (G5 fx.squash_amount, render.js g.scale): 게임 (x, y 넓게, z 낮게) = 고도 (x, z 넓게, y 낮게)
 	var sq := _fx_amount("squash_amount")
-	scale = Vector3(1.0 + 0.28 * sq, 1.0 - 0.32 * sq, 1.0 + 0.28 * sq)
+	scale = Vector3(1.0 + 0.28 * sq, 1.0 - 0.32 * sq, 1.0 + 0.28 * sq) if not cast else _cast_scale()
 
 
 # 속도·공중·걷기·착지·경직 회복·2단 점프·공중 대시·가만히 (render.js animate·figureFlight·figureHabits)
@@ -1637,7 +1668,7 @@ func _apply_opacity() -> void:
 				b.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				dr.alpha = b
 			else:
-				var vc: bool = dr.merged or dr.get("look", false) # 정점 색 메시 (묶음·조각 몸 화풍 사본)
+				var vc: bool = dr.merged or dr.get("look", false) or cast # 정점 색 메시 (묶음·조각 몸 화풍 사본)
 				var col := Color.WHITE if vc else _mat_color(m, skin_color)
 				var opts := {"opacity": 0.5, "outline": false, "vertex_color": vc}
 				if int(m.get("emissive", 0)) != 0:
@@ -1645,7 +1676,9 @@ func _apply_opacity() -> void:
 				if m.has("plaid"):
 					_plaid_opts(opts, m.plaid)
 				dr.alpha = G3.toon_material(col, opts)
-				if baked and vc: # 구운 묶음·조각 몸 화풍 사본: 피부 정점은 흰색 + skin_tint (baked_batch.gd)
+				if cast:
+					dr.alpha.set_shader_parameter("skin_multiply", true)
+				if (baked and vc) or cast: # 구운 묶음·조각 몸 화풍 사본: 피부 정점은 흰색 + skin_tint (baked_batch.gd)
 					dr.alpha.set_shader_parameter("skin_tint", (dr.solid as ShaderMaterial).get_shader_parameter("skin_tint"))
 				if (batch is BakedBatch and batch.look) or look_mat != null: # c6-u1: 반투명 재질도 사본 메시와 같은 툰 단·림 (외곽선 없음)
 					BakedBatch.Look.style(dr.alpha, false, char_id, look_mat == null) # 이 몸의 캐릭터 (c7-fix F10) · 조각 몸 (1인칭 팔, look_mat) 은 림 틴트 없이 (F7)
@@ -1804,7 +1837,7 @@ func _ragdoll_capture(rw, p: Dictionary, st: Dictionary, pos: Vector3, _dt: floa
 		hi = {"id": h.id, "x": hd.x, "y": hd.y, "pow": h["pow"]}
 	var act = st.get("act")
 	var phase = act.phase if act != null else ("pose" if int(p.get("emote", -1)) >= 0 or vic_t >= 0.0 else null)
-	rw.capture(self, {"stunned": limp, "sinceStun": now - rag_stun_end if rag_stun_end >= 0.0 else INF, "hitAge": h.age if h != null else null,
+	rw.capture(self, {"key": _cast_key() if cast else null, "stunned": limp, "sinceStun": now - rag_stun_end if rag_stun_end >= 0.0 else INF, "hitAge": h.age if h != null else null,
 		"falling": fell, "sinceFall": now - rag_fall_end if rag_fall_end >= 0.0 else INF, "act": phase}, hi, _dt)
 
 
@@ -1843,6 +1876,10 @@ static func _hex(v) -> Color:
 
 # 지금 프레임 색: [피부 색, 피부 발광, 나머지 발광]
 func fx_colors(p: Dictionary, now: float) -> Array:
+	if cast: # 인쇄 만화: 평소엔 색을 안 건드리고, 맞은 순간만 온몸이 하얀 한 칸
+		var on := now - hit_flash_at >= 0.0 and now - hit_flash_at < CK.HIT_WHITE_MS
+		var c := Color(1, 1, 1) if on else Color(0, 0, 0)
+		return [skin_color, c, c]
 	var stunned: bool = p.get("stunned", false) == true
 	var skin := Color.WHITE if stunned and int(now / 70.0) % 2 == 0 else skin_color
 	var se := Color(0, 0, 0)
@@ -1897,14 +1934,14 @@ func _fx_colors(p: Dictionary) -> void:
 		dr.fx_m = m
 		dr.fx_v = f
 		var sm := m as ShaderMaterial
-		var look_piece: bool = dr.get("look", false) # 조각 몸 화풍 사본 (_look_pieces): 묶음 재질처럼 skin_tint·skin_emissive
+		var look_piece: bool = dr.get("look", false) or (cast and not dr.merged) # 조각 몸 화풍 사본 (_look_pieces): 묶음 재질처럼 skin_tint·skin_emissive
 		var is_skin: bool = not dr.merged and not look_piece and dr.m.get("skin", false)
 		sm.set_shader_parameter("emissive", f[1] if is_skin else f[2])
 		if is_skin:
 			sm.set_shader_parameter("albedo", Color(skin.r, skin.g, skin.b, 1.0))
-		elif look_piece or dr.mi == (batch.mi if batch != null else null):
+		elif look_piece or cast or dr.mi == (batch.mi if batch != null else null):
 			sm.set_shader_parameter("skin_emissive", f[1])
-			sm.set_shader_parameter("skin_tint", Color(skin.r, skin.g, skin.b, 1.0 if skin != skin_color or baked else 0.0)) # 구운 묶음은 피부 정점이 흰색 — 늘 몸 색을 칠함
+			sm.set_shader_parameter("skin_tint", Color(skin.r, skin.g, skin.b, 1.0 if skin != skin_color or baked or cast else 0.0)) # 구운 묶음은 피부 정점이 흰색 — 늘 몸 색을 칠함
 
 
 # ---------- 몸 복제 (B4: 순간 베기 잔상·사냥꾼의 눈) ----------
@@ -2061,6 +2098,8 @@ func on_event(e: Dictionary) -> void:
 	var ty: String = str(e.get("type", ""))
 	if mine:
 		_fx_event(ty, e)
+	if cast:
+		_cast_event(ty, e, mine, hit_me, now)
 	match ty:
 		"star": # 닌자 표창 한 발 (1인칭 왼손 표창이 잠깐 빔)
 			if mine:
@@ -2177,6 +2216,9 @@ func _dir_from(by):
 
 func _new_act(move: String, now: float, windup: float, struck, rec: float, air := false) -> Dictionary:
 	seq += 1
+	if cast: # 타격 자세를 83ms 붙듦 (그만큼 회복에서 뺌), 동작을 시작할 때의 자세에서 이어짐
+		cfrom = cq.duplicate()
+		return {"id": seq, "move": move, "t0": now, "windup": windup, "struck": struck, "rec": maxf(0.08, rec - (CK.STRIKE_HOLD_S - C.FIGURE_STRIKE_S)), "broken": null, "air": air, "lf": -1.0, "ss": CK.STRIKE_HOLD_S}
 	return {"id": seq, "move": move, "t0": now, "windup": windup, "struck": struck, "rec": rec, "broken": null, "air": air, "lf": K.lead_frac(char_id, move), "ss": K.strike_s(char_id, move)}
 
 
@@ -2209,6 +2251,8 @@ func _attack_start(e: Dictionary, now: float) -> void:
 
 func _skill_move(move: String, windup_ms: float, now: float) -> void:
 	var rec: float = Moves.MOVES.get(move, {}).get("rec", 0.4)
+	if cast and CM.has_move(char_id, move):
+		rec = CM.move(char_id, move).rec
 	act = _new_act(move, now, windup_ms / 1000.0, null if windup_ms > 0.0 else now, rec)
 
 
@@ -2227,6 +2271,8 @@ func _hit_react(dir, heavy: bool, crit: bool, kind: String, now: float) -> void:
 	var base: float = C.FIGURE_HIT_FINISH if finish else (C.FIGURE_HIT_HEAVY if (heavy or crit or kind in HEAVY_HITS) else 1.0)
 	var power := minf(3.0, base * (C.FIGURE_HIT_COUNTER if counter else 1.0))
 	var stop := C.HITSTOP_MS * (C.CRIT_HITSTOP_MULT if crit else 1.0) / 1000.0
+	if cast:
+		stop = CK.STOP_MS["single" if heavy or crit or kind != "" else "light"] * (1.5 if crit else 1.0) / 1000.0
 	seq += 1
 	hit = {"id": seq, "t0": now, "stop": stop, "dir": dir, "pow": power}
 	if act != null and act.broken == null:
@@ -2366,9 +2412,601 @@ func _act_for(_now_ms: float):
 	var s: float = now - act.struck
 	var ss: float = act.get("ss", C.FIGURE_STRIKE_S)
 	if s < ss:
-		return {"id": act.id, "move": act.move, "phase": "strike", "u": s / ss, "air": act.air, "ws": act.windup, "lf": act.get("lf", -1.0)}
+		return {"id": act.id, "move": act.move, "phase": "strike", "age": s, "u": s / ss, "air": act.air, "ws": act.windup, "lf": act.get("lf", -1.0)}
 	var r: float = (s - ss) / act.rec
 	if r >= 1.0:
 		act = null
 		return null
 	return {"id": act.id, "move": act.move, "phase": "rec", "u": r, "air": act.air, "ws": act.windup, "lf": act.get("lf", -1.0)}
+
+
+# ==================== B1 새 몸 (닌자·탱크): 자세 칸 (cast_moves.gd) → 관절. 공격·이벤트 시각은 위 act·hit 를 같이 씀 ====================
+var cn := {} # 관절·얼굴 부품 노드 (이름 → 노드 / [오른쪽, 왼쪽])
+var cq := PackedFloat32Array() # 지금 자세 (CM.N 칸)
+var cv := PackedFloat32Array() # 칸 속도 (스프링)
+var cfrom := PackedFloat32Array() # 지금 동작을 시작할 때의 자세
+var cph := 0.0 # 걸음 위상 (0~1, 오른발이 닿는 때 0) — 실제로 간 거리만큼 나아감
+var cpos = null # 지난 화면 자리 (걸음 거리 재기)
+var cwalk := 0.0 # 걷기 발로 섞인 정도
+var ct := 0.0
+var cdrop := 0.0 # 디딘 발에 맞춰 골반을 내린 양
+var chold := 0.0 # 멈칫 남은 초 (hold — 때린 쪽·맞은 쪽 둘만)
+var chold_hit := false # 맞은 쪽이면 떨림
+var cfly = null # 날아가기 {t, kind, dir (게임 Vector2), mode "fly"/"butt"/"face", land_t, turn}
+var cflat := -1.0 # 벽에 납작 시각 (초, 음수 = 아님)
+var cflat_dir := Vector2(1, 0)
+var cface := "" # face() 로 정한 표정 (빈 글자 = 스스로)
+var cface_now := "idle"
+var ceye := {}
+var cground := true
+var cspeed := 0.0
+var cflap := {"x": 0.0, "v": 0.0, "z": 0.0, "vz": 0.0}
+var cstun_t := 0.0
+var cemote := -1 # 지금 이모트 (1인칭 손)
+var _sil := false
+var _sil_mat: ShaderMaterial = null
+var _echo = null # 메아리 주먹의 먹 그림자 몸
+
+
+# 새 몸 재질: 정점 색 × 플레이어 색 (UV2.x = 1 인 정점만), 먹선은 처음부터 사람 굵기
+static func cast_material(color: Color) -> ShaderMaterial:
+	var m := G3.toon_material(Color.WHITE, {"vertex_color": true, "ink": PR.INK_PX.person})
+	m.set_shader_parameter("skin_multiply", true)
+	m.set_shader_parameter("skin_tint", Color(color.r, color.g, color.b, 1.0))
+	return m
+
+
+func _cast_ready() -> void:
+	for k in ["upm", "form", "thm", "shm", "handm", "footm", "eyes", "pupils", "lids", "shut"]:
+		cn[k] = [_n(refs[k][0]), _n(refs[k][1])]
+	cn.mouth = _n(refs.mouth)
+	cn.parts = _n(refs.parts)
+	cn.masked = false
+	cn.sc = hips.get_parent()
+	cn.shield = _n(refs.get("shield"))
+	cn.eye_at = [cn.eyes[0].position, cn.eyes[1].position]
+	cn.flaps = []
+	for f in refs.flaps:
+		cn.flaps.append(_n(f.obj))
+	cq = CM.base(char_id).duplicate()
+	cv.resize(CM.N)
+	cfrom = cq.duplicate()
+	Face.apply(cn, "idle", 1.0, 0.0, ceye)
+	_cast_flaps(0.0)
+	_cast_apply(0.0)
+
+
+# 멈칫: 이 몸의 동작을 ms 만큼 멈춤 (이미 더 오래 멈춰 있으면 그대로)
+func hold(ms: float) -> void:
+	chold = maxf(chold, ms / 1000.0)
+
+
+# 표정을 정함 ("idle","glare","hit","fly","scared","win"). 빈 글자면 스스로 고름
+func face(name: String) -> void:
+	cface = name if Face.EXPR.has(name) else ""
+
+
+# 먹 실루엣 (메뉴 뒤 두 사람·메아리 그림자)
+func silhouette(on: bool) -> void:
+	_sil = on
+	if _sil_mat == null:
+		_sil_mat = G3.basic_material(PR.INK)
+	for dr in drawn:
+		(dr.mi as MeshInstance3D).material_overlay = null
+		if on:
+			dr.color_mat = (dr.mi as MeshInstance3D).material_override
+			(dr.mi as MeshInstance3D).material_override = _sil_mat
+			dr.solid = _sil_mat
+		elif dr.has("color_mat"):
+			(dr.mi as MeshInstance3D).material_override = dr.color_mat
+			dr.solid = dr.color_mat
+
+
+func _cast_event(ty: String, e: Dictionary, mine: bool, hit_me: bool, now: float) -> void:
+	match ty:
+		"hit":
+			if hit_me and e.get("ok", false) and e.get("by") != null and _store() != null: # 바꿔치기 가면 = 나를 때린 사람 색
+				var by: Dictionary = _store().player(int(e.by))
+				if not by.is_empty():
+					card_mask(Color.hex((int(C.PLAYER_PALETTE[int(by.get("color", 0)) % C.PLAYER_PALETTE.size()]) << 8) | 0xff))
+			if e.get("ok", false) and e.get("by") != null and int(e.by) == pid and not e.get("star", false):
+				hold(CK.STOP_MS.single if e.get("crit", false) else CK.STOP_MS.light) # 때린 쪽도 같이 멈칫 (타격 자세 그대로)
+				chold_hit = false
+		"launch":
+			if mine:
+				var dir := Vector2(float(e.get("dx", 1.0)), float(e.get("dy", 0.0)))
+				var store = _store()
+				var dmg := float(store.player(pid).get("damage", 0.0)) if store != null else 0.0
+				_cast_launch(dir, float(e.get("damage", dmg)))
+			elif e.get("by") != null and int(e.by) == pid:
+				hold(CK.STOP_MS.launch)
+				chold_hit = false
+		"echo":
+			if mine:
+				_cast_echo(e)
+
+
+func _cast_launch(dir: Vector2, damage: float) -> void:
+	seq += 1
+	cfly = {"t": 0.0, "kind": Launch.kind_of(damage), "dir": dir.normalized() if dir.length() > 1e-3 else Vector2(1, 0), "mode": "fly", "land_t": 0.0, "turn": 1.0 if seq % 2 == 0 else -1.0}
+	cflat = -1.0
+	hold(CK.STOP_MS.launch)
+	chold_hit = true
+	act = null
+
+
+# 메아리 주먹: 그 자리에 먹 그림자가 한 박자 늦게 같은 주먹
+func _cast_echo(e: Dictionary) -> void:
+	if not is_inside_tree() or get_parent() == null or get_parent().get_parent() == null:
+		return
+	if _echo == null or not is_instance_valid(_echo):
+		_echo = load("res://chars/body.gd").new()
+		_echo.build(char_id, skin_color)
+		_echo.silhouette(true)
+		get_parent().get_parent().add_child(_echo)
+		tree_exiting.connect(func(): if is_instance_valid(_echo): _echo.queue_free(), CONNECT_ONE_SHOT)
+	var b = _echo
+	var Co := preload("res://core/coords.gd")
+	b.position = Co.gpos(Vector3(float(e.x), float(e.y), float(e.z)))
+	b.rotation = Vector3(0, Co.rot_y(float(e.yaw)), 0)
+	var set_ = C.BASIC_ATTACKS.get(char_id)
+	var list: Array = set_.air if e.get("air", false) else set_.chain
+	var nm := str(list[clampi(int(e.get("n", 1)) - 1, 0, list.size() - 1)].name)
+	b.visible = true
+	var tw: Tween = b.create_tween()
+	tw.tween_method(func(t: float): b.cast_show(nm, t), 0.0, CK.ECHO_S, CK.ECHO_S)
+	tw.tween_callback(func(): b.visible = false)
+
+
+# 동작 하나를 그 자리에서 보임 (메아리·견본): t 초 (준비 0.07초 → 타격 → 회복)
+func cast_show(move: String, t: float, windup := 0.07) -> void:
+	var a := {"move": move, "phase": "wind", "u": t / windup}
+	if t >= windup:
+		a = {"move": move, "phase": "strike", "u": 0.0, "age": t - windup}
+	if t >= windup + CK.STRIKE_HOLD_S:
+		a = {"move": move, "phase": "rec", "u": minf(1.0, (t - windup - CK.STRIKE_HOLD_S) / 0.25)}
+	cq = CM.base(char_id).duplicate()
+	CM.act_pose(char_id, a, CM.base(char_id), cq)
+	_cast_apply(0.0)
+	_sync_bones()
+
+
+# 가슴 가운데 (이 노드 좌표, 고도) — 1인칭 카메라 기준점
+func cast_chest() -> Vector3:
+	var t: Transform3D = waist.transform
+	var n: Node3D = waist.get_parent()
+	while n != self and n != null:
+		t = n.transform * t
+		n = n.get_parent() as Node3D
+	return t * Vector3(0, 0, d.shoulderZ)
+
+
+func emote_now() -> int:
+	return cemote
+
+
+# 자세 하나를 그대로 (견본·테스트): q = 칸 배열
+func cast_pose(q: PackedFloat32Array, expr := "") -> void:
+	cq = q
+	if expr != "":
+		ceye.clear()
+		cn.masked = clv.has("swap")
+		Face.apply(cn, expr, 1.0, 10.0, ceye)
+		cface_now = expr
+	_cast_flaps(0.0)
+	_cast_apply(0.0)
+	_sync_bones()
+
+
+# 래그돌이 이 몸의 열쇠 자세를 따르는 정도: 나는 중·평소 1 (물리 쉼), 땅에 떨어진 동안만 물리가 섞여 출렁
+func _cast_key() -> float:
+	return CK.RAG_GROUND_SNAP if cfly != null and cfly.mode != "fly" else 1.0
+
+
+# 카드 (스냅샷 모양 그대로 [[id, 단, 남은 횟수], …]). 같으면 아무것도 안 함. 몸 변화는 배율, 소품은 조각을 뼈에 달아 한 메시로 묶음
+func set_cards(cards: Array) -> void:
+	if not cast or cards == ccards:
+		return
+	ccards = cards.duplicate(true)
+	clv = Props.levels(cards)
+	cshape = Props.shape(clv)
+	chand = [cshape.fist, 1.0]
+	cshield = cshape.shield
+	_card_build()
+
+
+# 허리에 달린 풍선 수 (스냅샷 bal)
+func set_balloons(n: int) -> void:
+	if not cast or n == cbal:
+		return
+	cbal = n
+	_card_build()
+
+
+# 바꿔치기 가면의 색 (나를 때린 사람)
+func card_mask(c: Color) -> void:
+	cmask = c
+	for n in cprops:
+		((n.node as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("skin_tint", Color(c.r, c.g, c.b, 1.0))
+	if cprop_batch != null:
+		(cprop_batch.mi.material_override as ShaderMaterial).set_shader_parameter("skin_tint", Color(c.r, c.g, c.b, 1.0))
+
+
+func _card_build() -> void:
+	for n in cprops:
+		n.node.free()
+	cprops.clear()
+	if cprop_batch != null:
+		drawn = drawn.filter(func(dr): return dr.mi != cprop_batch.mi)
+		cprop_batch.free()
+		cprop_batch = null
+	var list: Array = Props.parts(char_id, clv) + Props.balloons(cbal)
+	if list.is_empty():
+		return
+	var mat := cast_material(cmask)
+	var ms := []
+	for e in list:
+		var mi := MeshInstance3D.new()
+		mi.mesh = e.kit.mesh()
+		mi.material_override = mat
+		mi.set_meta("tf_cast", true)
+		mi.set_meta("tf_prop", true)
+		mi.position = e.p
+		(_n(refs.card[e.at]) as Node3D).add_child(mi)
+		cprops.append({"node": mi, "tag": e.tag, "at": e.p})
+		ms.append(mi)
+	if batch == null: # 안 묶는 몸 (1인칭) 은 조각 그대로
+		return
+	cprop_batch = G3.BATCH.new()
+	cprop_batch.name = "G3Props"
+	frame.add_child(cprop_batch)
+	cprop_batch.build(frame, mat, ms)
+	var dr: Dictionary = (drawn[0] as Dictionary).duplicate() if not drawn.is_empty() else {}
+	dr.mi = cprop_batch.mi
+	dr.mat = cprop_batch.mi.material_override
+	dr.solid = dr.mat
+	dr.erase("alpha")
+	dr.prop = true
+	drawn.append(dr)
+	if _sil:
+		silhouette(true)
+
+
+# 소품 흔들림: 추·냄비·풍선은 몸이 움직인 만큼 늦게 따라오고, 용수철은 디디면 납작
+func _card_motion(dt: float) -> void:
+	if cprops.is_empty():
+		return
+	cwob.v += (90.0 * (cflap.x - cwob.x) - 5.0 * cwob.v) * minf(dt, 0.03)
+	cwob.x += cwob.v * minf(dt, 0.03)
+	var sw: float = clampf(cwob.v * 0.05, -0.6, 0.6)
+	var walk_k := cwalk if cground else 0.0
+	for e in cprops:
+		var n: Node3D = e.node
+		match e.tag:
+			"weight": n.rotation = Vector3(sin(cph * TAU) * 0.5 * walk_k, 0.25 * cwob.x + sw, 0)
+			"pot": n.rotation = Vector3(sin(cph * TAU * 2.0) * 0.05 * walk_k, -0.06 * cwob.x + sw * 0.25, 0)
+			"butt": n.scale = Vector3.ONE * (1.0 + 0.05 * sin(ct * 5.0) + 0.05 * sin(cph * TAU * 2.0) * walk_k)
+			"duck": n.rotation = Vector3(sin(cph * TAU) * 0.12 * walk_k, sw * 0.3, 0)
+			"leaf": n.rotation = Vector3(0.05 * sin(ct * 2.0), -0.1 * cwob.x + sw * 0.4, 0)
+			"spring0", "spring1":
+				var o := 27 if e.tag == "spring1" else 24
+				n.scale.z = cspring[1 if e.tag == "spring1" else 0]
+				n.visible = cq[o + 2] > -9.0
+			"bal0", "bal1", "bal2":
+				var i := int(e.tag.right(1))
+				n.rotation = Vector3(0.12 * sin(ct * 1.7 + i * 2.1), -0.42 * cwob.x + 0.1 * sin(ct * 1.3 + i) + sw * 0.5, 0)
+
+
+func _cast_scale() -> Vector3:
+	var sq: float = cq[48]
+	var s := Vector3(1.0 + sq * 0.55, 1.0 - sq, 1.0 + sq * 0.55)
+	if cflat >= 0.0: # 게임 (앞, 왼쪽, 위) → 고도 (x, 위 y, −왼쪽 z)
+		var f := Launch.flat_scale(cflat, cflat_dir.x, cflat_dir.y)
+		s = Vector3(f.x, f.z, f.y)
+	return s
+
+
+func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
+	if chold > 0.0 and dt > 0.0: # 멈칫: 동작 시계를 그만큼 미룸
+		var u := minf(chold, dt)
+		chold -= u
+		dt -= u
+		if act != null:
+			act.t0 += u
+			if act.struck != null:
+				act.struck += u
+	ct += dt
+	var yaw: float = p.get("yaw", 0.0)
+	var stunned: bool = p.get("stunned", false) == true
+	var air: bool = st.air
+	var pos := _view_pos(p)
+	var mv := Vector2.ZERO # 이번 프레임에 간 거리 (게임 m)
+	if cpos != null:
+		mv = Vector2(pos.x - cpos.x, pos.y - cpos.y)
+		if mv.length() > 1.2: # 순간이동
+			mv = Vector2.ZERO
+	cpos = pos
+	cspeed = hs
+	cground = not air
+	var body_dir := func(v: Vector2) -> Vector2: return Vector2(cos(yaw) * v.x + sin(yaw) * v.y, -sin(yaw) * v.x + cos(yaw) * v.y)
+	var q := CM.base(char_id).duplicate()
+	var expr := "idle"
+	# ---- 밑 자세
+	var walking: bool = st.walking and not stunned
+	if walking:
+		cph = fposmod(cph + mv.length() / (2.0 * CM.step_len(char_id, hs) * cshape.body), 1.0) # 콩알탄은 작은 만큼 발이 바퀴처럼 빨리
+		var dv: Vector2 = body_dir.call(Vector2(vxs, vys))
+		CM.walk(char_id, q, cph, hs, dv.normalized() if dv.length() > 0.05 else Vector2(1, 0))
+	elif air and not stunned:
+		CM.air(char_id, q, vz, ct)
+	elif not stunned:
+		CM.idle(char_id, q, ct, st.idle)
+	cwalk = move_toward(cwalk, 1.0 if walking else 0.0, dt * CK.WALK_BLEND)
+	if st.airDash > 0.0 and not stunned:
+		CM.mix(q, CM.wide(char_id, "dash", CM.AIR_DASH), minf(1.0, st.airDash * 4.0))
+		expr = "glare"
+	if flip >= 0.0:
+		var f := minf(1.0, flip / CK.FLIP_S)
+		CM.mix(q, CM.wide(char_id, "tuck", CM.TUCK), minf(1.0, minf(f * 6.0, (1.0 - f) * 4.0)))
+		q[37] = TAU * CM.ease01(f)
+	if st.land > 0.0 and not air and not stunned:
+		CM.mix(q, CM.wide(char_id, "land", CM.LAND), st.land * CM.LAND_K[char_id], not walking)
+	if st.recover > 0.0 and not stunned:
+		CM.mix(q, CM.wide(char_id, "getup", CM.GETUP), CM.ease01(st.recover))
+		expr = "hit"
+	if clv.has("fist") and not air: # 왕주먹: 무거워서 처지고, 걸으면 뒤로 끌림
+		var dr := CK.CARD_DRAG * float(clv.fist[0])
+		q[14] -= dr
+		q[12] -= dr * cwalk * 0.9
+		q[6] += 0.1 * float(clv.fist[0])
+	# 이모트·도발·승리
+	cemote = -1
+	if not stunned and st.act == null:
+		cemote = 99 if st.victory >= 0.0 else int(st.emote)
+		if st.victory >= 0.0:
+			CM.timeline(char_id, "victory", q, st.victory, INF)
+			expr = "win"
+		elif st.emote == C.EMOTE_CHAR:
+			CM.timeline(char_id, "taunt", q, st.emoteT, C.EMOTE_MS / 1000.0)
+			expr = "glare"
+		elif st.emote >= 0:
+			CM.emote(char_id, st.emote, q, st.emoteT)
+			expr = "win"
+	# ---- 스프링으로 따라감 (걷는 발은 곧바로 — 늦게 따라오면 미끄러짐)
+	if dt > 0.0:
+		var body := q.slice(0, 12)
+		var feet := q.slice(24, 36)
+		CM.spring(cq, cv, q, dt)
+		if cwalk > 0.0 and walking:
+			for i in 12:
+				cq[24 + i] = lerpf(cq[24 + i], feet[i], cwalk)
+				cv[24 + i] *= 1.0 - cwalk
+				cq[i] = lerpf(cq[i], body[i], cwalk) # 골반·가슴의 통통·뒤뚱은 한 걸음이 0.15초라 스프링이 못 따라가 죽음
+				cv[i] *= 1.0 - cwalk
+		if flip >= 0.0:
+			cq[37] = q[37]
+			cv[37] = 0.0
+		elif absf(cq[37]) > PI or absf(cq[36]) > PI or absf(cq[38]) > PI: # 돌고 난 뒤 가까운 바퀴로
+			for i in [36, 37, 38]:
+				cq[i] = wrapf(cq[i], -PI, PI)
+	# ---- 공격 (스프링을 건너뛰고 그 자세)
+	var a = st.act
+	cur_act = a
+	if a != null and not stunned:
+		CM.act_pose(char_id, a, cfrom, cq)
+		for i in CM.N:
+			cv[i] = 0.0
+		expr = "hit" if a.phase == "broken" else "glare"
+	# ---- 맞음·날아가기
+	_cast_hit(p, st, dt, air, stunned, body_dir)
+	if cfly != null:
+		expr = "fly" if cfly.mode == "fly" else "hit"
+	elif stunned or (st.hit != null and st.hit.age < 0.35):
+		expr = "hit"
+	elif pos.z < -0.5:
+		expr = "scared"
+	elif expr == "idle" and _cast_danger(p):
+		expr = "scared"
+	cface_now = cface if cface != "" else expr
+	cn.masked = clv.has("swap")
+	Face.apply(cn, cface_now, ct, maxf(dt, 0.004), ceye, Vector2(sin(ct * 0.7) * 0.05, 0.0) if cface_now == "idle" else Vector2.ZERO, 1.0 if cfly != null and cfly.mode == "butt" else 0.0)
+	_cast_flaps(dt)
+	set_cards(p.get("cards", []) if p.get("cards") is Array else [])
+	set_balloons(int(p.get("bal", 0)) if p.get("bal") != null else 0)
+	_card_motion(dt)
+
+
+# 머리 위에 블록이 떨어지는 중인가 (표정만)
+func _cast_danger(p: Dictionary) -> bool:
+	var store = _store()
+	if store == null:
+		return false
+	for pc in store.state.get("pieces", []):
+		if float(pc.get("eta", 9e9)) < CK.SCARED_ETA_MS:
+			for c in pc.get("shadow", []):
+				if absf(float(c[0]) + 0.5 - float(p.get("x", 0.0))) < 0.8 and absf(float(c[1]) + 0.5 - float(p.get("y", 0.0))) < 0.8:
+					return true
+	return false
+
+
+func _cast_hit(p: Dictionary, st: Dictionary, dt: float, air: bool, stunned: bool, body_dir: Callable) -> void:
+	var h = st.hit
+	cstun_t = cstun_t + dt if stunned else 0.0
+	# launch 이벤트를 못 받았어도 (중간에 들어옴) 경직 중 빨리 날면 날아가기로
+	if cfly == null and stunned and air and hs > CK.FLY_MIN_SPEED and cstun_t > 0.05:
+		_cast_launch(Vector2(vxs, vys), float(p.get("damage", 0.0)))
+		chold = 0.0
+	if cfly != null:
+		if chold <= 0.0:
+			cfly.t += dt
+		if not stunned and cfly.t > 0.2:
+			cfly = null
+	if cfly == null:
+		cflat = -1.0
+		if h != null and not (st.act != null and st.act.phase != "broken"):
+			if h.age < h.stop:
+				Launch.impact(char_id, cq, h.dx, h.dy, h["pow"] > 1.2)
+			elif h.age < 1.2:
+				var q := cq.duplicate()
+				Launch.stagger(q, h.dx, h.dy, h.age - h.stop, minf(1.4, h["pow"]))
+				cq = q
+		if stunned and h == null:
+			Launch.stagger(cq, -1.0, 0.0, fmod(cstun_t, 0.5), 0.5)
+		return
+	# ---- 날아가는 중
+	var dv: Vector2 = body_dir.call(cfly.dir)
+	if chold > 0.0:
+		Launch.impact(char_id, cq, dv.x, dv.y, true)
+		return
+	var sp := Vector2(vxs, vys)
+	if cflat >= 0.0:
+		cflat += dt
+		if cflat > Launch.FLAT_S:
+			cflat = -1.0
+	elif cfly.mode == "fly" and cfly.t > 0.06 and cfly.get("sp", 0.0) > CK.FLAT_SPEED and sp.length() < cfly.sp * 0.45 and air:
+		cflat = 0.0 # 옆 속도가 갑자기 죽음 = 벽에 박힘
+		cflat_dir = dv
+	cfly.sp = maxf(sp.length(), float(cfly.get("sp", 0.0)) * exp(-dt * 6.0))
+	if cfly.mode == "fly" and not air and cfly.t > 0.12:
+		cfly.mode = "face" if (cfly.kind > 0 and (dv.x > -0.2 or cfly.turn > 0.0) and sp.length() > 1.0) or dv.x > 0.5 else "butt"
+		cfly.land_t = 0.0
+	elif cfly.mode != "fly" and air and vz > 1.5:
+		cfly.mode = "fly"
+	var q := cq.duplicate()
+	var w := 1.0
+	if cflat >= 0.0:
+		Launch.flat(char_id, q)
+	elif cfly.mode == "fly":
+		Launch.fly(char_id, q, cfly.kind, cfly.t, dv.x, dv.y, vz, cfly.turn)
+		w = CM.ease01(cfly.t / 0.07)
+	else:
+		cfly.land_t += dt
+		Launch.ground(char_id, q, cfly.mode, cfly.land_t, sp.length())
+		w = CM.ease01(cfly.land_t / 0.06 + 0.3)
+	for i in CM.N:
+		cq[i] = lerpf(cq[i], q[i], w)
+		cv[i] = 0.0
+
+
+# 천 자락 (묶은 소매·망토): 빠르면 뒤로 뜨고, 떨어지면 위로, 멈추면 한 번 넘쳤다 처짐
+func _cast_flaps(dt: float) -> void:
+	if dt > 0.0:
+		var tx := clampf(hs / C.MOVE_SPEED, 0.0, 1.6)
+		var tz := clampf(-vz / 6.0, -0.5, 1.0)
+		var n := maxi(1, ceili(dt / 0.01))
+		for j in n:
+			var h := dt / n
+			cflap.v += (150.0 * (tx - cflap.x) - 9.0 * cflap.v) * h
+			cflap.x += cflap.v * h
+			cflap.vz += (120.0 * (tz - cflap.z) - 9.0 * cflap.vz) * h
+			cflap.z += cflap.vz * h
+	for i in cn.flaps.size():
+		var f: Dictionary = refs.flaps[i]
+		var fl := sin(ct * (13.0 + i * 2.0) + i * 1.7) * float(f.flutter) * (0.12 + maxf(0.0, cflap.x) * 0.8 + absf(cflap.z) * 0.6)
+		var a: float = float(f.base) + cflap.x * float(f.lift) + cflap.z * 0.9 + fl + 0.03 * sin(ct * 2.1 + i)
+		if char_id == "tank" and (clv.has("weight") or clv.has("fart")):
+			a += CK.CARD_CAPE
+		(cn.flaps[i] as Node3D).basis = Basis(Vector3(0, 0, 1), -float(f.yaw) + fl * 0.6) * Basis(Vector3(0, 1, 0), a)
+
+
+# 자세 칸 → 관절 (IK)
+func _cast_apply(_dt: float) -> void:
+	var q := cq
+	var hz: float = d.foot + d.shin + d.thigh
+	var Bp := CM.rot(q[3], q[4], q[5])
+	var Bc := CM.rot(q[6], q[7], q[8])
+	var Bh := CM.rot(q[9], q[10], q[11])
+	var jit := Vector3.ZERO # 맞은 쪽만 멈칫 동안 떨림
+	if chold > 0.0 and chold_hit:
+		var n := int(chold * 60.0)
+		jit = Vector3(0.04 if n % 2 == 0 else -0.04, 0.025 if n % 4 < 2 else -0.025, 0.0)
+	rig.basis = CM.rot(q[36], q[37], q[38])
+	rig.position = Vector3(jit.x, jit.y, 0.8)
+	var hp := Vector3(q[0], q[1], hz + q[2])
+	# 발목 자리: 뒤꿈치를 들면 앞꿈치가, 앞꿈치를 들면 뒤꿈치가 그 자리에 남음 (바닥에 있을 때만)
+	var ank: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	for i in 2:
+		var o := 27 if i else 24
+		var t := 33 if i else 30
+		var pit := q[t]
+		var w := 1.0 - smoothstep(0.0, 0.16, q[o + 2])
+		var L: float = CK.TOE[char_id][0] if pit > 0.0 else CK.TOE[char_id][1]
+		var up: float = d.foot * cos(pit) + L * absf(sin(pit))
+		var fw: float = (L * (1.0 - cos(pit)) + d.foot * sin(pit)) if pit > 0.0 else -(L * (1.0 - cos(pit)) - d.foot * sin(pit))
+		ank[i] = Vector3(q[o] + cos(q[t + 1]) * fw * w, q[o + 1] + sin(q[t + 1]) * fw * w, q[o + 2] + lerpf(d.foot, up, w))
+	var full: float = (d.thigh + d.shin) * 0.995
+	var drop := 0.0
+	if cground and cfly == null:
+		for i in 2:
+			var o := 27 if i else 24
+			if q[o + 2] > 0.03:
+				continue
+			var hj := hp + Bp * Vector3(0, (1.0 if i else -1.0) * d.hipY, 0)
+			var r := Vector2(ank[i].x - hj.x, ank[i].y - hj.y).length()
+			drop = maxf(drop, hj.z - (ank[i].z + sqrt(maxf(0.0, full * full - r * r))))
+	drop = minf(drop, CK.MAX_DROP)
+	hp.z -= drop
+	var lift: float = cshape.lift # 용수철: 디딘 발은 눌리고 든 발은 늘어남, 몸은 그만큼 위로
+	var comp := 0.0
+	if lift > 0.0:
+		for i in 2:
+			var up := smoothstep(0.0, 0.14, q[(27 if i else 24) + 2]) if cground else 1.0
+			cspring[i] = lerpf(0.84 - clampf(q[48], -0.2, 0.3) * 1.2, 1.12, up)
+			comp = maxf(comp, (1.0 - cspring[i]) * (1.0 - up))
+	(cn.parts as Node3D).position = Vector3(0, 0, -0.8 + (lift * (1.0 - comp) * d.scale * cshape.body))
+	(cn.sc as Node3D).scale = Vector3.ONE * d.scale * cshape.body
+	hips.position = hp
+	hips.basis = Bp
+	var wp := hp + Bp * Vector3(0, 0, d.waistUp)
+	waist.basis = Bp.transposed() * Bc
+	neck.basis = (Bc.transposed() * Bh).scaled(Vector3.ONE * cshape.head)
+	var cc := wp + Bc * Vector3(0, 0, d.shoulderZ)
+	for i in 2:
+		var s := 1.0 if i else -1.0
+		var o := 15 if i else 12
+		var e := 21 if i else 18
+		var r := CM.ik(cc + Bc * Vector3(0, s * d.shoulderY, 0), cc + Vector3(q[o], q[o + 1], q[o + 2]), d.upper, d.lower, Vector3(q[e], q[e + 1], q[e + 2]), maxf(1.0, q[46 + i]))
+		var st: float = r[2]
+		var U: Basis = r[0]
+		shoulders[i].basis = Bc.transposed() * U
+		elbows[i].position = Vector3(0, 0, -d.upper * st)
+		elbows[i].rotation = Vector3(0, -r[1], 0)
+		hands[i].position = Vector3(0, 0, -d.lower * st)
+		(cn.upm[i] as Node3D).scale = Vector3(1, 1, st)
+		(cn.form[i] as Node3D).scale = Vector3(1, 1, st)
+		(cn.handm[i] as Node3D).scale = Vector3.ONE * q[42 + i] * chand[i]
+		if i == 1 and cn.shield != null:
+			var gl := Bc * shoulders[1].basis * elbows[1].basis
+			(cn.shield as Node3D).basis = (gl.transposed() * CM.rot(q[41], q[40], q[39])).scaled(Vector3.ONE * cshield)
+		# 다리: 무릎은 골반 앞 + 발끝 쪽
+		var f := ank[i]
+		var t := 33 if i else 30
+		var hj := hp + Bp * Vector3(0, s * d.hipY, 0)
+		var pole := Bp * Vector3(1, s * 0.12, 0) + Vector3(cos(q[t + 1]), sin(q[t + 1]), 0) * 0.7
+		var g := CM.ik(hj, f, d.thigh, d.shin, pole, cleg)
+		var T: Basis = g[0]
+		T = Basis(-T.x, -T.y, T.z)
+		thighs[i].basis = Bp.transposed() * T
+		knees[i].position = Vector3(0, 0, -d.thigh * g[2])
+		knees[i].rotation = Vector3(0, g[1], 0)
+		feet[i].position = Vector3(0, 0, -d.shin * g[2])
+		(cn.thm[i] as Node3D).scale = Vector3(1, 1, g[2])
+		(cn.shm[i] as Node3D).scale = Vector3(1, 1, g[2])
+		var Sh := T * knees[i].basis
+		feet[i].basis = Sh.transposed() * CM.rot(q[t + 2], q[t], q[t + 1])
+		(cn.footm[i] as Node3D).scale = Vector3.ONE * q[44 + i]
+	P.waistRoll = 0.0
+
+
+var ccards := []
+var clv := {} # 카드 id → [단, 남은 횟수]
+var cshape := {"fist": 1.0, "shield": 1.0, "body": 1.0, "head": 1.0, "lift": 0.0}
+var cbal := 0
+var cmask := Color("35b3dc") # 바꿔치기 가면 색 (나를 때린 사람)
+var cprops := [] # [{node, tag, at}]
+var cprop_batch = null
+var cwob := {"x": 0.0, "v": 0.0}
+var cspring := [1.0, 1.0] # 용수철이 눌린 정도 [오른발, 왼발]
+var chand := [1.0, 1.0] # 카드가 바꾼 손 크기 [오른손, 왼손] (왕주먹)
+var cshield := 1.0
+var cleg := CK.LEG_STRETCH # 다리가 늘어나는 한계 (1인칭은 더)

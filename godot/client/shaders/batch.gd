@@ -15,9 +15,13 @@ var pieces: Array[MeshInstance3D] = []
 var skel: Skeleton3D
 var mi: MeshInstance3D
 var root: Node3D
+var cache_key := "" # 비어 있지 않으면 묶은 메시·뼈 묶음을 이 이름으로 나눠 씀 (색이 메시에 안 들어가는 몸 — chars/cast.gd)
+static var _shared := {} # cache_key → {mesh, skin}
 
 
 static func _batchable(p: MeshInstance3D) -> bool:
+	if p.has_meta("tf_cast"):
+		return not p.has_meta("tf_prop") # 카드 소품은 따로 묶음 (chars/card_props.gd)
 	var m = p.material_override
 	if m == null and p.mesh and p.mesh.get_surface_count() > 0:
 		m = p.mesh.surface_get_material(0)
@@ -29,15 +33,17 @@ static func _batchable(p: MeshInstance3D) -> bool:
 	return e == null or Color(e).is_equal_approx(Color.BLACK) or (e is Vector3 and e == Vector3.ZERO)
 
 
-func build(body: Node3D, material: Material) -> void:
+# only = 이 조각들만 묶음 (비면 body 아래에서 찾음)
+func build(body: Node3D, material: Material, only: Array = []) -> void:
 	root = body
-	for n in body.find_children("*", "MeshInstance3D", true, false):
-		if n is MeshInstance3D and n.mesh and _batchable(n):
+	for n in only if not only.is_empty() else body.find_children("*", "MeshInstance3D", true, false):
+		if n is MeshInstance3D and n.mesh and (not only.is_empty() or _batchable(n)):
 			pieces.append(n)
 	skel = Skeleton3D.new()
 	skel.name = "Skel"
 	add_child(skel)
-	var skin := Skin.new()
+	var hit: Dictionary = _shared.get(cache_key, {}) if cache_key != "" else {}
+	var skin: Skin = hit.get("skin", Skin.new())
 	var st := SurfaceTool.new()
 	st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -47,7 +53,11 @@ func build(body: Node3D, material: Material) -> void:
 		var par := _parent_piece(p)
 		if par >= 0:
 			skel.set_bone_parent(b, par) # 뼈 계층 = 조각 계층 (부모 크기 × 자식 돌림의 비뚤림도 그대로 곱해짐)
-		var rel := rel_of(p) # 조각 → root
+		if not hit.is_empty():
+			p.layers = 0
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		var rel := _bind_rel(p)
 		skin.add_bind(b, rel.affine_inverse())
 		var m = p.material_override if p.material_override else p.mesh.surface_get_material(0)
 		var col: Color = m.get_shader_parameter("albedo")
@@ -57,10 +67,13 @@ func build(body: Node3D, material: Material) -> void:
 			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var ns = arr[Mesh.ARRAY_NORMAL]
 			var idx = arr[Mesh.ARRAY_INDEX]
+			var cs = arr[Mesh.ARRAY_COLOR] # 새 몸: 조각 안에 색이 여럿 (정점 색 × 재질 색)
+			var us = arr[Mesh.ARRAY_TEX_UV2]
+			var many: bool = cs != null and cs.size() == vs.size() and p.has_meta("tf_cast")
 			var order: Array = range(vs.size()) if idx == null or idx.size() == 0 else Array(idx)
 			for i in order:
-				st.set_color(col)
-				st.set_uv2(skin_uv) # sRGB 그대로 (툰이 COLOR 를 sRGB 로 보고 선형으로 바꿈)
+				st.set_color(cs[i] if many else col)
+				st.set_uv2(us[i] if many else skin_uv) # sRGB 그대로 (툰이 COLOR 를 sRGB 로 보고 선형으로 바꿈)
 				if ns != null and ns.size() > i:
 					st.set_normal(rel.basis * ns[i])
 				st.set_bones(PackedInt32Array([b, 0, 0, 0]))
@@ -70,13 +83,27 @@ func build(body: Node3D, material: Material) -> void:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi = MeshInstance3D.new()
 	mi.name = "Mesh"
-	mi.mesh = st.commit()
+	mi.mesh = hit.mesh if not hit.is_empty() else st.commit()
+	if cache_key != "" and hit.is_empty():
+		_shared[cache_key] = {"mesh": mi.mesh, "skin": skin}
 	mi.skin = skin
 	mi.material_override = material
 	add_child(mi)
 	mi.skeleton = mi.get_path_to(skel)
 	process_priority = 1000
 	sync()
+
+
+# 묶을 때 조각 자리: 새 몸은 숨은 조각 (감은 눈·입) 도 제 크기로 묶고 숨김은 뼈로만
+func _bind_rel(p: MeshInstance3D) -> Transform3D:
+	if not p.has_meta("tf_cast"):
+		return rel_of(p)
+	var t := p.transform
+	var n := p.get_parent() as Node3D
+	while n != null and n != root:
+		t = n.transform * t
+		n = n.get_parent() as Node3D
+	return t
 
 
 # 뼈 자세 = 지금 조각 자리 (root 기준). 안 보이면 크기 0

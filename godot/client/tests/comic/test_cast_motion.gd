@@ -1,0 +1,314 @@
+# B1 새 몸의 움직임: 서버 windup 과 타격 자세가 맞음 · 83ms 붙듦 · 디딘 발이 안 미끄러짐 · 주먹·발이 몸 밖으로 · 멈칫 · 날아갔다 5초 안에 일어남 · 600프레임 NaN 0. 시계는 가상 (ext_motion.clock)
+extends RefCounted
+
+const C := preload("res://core/config.gd")
+const Body := preload("res://chars/body.gd")
+const CK := preload("res://chars/cast_config.gd")
+const CM := preload("res://chars/cast_moves.gd")
+const EM := preload("res://chars/ext_motion.gd")
+const Launch := preload("res://chars/launch_pose.gd")
+const RagW := preload("res://chars/ragdoll.gd")
+
+const DT := 1.0 / 60.0
+const HOLD_MS := 83.0
+const SLIP_MAX := 0.03 # 디딘 발이 한 걸음에 밀려도 되는 m
+const REACH_MAX := 0.03 # 디딘 발목이 정한 자리에서 벗어나도 되는 m
+
+var errors: Array = []
+var now := 10.0
+
+
+func check(cond: bool, msg: String) -> void:
+	if not cond:
+		errors.append(msg)
+
+
+func _init() -> void:
+	EM.clock = func(): return now
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		EM.clock = Callable()
+
+
+func _make(ch: String):
+	var b = Body.new()
+	b.build(ch, Color(0.9, 0.3, 0.2))
+	var p := {"id": 7, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}
+	for i in 20:
+		_step(b, p)
+	return [b, p]
+
+
+func _step(b, p: Dictionary) -> void:
+	now += DT
+	b.pose(p, now * 1000.0)
+
+
+# 관절 자리 (몸 좌표: 앞 +x, 왼 +y, 위 +z, m)
+static func at(b, n: Node3D, off := Vector3.ZERO) -> Vector3:
+	var t := n.transform
+	var k := n.get_parent() as Node3D
+	while k != b and k != null:
+		t = k.transform * t
+		k = k.get_parent() as Node3D
+	var g := t * off
+	return Vector3(g.x, -g.z, g.y)
+
+
+func test_strike_on_windup() -> void:
+	for ch in CK.CHARS:
+		var set_: Dictionary = C.BASIC_ATTACKS[ch]
+		for air in [false, true]:
+			var list: Array = set_.air if air else set_.chain
+			for n in list.size():
+				var bp: Array = _make(ch)
+				var b = bp[0]
+				var a: Dictionary = list[n]
+				var S: PackedFloat32Array = CM.move(ch, "공중 표창" if air and a.name == "표창" else a.name).S
+				b.on_event({"type": "attack", "who": 7, "char": ch, "n": n + 1, "air": air, "name": a.name, "windup": a.windup})
+				var frames := int(round(float(a.windup) / 1000.0 / DT))
+				var early := false
+				for i in frames:
+					_step(b, bp[1])
+					early = early or _like(b.cq, S)
+				b.on_event({"type": "swing", "who": 7})
+				_step(b, bp[1])
+				check(not early and _like(b.cq, S), "%s %s 타격 자세가 판정과 1프레임 안 (일찍 %s)" % [ch, a.name, early])
+				var held := DT
+				while _like(b.cq, S) and held < 0.5:
+					_step(b, bp[1])
+					held += DT
+				check(held * 1000.0 >= HOLD_MS and held * 1000.0 < HOLD_MS + 50.0, "%s %s 타격 자세 %dms" % [ch, a.name, held * 1000.0])
+				for i in 90:
+					_step(b, bp[1])
+				check(absf(b.cq[37]) < 0.05 and absf(b.cq[2] - CM.base(ch)[2]) < 0.12, "%s %s 끝나면 밑 자세 (돌기 %.2f)" % [ch, a.name, b.cq[37]])
+				b.free()
+
+
+static func _like(q: PackedFloat32Array, S: PackedFloat32Array) -> bool:
+	for i in 36:
+		if S[i] > CM.NO * 0.5 and absf(q[i] - S[i]) > 0.02:
+			return false
+	return true
+
+
+# 준비 → 타격 사이에 때리는 손·발이 크게 움직이고, 타격 땐 몸통·머리보다 앞 (또는 위) 에 있음
+func test_strike_reads() -> void:
+	for ch in CK.CHARS:
+		var b = _make(ch)[0]
+		for nm in CM.MOVES[ch]:
+			var m := CM.move(ch, nm)
+			var got := []
+			for ph in [m.W, m.S]:
+				var q := CM.base(ch).duplicate()
+				if ph != null:
+					CM.mix(q, ph, 1.0)
+				b.cground = not (nm.begins_with("공중") or nm.begins_with("내려") or nm.begins_with("방패 내려") or nm == "ninjaWallKick")
+				b.cast_pose(q)
+				got.append([at(b, b.hands[0]), at(b, b.hands[1]), at(b, b.feet[0]), at(b, b.feet[1]), at(b, b.neck, Vector3(0, 0, CK.SHAPE[ch].headZ))])
+				if b.cn.shield != null: # 방패로 때리는 동작은 뚜껑 테두리가 때리는 끝
+					for a in 8:
+						got[-1].append(at(b, b.cn.shield, Vector3(0, cos(a * TAU / 8.0), sin(a * TAU / 8.0)) * 0.48))
+			var far := 0.0
+			var out := -9.0
+			for i in got[1].size():
+				if i == 4:
+					continue
+				far = maxf(far, (got[1][i] - got[0][i]).length())
+				var hd: Vector3 = got[1][4]
+				var r: float = CK.SHAPE[ch].headR[0] * CK.SHAPE[ch].scale
+				out = maxf(out, maxf(maxf(got[1][i].x - hd.x - r, got[1][i].z - hd.z - r), -got[1][i].x - r if nm == "ninjaWallKick" else -9.0))
+			check(far > 0.3, "%s %s 준비→타격 %.2fm" % [ch, nm, far])
+			check(out > 0.0, "%s %s 때리는 끝이 머리 앞 (%.2f)" % [ch, nm, out])
+		b.free()
+
+
+# 디딘 발은 정한 자리에 정말 닿음 (골반이 너무 높거나 멀지 않음)
+func test_feet_reach() -> void:
+	for ch in CK.CHARS:
+		var b = _make(ch)[0]
+		b.cground = true
+		for nm in CM.MOVES[ch]:
+			var m := CM.move(ch, nm)
+			for ph in ["W", "S", "F"]:
+				if m[ph] == null or m.run or nm.contains("공중") or nm in ["내려 차기", "방패 내려치기", "ninjaWallKick"]:
+					continue
+				var q := CM.base(ch).duplicate()
+				CM.mix(q, m[ph], 1.0)
+				b.cast_pose(q)
+				for i in 2:
+					if q[(27 if i else 24) + 2] > 0.001 or absf(q[37]) > 0.5:
+						continue
+					var toe := _sole(b, i, ch)
+					check(absf(toe) < REACH_MAX * 1.5, "%s %s %s 발 %d 바닥에서 %.3f" % [ch, nm, ph, i, toe])
+		b.free()
+
+
+# 발바닥의 가장 낮은 높이 (앞꿈치·뒤꿈치)
+static func _sole(b, i: int, ch: String) -> float:
+	var f: float = CK.SHAPE[ch].foot
+	return minf(at(b, b.feet[i], Vector3(CK.TOE[ch][0], 0, -f)).z, at(b, b.feet[i], Vector3(-CK.TOE[ch][1], 0, -f)).z)
+
+
+func test_walk_no_slip() -> void:
+	for ch in CK.CHARS:
+		for sp in [1.5, 3.0, 4.5]:
+			for dir in [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]:
+				var bp: Array = _make(ch)
+				var b = bp[0]
+				var p: Dictionary = bp[1]
+				var worst := 0.0
+				var start := [null, null]
+				var seen := 0
+				var low := 9.0
+				var high := -9.0
+				for i in 150:
+					p.x += dir.x * sp * DT
+					p.y += dir.y * sp * DT
+					_step(b, p)
+					if i < 60:
+						continue
+					low = minf(low, b.cq[2])
+					high = maxf(high, b.cq[2])
+					for k in 2:
+						var o := 27 if k else 24
+						var toe := at(b, b.feet[k], Vector3(CK.TOE[ch][0], 0, -CK.SHAPE[ch].foot))
+						var w := Vector2(toe.x + p.x, toe.y + p.y)
+						if b.cq[o + 2] < 0.002 and b.cq[33 if k else 30] > -0.05: # 앞꿈치가 닿아 있는 동안
+							if start[k] == null:
+								start[k] = w
+							seen += 1
+							worst = maxf(worst, (w - start[k]).length())
+						else:
+							start[k] = null
+				check(seen > 30, "%s %.1fm/s 디딘 프레임 %d" % [ch, sp, seen])
+				check(worst < SLIP_MAX * (1.0 + sp * 0.35), "%s %.1fm/s %s 디딘 발 밀림 %.3f" % [ch, sp, dir, worst])
+				if sp > 4.0:
+					check(high - low > 0.05, "%s 통통 튐 %.3f" % [ch, high - low])
+				b.free()
+
+
+# 멈칫: 때린 쪽·맞은 쪽 둘만, 그동안 자세가 멈춤. 맞은 쪽은 떨림
+func test_hold() -> void:
+	for ch in CK.CHARS:
+		var bp: Array = _make(ch)
+		var b = bp[0]
+		var a: Dictionary = C.BASIC_ATTACKS[ch].chain[0]
+		b.on_event({"type": "attack", "who": 7, "char": ch, "n": 1, "air": false, "name": a.name, "windup": a.windup})
+		for i in int(round(float(a.windup) / 1000.0 / DT)):
+			_step(b, bp[1])
+		b.on_event({"type": "swing", "who": 7})
+		b.on_event({"type": "launch", "who": 9, "by": 7, "power": 9.0, "dx": 1.0, "dy": 0.0})
+		check(absf(b.chold - CK.STOP_MS.launch / 1000.0) < 1e-6, "%s 때린 쪽 멈칫 %.3f" % [ch, b.chold])
+		var S: PackedFloat32Array = CM.move(ch, a.name).S
+		var held := 0.0
+		_step(b, bp[1])
+		while _like(b.cq, S) and held < 1.0:
+			_step(b, bp[1])
+			held += DT
+		check(held >= 0.15 + CK.STRIKE_HOLD_S - 2.0 * DT, "%s 멈칫만큼 타격 자세가 길어짐 %.3f" % [ch, held])
+		b.hold(40.0)
+		b.hold(20.0)
+		check(absf(b.chold - 0.04) < 1e-6, "긴 쪽이 이김")
+		b.free()
+
+
+func test_launch_kinds() -> void:
+	check(Launch.kind_of(20.0) == 0 and Launch.kind_of(70.0) == 1 and Launch.kind_of(120.0) == 2, "피해 구간")
+	for ch in CK.CHARS:
+		var qs := []
+		for k in 3:
+			var q := CM.base(ch).duplicate()
+			Launch.fly(ch, q, k, 0.2, -1.0, 0.0, 0.0, 1.0)
+			qs.append(q)
+		for pair in [[0, 1], [1, 2], [0, 2]]:
+			var diff := 0.0
+			for i in 39:
+				diff += absf(qs[pair[0]][i] - qs[pair[1]][i])
+			check(diff > 2.0, "%s 날아가기 %s 서로 다름 %.1f" % [ch, pair, diff])
+
+
+# 날려 보냄 → 떨어짐 → 5초 안에 서 있음. 물리 (래그돌) 도 켠 채
+func test_launch_gets_up() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var w = RagW.new()
+	root.add_child(w)
+	RagW._inst = w
+	for ch in CK.CHARS:
+		for dmg in [20.0, 70.0, 120.0]:
+			var bp: Array = _make(ch)
+			var b = bp[0]
+			var p: Dictionary = bp[1]
+			b.rag_test = true
+			root.add_child(b)
+			p.stunned = true
+			p.damage = dmg
+			b.on_event({"type": "launch", "who": 7, "by": 9, "power": 9.0, "dx": -1.0, "dy": 0.0, "damage": dmg})
+			check(b.cfly != null and b.cfly.kind == Launch.kind_of(dmg) and b.chold > 0.1, "%s %d%% 날아감" % [ch, dmg])
+			var t := 0.0
+			var modes := {}
+			while t < 0.9:
+				t += DT
+				p.x -= 7.0 * DT if t < 0.7 else 0.0
+				p.z = maxf(0.0, 5.0 * t - 8.0 * t * t)
+				_step(b, p)
+				if b.cfly != null:
+					modes[b.cfly.mode] = true
+			check(modes.has("fly") and modes.size() == 2, "%s %d%% 날다 떨어짐 %s" % [ch, dmg, modes.keys()])
+			p.stunned = false
+			var up := 9.0
+			for i in 300:
+				_step(b, p)
+				var h := at(b, b.neck).z
+				if up > 8.0 and absf(h - _stand(ch)) < 0.12 and b.cfly == null:
+					up = i * DT
+			check(up < 5.0, "%s %d%% 일어남 %.2f초" % [ch, dmg, up])
+			check(absf(at(b, b.neck).z - _stand(ch)) < 0.12, "%s %d%% 5초 뒤 서 있음" % [ch, dmg])
+			root.remove_child(b)
+			b.free()
+	RagW._inst = null
+	w.free()
+
+
+func _stand(ch: String) -> float:
+	var b = _make(ch)[0]
+	var z := at(b, b.neck).z
+	b.free()
+	return z
+
+
+func test_600_frames_finite() -> void:
+	var rng := RandomNumberGenerator.new()
+	for ch in CK.CHARS:
+		rng.seed = 5
+		var bp: Array = _make(ch)
+		var b = bp[0]
+		var p: Dictionary = bp[1]
+		var set_: Dictionary = C.BASIC_ATTACKS[ch]
+		var bad := 0
+		for i in 600:
+			if i % 20 == 0:
+				match rng.randi() % 7:
+					0: b.on_event({"type": "attack", "who": 7, "char": ch, "n": 1 + rng.randi() % set_.chain.size(), "air": false, "name": set_.chain[0].name, "windup": 60.0})
+					1: b.on_event({"type": "swing", "who": 7})
+					2: b.on_event({"type": "airJump", "who": 7})
+					3: b.on_event({"type": "launch", "who": 7, "by": 9, "power": 9.0, "dx": rng.randf_range(-1, 1), "dy": rng.randf_range(-1, 1), "damage": rng.randf() * 150.0})
+					4: b.on_event({"type": "hit", "ok": true, "target": 7, "by": 9})
+					5: p.emote = rng.randi() % 5
+					6: p.emote = -1
+				p.stunned = rng.randf() < 0.3
+				p.vic = rng.randf() < 0.1
+			p.x += rng.randf_range(-0.1, 0.12)
+			p.y += rng.randf_range(-0.1, 0.1)
+			p.z = maxf(-0.2, p.z + rng.randf_range(-0.12, 0.11))
+			p.yaw += rng.randf_range(-0.2, 0.2)
+			_step(b, p)
+			for v in b.cq:
+				bad += 0 if is_finite(v) else 1
+			for n in b.nodes:
+				var tr: Transform3D = n.transform
+				bad += 0 if tr.origin.is_finite() and tr.basis.x.is_finite() and tr.basis.y.is_finite() and tr.basis.z.is_finite() else 1
+		check(bad == 0, "%s NaN %d" % [ch, bad])
+		b.free()
