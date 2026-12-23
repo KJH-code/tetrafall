@@ -71,10 +71,14 @@ const TP := {
 	"slip_lift": [0.0, 0.5, 1.2], # 그 길이 칸에 막히면 이만큼 위로 비스듬히
 	"rate_ms": 25.0, # 몸·시점 빠르기를 고르게 재는 시간 상수
 	# 등 뒤가 막히면 (2칸 높이 벽 등) 피벗을 머리 위로 올려 넘겨다봄 — 머리 속으로 들어가지 않게
-	"raise": 0.85, # 올리는 높이 (칸)
-	"raise_look": 0.17, # 다 올랐을 때 화면이 이만큼 (라디안) 더 아래를 봄 — 내 몸이 화면 밑 (HUD 뒤) 으로 안 빠지게
+	"raise": [0.85, 1.9], # 올리는 높이 (칸): 낮은 단으로 안 트이면 다음 단 (3칸 높이 벽)
+	"raise_look": 0.2, # 한 칸 오를 때마다 화면이 이만큼 (라디안) 더 아래를 봄 — 내 몸이 화면 밑 (HUD 뒤) 으로 안 빠지게
+	"waist": [0.75, 0.8], # 내 허리 (발에서 칸) 는 화면 위에서 이 비율보다 위 — 아래 사람 칸·카드 딱지 (ui/match_config.gd PLATE) 에 안 가리게 화면을 더 숙임
+	"waist_max": 0.75, # 그러려고 더 숙이는 각의 한도 (라디안)
 	"raise_at": 0.62, # 원하는 거리가 dist × 이것보다 짧아지면
 	"raise_gain": 0.8, # 올려서 이만큼 (칸) 은 멀어질 때만
+	"raise_keep": 0.4, # 이미 올라가 있으면 이만큼 덜 멀어져도 그대로 (오르락내리락 막기)
+	"chest": 1.0, # 올라간 카메라에서 늘 보여야 하는 내 몸 자리 (발에서 칸)
 	"raise_in": 5.0, # 올리는 빠르기 (칸/초)
 	"raise_out": 1.6, # 내리는 빠르기
 	"out": 4.0, # 멀어지는 빠르기 (1/초)
@@ -128,7 +132,17 @@ static func orbit_pitch(pitch: float, cfg: Dictionary = TP) -> float:
 
 # 화면이 보는 각: 마우스보다 look 만큼 아래, 피벗이 올라갔으면 (up 칸) 그만큼 더
 static func view_pitch(pitch: float, up: float, cfg: Dictionary = TP) -> float:
-	return maxf(-PI / 2 + 0.05, pitch - float(cfg.look) - float(cfg.raise_look) * up / float(cfg.raise))
+	return maxf(-PI / 2 + 0.05, pitch - float(cfg.look) - float(cfg.raise_look) * up)
+
+
+# 카메라가 당겨져 내 허리가 화면 아래 칸 뒤로 내려가면 그만큼 더 숙임. e 카메라, s 내 발, dist 피벗까지 거리 (hide 안쪽이면 몸을 안 그리니 그대로), fov 세로 시야각 (도)
+static func keep_waist(vp: float, e: Vector3, s: Vector3, yaw: float, dist: float, fov: float, cfg: Dictionary = TP) -> float:
+	var v := s + Vector3(0, 0, float(cfg.waist[0])) - e
+	var ahead := v.x * cos(yaw) + v.y * sin(yaw)
+	var under := atan((2.0 * float(cfg.waist[1]) - 1.0) * tan(deg_to_rad(fov) / 2.0)) # 화면 가운데에서 그 자리까지
+	var want := atan2(v.z, maxf(ahead, 0.01)) + under
+	var k := smoothstep(float(cfg.hide) * 0.85, float(cfg.hide), dist)
+	return maxf(-PI / 2 + 0.05, vp - clampf(vp - want, 0.0, float(cfg.waist_max)) * k)
 
 
 # 굵은 길: 카메라 자리의 네 모서리 (r) 로 가는 선 + 가운데 선. 막히면 margin 앞. floor_z 아래로는 안 내려감
@@ -184,6 +198,30 @@ static func want_dist(pivot: Vector3, yaw: float, pitch: float, floor_z: float, 
 	return Vector2(soft, hard)
 
 
+# pivot 에서 dir 로 물러난 카메라가 at (내 가슴) 을 볼 수 있는 가장 먼 거리 (dist 까지). 바로 뒤 벽 너머로 물러나면 벽이 내 몸을 덮음
+static func see_dist(pivot: Vector3, dir: Vector3, dist: float, at: Vector3, solid: Callable) -> float:
+	var d := dist
+	while d > 0.2:
+		var v := pivot + dir * d - at
+		var l := v.length()
+		if ray(at, v / l, l, solid) >= l:
+			return d
+		d -= 0.2
+	return minf(d, dist)
+
+
+# 고개만 돌려 at (고도 좌표) 이 화면 가운데에서 세로 시야 절반의 k 배 안에 들게
+static func keep_in(cam: Camera3D, at: Vector3, k: float) -> void:
+	var to := (at - cam.position).normalized()
+	var d := -cam.basis.z
+	var most := deg_to_rad(cam.fov) * 0.5 * k
+	var a := d.angle_to(to)
+	if a <= most or absf(to.y) > 0.99:
+		return
+	d = d.slerp(to, 1.0 - most / a)
+	cam.look_at_from_position(cam.position, cam.position + d, Vector3.UP)
+
+
 # 카메라 길에서 양옆으로 a (라디안) 벌어진 선이 far 안에서 막히면: 가까운 각일수록 그 거리에, span 이면 dist 그대로
 static func _feel(pivot: Vector3, yaw: float, pitch: float, a: float, span: float, far: float, solid: Callable, cfg: Dictionary) -> float:
 	var dist: float = cfg.dist
@@ -206,6 +244,62 @@ static func step_dist(cur, want: Vector2, dt: float, cfg: Dictionary = TP) -> fl
 	else:
 		c += (want.x - c) * (1.0 - exp(-float(cfg.out) * dt))
 	return minf(c, want.y)
+
+
+# ---------- 승자를 보는 카메라 (판 끝 클로즈업·표지·내 이모트 셀카) ----------
+const STAR := {
+	"turns": [0.0, 0.4, -0.4, 0.8, -0.8, 1.25, -1.25, 1.8, -1.8, 2.5, -2.5, PI], # 정면이 막혔을 때 옆으로 도는 각 (라디안)
+	"lifts": [0.0, 0.35, 0.7, 1.05, 1.4], # 위로 드는 각 (높은 블록에 둘러싸이면 위에서)
+	"turn_cost": 0.45, # 등 뒤 (PI) 까지 돌면 잃는 점수. 점수 = 트인 거리 ÷ 원하는 거리
+	"lift_cost": 0.3, # 1 라디안 들면 잃는 점수
+	"keep": 0.12, # 지금 각에 더하는 점수 (왔다 갔다 안 하게)
+	"good": 0.92, # 이만큼 트였으면 지금 각 그대로
+	"min": 1.3, # 바라볼 점에서 이보다 가까우면 못 씀 (머리·블록 속이 화면을 덮음)
+	"floor": 0.2, # 발보다 이만큼 위까지만
+	"ease": 7.0, # 각이 바뀌는 빠르기 (1/초)
+}
+
+
+# 바라볼 점 → 카메라 방향: yaw 승자가 보는 쪽, lift 기본으로 드는 각, a = [옆, 위] 로 더 돌아간 각
+static func star_dir(yaw: float, lift: float, a: Vector2) -> Vector3:
+	return -orbit_dir(yaw + a.x, minf(lift + a.y, 1.5))
+
+
+# 승자가 잘 보이는 각 고르기 → (옆, 위, 트인 거리). 앞이 트였으면 앞, 아니면 덜 돌고 멀리 트인 쪽
+static func star_angle(at: Vector3, yaw: float, lift: float, dist: float, floor_z: float, solid: Callable, was = null) -> Vector3:
+	if was != null and (was as Vector2).length() < 0.01:
+		was = Vector2.ZERO
+	var first: Vector2 = Vector2.ZERO if was == null else was
+	var d := reach(at, star_dir(yaw, lift, first), dist, floor_z, solid)
+	if d >= dist * float(STAR.good) and first == Vector2.ZERO:
+		return Vector3(0.0, 0.0, d)
+	var out := Vector3(first.x, first.y, d)
+	var best := -INF if was == null else _star_score(first, d, dist) + float(STAR.keep)
+	for l: float in STAR.lifts:
+		for t: float in STAR.turns:
+			var a := Vector2(t, l)
+			if _star_score(a, dist, dist) <= best: # 다 트여도 못 이김
+				continue
+			d = reach(at, star_dir(yaw, lift, a), dist, floor_z, solid)
+			var k := _star_score(a, d, dist)
+			if k > best:
+				best = k
+				out = Vector3(t, l, d)
+	return out
+
+
+static func _star_score(a: Vector2, d: float, dist: float) -> float:
+	return d / dist - absf(a.x) / PI * float(STAR.turn_cost) - a.y * float(STAR.lift_cost) - (1.0 if d < float(STAR.min) else 0.0)
+
+
+# from → to 를 center 둘레로 돌아서 감 (t 0~1): 등 뒤에서 앞으로 갈 때 몸을 뚫고 지나가지 않게
+static func arc(from: Vector3, to: Vector3, center: Vector3, t: float) -> Vector3:
+	var a := Vector2(from.x - center.x, from.y - center.y)
+	var b := Vector2(to.x - center.x, to.y - center.y)
+	if t >= 1.0 or a.length() < 0.01 or b.length() < 0.01:
+		return from.lerp(to, minf(t, 1.0))
+	var v := Vector2.from_angle(lerp_angle(a.angle(), b.angle(), t)) * lerpf(a.length(), b.length(), t)
+	return Vector3(center.x + v.x, center.y + v.y, lerpf(from.z, to.z, t))
 
 
 # 카메라 상자 (굵기 r) 가 단단한 칸에 안 걸리는가

@@ -67,7 +67,7 @@ class Shout extends Control:
 
 	func _draw() -> void:
 		if text != "":
-			Cards.shout(self, text, Vector2.ZERO, fs, color, tilt)
+			Cards.sfx(self, text, Vector2.ZERO, fs, color, tilt)
 
 	func pop(from: float) -> void:
 		scale = Vector2.ONE * from

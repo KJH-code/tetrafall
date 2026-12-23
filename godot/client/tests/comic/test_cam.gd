@@ -119,6 +119,151 @@ func test_cam_third_beside_walls() -> void:
 	rig.free()
 
 
+# 등 뒤가 난간·벽이어도 (그 옆 200자리, 여러 각도) 그려지는 내 몸의 허리는 아래 사람 칸과 카드 딱지 위. 올라간 카메라에선 내 가슴이 벽에 안 가림
+func test_cam_waist_above_plates() -> void:
+	var U := load("res://ui/ui_calc.gd")
+	var M := load("res://ui/match_config.gd")
+	var line := 1.0
+	for vp in [Vector2(1280, 720), Vector2(960, 540)]:
+		for n in [2, 4, 8]:
+			var L: Dictionary = U.plate_layout(n, vp)
+			line = minf(line, (L.at.y - float(M.PLATE.sticker) * float(M.PLATE.sticker_up) * L.k) / vp.y)
+	check(float(Cam.TP.waist[1]) < line, "허리 자리 %.3f < 딱지 위 끝 %.3f" % [Cam.TP.waist[1], line])
+	var m := _roof()
+	var f: Sim.Field = m.f
+	var solid := func(x: float, y: float, z: float) -> bool: return f.solid(floori(x), floori(y), floori(z))
+	var rig = CamRig.new()
+	var block := Cam.blocker(solid, {}, rig.wires({"field": {"w": N, "d": N}, "roof": {"rails": m.rails}}))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var spots := 0
+	var drawn := 0
+	var raised := 0
+	var low := 0.0
+	var hid := 0
+	while spots < 200:
+		var c: Vector2i = m.props[rng.randi() % m.props.size()]
+		var side: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][rng.randi() % 4]
+		var at := c + side
+		if at.x < 0 or at.y < 0 or at.x >= N or at.y >= N or f.solid(at.x, at.y, 0):
+			continue
+		spots += 1
+		var gap := rng.randf_range(-0.19, 0.9)
+		var me := Vector3(at.x + 0.5 + side.x * gap, at.y + 0.5 + side.y * gap, 0.0)
+		if solid.call(me.x, me.y, 0.0):
+			me = Vector3(at.x + 0.5, at.y + 0.5, 0.0)
+		var yaw := atan2(side.y, side.x) + rng.randf_range(-0.5, 0.5) # 벽을 등짐
+		var pitch := rng.randf_range(-0.5, 0.3)
+		rig.third_reset()
+		var look := {}
+		for i in 60:
+			look = {}
+			rig.third_person(DT, me, yaw, pitch, block, look)
+		if rig.tp_dist < float(Cam.TP.hide): # 몸을 안 그림
+			continue
+		drawn += 1
+		var e := Vector3(rig.eye.x, rig.eye.y, rig.eye.z)
+		var y := _screen_y(e, look, me + Vector3(0, 0, float(Cam.TP.waist[0])))
+		low = maxf(low, y)
+		if rig.tp_up > 0.05:
+			raised += 1
+			var v := e - (me + Vector3(0, 0, float(Cam.TP.chest)))
+			hid += 1 if Cam.ray(me + Vector3(0, 0, float(Cam.TP.chest)), v.normalized(), v.length(), block) < v.length() - 0.05 else 0
+	print("   [카메라] 벽을 등진 200자리: 몸이 보임 %d · 올라감 %d · 가장 낮은 허리 %.3f (칸 딱지 %.3f)" % [drawn, raised, low, line])
+	check(drawn > 120 and raised > 10, "본 자리 %d · 올라간 자리 %d" % [drawn, raised])
+	check(low <= float(Cam.TP.waist[1]) + 0.01, "가장 낮은 허리 %.3f" % low)
+	check(hid == 0, "올라간 카메라에서 벽에 가린 내 몸 %d" % hid)
+	rig.cam.free()
+	rig.free()
+
+
+# 점이 화면 위에서 몇째 비율에 있나 (0 위 · 1 아래)
+static func _screen_y(e: Vector3, look: Dictionary, at: Vector3) -> float:
+	var d := (Vector3(look.x, look.y, look.z) - e).normalized()
+	var r := Vector3(d.y, -d.x, 0.0).normalized()
+	var v := at - e
+	return 9.0 if v.dot(d) < 0.05 else 0.5 - v.dot(r.cross(d)) / v.dot(d) / (2.0 * tan(deg_to_rad(C.FOV_DEFAULT * float(Cam.TP.fov_k)) / 2.0))
+
+
+# 압사로 끝난 판: 블록·소품·난간에 둘러싸인 승자 200자리. 날아가는 동안에도 카메라가 칸 (떨어지는 칸·철망까지) 속에 안 들어가고, 다 와서는 승자 얼굴이 트여 있음
+func test_star_camera_in_blocks() -> void:
+	var keep := [Store.state, Store._players_by_id, Store.my_id, View.victory_stage, View.victory_id, View.time_scale, View.settings.duplicate()]
+	View.settings.reducedMotion = false
+	View.settings.lowGfx = false
+	View.time_scale = 1.0
+	Store.my_id = 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var inside := 0
+	var hid := 0
+	var near := 9.0
+	var cover_hid := 0
+	var far := 0.0
+	for k in 200:
+		var m := _roof()
+		var f: Sim.Field = m.f
+		var at := Vector2i(rng.randi_range(1, N - 2), rng.randi_range(1, N - 2))
+		for z in H:
+			f.grid[(z * f.d + at.y) * f.w + at.x] = 0
+		var top := rng.randi_range(0, 3) # 승자가 선 높이
+		_fill(f, at.x, at.y, top)
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				if (dx != 0 or dy != 0) and rng.randf() < 0.85:
+					_fill(f, at.x + dx, at.y + dy, top + rng.randi_range(1, 4))
+		var cells := []
+		if rng.randf() < 0.4: # 머리 위로 떨어지는 조각
+			for i in 4:
+				cells.append([at.x - 1 + i % 2, at.y + i / 2, top + rng.randi_range(3, 6)])
+		var pieces := [{"id": 1, "cells": cells}] if not cells.is_empty() else []
+		var falls := {}
+		for c in cells:
+			falls[Vector3i(c[0], c[1], c[2])] = true
+		var solid := func(x: float, y: float, z: float) -> bool: return f.solid(floori(x), floori(y), floori(z))
+		var hit := func(x: float, y: float, z: float) -> bool: return solid.call(x, y, z) or falls.has(Vector3i(floori(x), floori(y), floori(z)))
+		var me := Vector3(at.x + rng.randf_range(0.31, 0.69), at.y + rng.randf_range(0.31, 0.69), top)
+		var ps := [{"id": 1, "alive": k % 2 == 0, "team": null, "yaw": 0.0, "damage": 0.0}, {"id": 2, "alive": true, "team": null, "yaw": rng.randf() * TAU, "damage": 0.0}]
+		var star := 1 if k % 2 == 0 else 2 # 내가 이겼거나, 져서 구경하거나
+		var shown := {star: me}
+		Store._players_by_id = {1: ps[0], 2: ps[1]}
+		var rig = CamRig.new()
+		for stage in [["playing", "play", 10], ["over", "show", 70], ["over", "cover", 70]]:
+			Store.state = {"phase": stage[0], "players": ps, "pieces": pieces, "field": {"w": N, "d": N}, "roof": {"rails": m.rails}, "round": {"n": 1, "winnerIds": [star]}, "match": {"stage": stage[1], "winner": star, "winnerTeam": null}}
+			for i in stage[2]:
+				View.time_scale = 0.3 if stage[1] == "show" and i > 0 and i < 20 else 1.0 # 앞은 느린 화면 (서버 단계가 한 프레임 먼저 옴)
+				rig.update_victory()
+				rig.place(DT, shown, solid)
+				if stage[0] == "over" and hit.call(rig.eye.x, rig.eye.y, rig.eye.z) and not (i < 20 and star == 1): # 느린 화면 동안의 내 3인칭 (철망은 지나감) 은 위 테스트가 봄
+					inside += 1
+				if star == 2 and stage[1] == "show" and i > 0: # 내가 진 판: 느린 화면부터 끝까지 승자 곁
+					far = maxf(far, (Vector3(rig.eye.x, rig.eye.y, rig.eye.z) - me).length())
+			if stage[0] != "over":
+				continue
+			var e := Vector3(rig.eye.x, rig.eye.y, rig.eye.z)
+			var face := me + Vector3(0, 0, 1.25)
+			var v := e - face
+			near = minf(near, v.length())
+			if Cam.ray(face, v.normalized(), v.length(), hit) < v.length() - 0.05:
+				if stage[1] == "show":
+					hid += 1
+				else:
+					cover_hid += 1
+		rig.cam.free()
+		rig.free()
+	print("   [카메라] 둘러싸인 승자 200자리: 칸 속 %d · 얼굴이 가림 %d (표지 %d) · 가장 가까운 거리 %.2f칸 · 진 사람이 볼 때 가장 먼 거리 %.2f칸" % [inside, hid, cover_hid, near, far])
+	check(far <= float(load("res://world/victory.gd").MATCH.slow.dist) + 1.5, "승자에서 멀어짐 %.2f" % far)
+	check(inside == 0, "칸 속에 들어간 프레임 %d" % inside)
+	check(hid == 0 and cover_hid == 0, "얼굴이 가린 자리 %d · 표지 %d" % [hid, cover_hid])
+	check(near >= 1.1, "가장 가까운 거리 %.2f" % near)
+	Store.state = keep[0]
+	Store._players_by_id = keep[1]
+	Store.my_id = keep[2]
+	View.victory_stage = keep[3]
+	View.victory_id = keep[4]
+	View.time_scale = keep[5]
+	View.settings = keep[6]
+
+
 # 평지에 서 있는 나를 평소 각도로 볼 때: 내 키가 화면의 22~30% (V1: 카메라를 옆·위로 옮기며 아래 값 24 → 22), 지평선은 화면 위쪽, 발은 화면 안. 시점은 마우스에 안 늦음
 func test_cam_third_framing() -> void:
 	var rig = CamRig.new()

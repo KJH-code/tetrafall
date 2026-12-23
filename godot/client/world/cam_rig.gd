@@ -33,28 +33,7 @@ var eye := {"x": 0.0, "y": 0.0, "z": 0.0} # 이번 프레임 카메라 (게임 �
 var hook = null # KO 연출 등이 카메라를 덮어씀: Callable(cam: Camera3D) (render.js camHook)
 var over_at = null # 판 끝 시각 (ms, 연습이면 null)
 var vic_plan = null # Vic.plan (슬로모션이 이어지는 동안 클로즈업 시작을 뒤로 밂)
-var vic_t := 0.0 # 바라볼 점 at 에서 카메라 자리 to 쪽으로 걸으며 처음 막히는 곳 (격자 칸·떨어지는 블록 칸) 앞에 카메라 (camera.js orbitEye 처럼)
-# — 승자가 벽·블록을 보고 서 있으면 카메라가 칸 속에 들어가 화면이 한 색이 되던 것
-func pull_in(at: Dictionary, to: Dictionary, solid: Callable) -> Dictionary:
-	var cells := SpecCam.cells_of(Store.state.get("pieces", []))
-	var dv := Vector3(to.x - at.x, to.y - at.y, to.z - at.z)
-	var dist := dv.length()
-	if dist < 1e-6:
-		return to
-	var dir := dv / dist
-	var t := WC.VICTORY_PULL[1]
-	while t <= dist:
-		var x: float = at.x + dir.x * t
-		var y: float = at.y + dir.y * t
-		var z: float = at.z + dir.z * t
-		if solid.call(x, y, z) or cells.has(Vector3i(floori(x), floori(y), floori(z))):
-			var d := maxf(WC.VICTORY_PULL[1], t - WC.VICTORY_PULL[0])
-			return {"x": at.x + dir.x * d, "y": at.y + dir.y * d, "z": at.z + dir.z * d}
-		t += 0.1
-	return to
-
-
-# 승자·셀카 카메라가 날아간 시간 (초)
+var vic_t := 0.0 # 승자·셀카 카메라가 날아간 시간 (초)
 var last_phase := ""
 var ghost_aim = null # world/ghost_aim.gd 노드 (World 가 넣음)
 var bodies = null # world/bodies.gd 노드 (World 가 넣음): 클로즈업 대상 몸을 찾음 (close_uncut). 없으면 (테스트) 아무것도 안 함
@@ -80,6 +59,8 @@ static func refuse_from(e: Dictionary, my_id) -> bool:
 
 
 func _on_event(e: Dictionary) -> void:
+	if str(e.get("type", "")) == "finalKill" and e.get("x") != null:
+		_ko_at = Vector3(float(e.x), float(e.y), maxf(0.0, float(e.get("z", 0.0))))
 	if refuse_from(e, Store.my_id):
 		ghost_refuse_at = Time.get_ticks_msec() * 1.0
 
@@ -311,6 +292,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	if ghost_aim != null:
 		ghost_aim.follow = shown[int(View.spectate_target)] if following else null # c11: 조준 상자 면이 화면에서 이 대상을 덮으면 지움 (world/ghost_aim.gd)
 	spec_thin(dt, shown, look, following and close_id() == null and View.victory_stage != "pick") # c10-fix F1 (victory_camera 가 eye 를 바꾸기 전 — 관전 카메라 자리로 봄)
+	slow_camera(shown, look, Cam.blocker(solid, pieces, {}))
 	victory_camera(dt, shown, look, solid)
 	_last_shot = [Vector3(eye.x, eye.y, eye.z), Vector3(look.x, look.y, look.z)]
 	var at := Co.gxyz(eye.x, eye.y, eye.z)
@@ -331,6 +313,8 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	# 흔들림·마지막 킬 줌·화면 끝 KO 빛 (render.js: 승자 클로즈업·셀카 중에도 camHook). 하늘 시점이면 fx 가 안 함
 	if hook != null:
 		hook.call(cam)
+	if _slow_at != null: # KO 난 쪽을 보느라 승자가 화면 밖으로 나가지 않게
+		Cam.keep_in(cam, Co.gxyz(_slow_at.x, _slow_at.y, _slow_at.z), float(Vic.MATCH.slow.keep))
 
 
 # 3인칭 자리: 바라보는 쪽은 마우스 그대로, 자리만 짧게 따라감. look 에 바라볼 점을 채움
@@ -373,27 +357,36 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	tp_side = clampf(tp_side, 0.0, maxf(0.0, wall - float(T.side_margin[1])))
 	var pivot := head + right * float(tp_side)
 	var want := Cam.want_dist(pivot, yaw, orbit, floor_z, block, tp_vel, tp_turn, drop)
-	# 등 뒤가 막히면 머리 위로 올려 넘겨다봄 (위도 막혔으면 그만큼만)
+	# 등 뒤가 막히면 머리 위로 올려 넘겨다봄 (위도 막혔으면 그만큼만). 낮은 단으로 트이면 거기까지, 아니면 더 높이. 벽 너머로 물러나 내 몸이 벽에 가리는 자리까지는 안 감 (Cam.see_dist)
 	var up := 0.0
+	var chest := s + Vector3(0, 0, float(T.chest))
 	if want.x < float(T.dist) * float(T.raise_at):
-		var room := maxf(0.0, Cam.ray(pivot, Vector3(0, 0, 1), float(T.raise) + float(T.margin), block) - float(T.margin))
-		if room > 0.1 and Cam.want_dist(pivot + Vector3(0, 0, room), yaw, orbit, floor_z, block, tp_vel, tp_turn, drop).x > want.x + float(T.raise_gain):
-			up = room
-		else:
-			up = minf(tp_up, room) # 올려도 마찬가지: 올라가 있던 만큼은 그대로 (막힌 채 내려오면 더 가려짐)
+		var room := maxf(0.0, Cam.ray(pivot, Vector3(0, 0, 1), float(T.raise[-1]) + float(T.margin), block) - float(T.margin))
+		for r: float in T.raise:
+			var top := minf(r, room)
+			if top > 0.1 and _raised(pivot, top, chest, yaw, orbit, floor_z, block, drop).x > want.x + float(T.raise_gain) - (float(T.raise_keep) if tp_up > 0.0 else 0.0):
+				up = top
+				break
 	tp_up = move_toward(tp_up, up, dt * float(T.raise_in if up > tp_up else T.raise_out))
 	if tp_up > 0.0:
 		tp_up = minf(tp_up, maxf(0.0, Cam.ray(pivot, Vector3(0, 0, 1), tp_up + float(T.margin), block) - float(T.margin)))
+		want = _raised(pivot, tp_up, chest, yaw, orbit, floor_z, block, drop)
 		pivot.z += tp_up
-		want = Cam.want_dist(pivot, yaw, orbit, floor_z, block, tp_vel, tp_turn, drop)
 	tp_dist = Cam.step_dist(tp_dist, want, dt)
 	var e := pivot + Cam.orbit_dir(yaw, orbit) * float(tp_dist)
 	if smooth and tp_eye != null:
 		e = Cam.slip(tp_eye, e, dt, swing * float(T.dist), block)
 	tp_eye = e
 	eye = {"x": e.x, "y": e.y, "z": e.z}
-	var vp := Cam.view_pitch(pitch, tp_up)
+	var vp := Cam.keep_waist(Cam.view_pitch(pitch, tp_up), e, s, yaw, float(tp_dist), float(View.settings.get("fov", C.FOV_DEFAULT)) * float(T.fov_k))
 	look.merge({"x": e.x + cos(vp) * cos(yaw), "y": e.y + cos(vp) * sin(yaw), "z": e.z + sin(vp)}, true)
+
+
+# 피벗을 up 만큼 올렸을 때의 거리 [원하는, 막힌]: 내 가슴이 보이는 데까지
+func _raised(pivot: Vector3, up: float, chest: Vector3, yaw: float, orbit: float, floor_z: float, block: Callable, drop: float) -> Vector2:
+	var at := pivot + Vector3(0, 0, up)
+	var w := Cam.want_dist(at, yaw, orbit, floor_z, block, tp_vel, tp_turn, drop)
+	return Vector2(Cam.see_dist(at, Cam.orbit_dir(yaw, orbit), w.x, chest, block), w.y)
 
 
 # 3인칭을 벗어남 (죽음·1인칭·하늘 시점): 다음에 켜질 때 처음부터
@@ -484,7 +477,7 @@ func close_id():
 
 
 # c8-fix F3: 클로즈업 대상 (승자·내 이모트 셀카) 몸은 가까운 몸 깎기 (G3K.NEAR_CUT — 1인칭·관전 카메라 앞을 지나는 남의 몸용) 에서 뺌.
-# 이 카메라는 앞이 막히면 pull_in 이 가슴에서 WC.VICTORY_PULL[1] (0.6 m) 까지 당김 = 깎는 거리 안 → 주인공 몸이 방충망 무늬로 빠졌음 (카메라 동작은 그대로 둠).
+# 이 카메라는 앞이 막히면 가슴에서 Cam.STAR.min 까지 당겨짐 = 깎는 거리 안 → 주인공 몸이 방충망 무늬로 빠졌음.
 # id = 지금 대상 (없으면 null). 대상이 바뀌거나 (몸을 새로 만든 경우 포함) 끝나면 앞 몸은 되돌림. 프레임마다 불러도 됨 (같은 몸이면 아무것도 안 함)
 func close_uncut(id) -> void:
 	var body = null
@@ -502,6 +495,55 @@ func close_uncut(id) -> void:
 	_uncut = weakref(body) if body != null else null
 
 
+# 마지막 KO 의 느린 화면 동안 (내가 죽었거나 관전이면): 판 전체 대신 승자를 가까이 — 승자 뒤에서 KO 난 쪽을 봐서 둘 다 한 화면에 (고개를 그쪽으로 돌리는 것은 fx/ko.gd cam_hook). 승자 클로즈업이 여기서 이어짐
+var _ko_at = null # 마지막 KO 자리 (게임 Vector3)
+
+
+func slow_camera(shown: Dictionary, look: Dictionary, block: Callable) -> void:
+	_slow_at = null
+	var p := Store.player(View.victory_id)
+	if View.victory_stage != "slow" or View.time_scale >= 1.0 or p.is_empty() or not shown.has(int(p.id)) or bool(Store.me().get("alive", false)):
+		return
+	var K: Dictionary = Vic.MATCH.slow
+	var s: Vector3 = shown[int(p.id)]
+	var at := s + Vector3(0, 0, float(K.look))
+	var away: Vector3 = at - _ko_at if _ko_at != null else Vector3.ZERO
+	var flat := Vector2(away.x, away.y)
+	var yaw := flat.angle() + float(K.turn) if flat.length() > 0.1 else float(p.yaw)
+	var lift := clampf(atan2(away.z, maxf(flat.length(), 0.1)), K.lift[0], K.lift[1]) # KO 난 쪽이 아래면 더 위에서
+	var shot := Cam.star_angle(at, yaw, lift, float(K.dist), s.z + float(Cam.STAR.floor), block, _slow)
+	if shot.z < float(Cam.STAR.min):
+		return
+	_slow = Vector2(shot.x, shot.y)
+	_slow_at = at
+	var e := at + Cam.star_dir(yaw, lift, _slow) * shot.z
+	eye = {"x": e.x, "y": e.y, "z": e.z}
+	look.merge({"x": at.x, "y": at.y, "z": at.z}, true)
+	_slow_shot = [e, at]
+
+
+# 승자를 보는 자리: 앞에서 dist 만큼, 앞이 막혔으면 (블록·소품·난간) 옆·위로 돌아가 트인 쪽 (Cam.star_angle). 다 막혀 몸에 닿을 만큼이면 null.
+# 각은 부드럽게 바뀌고, 그 길이 막히면 바로 옮김
+var _star = null # 지금 돌아간 각 [옆, 위] (null = 처음)
+var _slow = null # 느린 화면 카메라의 그 각
+var _slow_shot: Array = [] # 느린 화면 카메라의 [눈, 바라볼 점]: 클로즈업이 여기서 날아감 (관전 자리에서 다시 날아오지 않게)
+var _slow_at = null # 느린 화면 카메라가 보는 승자 몸 (게임 Vector3, 아니면 null)
+
+
+func star_eye(at: Vector3, yaw: float, lift: float, dist: float, floor_z: float, block: Callable, dt: float):
+	var best := Cam.star_angle(at, yaw, lift, dist, floor_z, block, _star)
+	if best.z < float(Cam.STAR.min):
+		return null
+	var to := Vector2(best.x, best.y)
+	var a: Vector2 = to if _star == null else (_star as Vector2).lerp(to, 1.0 - exp(-float(Cam.STAR.ease) * dt))
+	var far := Cam.reach(at, Cam.star_dir(yaw, lift, a), dist, floor_z, block)
+	if far < minf(best.z, dist * float(Cam.STAR.good)): # 도는 길이 막힘
+		a = to
+		far = best.z
+	_star = a
+	return at + Cam.star_dir(yaw, lift, a) * far
+
+
 # 승자·셀카 카메라 (render.js victoryCamera): 대상 앞 VICTORY_DIST·VICTORY_UP 으로 VICTORY_FLY_S 동안 날아감 (움직임 줄이기면 바로)
 # 매치의 카드 고르기·표지는 _match_camera 가 맡음
 func victory_camera(dt: float, shown: Dictionary, look: Dictionary, solid: Callable) -> void:
@@ -513,24 +555,41 @@ func victory_camera(dt: float, shown: Dictionary, look: Dictionary, solid: Calla
 	var p := Store.player(id)
 	if id == null or p.is_empty() or not shown.has(int(id)):
 		vic_t = 0.0
+		_star = null
+		if View.victory_stage != "slow":
+			_slow = null
+			_slow_shot = []
+			_ko_at = null
 		close_uncut(null)
 		return
 	close_uncut(id)
-	vic_t += dt
 	var s: Vector3 = shown[int(id)]
-	var k := 1.0 if reduced() else minf(1.0, vic_t / C.VICTORY_FLY_S)
-	var t := k * k * (3.0 - 2.0 * k)
-	var yaw: float = p.yaw
-	var front := {"x": s.x + cos(yaw) * C.VICTORY_DIST, "y": s.y + sin(yaw) * C.VICTORY_DIST, "z": s.z + C.VICTORY_UP}
+	var up: float = C.VICTORY_LOOK_UP if View.victory_stage == "closeup" and id == View.victory_id else 0.0
+	var at := s + Vector3(0, 0, C.PLAYER_HEIGHT * 0.55 + up)
+	var front := Vector2(C.VICTORY_DIST, s.z + C.VICTORY_UP - at.z)
+	var block := Cam.blocker(solid, SpecCam.cells_of(Store.state.get("pieces", [])), {}) # 철망도 막는 것으로 (카메라가 철망 속에 안 들어가게)
+	var e = star_eye(at, float(p.yaw), front.angle(), front.length(), s.z + float(Cam.STAR.floor), block, dt)
+	if e == null: # 사방이 막힘: 있던 카메라 그대로
+		return
 	var lava: Dictionary = Store.state.get("lava", {})
 	if lava.get("active", false): # 위험이 차오른 판: 카메라가 표면 아래로 들어가지 않게 (표면 판 밑이면 화면이 한 색)
-		front.z = maxf(front.z, float(lava.z) + WC.CAM_ABOVE_HAZARD)
-	var up: float = C.VICTORY_LOOK_UP if View.victory_stage == "closeup" and id == View.victory_id else 0.0
-	var at := {"x": s.x, "y": s.y, "z": s.z + C.PLAYER_HEIGHT * 0.55 + up}
-	front = pull_in(at, front, solid)
-	for a in ["x", "y", "z"]:
-		eye[a] = lerpf(eye[a], front[a], t)
-		look[a] = lerpf(look[a], at[a], t)
+		e.z = maxf(e.z, float(lava.z) + WC.CAM_ABOVE_HAZARD)
+	vic_t += dt
+	if not _slow_shot.is_empty():
+		eye = {"x": _slow_shot[0].x, "y": _slow_shot[0].y, "z": _slow_shot[0].z}
+		look.merge({"x": _slow_shot[1].x, "y": _slow_shot[1].y, "z": _slow_shot[1].z}, true)
+	var fly: float = C.VICTORY_FLY_S if _slow_shot.is_empty() else float(Vic.MATCH.slow.fly)
+	var k := 1.0 if reduced() else minf(1.0, vic_t / fly)
+	var from := Vector3(eye.x, eye.y, eye.z)
+	var on := Cam.arc(from, e, at, k * k * (3.0 - 2.0 * k))
+	if k < 1.0 and not Cam.is_free(on, block): # 날아가는 길에 블록: 바로 그 자리로
+		vic_t = C.VICTORY_FLY_S
+		k = 1.0
+		on = e
+	eye = {"x": on.x, "y": on.y, "z": on.z}
+	for i in 3:
+		var a: String = ["x", "y", "z"][i]
+		look[a] = lerpf(look[a], at[i], k * k * (3.0 - 2.0 * k))
 
 
 # 카드 고르기 = 판 전체를 천천히 돎, 표지 = 우승자 앞에서 천천히 좌우로 (우승자가 판에 없으면 판 전체). 장면이 바뀌면 앞 장면 자리에서 VICTORY_FLY_S 동안 이어 날아감
@@ -554,14 +613,20 @@ func _match_camera(dt: float, shown: Dictionary, look: Dictionary, solid: Callab
 		_vic_from = _last_shot
 	_vic_t += dt
 	var shot := Vic.pick_shot(_vic_t, float(f.get("w", C.GRID_W)), float(f.get("d", C.GRID_D)))
+	var block := Cam.blocker(solid, SpecCam.cells_of(Store.state.get("pieces", [])), {})
 	if on:
-		shot = Vic.cover_shot(_vic_t, shown[int(id)], float(p.yaw))
-		var a: Vector3 = shot.look
-		var e := pull_in({"x": a.x, "y": a.y, "z": a.z}, {"x": shot.eye.x, "y": shot.eye.y, "z": shot.eye.z}, solid)
-		shot.eye = Vector3(e.x, e.y, e.z)
+		var c := Vic.cover_shot(_vic_t, shown[int(id)], float(p.yaw))
+		var v: Vector3 = c.eye - c.look
+		var e = star_eye(c.look, atan2(v.y, v.x), asin(v.z / v.length()), v.length(), shown[int(id)].z + float(Cam.STAR.floor), block, dt)
+		if e != null: # 사방이 막혔으면 판 전체
+			shot = {"eye": e, "look": c.look}
 	var k := 1.0 if reduced() or _vic_from.is_empty() else minf(1.0, _vic_t / C.VICTORY_FLY_S)
 	var t := k * k * (3.0 - 2.0 * k)
-	var at: Vector3 = shot.eye if t >= 1.0 else (_vic_from[0] as Vector3).lerp(shot.eye, t)
+	var at: Vector3 = shot.eye if t >= 1.0 else Cam.arc(_vic_from[0], shot.eye, shot.look, t)
+	if t < 1.0 and not Cam.is_free(at, block): # 날아가는 길에 블록: 바로 그 자리로
+		_vic_from = []
+		at = shot.eye
+		t = 1.0
 	var to: Vector3 = shot.look if t >= 1.0 else (_vic_from[1] as Vector3).lerp(shot.look, t)
 	eye = {"x": at.x, "y": at.y, "z": at.z}
 	look.merge({"x": to.x, "y": to.y, "z": to.z}, true)
