@@ -16,7 +16,7 @@ const MAX_STAMPS := 150 # 한 번에 떠 있는 그림 수 (넘으면 가장 오
 const MAX_CHUNKS := 48 # 튀는 조각 상자 (MultiMesh 하나)
 
 # 색 (0xRRGGBB). 먹·종이는 셰이더가 따로
-const COL := {"paper": 0xfffdf5, "ink": 0x0e0a1a, "yellow": 0xffd400, "red": 0xe5402f, "orange": 0xf28a1e, "shade": 0xb9a9d8, "dust": 0xcdbfa8, "fart": 0xe9c70a, "green": 0x3fae5a, "brick": 0xb5482f, "sky": 0x27b3d6}
+const COL := {"paper": 0xfffdf5, "ink": 0x0e0a1a, "yellow": 0xffd400, "red": 0xe5402f, "orange": 0xf28a1e, "shade": 0xb9a9d8, "dust": 0xf0e6d6, "fart": 0xe9c70a, "green": 0x3fae5a, "brick": 0xb5482f, "sky": 0x27b3d6}
 
 # 타격 3단. star = [크기 칸, ms] 맞은 자리 흰 별 · lines = [수, 길이 칸, ms] 맞은 쪽으로 튀는 쐐기 줄 · push = 별을 때린 쪽으로 당기는 칸
 #   word = 글자 크기 갈래 ("" = 글자 없음) · focus = 집중선 (내가 낀 것만) · mis = [색 어긋남 px, ms]
@@ -30,6 +30,7 @@ const HIT_PUSH := 0.32 # 맞은 자리: 맞은 사람 가슴에서 때린 사람
 const HIT_FRONT := 0.55 # 그림을 카메라 쪽으로 당김 (칸) — 몸에 안 가리게
 const OTHERS_MS := 50.0 # 남끼리 맞은 것은 이만큼 늦게 (화면 보간 C.INTERP_DELAY_MS 와 같음 — 테스트)
 const BODY_FLASH_MS := 50.0 # 맞은 몸 흰 번쩍 한 칸 (몸이 스스로 함 — chars/body.gd hit_flash)
+const LOCAL_ATTACK_MS := 200.0 # 누른 프레임에 시작한 내 준비 자세를 서버 attack 이 이 안에 확인 안 해 주면 풂 (거절된 공격)
 const STOP_MS := {"jab": 60.0, "smash": 150.0, "crit": 225.0} # 서버 멈칫 (ConfigComic COMIC_STOP_MS) — 날아가기 먼지는 이 뒤 (몸의 멈칫이 끝나는 때를 봄, 여기 값은 견본·테스트용)
 
 # 낱말. 때린 물건 (탱크 = 깡통, 닌자 = 슬리퍼) 마다 [날리기, 치명] · 그 밖은 까닭마다
@@ -42,12 +43,12 @@ const WORDS := {
 # 글자 갈래 (px = 720 기준 글자 높이): plate = 별판 지름 ÷ 글자 높이 (0 = 별판 없음) · ms 떠 있는 시간 · rank 자리다툼 (큰 쪽이 남음) · up 맞은 자리에서 위로 (글자 높이 배)
 #   fill 글자 색 · ink 먹 테 px · tint 별판 띠 색 · in_ms 찍히는 시간 (over 배에서 1 로) · out_ms 사라지는 시간
 const TEXT := {
-	"small": {"px": 34.0, "plate": 0.0, "ms": 380.0, "rank": 0, "up": 0.6, "fill": 0xfffdf5, "ink": 7.0, "tint": 0xffd400, "in_ms": 50.0, "over": 1.5, "out_ms": 80.0},
+	"small": {"px": 46.0, "plate": 0.0, "ms": 380.0, "rank": 0, "up": 1.0, "fill": 0xfffdf5, "ink": 7.0, "tint": 0xffd400, "in_ms": 50.0, "over": 1.5, "out_ms": 80.0},
 	"big": {"px": 92.0, "plate": 2.9, "ms": 450.0, "rank": 1, "up": 1.75, "fill": 0xe5402f, "ink": 8.0, "tint": 0xffd400, "in_ms": 60.0, "over": 1.45, "out_ms": 90.0},
 	"ko": {"px": 116.0, "plate": 2.9, "ms": 620.0, "rank": 2, "up": 1.6, "fill": 0xe5402f, "ink": 9.0, "tint": 0xffd400, "in_ms": 60.0, "over": 1.6, "out_ms": 110.0},
 }
 const TEXT_MAX := 3 # 동시에 떠 있는 글자
-const TEXT_NEAR := 1.7 # 이 거리 (칸) 안에 새 글자가 뜨면 앞 글자를 갈아치움 (별판이 안 겹치게)
+const TEXT_NEAR := 2.4 # 이 거리 (칸) 안에 새 글자가 뜨면 앞 글자를 갈아치움 (별판이 안 겹치게)
 const TEXT_GAP := 1.02 # 글자 사이 (글자 폭 배)
 const TEXT_OTHERS := 0.6 # 내가 안 낀 글자 크기 배율
 const TEXT_DIST := {"ref": 5.0, "min": 0.5, "max": 1.05} # 거리 배율 = ref ÷ 거리 (칸), 이 사이로 자름
@@ -75,7 +76,7 @@ const KO := {"final": [1200.0, 0.25], "star_ms": 1100.0, "star": [4.6, 420.0], "
 # 난간·붕괴·볼링·카드
 const RAIL := {"bricks": [7, 6.0, 0.2], "wires": [5, 5.0, 0.4], "puffs": [5, 0.7], "crack_ms": 260.0, "near": 7.0}
 const CRUMBLE := {"every": 1.6, "size": 0.9, "ms": 620.0} # 무너진 줄을 따라 이 간격 (칸) 으로 먼지
-const CARD := {"fart": [6, 0.95, 620.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [12, 6.0, 0.24], "swap": [6, 0.7], "pop": [0.7, 130.0]}
+const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [12, 6.0, 0.24], "swap": [6, 0.7], "pop": [0.7, 130.0]}
 
 # 화질별 그림 수 배율 (글자·별은 그대로)
 const LEVELS := {"high": {"mult": 1.0}, "medium": {"mult": 0.8}, "low": {"mult": 0.5}}
@@ -83,7 +84,7 @@ const NEAR_FADE := [0.5, 1.4] # 카메라 바로 앞이면 점으로 흩어져 �
 const SCREEN_CAP := 0.42 # 그림 하나가 화면 높이의 이 비율까지만 (바닥에 눕힌 것·글자 제외)
 const FADE_FROM := 0.55 # 수명의 이 뒤부터 점이 커지며 사라짐
 # 조각 상자 면 밝기 (윗면·옆 둘·밑)
-const CHUNK_TONES := {"top": 1.0, "side_a": 0.78, "side_b": 0.55, "bottom": 0.4}
+const CHUNK_TONES := {"top": 1.0, "side_a": 0.78, "side_b": 0.6, "bottom": 0.5}
 
 # 폭발 크기 (건축가·대포수 — 지금은 숨긴 캐릭터): 별판 크기·먼지·조각에 곱함
 const BOOM_K := {"boom": 1.0, "shell": 0.55, "bigShell": 1.25, "groundShot": 0.6, "bblock": 0.5, "bigBomb": 1.3, "amp": 0.8, "muzzle": 0.35}

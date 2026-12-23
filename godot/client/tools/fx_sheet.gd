@@ -104,8 +104,8 @@ static func _arc(p: Vector3, v: Vector3, t: float, stop: float) -> Vector3:
 
 func _duo(t: float, v: Vector3, stop: float, dmg := 124.0) -> Array:
 	var p := _arc(Vector3(6.4, 6.0, 0), v if t >= 0 else Vector3.ZERO, t, stop)
-	return [_man(1, "ninja", 5.2, 5.9, 0.08, {"damage": 37.0, "name": "재혁"}),
-		_man(2, "tank", p.x, p.y, PI, {"z": p.z, "damage": dmg, "stunned": t >= 0 and t < 1300.0, "name": "범준"}),
+	return [_man(1, "ninja", 5.2, 5.9, 0.08, {"damage": 37.0, "name": "봇 0"}),
+		_man(2, "tank", p.x, p.y, PI, {"z": p.z, "damage": dmg, "stunned": t >= 0 and t < 1300.0, "name": "봇 단무지"}),
 		_man(3, "ninja", 3.4, 9.0, -0.6, {"damage": 12.0, "name": "봇 두부"}), _man(4, "tank", 9.2, 8.8, -2.4, {"damage": 68.0, "name": "봇 만두"})]
 
 
@@ -143,21 +143,21 @@ func _do_rail() -> void:
 	var i := RV.rail_index(9, N - 1, N, N)
 	var men := func(t: float) -> Array:
 		var s := t / 1000.0
-		return [_man(1, "ninja", 7.0, 8.8, 0.7, {"name": "재혁"}), _man(2, "tank", 9.0 + 0.6 * s, 10.7 + 7.0 * maxf(s, -0.35), -1.7, {"z": maxf(-6.0, 1.0 + 1.5 * s - 9.0 * s * s if s > 0 else 1.0), "stunned": true, "damage": 132.0, "name": "범준"})]
+		return [_man(1, "ninja", 7.0, 8.8, 0.7, {"name": "봇 0"}), _man(2, "tank", 9.0 + 0.6 * s, 10.7 + 7.0 * maxf(s, -0.35), -1.7, {"z": maxf(-6.0, 1.0 + 1.5 * s - 9.0 * s * s if s > 0 else 1.0), "stunned": true, "damage": 132.0, "name": "봇 단무지"})]
 	await _play("rail", men, [[-340.0, {"type": "launch", "who": 2, "by": 1, "power": 9.0, "dx": 0.1, "dy": 1.0}], [0.0, {"type": "railBreak", "x": 9, "y": N - 1, "who": 2, "dx": 0.1, "dy": 1.0}]], [50, 200], func(t): return fake_roof(N, {i: "0"} if t >= 0 else {}))
 
 
 func _do_fall() -> void:
 	_aim(Vector3(6.2, 4.4, 2.2), Vector3(6.0, 13.0, 0.8), 62.0)
 	var men := func(t: float) -> Array:
-		return [_man(1, "ninja", 6.6, 8.6, 1.4, {"name": "재혁"}), _man(2, "tank", 6.0, 12.6, -1.6, {"z": -1.2, "alive": t < 0, "stunned": true, "damage": 132.0, "name": "범준"})]
+		return [_man(1, "ninja", 6.6, 8.6, 1.4, {"name": "봇 0"}), _man(2, "tank", 6.0, 12.6, -1.6, {"z": -1.2, "alive": t < 0, "stunned": true, "damage": 132.0, "name": "봇 단무지"})]
 	await _play("fall", men, [[-300.0, {"type": "launch", "who": 2, "by": 1, "power": 9.0, "dx": 0.0, "dy": 1.0}], [0.0, {"type": "death", "who": 2, "by": 1, "cause": "fall", "x": 6.0, "y": 12.6, "z": -2.0, "out": {"x": 0, "y": 1}}]], [100, 500, 1180])
 
 
 func _do_crush() -> void:
 	_side()
 	var men := func(t: float) -> Array:
-		return [_man(1, "ninja", 5.0, 6.4, 0.1, {"name": "재혁"}), _man(2, "tank", 6.5, 6.5, PI, {"alive": t < 0, "damage": 60.0, "name": "범준"})]
+		return [_man(1, "ninja", 5.0, 6.4, 0.1, {"name": "봇 0"}), _man(2, "tank", 6.5, 6.5, PI, {"alive": t < 0, "damage": 60.0, "name": "봇 단무지"})]
 	await _play("crush", men, [[0.0, {"type": "land", "cells": [[6, 6, 0], [7, 6, 0], [6, 7, 0], [7, 7, 0]], "id": 1}], [0.0, {"type": "death", "who": 2, "by": 1, "cause": "crush", "x": 6.5, "y": 6.5, "z": 0.0}]], [50, 200])
 
 
@@ -183,14 +183,47 @@ func _do_fight8() -> void:
 func _do_quiet() -> void:
 	_aim(Vector3(5.6, 0.6, 2.7), Vector3(6.2, 7.0, 0.7), 58.0)
 	await _play("quiet", func(_t): return _crowd(-1.0), [], [0])
+	var add := additive(root)
+	print("효과 사진 조용한 판: 보이는 가산 재질 %d개 %s" % [add.size(), add])
+	if not add.is_empty():
+		push_error("아무도 안 때리는데 가산 재질이 보임")
+
+
+# 보이는 노드의 재질 중 빛을 더하는 (가산) 것: 노드 이름 목록
+static func additive(top: Node) -> Array:
+	var out := []
+	var stack: Array[Node] = [top]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if (n is Node3D or n is CanvasItem or n is CanvasLayer) and not n.visible:
+			continue
+		stack.append_array(n.get_children())
+		var mats := []
+		if n is CanvasItem:
+			mats.append((n as CanvasItem).material)
+		elif n is GeometryInstance3D:
+			mats.append_array([n.material_override, n.material_overlay])
+			var mesh: Mesh = n.mesh if n is MeshInstance3D else (n.multimesh.mesh if n is MultiMeshInstance3D and n.multimesh != null else null)
+			for i in (mesh.get_surface_count() if mesh != null else 0):
+				mats.append(mesh.surface_get_material(i))
+				if n is MeshInstance3D:
+					mats.append(n.get_surface_override_material(i))
+		for m in mats:
+			while m != null:
+				if (m is BaseMaterial3D and m.blend_mode == BaseMaterial3D.BLEND_MODE_ADD) or (m is CanvasItemMaterial and m.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD) or (m is ShaderMaterial and m.shader != null and m.shader.code.contains("blend_add")):
+					out.append(str(n.name))
+				m = m.next_pass if m is Material else null
+	return out
 
 
 func _do_cards() -> void:
 	_side()
-	var men := func(_t): return [_man(1, "ninja", 5.2, 6.0, 0.08, {"name": "재혁"}), _man(2, "tank", 6.9, 6.2, PI, {"name": "범준"})]
+	var men := func(_t): return [_man(1, "ninja", 5.2, 6.0, 0.08, {"name": "봇 0"}), _man(2, "tank", 6.9, 6.2, PI, {"name": "봇 단무지"})]
 	var list := {"fart": [{"type": "fart", "who": 1, "x": 4.6, "y": 6.0, "z": 0.0, "r": 1.4}], "stomp": [{"type": "stomp", "who": 1, "x": 5.2, "y": 6.0, "z": 0.0, "r": 2.0}],
 		"duck": [{"type": "cardUse", "who": 1, "card": "duck", "x": 5.2, "y": 6.0, "z": 0.2}], "pot": [{"type": "cardUse", "who": 1, "card": "pot", "x": 5.2, "y": 6.0, "z": 0.0}],
 		"swap": [{"type": "cardUse", "who": 1, "card": "swap", "with": 2, "x": 5.2, "y": 6.0, "z": 0.0}], "bowl": [{"type": "bowl", "who": 1, "target": 2, "by": 1}],
 		"echo": [{"type": "echo", "who": 1, "x": 5.2, "y": 6.0, "z": 0.0, "yaw": 0.1, "n": 1, "air": false}], "crumble": [{"type": "crumble", "ring": 0}]}
 	for k in list:
+		if k == "crumble":
+			_aim(Vector3(6.0, -4.0, 6.5), Vector3(6.0, 5.4, -0.4), 58.0)
 		await _play("card-" + k, men, list[k].map(func(e): return [0.0, e]), [120])

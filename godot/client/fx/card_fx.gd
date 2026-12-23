@@ -47,14 +47,14 @@ func on_event(e: Dictionary) -> bool:
 			host._later(0.0 if mine else FXC.OTHERS_MS, func():
 				fx.star(at, 1.1, 140.0, FXC.COL.yellow)
 				fx.lines(at, Vector3.ZERO, _n(6), 0.6, 150.0, 1.0, 0.5)
-				_pop("bowl", at + Vector3(0, 0, 0.6), "small", mine))
+				_pop("bowl", at + Vector3(0, 0, 0.6), "big", mine))
 		"fart": # 노란 망점 구름이 뒤로 뭉게뭉게
 			var F: Array = FXC.CARD.fart
 			var p := _pos(e, 0.7)
 			for i in _n(F[0]):
 				var a := randf() * TAU
 				var r := randf() * float(e.get("r", 1.4)) * 0.6
-				fx.stamp("dots" if i % 3 else "puff_a", p + Vector3(cos(a) * r, sin(a) * r, randf_range(-0.3, 0.4)), F[1] * 0.6, F[2] * randf_range(0.8, 1.2), FXC.COL.fart, {"to": F[1] * randf_range(1.0, 1.5), "vel": Vector3(cos(a), sin(a), 0.8) * 0.8, "drag": 3.0, "order": 0, "delay": i * 18.0, "rot": randf_range(-0.3, 0.3)})
+				fx.stamp("dots" if i % 3 else "puff_a", p + Vector3(cos(a) * r, sin(a) * r, randf_range(-0.3, 0.4)), F[1] * 0.6, F[2] * randf_range(0.8, 1.2), FXC.COL.fart, {"to": F[1] * randf_range(1.0, 1.5), "vel": Vector3(cos(a), sin(a), 0.8) * 0.8, "drag": 3.0, "order": 0, "delay": i * 10.0, "rot": randf_range(-0.3, 0.3)})
 			_pop("fart", p + Vector3(0, 0, 0.5), "small", me, {"fill": FXC.COL.yellow})
 		"stomp":
 			var p := _pos(e)

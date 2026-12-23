@@ -14,7 +14,7 @@ const ATLAS := preload("res://assets/fx/comic.png")
 const PR := preload("res://core/print_config.gd")
 
 const GRAVITY := 14.0
-const OUTLINE := 1.28 # 조각 상자 먹 테 (상자 한 변 배)
+const OUTLINE := 1.2 # 조각 상자 먹 테 (상자 한 변 배)
 # glow 의 종류 (옛 이름): 둥근 빛·별 → 별 그림, 고리 → 고리 그림, 줄 → 쐐기
 const ROUND := 0
 const STAR := 1
@@ -171,6 +171,25 @@ static func chunk_mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = nrm
 	arr[Mesh.ARRAY_COLOR] = vc
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+# 납작한 고리 (튜토리얼 표시 world/tutorial_mark.gd 가 씀 — 고도 XY 면, +Z 를 봄 — three.js RingGeometry 와 같은 자리)
+static func ring_mesh(inner: float, outer: float, seg: int) -> ArrayMesh:
+	var v := PackedVector3Array()
+	for i in seg:
+		var a0 := TAU * i / seg
+		var a1 := TAU * (i + 1) / seg
+		var i0 := Vector3(cos(a0), sin(a0), 0) * inner
+		var o0 := Vector3(cos(a0), sin(a0), 0) * outer
+		var i1 := Vector3(cos(a1), sin(a1), 0) * inner
+		var o1 := Vector3(cos(a1), sin(a1), 0) * outer
+		v.append_array([i0, o0, o1, i0, o1, i1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m

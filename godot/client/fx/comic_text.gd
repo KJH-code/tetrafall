@@ -99,6 +99,7 @@ var rect := ColorRect.new()
 var focus := {"on": false, "at": Vector3.ZERO, "age": 0.0, "ms": 180.0}
 var reduced := false
 var cam: Camera3D = null
+var _warm := 0
 var popped := 0 # 지금까지 띄운 글자 수 (확인용)
 
 
@@ -212,7 +213,28 @@ func clear() -> void:
 	rect.visible = false
 
 
+# 셰이더 미리 짓기: 켜고 처음 세 프레임 동안 점만 한 크기로 그려 둠 (첫 '퍽!' 에서 멈칫하지 않게)
+func _warm_step() -> void:
+	_warm += 1
+	var n: Node2D = slots[0].node
+	if _warm == 1 and not slots[0].on:
+		slots[0].letters.txt = "!"
+		slots[0].letters.tilt.resize(1)
+		slots[0].letters.queue_redraw()
+		slots[0].plate.region_rect = Rect2(0, 0, 8, 8)
+		n.position = Vector2(2, 2)
+		n.scale = Vector2.ONE * 0.01
+		n.visible = true
+		(rect.material as ShaderMaterial).set_shader_parameter("grow", 0.0)
+		rect.visible = true
+	elif _warm == 4:
+		n.visible = n.visible and slots[0].on
+		rect.visible = focus.on
+
+
 func step(dt: float) -> void:
+	if _warm < 4 and is_inside_tree():
+		_warm_step()
 	for s in slots:
 		if not s.on:
 			continue

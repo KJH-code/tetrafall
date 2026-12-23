@@ -33,6 +33,7 @@ var demo_next := -1.0 # 확인용 (명령줄 --fx-demo): 판 중 1.2초마다 �
 var queue: Array = [] # 늦춰 낼 것 {at (ms), f}
 var pend := {} # 같은 묶음의 launch (맞은 사람 → 이벤트) — 뒤따르는 hit 이 가져감
 var counters := {} # 맞은 사람 → 카운터 시각
+var _shown := false
 var last_by := {} # 맞은 사람 → {by, at} 마지막으로 날린 사람
 
 
@@ -86,7 +87,18 @@ func _prof_process(dt: float) -> void:
 	if demo_next >= 0.0 and Store.phase() == "playing" and Effects.now_ms() >= demo_next:
 		demo_next = Effects.now_ms() + 1200.0
 		_demo()
+	if is_visible_in_tree() != _shown: # 판이 숨으면 (메뉴·대기실) 떠 있던 글자·그림을 비움 — 글자 층은 3D 가 숨어도 따로 보임
+		_shown = not _shown
+		if not _shown:
+			clear()
 	step(minf(0.1, dt) * s)
+
+
+func clear() -> void:
+	effects.clear()
+	text.clear()
+	queue.clear()
+	pend.clear()
 
 
 # 한 걸음 (dt = 느린 배율을 곱한 초). 늦춘 것을 내고 그림·글자를 흘림 — 견본 도구 (tools/fx_sheet.gd) 도 이것만 부름
@@ -352,6 +364,11 @@ static func mark_color(n) -> int:
 func _skill(e: Dictionary, t: String) -> bool:
 	var fx = effects
 	match t:
+		"markGone":
+			var tp := _pl(e.get("target"))
+			if tp.is_empty():
+				return false
+			fx.puffs(_at(tp, C.PLAYER_HEIGHT + 0.3), 2, 0.35, 260.0)
 		"mark":
 			var tp := _pl(e.get("target"))
 			if tp.is_empty():
