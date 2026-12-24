@@ -12,6 +12,7 @@ const WC := preload("res://world/world_config.gd")
 const Vic := preload("res://world/victory.gd")
 const SpecCam := preload("res://world/spec_cam.gd")
 const G3 := preload("res://shaders/g3.gd")
+const SubC := preload("res://world/subway_config.gd")
 
 var cam := Camera3D.new()
 var sky_blend := 0.0 # 0 = 1·3인칭, 1 = 하늘 (SKY_TRANSITION_MS 동안 섞임)
@@ -243,8 +244,16 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	var fov: float = float(View.settings.get("fov", C.FOV_DEFAULT))
 	var pieces := SpecCam.cells_of(st.get("pieces", []))
 	var see := wires(st)
-	var block := Cam.blocker(solid, pieces, see) # 카메라를 막는 칸 (비치는 칸은 뺌)
 	var mine = shown.get(Store.my_id) if Store.my_id != null else null
+	var who = mine if not me.is_empty() and me.alive else shown.get(int(View.spectate_target)) if View.spectate_target != null else null
+	var walls := solid
+	var room := AABB() # 지하철: 역의 벽 (subway_city.gd)
+	if st.get("sub") is Dictionary and who != null:
+		var R: Dictionary = SubC.CITY
+		var sx: float = R.side - Cam.ROOM_SIDE_IN
+		room = AABB(Vector3(-sx, -R.end, R.pit - R.dark), Vector3(w + 2.0 * sx, d + 2.0 * R.end, R.ceil - R.pit + R.dark))
+		walls = Cam.roomed(solid, room.position, room.end, who)
+	var block := Cam.blocker(walls, pieces, see) # 카메라를 막는 칸 (비치는 칸은 뺌)
 	var following := false # c10: 이번 프레임이 관전 따라가기 갈래인가 (아니면 spec_dist 를 잊음)
 	if force == "over":
 		me = {}
@@ -266,7 +275,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 			_spec_key = key
 			spec_cam = SpecCam.new()
 		look = {"x": s.x, "y": s.y, "z": s.z + float(SpecCam.SPEC.look_up)}
-		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist, solid, pieces, see)
+		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist, walls, pieces, see)
 		spec_dist = spec_cam.dist
 		eye = {"x": e.x, "y": e.y, "z": e.z}
 	else:
@@ -284,6 +293,13 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		look = {"x": w / 2.0, "y": d / 2.0, "z": overview_z}
 		var e := Cam.orbit_eye(look, yaw, pitch, spec.overview_dist * Cam.overview_scale(maxf(w, d), C.GRID_W))
 		eye = {"x": e.x, "y": e.y, "z": maxf(0.5, e.z)}
+	if room.size.x > 0.0 and not room.has_point(who): # 벽 너머까지 날아감: 카메라는 벽 안에 남음
+		var e := Vector3(eye.x, eye.y, eye.z)
+		var q := e.clamp(room.position + Vector3.ONE * float(Cam.TP.hide), room.end - Vector3.ONE * float(Cam.TP.hide)) - e
+		for v in [eye, look]:
+			v.x += q.x
+			v.y += q.y
+			v.z += q.z
 	if not (not me.is_empty() and me.alive and third()):
 		third_reset()
 	else:

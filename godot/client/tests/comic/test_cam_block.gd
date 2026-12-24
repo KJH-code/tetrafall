@@ -285,6 +285,32 @@ func test_pivot_height() -> void:
 	check(Cam.pivot_up(Vector3(5, 5, 0), bury) >= 3.0, "묻혔으면 그 위 %.2f" % Cam.pivot_up(Vector3(5, 5, 0), bury))
 
 
+# 지하철: 판 밖으로 날아가는 동안에도 카메라가 역의 벽 안에. 다른 맵·방 밖은 그대로
+func test_station_walls() -> void:
+	var keep := _keep()
+	var K: Dictionary = load("res://world/subway_config.gd").CITY
+	var shown := _scene({})
+	for sub in [true, false]:
+		if sub:
+			Store.state["sub"] = {}
+		else:
+			Store.state.erase("sub")
+		var rig = CamRig.new()
+		PlayerInput.yaw = PI / 2.0 # +y 를 봄 → 카메라는 −y 쪽
+		var low := 0.0
+		for i in 100:
+			shown[1] = Vector3(5.5, 1.0 - i * 0.1, 3.0) # 판 밖 9칸 (벽 너머) 까지
+			rig.place(DT, shown, _air)
+			low = minf(low, rig.eye.y)
+		if sub:
+			check(low > -float(K.end) and low < -float(K.end) + 1.0, "벽 바로 안 %.2f" % low)
+		else:
+			check(low < -float(K.end) - 1.0, "벽이 없는 맵 %.2f" % low)
+		rig.cam.free()
+		rig.free()
+	_restore(keep, null)
+
+
 # 판 끝 단계 시각은 재연 가상 시계를 따름
 func test_victory_uses_replay_clock() -> void:
 	var keep := _keep()

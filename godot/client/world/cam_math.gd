@@ -507,6 +507,15 @@ static func in_wires(points: PackedVector3Array, wires: Dictionary, cfg: Diction
 	return hit >= points.size() * float(cfg["in"]) and hit + under >= points.size() * float(cfg["all"])
 
 
+# 방 (역): 네 벽과 천장 밖도 막힌 것으로 — 벽은 격자에 없어서, 판 밖으로 날아가는 동안 카메라가 벽 뒤의 어둠으로 나갔음. 보는 사람이 이미 방 밖이면 그대로 (벽에 붙어 갇히지 않게)
+const ROOM_SIDE_IN := 2.0 # 옆벽 앞에 늘어선 기둥 (subway_city.gd _side) 앞까지만: 옆벽에서 이만큼 안쪽
+static func roomed(solid: Callable, lo: Vector3, hi: Vector3, who: Vector3) -> Callable:
+	if not AABB(lo, hi - lo).has_point(who):
+		return solid
+	return func(x: float, y: float, z: float) -> bool:
+		return x < lo.x or y < lo.y or x >= hi.x or y >= hi.y or z >= hi.z or solid.call(x, y, z)
+
+
 # 카메라를 막는 칸: 격자 (solid) 와 떨어지는 칸 (pieces), 비치는 칸 (wires — 철망·스크린도어·벽 윗칸) 은 뺌. solid 는 (x, y, z) → bool
 static func blocker(solid: Callable, pieces: Dictionary, wires: Dictionary) -> Callable:
 	if pieces.is_empty() and wires.is_empty():

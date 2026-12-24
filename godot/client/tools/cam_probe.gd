@@ -315,7 +315,8 @@ func _back(cam: Camera3D) -> Array:
 				who = q[4] if (q[0].out_[h.face_index] as Vector3).dot(l) * q[3] > EPS * l.length() * (q[0].out_[h.face_index] as Vector3).length() else null
 		if who != null:
 			hit += keep
-			var nm := "%s/%s" % [(who as Node).get_parent().name, (who as Node).name]
+			var up := (who as Node).get_parent()
+			var nm := "%s/%s" % [up.get_script().resource_path.get_file() if up.get_script() != null else str(up.name), (who as Node).name]
 			names[nm] = int(names.get(nm, 0)) + 1
 	var top := ""
 	for k in names:
@@ -426,7 +427,7 @@ func _finish() -> void:
 	print("[카메라] %s · 프레임 %d" % [str(OS.get_cmdline_user_args()[OS.get_cmdline_user_args().find("--replay") + 1]).get_file(), rows.size()])
 	var sum := [0, 0, 0, 0, 0]
 	for k in by:
-		print("  %-26s 프레임 %5d · 막힌 것 속 %4d · 몸이 %d%% 넘게 %4d (안 옅게 하면 %4d) · 내 몸이 칸에 다 가림 %4d" % [k, by[k][0], by[k][1], int(WIDE * 100), by[k][2], by[k][3], by[k][4]])
+		print("  %-26s 프레임 %5d · 막힌 것 속 %4d · 몸이 %d%% 넘게 %4d (그대로 두면 %4d) · 내 몸이 칸에 다 가림 %4d" % [k, by[k][0], by[k][1], int(WIDE * 100), by[k][2], by[k][3], by[k][4]])
 		for i in 5:
 			sum[i] += by[k][i]
 	var soft := []
@@ -435,8 +436,8 @@ func _finish() -> void:
 		if n != null:
 			soft.append("%s/%s" % [n.get_parent().get_script().resource_path.get_file(), n.get_class()])
 	if not soft.is_empty():
-		print("  눈앞에서 지우는 틀 노드: %s" % ", ".join(soft))
-	print("  합: 프레임 %d · 막힌 것 속 %d · 덮임 %d (안 옅게 하면 %d) · 내 몸 가림 %d" % sum)
+		print("  눈앞에서 지우는 기둥 노드: %s" % ", ".join(soft))
+	print("  합: 프레임 %d · 막힌 것 속 %d · 덮임 %d (그대로 두면 %d) · 내 몸 가림 %d" % sum)
 	if out != null:
 		out.close()
 		out = null
@@ -469,4 +470,4 @@ func _compare(path: String) -> void:
 		if d > most:
 			most = d
 			most_t = r.t
-	print("  앞 표와 견줌 (평소 프레임 %d): 자리 차이 최대 %.4f칸 (%.2f초) · 0.01칸 넘음 %d" % [n, most, most_t, far])
+	print("  앞 표와 견주기 (평소 프레임 %d): 자리 차이 최대 %.4f칸 (%.2f초) · 0.01칸 넘음 %d" % [n, most, most_t, far])
