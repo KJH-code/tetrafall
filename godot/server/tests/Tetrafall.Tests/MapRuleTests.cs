@@ -97,4 +97,25 @@ public class MapRuleTests
         Assert.Throws<ArgumentException>(() => Scenarios.HashComic(sc, out _, out _, null, "없는맵", null));
         Assert.Throws<ArgumentException>(() => Scenarios.HashComic(sc, out _, out _, null, null, new[] { "없는캐릭터" }));
     }
+
+    // 클라 단위가 서버 없이 쓰는 예시 스냅샷 (godot/client/tools/map_shot.gd --write): 칸 이름이 진짜 스냅샷에 있는 것이거나 약속 (interfaces-2.md C) 의 새 칸
+    [Theory]
+    [InlineData("subway", "sub")]
+    [InlineData("site", "site")]
+    public void Example_snapshots_use_real_names(string map, string extra)
+    {
+        static HashSet<string> Keys(JsonElement o) => o.EnumerateObject().Select(k => k.Name).ToHashSet();
+        var real = JsonDocument.Parse(On("roof").Snapshot(true, o => o.Key("events").Arr().EndArr())).RootElement;
+        foreach (var at in JsonDocument.Parse(File.ReadAllText(ComicOffTests.ClientFile($"tests/fixtures/map_{map}.json"))).RootElement.EnumerateObject())
+        {
+            var st = at.Value;
+            Assert.Equal(new[] { extra }, Keys(st).Except(Keys(real)));
+            Assert.Empty(Keys(st.GetProperty("round")).Except(Keys(real.GetProperty("round"))));
+            Assert.Empty(Keys(st.GetProperty("match")).Except(Keys(real.GetProperty("match"))));
+            Assert.Equal(Keys(real.GetProperty("roof")), Keys(st.GetProperty("roof")));
+            foreach (var p in st.GetProperty("players").EnumerateArray()) Assert.Empty(Keys(p).Except(Keys(real.GetProperty("players")[0])).Except(new[] { "mud" }));
+            Assert.Equal(Game.MAP_RULES[map].name, st.GetProperty("map").Str("name"));
+            Assert.Equal(st.GetProperty("field").Num("w") * st.GetProperty("field").Num("d") * st.GetProperty("field").Num("h"), st.GetProperty("grid").GetArrayLength());
+        }
+    }
 }

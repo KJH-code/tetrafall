@@ -44,8 +44,8 @@ public sealed partial class Game
     // 죽을 뻔한 사람을 카드가 살림 (둘 다 있으면 바꿔치기 먼저). pull = false 면 바뀐 상대를 지붕 끝으로 안 당김 (전철·시멘트)
     bool SaveVoid(Player p, bool pull) => SwapVoid(p) || DuckVoid(p);
 
-    // 이번 판의 맵 id. mapChoice 가 "mix" 면 주머니에서 (matchRng 만 씀)
-    string PickMap() => C.COMIC_MAP;
+    // 이번 판의 맵 id. mapChoice 가 "mix" 면 주머니에서 (matchRng 만 씀 — rng 를 쓰면 옥상 해시가 바뀜)
+    string PickMap() => mapChoice;
 
     // 남은 사람 (팀전이면 남은 팀) 이 p 쪽뿐인가 → Kill 이 lastStand 만 내고 안 죽임
     bool LastSide(Player p) => false;
