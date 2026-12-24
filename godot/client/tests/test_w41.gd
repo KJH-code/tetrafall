@@ -299,7 +299,7 @@ const WARM_TABLE := {
 	"cement.gdshader": "warm.scan (공사장 뷰 재질 — world/site_view.gd 가 _ready 에서 다 만듦)",
 	"toon_double.gdshader": "W30 몸 데우기 (대기실 몸 — 사냥꾼·갈고리 천)",
 	"basic.gdshader": "world._warm_scan_step (G3.basic_material) + W30 몸 데우기 (구운·코드 몸 눈)", "basic_alpha.gdshader": "world._warm_scan_step 유령 재질 (눈 반투명을 깊이 선으로 감싼 것)",
-	"hazard.gdshaderinc": "(포함 파일)", "hz_light.gdshaderinc": "(포함 파일)", "piece_common.gdshaderinc": "(포함 파일)", "toon_common.gdshaderinc": "(포함 파일)", "basic_common.gdshaderinc": "(포함 파일)",
+	"hazard.gdshaderinc": "(포함 파일)", "hz_light.gdshaderinc": "(포함 파일)", "piece_common.gdshaderinc": "(포함 파일)", "toon_common.gdshaderinc": "(포함 파일)", "hole.gdshaderinc": "(포함 파일)", "basic_common.gdshaderinc": "(포함 파일)",
 }
 const TITLE_EXEMPT := "타이틀·메뉴 배경 (자기 장면, 처음 켤 때 한 번 — 이미 첫 화면)"
 

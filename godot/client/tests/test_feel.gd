@@ -824,7 +824,7 @@ func test_c10_fix_spec_thin_rig() -> void:
 	_spec_restore(keep, rig)
 
 
-# 관전이 아니면 그대로: 3인칭 카메라 자리는 cam_math.gd TP 식 (떨어지는 칸이 길을 막으면 관전처럼 당김), 1인칭은 눈높이, 옅은 칸 묶음은 늘 비어 있음
+# 관전이 아니면 그대로: 3인칭 카메라 자리는 cam_math.gd TP 식 (떨어지는 칸이 길을 막아도 안 당기고 둥글게 뚫음 — Y2), 1인칭은 눈높이, 옅은 칸 묶음은 늘 비어 있음
 func test_c10_spec_only_spectate() -> void:
 	var keep := _spec_setup(SPEC_BLOCK + [{"shape": "O", "cells": [[2, 1, 2], [3, 1, 2], [2, 0, 2], [1, 1, 2]]}]) # 3인칭 카메라 길 위에도 떨어지는 칸
 	Store._players_by_id[1].alive = true
@@ -837,7 +837,7 @@ func test_c10_spec_only_spectate() -> void:
 		root().add_child(rig)
 		rig.force = "third"
 		rig.place(0.016, shown, _no_grid)
-		# 새 식 (cam_rig.gd third_person): 피벗 → 마우스보다 tilt 더 위에서 dist 만큼 뒤, 칸이 막으면 그 앞까지
+		# 새 식 (cam_rig.gd third_person): 피벗 → 마우스보다 tilt 더 위에서 dist 만큼 뒤 (칸이 막아도 그대로, 칸 속만 피함)
 		var T: Dictionary = CamM.TP
 		var head := s + Vector3(0, -float(T.side), float(T.up))
 		var orbit := CamM.orbit_pitch(pitch)
@@ -848,7 +848,7 @@ func test_c10_spec_only_spectate() -> void:
 		for pc in Store.state.pieces:
 			for c in pc.cells:
 				cells[Vector3i(c[0], c[1], c[2])] = true
-		check(rig.tp_dist < float(T.dist) and not cells.has(Vector3i(floori(rig.eye.x), floori(rig.eye.y), floori(rig.eye.z))), "3인칭: 떨어지는 칸 앞까지 당겨 칸 속이 아님 (거리 %.2f)" % rig.tp_dist)
+		check(rig.tp_dist >= 3.5 and not cells.has(Vector3i(floori(rig.eye.x), floori(rig.eye.y), floori(rig.eye.z))), "3인칭: 떨어지는 칸이 막아도 물러난 채 (Y2 — 그 칸은 둥글게 뚫림), 카메라는 칸 속이 아님 (거리 %.2f)" % rig.tp_dist)
 		check(rig.spec_dist == null, "관전 거리 없음")
 		var vp0 := CamM.view_pitch(pitch, rig.tp_up)
 		var vp := CamM.keep_waist(vp0, Vector3(rig.eye.x, rig.eye.y, rig.eye.z), s, 0.0, rig.tp_dist, float(View.settings.get("fov", C.FOV_DEFAULT)) * float(T.fov_k))
