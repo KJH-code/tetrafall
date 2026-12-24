@@ -371,17 +371,18 @@ func _do_crack(map: String, n: int, name: String) -> void:
 	var q := n / 2
 	var z := int(ground(map, n, q - 2, 6))
 	var pile := {"T": [[q - 3, 7], [q - 2, 7], [q - 1, 7], [q - 2, 8]], "J": [[q + 2, 9], [q + 2, 8], [q + 2, 7], [q + 1, 7]], "S": [[q + 4, 8], [q + 5, 8], [q + 5, 9], [q + 6, 9]], "O": [[q - 5, 9], [q - 4, 9], [q - 5, 10], [q - 4, 10]]}
+	st.grid = st.grid.map(func(v): return 0 if v == SHAPE_V.I else v) # 평소 견본의 I 는 치움
+	var zs := {} # 조각마다 가장 높은 바닥에 얹힘 (지하철 승강장·선로)
 	for s in pile:
+		zs[s] = pile[s].map(func(c): return ground(map, n, c[0], c[1])).max()
 		for c in pile[s]:
-			st.grid[(z * n + c[1]) * n + c[0]] = SHAPE_V[s]
-	for i in 4:
-		st.grid[(z * n + q - 2 + i) * n + 3] = 0
+			st.grid[(int(zs[s]) * n + c[1]) * n + c[0]] = SHAPE_V[s]
 	st.pieces = [_fall([[q, 11, z + 5], [q + 1, 11, z + 5], [q - 1, 11, z + 5], [q, 10, z + 5]], z)]
 	st.pieces[0].eta = 900.0
-	st.players[0].merge({"x": q - 1.5, "y": 7.5, "z": z + 1.0, "yaw": PI / 2 - 0.2}, true)
-	st.players[1].merge({"x": q + 1.6, "y": 10.6, "z": float(z), "yaw": -2.2}, true)
-	st.players[2].merge({"x": q - 4.0, "y": 8.0, "z": float(z), "yaw": 0.2}, true)
-	var at3 := func(s: String) -> Array: return pile[s].map(func(c): return [c[0], c[1], z])
+	st.players[0].merge({"x": q - 1.5, "y": 7.5, "z": zs.T + 1.0, "yaw": PI / 2 - 0.2}, true)
+	st.players[1].merge({"x": q + 1.6, "y": 10.6, "z": float(ground(map, n, q + 1, 10)), "yaw": -2.2}, true)
+	st.players[2].merge({"x": q - 4.0, "y": 8.0, "z": float(ground(map, n, q - 4, 8)), "yaw": 0.2}, true)
+	var at3 := func(s: String) -> Array: return pile[s].map(func(c): return [c[0], c[1], int(zs[s])])
 	await _put(st.duplicate(true))
 	for i in FIRST + WARM:
 		cam.make_current()
