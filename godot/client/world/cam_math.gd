@@ -315,6 +315,7 @@ const HOLE := {
 	"keep": 0.07, # 한가운데에도 남기는 점의 넓이: 벽이 거기 있다는 것은 보임
 	"px": 8.0, # 점 간격 (px, 720 기준)
 	"near": [1.8, 3.4], # 렌즈에서 [다 지움, 다 그림] (칸). 몸을 안 가려도 코앞을 지나는 블록이 화면 절반을 덮지 않게 (멀쩡한 칸 하나가 화면의 1/7 까지). 뒤 값은 카메라 거리보다 짧게
+	"near_top": [-0.45, 0.1], # 그 칸의 윗면이 렌즈보다 이만큼 위 (칸, 음수 = 아래) 부터 [안 지움, 다 지움] — 내려다보이는 단·지붕은 앞을 안 가리니 그대로
 	"front": [-0.5, -0.2], # 몸 가운데보다 시선 쪽으로 이만큼 앞 [다 뚫음, 안 뚫음] (칸)
 	"over": [0.05, 0.5], # 발보다 윗면이 이만큼 높은 것부터 [안 뚫음, 다 뚫음] (칸) — 바닥과 딛고 선 칸은 그대로
 	"in_s": 0.12, # 켜지고 꺼지는 데 걸리는 시간 (초)
@@ -326,6 +327,7 @@ static func hole_globals(cfg: Dictionary = HOLE) -> Dictionary:
 		"g3_hole_a": Vector4(cfg.r[0], cfg.r[1], cfg.edge, cfg.keep),
 		"g3_hole_b": Vector4(cfg.mid, cfg.px, cfg.near[0], cfg.near[1]),
 		"g3_hole_c": Vector4(cfg.front[0], cfg.front[1], cfg.over[0], cfg.over[1]),
+		"g3_hole_d": Vector2(cfg.near_top[0], cfg.near_top[1]),
 	}
 
 

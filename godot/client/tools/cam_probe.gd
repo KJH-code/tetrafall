@@ -7,7 +7,7 @@
 # 재는 것 (칸 이름):
 #   in    막힌 것 속: "cell" 격자 칸·떨어지는 칸 (난간 윗칸처럼 비치는 칸은 뺌 — 그 안의 기둥은 back 이 봄) · "back" 가까운 뒷면이 화면의 BACK_MIN 넘게 (닫힌 덩어리 안 → 먹선 껍질의 까만 뒷면만 보임) · "mud" 시멘트 면 아래
 #   cover 남의 몸이 화면을 덮은 비율 (0~1). 화면 RAYS 칸에 선을 쏘아 몸 조각에 맞은 칸 × 그 화소에 남는 비율 (가까운 몸 깎기 near_cut · 옅게 near_keep). raw = 옅게 하지 않았을 때
-#   wall  렌즈 WALL_NEAR 칸 안의 칸이 화면을 덮은 비율 (구멍이 반 넘게 지우는 칸은 뺌)
+#   wall  렌즈 WALL_NEAR 칸 안에서 눈높이까지 솟은 칸이 화면을 덮은 비율 (내려다보이는 단은 뺌, 구멍이 반 넘게 지우는 칸도 뺌)
 #   see   내 몸 (머리·가슴·골반) 가운데 단단한 칸에 안 가린 수 (0~3, 비치는 칸과 둥근 구멍 (Cam.HOLE) 이 뚫는 칸은 안 막음)
 # 끝에 한 줄 요약. --base 면 앞 표와 같은 프레임끼리 카메라 자리 차이 (둘 다 raw < CALM 이고 막힌 것 속이 아닌 프레임 = 평소)
 extends SceneTree
@@ -26,6 +26,7 @@ const BODY_NEAR := 6.0 # 이보다 먼 몸은 안 잼 (35% 를 못 덮음)
 const WIDE := 0.35 # 덮인 프레임으로 치는 비율
 const CALM := 0.02 # 평소 프레임: 남의 몸이 이만큼도 안 덮음
 const WALL_NEAR := 3.5 # 칸. 렌즈에서 이 안의 칸이 화면을 덮은 만큼을 잼
+const WALL_LOW := 0.4 # 윗면이 렌즈보다 이만큼 넘게 아래인 칸은 앞을 안 가림
 const WALL_WIDE := 0.2 # 이만큼 넘게 덮으면 셈
 const BLACK := 32 # 이 값 (0~255) 아래면 까만 화소 (먹색 0e0a1a 도 셈: 칸·몸 속에 들면 화면이 껍질의 먹색으로 덮임)
 const LIST_EVERY := 10 # 프레임. 메시 목록을 다시 모으는 간격
@@ -226,8 +227,9 @@ func _measure() -> void:
 
 # 렌즈 가까이의 칸이 덮은 비율. 몸 둘레 원 안은 앞을 막는 칸이, 원 밖은 렌즈 코앞의 칸이 지워짐 (shaders/hole.gdshaderinc hole_cut 과 같은 뜻)
 func _wall(cam: Camera3D, g: Vector3, block: Callable, rig: Node3D) -> float:
-	var solid := block
-	var open := block
+	var tall := func(x: float, y: float, z: float) -> bool: return floorf(z) + 1.0 > g.z - WALL_LOW and block.call(x, y, z)
+	var solid := tall
+	var open := tall
 	var at := Vector2.ZERO
 	var r := Vector2.ZERO
 	if rig.hole != null:
@@ -239,7 +241,7 @@ func _wall(cam: Camera3D, g: Vector3, block: Callable, rig: Node3D) -> float:
 			r = Vector2(H.r[0], H.r[1]) / -mid.z * (float(H.edge) + 1.0) / 2.0
 		solid = func(x: float, y: float, z: float) -> bool:
 			var c := Vector3(floorf(x), floorf(y), floorf(z)) + Vector3.ONE * 0.5
-			return block.call(x, y, z) and (c.z + 0.5 <= maxf(0.0, foot.z) + float(H.over[0]) or g.distance_to(c) > (float(H.near[0]) + float(H.near[1])) / 2.0)
+			return tall.call(x, y, z) and (c.z + 0.5 <= maxf(0.0, foot.z) + float(H.over[0]) or g.distance_to(c) > (float(H.near[0]) + float(H.near[1])) / 2.0)
 		open = Cam.unholed(solid, foot, g)
 	var n := 0
 	for d in _dirs(cam, RAYS):

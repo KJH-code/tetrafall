@@ -6,6 +6,8 @@ global uniform vec4 g3_hole_a; // 반지름 가로·세로 (칸) · 가장자리
 global uniform vec4 g3_hole_b; // 몸 가운데 → 발 (칸) · 점 간격 (px, 720 기준) · 렌즈 앞에서 다 지우는 거리·다 그리는 거리 (칸)
 global uniform vec4 g3_hole_c; // 몸보다 앞으로 (시선 방향, 칸) 이만큼이면 다 뚫음·이만큼부터 안 뚫음 · 윗면이 발보다 이만큼 위부터·이만큼이면 다 (칸)
 
+global uniform vec2 g3_hole_d; // 렌즈 앞에서 지우는 것: 윗면이 렌즈보다 이만큼 (칸, 음수 = 아래) 부터 [안 지움, 다 지움] — 내려다보이는 단·지붕은 앞을 안 가리니 그대로
+
 // 발보다 위로 솟은 것인가 (내가 딛고 선 칸·바닥은 0) × 세기
 float hole_over(float top) {
 	return smoothstep(g3_hole_c.z, g3_hole_c.w, top - g3_hole.y + g3_hole_b.x) * g3_hole.w;
@@ -33,8 +35,8 @@ float hole_split(vec3 at, vec3 n, vec3 eye) {
 }
 
 // 렌즈 코앞 (dist = 눈에서, 칸): 남길 비율
-float hole_near(float dist, float top) {
-	return mix(1.0, smoothstep(g3_hole_b.z, g3_hole_b.w, dist), hole_over(top));
+float hole_near(float dist, float top, vec3 eye) {
+	return mix(1.0, smoothstep(g3_hole_b.z, g3_hole_b.w, dist), hole_over(top) * smoothstep(g3_hole_d.x, g3_hole_d.y, top - eye.y));
 }
 
 // 화면에서 몸 둘레 원의 어디인가: 0 한가운데 · 1 가장자리. c = 몸 가운데의 클립 좌표

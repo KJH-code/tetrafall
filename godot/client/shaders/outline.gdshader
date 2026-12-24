@@ -22,7 +22,7 @@ varying flat vec2 v_hole;
 
 void vertex() {
 	v_hp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_hole = hole == 1 && g3_hole.w > 0.0 ? vec2(hole_front(MODEL_MATRIX[3].xyz, MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD), hole_near(distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD), MODEL_MATRIX[3].y + 0.5)) : vec2(0.0, 1.0);
+	v_hole = hole == 1 && g3_hole.w > 0.0 ? vec2(hole_front(MODEL_MATRIX[3].xyz, MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD), hole_near(distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD), MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD)) : vec2(0.0, 1.0);
 	// 해 그림자 지도 (직교 투영) 엔 껍질을 안 그림 (W15): 고도는 next_pass 도 그림자 패스에 그려서 몸·블록 그림자가 껍질 두께만큼 (직교라 그림자 범위의 0.65%) 커지고
 	// 그림자 지도에 삼각형이 한 벌 더 들어가던 것. JS OutlineEffect 는 그림자와 따로라 그림자에 외곽선이 없음. 게임 카메라는 다 원근 (직교 카메라 없음)
 	vec4 pos = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -66,7 +66,7 @@ void fragment() {
 		vec2 h = v_hole;
 		if (hole == 2) {
 			vec3 e = hole_entry(v_hp, CAMERA_POSITION_WORLD);
-			h = vec2(hole_front(e, e.y, CAMERA_POSITION_WORLD), hole_near(distance(e, CAMERA_POSITION_WORLD), e.y));
+			h = vec2(hole_front(e, e.y, CAMERA_POSITION_WORLD), hole_near(distance(e, CAMERA_POSITION_WORLD), e.y, CAMERA_POSITION_WORLD));
 			ink = mix(ink, hole_shade.rgb, hole_inside(v_hp.y, FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX));
 		}
 		if (hole == 2) h.x = max(h.x, hole_split(v_hp, cross(dFdx(v_hp), dFdy(v_hp)), CAMERA_POSITION_WORLD));

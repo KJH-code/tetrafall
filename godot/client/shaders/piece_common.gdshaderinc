@@ -15,7 +15,7 @@ varying flat vec2 v_hole; // 이 칸을 뚫을 정도 · 렌즈 앞이라 남길
 void vertex() {
 	v_kind = UV2.x;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_hole = g3_hole.w > 0.0 ? vec2(hole_front(MODEL_MATRIX[3].xyz, MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD), hole_near(distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD), MODEL_MATRIX[3].y + 0.5)) : vec2(0.0, 1.0);
+	v_hole = g3_hole.w > 0.0 ? vec2(hole_front(MODEL_MATRIX[3].xyz, MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD), hole_near(distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD), MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD)) : vec2(0.0, 1.0);
 }
 
 void fragment() {

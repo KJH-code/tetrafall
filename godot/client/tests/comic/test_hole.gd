@@ -22,7 +22,7 @@ func test_hole_globals_match_project() -> void:
 	want["g3_hole"] = Vector4.ZERO
 	for k in want:
 		var have = ProjectSettings.get_setting("shader_globals/%s" % k, {}).get("value")
-		check(have is Vector4 and (have as Vector4).is_equal_approx(want[k]), "%s = %s (cam_math.gd HOLE 은 %s)" % [k, have, want[k]])
+		check(typeof(have) == typeof(want[k]) and have.is_equal_approx(want[k]), "%s = %s (cam_math.gd HOLE 은 %s)" % [k, have, want[k]])
 	# 렌즈 코앞을 지우는 거리는 카메라가 가장 다가왔을 때도 내 몸 앞까지만 — 몸 뒤의 칸이 비치면 안 됨
 	for d in [float(Cam.TP.dist) * float(Cam.SHRINK.mine), float(C.SPECTATE_DIST) * float(Cam.SHRINK.watch), float(Cam.TP.near_ok)]:
 		check(float(Cam.HOLE.near[1]) < d, "렌즈 코앞 %.1f칸 < 카메라 거리 %.2f" % [Cam.HOLE.near[1], d])

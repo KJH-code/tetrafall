@@ -133,7 +133,7 @@ void fragment() {
 	}
 	// c10-fix F1 몸 옅게 (near_keep): 같은 화소 난수 — 위 깎기와 합치면 남는 화소 = 난수 < min(nk, near_keep). 같은 조건 (원근 투영 · 제 빛 가진 몸 아님)
 	if (near_keep < 1.0 && !local_light && PROJECTION_MATRIX[3][3] < 0.5 && near_ign(FRAGCOORD.xy) >= near_keep) discard;
-	if (holed && g3_hole.w > 0.0 && hole_cut(hole_front(v_wp, v_wp.y, CAMERA_POSITION_WORLD), hole_near(length(VERTEX), v_wp.y), FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX)) discard;
+	if (holed && g3_hole.w > 0.0 && hole_cut(hole_front(v_wp, v_wp.y, CAMERA_POSITION_WORLD), hole_near(length(VERTEX), v_wp.y, CAMERA_POSITION_WORLD), FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX)) discard;
 	vec4 c = albedo;
 	if (use_tex) {
 		vec2 uv = UV * uv_scale;
