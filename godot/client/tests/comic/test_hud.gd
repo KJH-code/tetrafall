@@ -40,6 +40,28 @@ func test_plate_text_fits() -> void:
 		check(Ink.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= L.w - left, "%s 이름 줄임 '%s'" % [vp, t])
 
 
+# 사람 칸 여덟: 먹 테·글은 칸마다가 아니라 줄 위에서 한 번에 (칸 하나가 그리기 다섯 번이라 8명 판이 160번을 넘었음), 늘 칸들 위
+func test_plates_share_ink_and_words() -> void:
+	var was := [Store.state, Store.my_id]
+	var h = Hud.new()
+	h._ready()
+	Store.my_id = 1
+	var ps := range(8).map(func(i): return {"id": i + 1, "slot": i, "color": i, "char": null, "name": "봇 %d" % i, "wins": 0, "damage": 12.0 * i, "alive": i != 2, "cards": [["duck", 1]] if i == 3 else []})
+	var st := {"phase": "playing", "teamMode": false, "players": ps, "round": {"n": 1}}
+	Store.state = st
+	h.refresh(st)
+	var all: Array = h.cards_row.get_children(true)
+	check(h.cards_row.get_child_count() == 8 and all.size() == 10, "칸 여덟 + 얹은 것 둘 (%d)" % all.size())
+	check(all[8] is Hud.Over and all[8].ink and all[9] is Hud.Over and not all[9].ink, "칸 → 먹 테 → 글 순서")
+	check(h.cards.values().all(func(c): return c.panel.over == h.cards_over), "맞으면 글만 다시 그리게 이어 둠")
+	ps.pop_back() # 한 명 나감: 칸만 새로, 얹은 것은 그대로
+	h.refresh(st)
+	check(h.cards_row.get_child_count() == 7 and h.cards_row.get_children(true).size() == 9, "다시 만들어도 둘")
+	h.free()
+	Store.state = was[0]
+	Store.my_id = was[1]
+
+
 # 대시 쿨: 총량은 스냅샷 dashMax (방귀 카드면 짧음) → 남은 시간이 0 일 때 딱 다 참
 func test_dash_ring_uses_dash_max() -> void:
 	check(Hud.dash_frac({"dashCd": 0.0, "dashMax": 700.0}) == 1.0, "다 참")

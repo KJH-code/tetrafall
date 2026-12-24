@@ -28,6 +28,7 @@ var score_key := "" # 점수 칸 내용 열쇠 — 같으면 다시 안 만듦
 var score_panel: PanelContainer # 위 점수 칸. ui.gd 가 화면 뿌리로 옮김
 var cards_row: Control # 아래 사람 칸 줄
 var cards := {} # id → {panel: Plate, col}
+var cards_over: Array[Over] = [] # 사람 칸 위 먹 테·글
 var cards_key := ""
 var feed: VBoxContainer
 var feed_round = null # 지금 킬 말칸이 어느 판 것인지
@@ -91,6 +92,7 @@ class Plate extends Control:
 	var jolt := 0.0
 	var box: StyleBox
 	var key: Array = []
+	var over: Array[Over] = [] # 줄 위에 얹는 먹 테·글 (여덟 칸을 한 번에)
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -113,9 +115,7 @@ class Plate extends Control:
 		if float(v[0]) > pct and not v[2]:
 			var tw := create_tween() if is_inside_tree() else null
 			if tw != null:
-				tw.tween_method(func(x: float):
-					jolt = x
-					queue_redraw(), 1.0, 0.0, M.PLATE.jolt).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+				tw.tween_method(_jolt, 1.0, 0.0, M.PLATE.jolt).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 		pct = float(v[0])
 		word = str(v[1])
 		dead = v[2]
@@ -124,62 +124,115 @@ class Plate extends Control:
 		face = v[5]
 		own = v[6]
 		queue_redraw()
+		for o in over:
+			o.queue_redraw()
+
+	# 맞은 순간 % 만 커졌다 돌아옴 → 글만 다시 그림
+	func _jolt(x: float) -> void:
+		jolt = x
+		for o in over:
+			if not o.ink:
+				o.queue_redraw()
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var ci := get_canvas_item()
 		box.fill = P.GREY if dead else (P.YELLOW if watch else (P.MINE if me else P.PAPER))
-		var bat := Box.Batch.new() # 종이·색 칸·망점·먹 테를 한 번에 (얼굴 그림만 사이에 낌) — 8명 판 그리기 수
+		var bat := Box.Batch.new() # 종이·색 칸·망점을 한 번에
 		box.put(ci, r, bat)
-		var q: PackedVector2Array = box.corners(r)
-		var x0: float = size.x * M.PLATE.face[0]
-		var x1: float = size.x * M.PLATE.face[1]
-		var a := q[0].lerp(q[1], x0 / size.x)
-		var b := q[3].lerp(q[2], x1 / size.x)
-		var cell := PackedVector2Array([q[0], a, b, q[3]])
+		var cell := face_cell()
 		bat.fill(cell, col.lerp(P.GREY, 0.75) if dead else col)
-		Box.dot_field(ci, Rect2(0, size.y * 0.42, x0, size.y * 0.58), P.INK, 6.5 * k, 0.3 * k, 2.9 * k, cell, bat)
+		Box.dot_field(ci, Rect2(0, size.y * 0.42, text_x(), size.y * 0.58), P.INK, 6.5 * k, 0.3 * k, 2.9 * k, cell, bat)
+		bat.flush(ci)
 		if face != null:
+			var x1: float = size.x * M.PLATE.face[1]
 			var fs := size.y * float(M.PLATE.face_zoom)
-			var fr := Rect2(Vector2((x0 + x1) * 0.25 - fs * 0.5 + 2.0 * k, size.y - fs * 0.99), Vector2(fs, fs))
+			var fr := Rect2(Vector2((text_x() + x1) * 0.25 - fs * 0.5 + 2.0 * k, size.y - fs * 0.99), Vector2(fs, fs))
 			var uv := PackedVector2Array()
 			for v in cell:
 				uv.append((v - fr.position) / fr.size)
-			bat.flush(ci)
 			draw_polygon(cell, PackedColorArray([Color(0.5, 0.5, 0.5) if dead else Color.WHITE]), uv, face)
-		bat.line(a, b, P.INK, 4.0 * k)
-		Box.poly(ci, q, Color(0, 0, 0, 0), P.INK, box.ink_w, bat)
-		bat.flush(ci)
-		var left := x0 + 4.0 * k
+
+	# 얼굴 칸 네 꼭짓점 (왼쪽 위부터)
+	func face_cell() -> PackedVector2Array:
+		var q: PackedVector2Array = box.corners(Rect2(Vector2.ZERO, size))
+		return PackedVector2Array([q[0], q[0].lerp(q[1], M.PLATE.face[0]), q[3].lerp(q[2], M.PLATE.face[1]), q[3]])
+
+	func text_x() -> float:
+		return size.x * float(M.PLATE.face[0])
+
+	# 글 자리의 가운데 (%·KO)
+	func mid() -> Vector2:
+		var left := text_x() + 4.0 * k
+		return Vector2(left + (size.x - left - 8.0 * k) * 0.5, size.y * 0.64)
+
+	# 얼굴 위의 먹 테 + KO 네모 (줄 좌표로 bat 에 모음)
+	func put_ink(ci: RID, bat: Box.Batch) -> void:
+		var cell := face_cell()
+		bat.line(position + cell[1], position + cell[2], P.INK, 4.0 * k)
+		var to := Transform2D(0.0, position)
+		Box.poly(ci, to * box.corners(Rect2(Vector2.ZERO, size)), Color(0, 0, 0, 0), P.INK, box.ink_w, bat)
+		if dead:
+			var kf: float = M.PLATE.ko * k
+			var z := Cards.FONT.get_string_size("KO", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(kf))
+			var a := Vector2(z.x * 0.5 + 8.0 * k, kf * 0.56)
+			Box.poly(ci, Transform2D(-0.1, position + mid()) * PackedVector2Array([-a, Vector2(a.x, -a.y), a, Vector2(-a.x, a.y)]), Color(0, 0, 0, 0), P.RED, 3.5 * k - P.FEATHER, bat)
+
+	func put_name(ci: CanvasItem) -> void:
+		var left := text_x() + 4.0 * k
 		var w := size.x - left - 8.0 * k
 		var nf := P.fs(M.PLATE.name, k)
 		var nm := Cards.fit_text(Cards.FONT, "자리 비움" if away else who, nf, w)
-		draw_string(Cards.FONT, Vector2(left, 8.0 * k + nf * 0.92), nm, HORIZONTAL_ALIGNMENT_CENTER, w, nf, P.INK_SOFT if away else P.INK)
-		var mid := Vector2(left + w * 0.5, size.y * 0.64)
+		ci.draw_string(Cards.FONT, position + Vector2(left, 8.0 * k + nf * 0.92), nm, HORIZONTAL_ALIGNMENT_CENTER, w, nf, P.INK_SOFT if away else P.INK)
+
+	func put_pct(ci: CanvasItem) -> void:
 		if dead:
 			var kf: float = M.PLATE.ko * k
-			draw_set_transform(mid, -0.1)
-			var z := Cards.FONT.get_string_size("KO", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(kf))
-			var kr := Rect2(-z.x * 0.5 - 8.0 * k, -kf * 0.56, z.x + 16.0 * k, kf * 1.12)
-			draw_rect(kr, P.RED, false, 3.5 * k, true)
-			draw_string(Cards.FONT, Vector2(-z.x * 0.5, kf * 0.36), "KO", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(kf), P.RED)
-			draw_set_transform(Vector2.ZERO)
-		else:
-			var t := word if word != "" else "%d%%" % int(pct)
-			var pf := roundi(M.PLATE.pct * k)
-			while pf > 14 and Cards.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf).x > w:
-				pf -= 1
-			var z := Cards.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf)
-			var g: float = 1.0 + jolt * M.PLATE.jolt_k
-			draw_set_transform(mid, jolt * -0.08, Vector2(g, g))
-			draw_string(Cards.FONT, Vector2(-z.x * 0.5, pf * 0.38), t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, M.pct_color(pct))
-			draw_set_transform(Vector2.ZERO)
+			ci.draw_set_transform(position + mid(), -0.1)
+			ci.draw_string(Cards.FONT, Vector2(-Cards.FONT.get_string_size("KO", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(kf)).x * 0.5, kf * 0.36), "KO", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(kf), P.RED)
+			return
+		var t := word if word != "" else "%d%%" % int(pct)
+		var w := size.x - text_x() - 12.0 * k
+		var pf := roundi(M.PLATE.pct * k)
+		while pf > 14 and Cards.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf).x > w:
+			pf -= 1
+		var z := Cards.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf)
+		ci.draw_set_transform(position + mid(), jolt * -0.08, Vector2.ONE * (1.0 + jolt * float(M.PLATE.jolt_k)))
+		ci.draw_string(Cards.FONT, Vector2(-z.x * 0.5, pf * 0.38), t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, M.pct_color(pct))
+
+	func put_stickers(ci: CanvasItem) -> void:
+		var x0 := text_x()
 		var sp: float = M.PLATE.sticker * k
 		var room := size.x - x0 - sp * 0.3
 		var step := minf(M.PLATE.sticker_step * k, room / maxf(1.0, own.size()))
 		for i in own.size():
 			var c: Array = own[i]
-			Cards.sticker(self, Vector2(x0 + sp * 0.55 + i * step, -sp * (float(M.PLATE.sticker_up) - 0.5) + (Box.rnd(i, seed_n) - 0.5) * 5.0 * k), sp, str(c[0]), int(c[1]), int(c[2]) if c.size() > 2 else -1, seed_n * 7 + i)
+			Cards.sticker(ci, position + Vector2(x0 + sp * 0.55 + i * step, -sp * (float(M.PLATE.sticker_up) - 0.5) + (Box.rnd(i, seed_n) - 0.5) * 5.0 * k), sp, str(c[0]), int(c[1]), int(c[2]) if c.size() > 2 else -1, seed_n * 7 + i)
+
+
+# 사람 칸 줄 위에 한 번에 얹는 것: ink = 먹 테·KO 네모·딱지, 아니면 글. 칸마다 따로 그리면 그림이 번갈아 바뀌어 칸 하나가 그리기 다섯 번이었음 (8명 40 → 20번 안)
+class Over extends Control:
+	var ink := false
+
+	func _init(is_ink: bool) -> void:
+		ink = is_ink
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var row := get_parent().get_children().filter(func(c): return c is Plate) # 얹은 것 자신은 internal 이라 안 들어옴
+		if ink:
+			var bat := Box.Batch.new()
+			for p in row:
+				p.put_ink(get_canvas_item(), bat)
+			bat.flush(get_canvas_item())
+			for p in row:
+				p.put_stickers(self)
+			return
+		for p in row:
+			p.put_name(self)
+		for p in row:
+			p.put_pct(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 # F·R 칸: 준비되면 노란 종이, 아니면 흰 종이에 빨간 망점이 아래부터 차오름
@@ -284,6 +337,9 @@ func _ready() -> void:
 	cards_row = Control.new()
 	cards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cards_row)
+	for ink in [true, false]:
+		cards_over.append(Over.new(ink))
+		cards_row.add_child(cards_over[-1], false, Node.INTERNAL_MODE_BACK) # 늘 칸들 위
 
 	skills = Control.new()
 	skills.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -612,7 +668,10 @@ func _make_card(p: Dictionary, L: Dictionary, i: int) -> Dictionary:
 	var n := Plate.new().setup(i, L.k, p.id == Store.my_id, c, _name(p))
 	n.size = Vector2(L.w, L.h)
 	n.position = Vector2(i * (float(L.w) + float(L.gap)), 0.0)
+	n.over = cards_over
 	cards_row.add_child(n)
+	for o in cards_over:
+		o.queue_redraw()
 	return {"panel": n, "col": c, "face": null}
 
 
