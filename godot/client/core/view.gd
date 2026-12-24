@@ -29,6 +29,7 @@ var settings := {
 	"gfx": "", # 화질 "auto"|"high"|"medium"|"low" (G4 설정 창이 씀, world/gfx.gd 가 읽어 lowGfx·3D 배율·MSAA 를 정함). 빈 값 = 예전 파일: lowGfx 켬이면 낮음, 아니면 자동
 	"adaptRes": true, # 3D 해상도 자동 (적응형, W31 — world/adapt_calc.gd). 새 설치는 켬, 예전 파일에서 화질을 직접 골라 둔 사용자는 끔 (migrate_adapt)
 	"third": true, # 3인칭 (G1). 기본 3인칭 — 예전 파일은 처음 한 번 3인칭으로 바꿈 (migrate_third)
+	"viewTip": false, # 첫 판의 시점 키 안내 말칸을 이미 봤음 (ui/hud_extra.gd)
 	"settings_version": SETTINGS_VERSION, # 설정 파일 판 번호 (옮기기를 한 번만 하려고)
 	"reducedMotion": false, # 움직임 줄이기 (G4·G5, JS 는 브라우저 설정)
 	"perf": false, # F3 성능 표시 (G6, JS tf-perf)

@@ -76,6 +76,7 @@ const RING := {"rate": 1.5 * TAU / 0.9, "r": 1.5, "lift": 0.6, "in": 0.07, "out"
 # 멈칫 (ConfigComic.cs COMIC_STOP_MS 와 같은 값)
 const STOP_MS := {"light": 60.0, "single": 100.0, "launch": 150.0}
 const HIT_WHITE_MS := 50.0 # 맞은 몸이 하얀 시간
+const HIT_WHITE_FIRST := Vector2(3.0, 5.0) # 1인칭에선 이 거리 (칸) [이보다 가까우면 테두리만, 이보다 멀면 온몸]
 const FLY_MIN_SPEED := 4.0 # launch 이벤트 없이도 경직 중 이 속도 (m/s) 로 떠 있으면 날아가는 자세
 const MAX_DROP := 0.17 # 디딘 발에 맞춰 골반을 내리는 한도 — 그보다 멀면 다리를 늘임 (무릎 꿇는 모양 막기)
 const FLAT_SPEED := 4.5 # 이보다 빨리 날다 옆 속도가 죽으면 벽에 납작

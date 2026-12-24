@@ -4,6 +4,8 @@
 extends Node3D
 const Opts := preload("res://core/opts.gd")
 const External := preload("res://chars/external.gd")
+const BodyK := preload("res://chars/body.gd")
+const CamK := preload("res://world/cam_math.gd")
 
 const C := preload("res://core/config.gd")
 const Co := preload("res://core/coords.gd")
@@ -1111,6 +1113,9 @@ func _process(dt: float) -> void:
 	Prof.lap("world 이름표")
 	if vm != null: # 1인칭 팔·무기: 살아 있고 1인칭 (몸을 숨긴 때) 만
 		var mine = bodies.nodes.get(Store.my_id, {}).get("body") if Store.my_id != null else null
+		if BodyK.first_flash != (View.mode == "first"):
+			BodyK.first_flash = View.mode == "first"
+			RenderingServer.global_shader_parameter_set("g3_near_in", float(CamK.FIRST.near_in) if BodyK.first_flash else 0.0)
 		vm.update(mine, mine != null and rig.hide_me() and View.mode == "first" and not me.is_empty() and me.alive, dt)
 	var gcd = me.get("ghostCd") if not me.is_empty() else null
 	ghost_aim.update(rig.spectating() and gcd != null and rig.sky_blend == 0.0, rig.cam, Bodies.player_color(me, st) if not me.is_empty() else 0xffffff, gcd != null and float(gcd) == 0.0, field.x, field.y, solid_at, column_top, now)

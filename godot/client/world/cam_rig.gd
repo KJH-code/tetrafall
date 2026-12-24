@@ -261,7 +261,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	if not me.is_empty() and me.alive and third() and mine != null:
 		third_person(dt, mine, yaw, pitch, block, look, Cam.blocker(walls, {}, see), Cam.roomed(_nothing, room.position, room.end, who) if room.size.x > 0.0 else null)
 	elif not me.is_empty() and me.alive and mine != null:
-		var s: Vector3 = mine
+		var s := first_eye(dt, mine, int(me.heldBy) != 0 if me.get("heldBy") != null else false)
 		eye = {"x": s.x, "y": s.y, "z": s.z + C.EYE_HEIGHT}
 		var cp := cos(pitch)
 		look = {"x": eye.x + cp * cos(yaw), "y": eye.y + cp * sin(yaw), "z": eye.z + sin(pitch)}
@@ -339,6 +339,20 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 			cam.position = Co.gxyz(q.x, q.y, q.z)
 	if _slow_at != null: # KO 난 쪽을 보느라 승자가 화면 밖으로 나가지 않게
 		Cam.keep_in(cam, Co.gxyz(_slow_at.x, _slow_at.y, _slow_at.z), float(Vic.MATCH.slow.keep))
+
+
+# 1인칭 발 자리: 평소엔 몸 그대로, 붙들려 도는 동안만 늦게 따라감 (Cam.FIRST)
+var _held_at = null
+var _held_k := 0.0
+
+
+func first_eye(dt: float, mine: Vector3, held: bool) -> Vector3:
+	_held_k = 1.0 if held else move_toward(_held_k, 0.0, dt / float(Cam.FIRST.back_s))
+	if _held_k <= 0.0 or (_held_at != null and (_held_at as Vector3).distance_to(mine) > float(Cam.TP.cut)):
+		_held_at = null
+		return mine
+	_held_at = mine if _held_at == null else (_held_at as Vector3).lerp(mine, 1.0 - exp(-dt * 1000.0 / float(Cam.FIRST.held_ms)))
+	return mine.lerp(_held_at, _held_k)
 
 
 # 3인칭 자리: 바라보는 쪽은 마우스 그대로, 자리만 짧게 따라감. look 에 바라볼 점을 채움

@@ -98,6 +98,7 @@ var slots: Array = [] # {node, plate, letters, on, text, kind, at, vel, mine, ag
 var rect := ColorRect.new()
 var focus := {"on": false, "at": Vector3.ZERO, "age": 0.0, "ms": 180.0}
 var reduced := false
+var first := false # 1인칭 (fx.gd 가 넣음)
 var cam: Camera3D = null
 var _warm := 0
 var popped := 0 # 지금까지 띄운 글자 수 (확인용)
@@ -299,13 +300,27 @@ func _box(text: String, at: Vector3, kind: String, k: float, mine: bool) -> Rect
 	var size := Vector2(maxf(text.length() * FXC.TEXT_GAP * 0.9, plate * maxf(1.0, text.length() * 0.36)), maxf(1.0, plate)) * px
 	var mid := cam.unproject_position(gp) - Vector2(0, px * float(T.up)) if not behind else behind_spot(cam.global_transform.affine_inverse() * gp, vs)
 	var pad := (size * 0.5 + Vector2.ONE * vs.y * FXC.TEXT_EDGE).min(vs * 0.5)
-	return Rect2(mid.clamp(pad, vs - pad) - size * 0.5, size)
+	mid = mid.clamp(pad, vs - pad)
+	return Rect2((aside(mid, size, vs) if first else mid) - size * 0.5, size)
+
+
+# 조준점 둘레를 덮는 글자는 덜 움직이는 쪽 (위 또는 제 쪽 옆) 으로 비킴
+static func aside(mid: Vector2, size: Vector2, vs: Vector2) -> Vector2:
+	var need := size * 0.5 + Vector2.ONE * vs.y * float(FXC.TEXT_FIRST.clear)
+	var d := mid - vs * 0.5
+	if absf(d.x) >= need.x or absf(d.y) >= need.y:
+		return mid
+	if need.y + size.y * 0.5 <= vs.y * 0.5 and d.y + need.y <= need.x - absf(d.x):
+		d.y = -need.y
+	else:
+		d.x = need.x if d.x >= 0.0 else -need.x
+	return vs * 0.5 + d
 
 
 # 화면에 찍히는 글자 높이 (화면 px): 거리 (칸) 배율까지
 func _px(T: Dictionary, k: float, dist: float) -> float:
 	var D: Dictionary = FXC.TEXT_DIST
-	return float(T.px) * _screen().y / 720.0 * k * clampf(float(D.ref) / maxf(dist, 0.1), D.min, D.max)
+	return float(T.px) * _screen().y / 720.0 * k * clampf(float(D.ref) / maxf(dist, 0.1), D.min, D.max) * (float(FXC.TEXT_FIRST.k) if first else 1.0)
 
 
 func _place(s: Dictionary) -> void:
@@ -342,4 +357,6 @@ func _place_focus() -> void:
 	var m := rect.material as ShaderMaterial
 	var at := cam.unproject_position(gp) / vs if not cam.is_position_behind(gp) else Vector2(0.5, 0.5)
 	m.set_shader_parameter("at", at.clamp(Vector2(0.15, 0.15), Vector2(0.85, 0.85)))
+	var inner: Array = FXC.TEXT_FIRST.inner if first else FXC.FOCUS.inner
+	m.set_shader_parameter("inner", Vector2(inner[0], inner[1]))
 	m.set_shader_parameter("grow", 1.0 - t * t * t)

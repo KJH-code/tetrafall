@@ -143,7 +143,9 @@ func test_c8_near_cut_shader() -> void:
 	var d := tc.find("discard;")
 	# c10-fix F1: 버리기가 둘 — 가까운 몸 깎기 + 몸 옅게 (near_keep, 같은 화소 난수·같은 조건). 둘 다 #ifndef TOON_CUSTOM 안
 	var d2 := tc.rfind("discard;")
-	check(a >= 0 and b > a and d > a and d2 < b and d2 > d and tc.count("discard;") == 2, "버리기 (discard) 는 #ifndef TOON_CUSTOM 안 두 곳뿐 (자리 %d·%d, 구간 %d~%d, %d번)" % [d, d2, a, b, tc.count("discard;")])
+	check(a >= 0 and b > a and d > a and d2 < b and d2 > d and tc.count("discard;") == 3, "버리기 (discard) 는 #ifndef TOON_CUSTOM 안 세 곳뿐 (자리 %d·%d, 구간 %d~%d, %d번)" % [d, d2, a, b, tc.count("discard;")])
+	var hl := tc.find("if (holed && g3_hole.w > 0.0 && hole_cut(") # Y2: 셋째는 둥근 구멍 — 맵·날아가는 벽 (holed) 만, 사람 재질은 기본 꺼짐
+	check(hl > a and tc.find("discard;", hl) > hl and tc.find("discard;", hl) < tc.find("\n", hl) and tc.contains("uniform bool holed = false;"), "둥근 구멍의 버리기는 holed 재질에서만")
 	check(tc.find("uniform vec2 near_cut") < a, "유니폼 선언은 공통 (TOON_CUSTOM 밖)")
 	check(tc.contains("52.9829189") and tc.contains("0.06711056, 0.00583715"), "디더 = interleaved gradient noise")
 	var ol := FileAccess.get_file_as_string("res://shaders/outline.gdshader")
@@ -239,7 +241,7 @@ func test_c8_fix_baked_eyes_near_cut() -> void:
 	var tc := FileAccess.get_file_as_string("res://shaders/toon_common.gdshaderinc")
 	var bc := FileAccess.get_file_as_string("res://shaders/basic_common.gdshaderinc")
 	for line in ["return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));", "if (near_cut.y > 0.0 && !local_light && PROJECTION_MATRIX[3][3] < 0.5) {",
-			"float nk = clamp((length(VERTEX) - near_cut.x) / (near_cut.y - near_cut.x), 0.0, 1.0);", "if (near_ign(FRAGCOORD.xy) >= nk) discard;"]:
+			"float nk = clamp((length(VERTEX) - near_cut.x + g3_near_in) / (near_cut.y - near_cut.x), 0.0, 1.0);", "if (near_ign(FRAGCOORD.xy) >= nk) discard;"]:
 		check(tc.contains(line) and bc.contains(line), "눈 셰이더가 툰 몸과 같은 줄을 씀: " + line)
 	check(bc.contains("uniform vec2 near_cut = vec2(0.0);") and bc.contains("uniform bool local_light = false;"), "눈 셰이더: 기본은 끔 · 제 빛 가진 몸 표시 (초상·대기실 큰 캐릭터·1인칭 팔은 안 깎음)")
 	for f in ["basic.gdshader", "basic_alpha.gdshader"]:
