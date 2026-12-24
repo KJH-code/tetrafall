@@ -167,9 +167,9 @@ public class MapMixTests
 
         // 굳음: 다 바닥에
         g = Open("site", n, team);
-        Until(g, 16000);
+        Until(g, C.SITE_FIRST_MS - 2000);
         EveryoneAt(g, p => Place(p, 1.5 + 0.7 * p.id, 1.5, 0));
-        Check(g, Until(g, 26000), "mud", team);
+        Check(g, Until(g, C.SITE_FIRST_MS + 8000), "mud", team);
 
         static void Check(Game g, List<(double at, JsonElement e)> ev, string cause, bool team)
         {

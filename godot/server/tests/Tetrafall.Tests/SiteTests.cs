@@ -53,8 +53,8 @@ public class SiteTests
         var g = OnTop(4);
         var ev = new List<(double at, JsonElement e)>();
         var seen = new List<string>();
-        double[] at = { 18000, 25000, 32000, 39000 };
-        Assert.Equal(at.Append(42500).Append(46000), Enumerable.Range(0, 6).Select(Game.SiteAt));
+        double[] at = { 15000, 22000, 29000, 36000 };
+        Assert.Equal(at.Append(39500).Append(43000), Enumerable.Range(0, 6).Select(Game.SiteAt));
         for (int k = 0; k < 3; k++)
         {
             ev.AddRange(Until(g, at[k] + 700)); // 오르는 중
@@ -85,13 +85,13 @@ public class SiteTests
     public void Sets_after_a_while_lowest_first()
     {
         var g = OnTop(4);
-        Until(g, 27000);
+        Until(g, C.SITE_FIRST_MS + 9000);
         double t0 = At(g);
         Place(g.players[1], 1.5, 4.5, 0, 1); // 드럼통 위 (1칸)
         Place(g.players[2], 2.5, 11.5, 0);
         Place(g.players[3], 11.5, 2.5, 0);
         g.players[3].damage = 50; // 높이가 같으면 피해가 큰 사람부터
-        var ev = Until(g, 30500);
+        var ev = Until(g, C.SITE_FIRST_MS + 12500);
         var dead = ev.Where(e => e.e.IsType("death")).ToList();
         Assert.Equal(new[] { 3.0, 2, 1 }, dead.Select(e => e.e.Num("who")));
         Assert.All(dead, e => Assert.Equal("mud", e.e.Str("cause")));
@@ -106,10 +106,10 @@ public class SiteTests
     public void Time_in_the_mud_drains_and_walking_is_slow()
     {
         var g = OnTop(4);
-        Until(g, 20000);
+        Until(g, C.SITE_FIRST_MS + 2000);
         var p = g.players[1];
         Place(p, 2.5, 11.5, 0);
-        Until(g, 21000);
+        Until(g, C.SITE_FIRST_MS + 3000);
         Assert.InRange(p.mud, 1000 - 2 * TICK, 1000 + TICK);
         Assert.InRange(Snap(g).GetProperty("players").EnumerateArray().First(q => q.Num("id") == 1).Num("mud"), 900, 1040);
 
@@ -151,11 +151,11 @@ public class SiteTests
     public void Growing_wall_pushes_people_inside()
     {
         var g = OnTop(4);
-        Until(g, 17900);
+        Until(g, C.SITE_FIRST_MS - 100);
         Place(g.players[1], 0.5, 0.5, 0, 2); // 벽 모퉁이 위
         Place(g.players[2], 13.4, 7, 0, 2);
         Place(g.players[3], 1.31, 9, 0); // 벽 안쪽 바닥에 붙어 선 사람은 그대로
-        Until(g, 18200);
+        Until(g, C.SITE_FIRST_MS + 200);
         Assert.Equal(1, g.siteZ > 0 ? 1 : 0);
         foreach (int id in new[] { 1, 2 })
         {
@@ -193,9 +193,9 @@ public class SiteTests
     {
         var g = OnTop(4);
         g.GiveCard(g.players[1], "duck");
-        Until(g, 20000);
+        Until(g, C.SITE_FIRST_MS + 2000);
         Place(g.players[1], 2.5, 11.5, 0);
-        var ev = Until(g, 21700);
+        var ev = Until(g, C.SITE_FIRST_MS + 3700);
         Assert.Equal(1, Assert.Single(ev, e => e.e.IsType("mudSave")).e.Num("who"));
         Assert.True(g.players[1].alive);
         Assert.InRange(g.players[1].mud, 0, 300);

@@ -28,19 +28,20 @@ public class CrewBalanceTests
 
     // 공사장 꼭대기에서 블록이 내려오면: 곧 잠길 낮은 칸이라도 내려가 피함 (예전에는 갈 곳이 없다고 서서 깔림)
     [Theory]
-    [InlineData(29500)] // 곧 꼭대기만 남을 때
-    [InlineData(34000)] // 꼭대기만 남은 뒤
-    public void Site_bot_would_rather_wade_than_be_crushed(double at)
+    [InlineData(11500)] // 곧 꼭대기만 남을 때
+    [InlineData(16000)] // 꼭대기만 남은 뒤
+    public void Site_bot_would_rather_wade_than_be_crushed(double after)
     {
         int alive = 0;
+        double at = C.SITE_FIRST_MS + after;
         for (uint i = 0; i < TRIES; i++)
         {
             var (g, bot) = BotVs("site", "tank", 2, 900 + i);
             int c = g.W / 2;
             foreach (var p in g.Players()) p.iframeUntil = double.PositiveInfinity;
-            while (At(g) < at)
+            for (int k = 0; At(g) < at; k++)
             {
-                foreach (var p in g.Players()) Place(p, p == bot ? c : p.id == 1 ? 1.5 : 10.5, p == bot ? c : 1.5, 0, p == bot ? g.ColumnTop(c, c) : 8);
+                foreach (var p in g.Players()) Place(p, p == bot ? c + (k % 8 < 4 ? 0.3 : 0) : p.id == 1 ? 1.5 : 10.5, p == bot ? c : 1.5, 0, p == bot ? g.ColumnTop(c, c) : 8); // 가만히 두면 봇이 끼인 줄 알고 뛰어오름
                 g.Tick(TICK);
             }
             foreach (var p in g.Players()) if (p != bot) Place(p, p.id == 1 ? 0.5 : g.W - 0.5, 0.5, 0, 8); // 멀리 벽 위: 싸우러 안 옴

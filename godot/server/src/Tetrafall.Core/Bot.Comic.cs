@@ -100,7 +100,7 @@ public sealed partial class BotBrain
                 var q = (x: c.x + dx, y: c.y + dy);
                 if (seen.ContainsKey(q) || bad.Contains(q) || !Standable(g, q.x, q.y)) continue;
                 int top = g.ColumnTop(q.x, q.y);
-                if (top > h + reach || top <= g.siteZ) continue;
+                if (top > h + reach || (top <= g.siteZ && h0 > g.siteZ)) continue; // 벌써 잠겼으면 잠긴 칸을 디디고라도 올라감
                 seen[q] = (top, steps + 1, steps == 0 ? q : first);
                 queue.Enqueue(q);
             }

@@ -37,7 +37,7 @@ public static partial class C
     public const int SITE_DRUM_Y = 4;
 
     // ---------- 공사장: 시멘트 ----------
-    public const double SITE_FIRST_MS = 18000; // 판 시작부터 첫 오름
+    public const double SITE_FIRST_MS = 15000; // 판 시작부터 첫 오름
     public const double SITE_EVERY_MS = 7000;
     public const int SITE_FAST_FROM = 4; // 네 번째 오름 뒤부터
     public const double SITE_FAST_MS = 3500; // 이 간격
@@ -57,6 +57,7 @@ public static partial class C
     public const double BOT_TRAIN_PUSH_MS = 5000; // 전철이 이 안에 오면 상대를 무너진 변보다 선로로 밂
     public const double BOT_MUD_SEE_MS = 3500; // 다음 오름이 이 안이면 잠길 칸을 피함
     public const double BOT_MUD_CLIMB = 2.5; // 시멘트가 발밑 이만큼 안이면 걸어서 이어진 가장 높은 칸으로
-    public const double BOT_MUD_WADE = 2, BOT_MUD_WADE_MS = 1000; // 블록이 이 안에 떨어지면 잠길 칸으로도 피함. 그 칸은 이만큼 먼 셈
+    public const double BOT_MUD_WADE = 2, BOT_MUD_WADE_MS = 700; // 블록이 이 안에 떨어지면 잠길 칸으로도 피함. 그 칸은 이만큼 먼 셈
+    public const double BOT_MUD_DASH_MS = 300; // 그때 대시는 이만큼 급할 때만 (멀리 가면 못 올라옴)
     public const double BOT_MUD_NEAR = 1.2, BOT_MUD_FAR = 3.5; // 상대를 어느 쪽 낮은 곳으로 떨어뜨릴지 볼 때 재는 거리
 }

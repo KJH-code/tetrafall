@@ -54,7 +54,7 @@ public static partial class C
     public static readonly double[] CARD_SPRING_JUMP = { 10, 11.5 }, CARD_STOMP_R = { 1.6, 2.4 }, CARD_STOMP_DMG = { 5, 8 }, CARD_STOMP_KB = { 4.5, 6 };
     public const double CARD_STOMP_FALL = 9, CARD_STOMP_UP = 5, CARD_STOMP_CD_MS = 500;
     // 10톤 엉덩이: 받는 넉백 · 걷기 (2단 점프 없음)
-    public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.4, 0.25 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
+    public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.35, 0.2 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
     // 방귀 대시: 대시 쿨 ms · 공중 대시 수 · 대시 속도 · 뒤쪽 구름 반경·피해·넉백
     public static readonly double[] CARD_FART_CD_MS = { 700, 450 }, CARD_FART_AIR = { 2, 3 }, CARD_FART_DASH = { 1.2, 1.35 }, CARD_FART_R = { 1.4, 1.9 }, CARD_FART_DMG = { 5, 8 }, CARD_FART_KB = { 7, 9 };
     public const double CARD_FART_BACK = 0.8, CARD_FART_UP = 4;

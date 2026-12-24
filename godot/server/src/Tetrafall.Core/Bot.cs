@@ -291,7 +291,7 @@ public sealed partial class BotBrain
             MoveTo(g, p, spot);
             double dist = JsMath.Hypot(spot.x - p.x, spot.y - p.y);
             double eta = hit.Min(d => d.eta);
-            if (dist > 0.8 && eta < 900 && g.time >= p.dashReadyAt) Act(g, p, "dash");
+            if (dist > 0.8 && eta < (wadeZ < 0 ? 900 : C.BOT_MUD_DASH_MS) && g.time >= p.dashReadyAt) Act(g, p, "dash");
             return;
         }
 
