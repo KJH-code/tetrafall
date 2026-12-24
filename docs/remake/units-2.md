@@ -1,0 +1,414 @@
+# 둘째 조각 작업 단위
+
+묶음 순서: [M0, B1, D1, E1] → [S1, S2, W1, W2] → [B2, F1, U1] → [S3] → [K1] → [Z1]
+
+중간 시험판: 묶음 4 (S3) 뒤. 그때 되는 것: 네 캐릭터로 옥상·지하철·공사장이 판마다 바뀌는 매치를 처음부터 표지까지, 봇도 새 기술을 씀, 줄어든 웹 첫 화면과 만화 로딩, 윈도·리눅스 묶음과 오라클용 arm64 묶음 + 설치 안내, 목소리 폴더. 아직 없는 것: 모자·승리 자세·왕관 그림(왕관이 누구 것인지는 서버가 이미 셈). 두 새 맵과 캐릭터의 재미를 재혁이 먼저 보고, 고칠 말이 나오면 묶음 5 앞에 수치 고침으로 넣는다.
+
+## M0 · 이음새와 약속 (M)
+- 기댐: 없음
+
+맵 규칙표, 빈 함수와 부르는 자리, 난간 부수기 한 함수, 클라 맵 뷰 찾기, 카메라 벽 칸 일반화, 해시 도구 인자, 약속 문서를 만든다. 게임은 하나도 안 바뀐다.
+
+파일:
+- docs/remake/interfaces.md
+- godot/server/src/Tetrafall.Core/Game.MapRules.cs (새)
+- godot/server/src/Tetrafall.Core/Game.Slab.cs (새)
+- godot/server/src/Tetrafall.Core/Game.CxWire.cs
+- godot/server/src/Tetrafall.Core/Game.Roof.cs
+- godot/server/src/Tetrafall.Core/Game.Physics.cs
+- godot/server/src/Tetrafall.Core/Game.Cmd.cs
+- godot/server/src/Tetrafall.Trace/Program.cs
+- godot/server/src/Tetrafall.Trace/Scenarios.cs
+- godot/server/tests/Tetrafall.Tests/MapRuleTests.cs (새)
+- godot/client/world/world.gd
+- godot/client/world/cam_rig.gd
+- godot/client/world/cam_math.gd
+- godot/client/world/roof_view.gd
+- godot/client/world/slab_view.gd (새, 빈 뷰)
+- godot/client/tools/map_shot.gd (새)
+- godot/client/tests/fixtures/map_subway.json (새)
+- godot/client/tests/fixtures/map_site.json (새)
+- godot/client/tests/comic/test_cam.gd
+- godot/client/tests/comic/test_roof.gd
+
+완료 기준:
+- [ ] dotnet run --project src/Tetrafall.Trace -- hash / cshash / comichash 가 각각 bf2e2951… / 817aede5… / 4706b2712c046f4af4f80b09087da5292e4830adcb8de2fde1be899cc3422664 그대로
+- [ ] comichash --map roof --chars ninja,tank 가 인자 없는 값과 같음
+- [ ] dotnet test 와 godot --headless --path godot/client -s tests/run_tests.gd 실패 0
+- [ ] 없는 맵 뷰를 만나도 화면이 안 멈춤을 보는 테스트(맵 id 가 subway 인 스냅샷 + 뷰 파일 없음 → 바닥·블록만 그림)
+- [ ] 약속 문서 8절에 이 설계 interfaces 의 A~I 가 글자 그대로 있음
+
+## B1 · 건축가·갈고리 새 몸 (L)
+- 기댐: 없음
+
+두 몸을 코드로 만들고, 닌자/탱크 둘로만 갈라지는 표를 네 캐릭터 표로 바꾸고, 카드 소품·초상·모자 자리를 네 명 모두 채운다. 동작은 B2 전까지 닌자 동작을 빌려 씀.
+
+파일:
+- godot/client/chars/cast.gd
+- godot/client/chars/cast_config.gd
+- godot/client/chars/card_props.gd
+- godot/client/chars/cast_moves.gd (없는 캐릭터면 닌자로 넘기기만)
+- godot/client/chars/chars.gd
+- godot/client/chars/chars_config.gd
+- godot/client/ui/portrait.gd
+- godot/client/ui/portrait_config.gd
+- godot/client/tools/cast_sheet.gd
+- godot/client/tools/portrait_sheet.gd
+- godot/client/tests/comic/test_cast.gd
+- godot/client/tests/test_chars.gd
+
+완료 기준:
+- [ ] run_tests.gd 실패 0. 새 테스트: 네 캐릭터 × 카드 12장 소품이 빠짐없이 붙음, refs.hat_at 있음, 삼각형 수가 탱크 이하, 메시가 닫혀 있음
+- [ ] 네 명을 한 줄로 세운 그림(앞·옆·뒤)과 docs/remake/look-menu.jpg 를 나란히 놓은 스크린샷
+- [ ] 네 명을 화면 높이 60px 로 줄인 먹 실루엣 그림에서 서로 구별됨(사진 첨부)
+- [ ] 8명 판(두 명씩 넷) 그리기 160번 이하 — 재는 명령과 숫자를 보고에 적음
+
+## D1 · 늘 켜진 서버와 접속 주소 (L)
+- 기댐: 없음
+
+arm64 묶음, 설치·올리기·점검 스크립트, /health·ETag·접속 상한·목소리 폴더 주소·약속 번호, PC 클라 주소 순서와 설정 창, 한국어 안내.
+
+파일:
+- godot/server/deploy/install.sh, tetrafall-update, tetrafall-doctor, tetrafall-voice, tetrafall-tunnel, tetrafall.service, Caddyfile (새)
+- godot/server/src/Tetrafall.Server/Program.cs
+- godot/server/src/Tetrafall.Server/StaticFiles.cs
+- godot/server/src/Tetrafall.Server/Rooms.cs
+- godot/server/src/Tetrafall.Server/VoiceDir.cs (새)
+- godot/server/tools/package.mjs
+- godot/server/tools/package.test.mjs
+- .github/workflows/release.yml
+- .gitignore
+- godot/client/core/net.gd
+- godot/client/core/opts.gd
+- godot/client/core/build_info.gd
+- godot/client/ui/settings.gd
+- godot/client/ui/ui_prefs.gd
+- godot/client/ui/menu.gd
+- godot/server/tests/Tetrafall.Tests/ServerProcessTests.cs
+- godot/server/tests/Tetrafall.Tests/NetGuardTests.cs
+- godot/server/tests/Tetrafall.Tests/VoiceDirTests.cs (새)
+- docs/remake/server.md (새)
+
+완료 기준:
+- [ ] dotnet test: /health 모양, 같은 ETag 로 다시 물으면 304, 65번째 접속 503, 한 IP 13번째 접속 503, 로컬이 아닌 곳의 X-Forwarded-For 는 무시, voice 목록이 ../ 와 1MB 초과를 거절
+- [ ] node --test godot/server/tools/package.test.mjs 통과, node godot/server/tools/package.mjs --targets linux-arm64 --no-godot 가 zip 과 SHA256SUMS 를 만듦
+- [ ] release.yml 의 ubuntu-24.04-arm 작업에서 arm64 묶음을 켜 /health ok 와 봇 매치 한 판 끝남이 로그에 보임
+- [ ] bash -n 과 shellcheck 가 스크립트에 오류 0. 깨끗한 Ubuntu 24.04 컨테이너에서 install.sh 를 두 번 돌려 두 번째도 성공(systemd 가 없으면 그 단계만 건너뛰는 시험 스위치)
+- [ ] 깨진 묶음으로 tetrafall-update 를 돌리면 앞 판으로 되돌아감을 보는 시험
+- [ ] 주소 순서 네 단계를 보는 클라 테스트, 설정 창 새 칸을 지금 설정 창 사진과 나란히 놓은 스크린샷
+- [ ] 예전 방(comic 꺼짐) 프로토콜 정답 자료 테스트 그대로 통과(proto 는 comic 방에만)
+
+## E1 · 웹 첫 화면과 목소리 받기 (M)
+- 기댐: 없음
+
+첫 화면을 8.2MB 이하로 줄이고 만화 말칸 로딩으로 바꾼다. 서버의 목소리 목록을 받아 사람별 비명을 튼다.
+
+파일:
+- godot/client/web/shell.html
+- godot/client/export_presets.cfg
+- godot/client/addons/web_music/export.gd
+- godot/client/audio/sfx_pack.gd
+- godot/client/audio/sfx.gd
+- godot/client/audio/voice.gd
+- godot/client/tools/build-web-template.sh
+- godot/client/tools/web_first.cjs
+- godot/client/tools/web_start.cjs
+- godot/client/tests/test_w53.gd
+- godot/client/tests/test_web.gd
+- godot/client/tests/test_audio.gd
+
+완료 기준:
+- [ ] 직접 빌드 엔진으로 내보낸 뒤 첫 화면에 받는 br 크기 합이 8.2MB 이하(표로: 엔진·pck·나머지). 공식 엔진이면 9.4MB 이하
+- [ ] 웹 빌드를 헤드리스 크롬으로 띄워 메뉴까지 가고, 그 뒤 첫 판에서 때리는 소리·비명 파일이 실제로 불림(콘솔 오류 0)
+- [ ] sfx.pck 가 오기 전에 소리를 불러도 오류 줄 0(테스트)
+- [ ] 진행 0%·50%·먹 마르는 중·실패 네 장을 docs/remake/look-menu.jpg 와 나란히 놓은 스크린샷, total 0 인 경우의 흐르는 막대 확인
+- [ ] 목소리: 가짜 목록으로 닉네임 것 → 공용 → 내 폴더 → 구운 비명 순서, voiceOff 면 구운 것만, mp3 한 개 재생까지 테스트
+- [ ] run_tests.gd 실패 0
+
+## S1 · 지하철·공사장·맵 섞기 규칙 (L)
+- 기댐: M0
+
+두 맵의 배치·위험·끝나기·봇 맵 지식, 판마다 섞기, 마지막 한 명 규칙, 왕관, 시뮬 --map 과 원인별 표.
+
+파일:
+- godot/server/src/Tetrafall.Core/ConfigMaps.cs (새)
+- godot/server/src/Tetrafall.Core/Game.Subway.cs (새)
+- godot/server/src/Tetrafall.Core/Game.Site.cs (새)
+- godot/server/src/Tetrafall.Core/Game.MapRules.cs
+- godot/server/src/Tetrafall.Core/Game.cs
+- godot/server/src/Tetrafall.Core/Game.Roof.cs
+- godot/server/src/Tetrafall.Core/Game.Round.cs
+- godot/server/src/Tetrafall.Core/Game.Match.cs
+- godot/server/src/Tetrafall.Core/Game.Players.cs
+- godot/server/src/Tetrafall.Core/Game.Practice.cs
+- godot/server/src/Tetrafall.Core/Game.Pieces.cs
+- godot/server/src/Tetrafall.Core/Game.Placement.cs
+- godot/server/src/Tetrafall.Core/Game.CardFx.cs
+- godot/server/src/Tetrafall.Core/Game.Snapshot.cs
+- godot/server/src/Tetrafall.Core/Maps.cs
+- godot/server/src/Tetrafall.Core/GameUtil.cs
+- godot/server/src/Tetrafall.Core/Bot.Comic.cs
+- godot/server/src/Tetrafall.Sim/MatchSim.cs
+- godot/server/src/Tetrafall.Sim/Program.cs
+- godot/server/tests/Tetrafall.Tests/SubwayTests.cs, SiteTests.cs, MapMixTests.cs (새)
+- godot/server/tests/Tetrafall.Tests/MatchTests.cs
+- godot/server/tests/Tetrafall.Tests/RoofTests.cs
+- godot/server/tests/Tetrafall.Tests/ComicOffTests.cs
+
+완료 기준:
+- [ ] hash·cshash 그대로. comichash --map roof --chars ninja,tank 는 그대로이거나, 다르면 어느 장면이 '마지막 한 명' 규칙 때문인지 로그 줄로 보임
+- [ ] 일곱 판 크기 배치 테스트: 선로 칸 표, 단 높이 표, 시작 자리 8곳이 모두 땅 위이고 선로 밖, 한 칸씩 걸어 오를 수 있음
+- [ ] 전철: 예고 시각, 앞머리 순서로 한 틱에 한 명, 오리·바꿔치기 구조, 선로 블록 치움, 승강장 층이 안 지워짐, KickWall 을 부름
+- [ ] 시멘트: 시각표·높이, 1.5초, 가장 낮은 사람부터 0.6초 간격, 빠져나오면 줄어듦, 벽이 자랄 때 안쪽으로 밀림, 벽 위에서 버티는 봇이 60초 안에 끝남
+- [ ] 마지막 한 명: 2명 동시 압사·동시 전철·팀전 2:2 동시 모두 승자가 있음. 연습 모드는 예외
+- [ ] 섞기: 첫 판 옥상, 세 판 안에 세 맵, 연달아 같은 맵 없음, rng 를 안 씀, match.next 가 판 끝 틱부터 나옴
+- [ ] Tetrafall.Sim --match on --map subway --rounds 36 --players 2,4,8 --seed 1 과 777: 시간 초과 0, 무승부 0, 전철 45% 이상, 가장 긴 판 90초 이하
+- [ ] 같은 명령 --map site: 시간 초과 0, 무승부 0, 굳음 35% 이상, 가장 긴 판 86초 이하
+- [ ] 왕관: 우승자에게 가고 낙사시킨 사람에게 옮겨 감, 팀전 우승, 나간 사람이면 없어짐
+
+## S2 · 건축가·갈고리 규칙과 예측 (L)
+- 기댐: M0
+
+여섯 기술, 날아가는 물건, 봇이 쓰기와 피하기, 줄 이동·붙들림 예측. comic 에서 고를 수 있는 캐릭터를 넷으로.
+
+파일:
+- godot/server/src/Tetrafall.Core/ConfigCrew.cs (새)
+- godot/server/src/Tetrafall.Core/ConfigComic.cs
+- godot/server/src/Tetrafall.Core/ConfigRoof.cs (COMIC_WEAPON_LOG 줄만)
+- godot/server/src/Tetrafall.Core/Game.Slab.cs
+- godot/server/src/Tetrafall.Core/Game.CharBuilder.cs
+- godot/server/src/Tetrafall.Core/Game.CharHook.cs
+- godot/server/src/Tetrafall.Core/Game.Combat.cs
+- godot/server/src/Tetrafall.Core/Game.Physics.cs
+- godot/server/src/Tetrafall.Core/Game.Cmd.cs
+- godot/server/src/Tetrafall.Core/Player.Comic.cs
+- godot/server/src/Tetrafall.Core/Bot.cs
+- godot/server/src/Tetrafall.Core/Bot.Crew.cs (새)
+- godot/server/src/Tetrafall.Trace/Program.cs (predict 장면)
+- godot/server/tests/Tetrafall.Tests/CrewTests.cs (새)
+- godot/server/tests/Tetrafall.Tests/CmdTests.cs
+- godot/server/tests/Tetrafall.Tests/CardTests.cs
+- godot/server/tests/Tetrafall.Tests/BotComicTests.cs
+- godot/client/core/sim_move.gd
+- godot/client/core/predict.gd
+- godot/client/core/store.gd
+- godot/client/tests/fixtures/predict.json
+- godot/client/tests/comic/test_predict.gd
+
+완료 기준:
+- [ ] hash·cshash 그대로(comic 을 끈 건축가·갈고리는 예전 그대로). M0 만 합친 상태에서 comichash --map roof --chars ninja,tank 가 4706b271… 그대로
+- [ ] 기술마다 수치 테스트: 벽 솟음·차기 방향·남이 뺏음·받아 주기 0.15·난간 3칸·이어 날리기, 집 시간표·되밀기·창문·2.5칸 위·냄비·팀, 넘기기 거리(피해 0·100%)·장전, 매달리기 네 가지, 빙글빙글 던지기·부딪힘·끊김·물건 넷·게이지 안 씀
+- [ ] 붙들린 사람: 갈고리가 죽음·나감·판 끝·카운트다운 되면 반드시 풀림(각각 테스트)
+- [ ] Trace -- predict --check 와 test_predict.gd: 매달리기 장면에서 서버와 클라 자리 차이 0.02칸 이하, 붙들림이 풀린 뒤 튐 0.25칸 이하
+- [ ] Tetrafall.Sim --match on --rounds 36 --players 2,4,8 --seed 1: 봇이 네 기술을 모두 씀(판당 횟수 표), 시간 초과 0
+- [ ] 잘못된 입력 섞기(FuzzTests)에 두 캐릭터를 넣어 예외 0
+
+## W1 · 지하철 화면 (M)
+- 기댐: M0
+
+승강장·스크린도어·터널·전철·예고를 인쇄 만화 화풍으로. 서버 없이 M0 의 예시 스냅샷만으로 만든다.
+
+파일:
+- godot/client/world/subway_view.gd (새)
+- godot/client/world/subway_city.gd (새)
+- godot/client/world/subway_config.gd (새)
+- godot/client/world/train.gd (새)
+- godot/client/tests/comic/test_subway.gd (새)
+
+완료 기준:
+- [ ] 10·12·14·16·17·18·19칸에서 선로·벽·섬 칸이 스냅샷 격자와 같음(테스트)
+- [ ] 전철 앞머리 자리가 약속 식과 같음, 두 줄 방향 반대(테스트)
+- [ ] 평소·예고·지나가는 중 세 장을 docs/remake/look-fight.jpg 와 나란히 놓은 스크린샷. 예고 장면은 흑백으로 바꿔도 선로가 구별됨
+- [ ] 벽 바로 앞에 사람을 세우고 3인칭 카메라 네 방향 사진에서 내 몸이 가려지지 않음
+- [ ] 맵 메시 묶음 6개 이하, 8명 그리기 160번 이하 — 숫자를 적음
+- [ ] run_tests.gd 실패 0
+
+## W2 · 공사장 화면 (M)
+- 기댐: M0
+
+철골 단·거푸집 벽·차오르는 시멘트·크레인 하늘·예고 점선. M0 의 예시 스냅샷만으로 만든다.
+
+파일:
+- godot/client/world/site_view.gd (새)
+- godot/client/world/site_city.gd (새)
+- godot/client/world/site_config.gd (새)
+- godot/client/shaders/cement.gdshader (새)
+- godot/client/tests/comic/test_site.gd (새)
+
+완료 기준:
+- [ ] 일곱 판 크기에서 단 높이·벽 높이가 스냅샷 격자와 같음(테스트)
+- [ ] 시멘트 표면 높이 = 스냅샷 site.z, 다음 높이 점선 = site.top (테스트)
+- [ ] 평소·예고·반쯤 잠김 세 장을 docs/remake/look-fight.jpg 와 나란히 놓은 스크린샷
+- [ ] 잠긴 몸이 시멘트 색에 묻히지 않고 머리와 이름표가 보임(사진)
+- [ ] 셰이더가 GL Compatibility 웹 빌드에서 오류 없이 켜짐
+- [ ] 맵 메시 묶음 6개 이하, 8명 그리기 160번 이하, run_tests.gd 실패 0
+
+## B2 · 동작·표정·누른 프레임 (L)
+- 기댐: B1, S2
+
+두 캐릭터의 걷기·평타·기술·날아가기·승리 동작과 표정, F·R 을 누른 순간의 준비 자세(네 명 모두), 1인칭 팔, 붙들림·동상·전철에 붙은 몸.
+
+파일:
+- godot/client/chars/cast_moves.gd
+- godot/client/chars/cast_config.gd
+- godot/client/chars/launch_pose.gd
+- godot/client/chars/viewmodel.gd
+- godot/client/chars/body.gd
+- godot/client/chars/face.gd
+- godot/client/world/bodies.gd
+- godot/client/world/held_view.gd
+- godot/client/world/world.gd
+- godot/client/tests/comic/test_cast_motion.gd
+- godot/client/tests/comic/test_first_person.gd
+
+완료 기준:
+- [ ] 네 캐릭터 모두 skill·ult 를 누른 다음 프레임에 준비 자세가 시작됨, 서버 확인이 200ms 안에 없으면 풀림, 쿨·게이지가 모자라면 안 나옴(테스트)
+- [ ] 기술 여섯의 준비·맞음·끝 동작을 이어 붙인 그림과 docs/remake/look-fight.jpg 를 나란히 놓은 스크린샷
+- [ ] 붙들린 몸이 갈고리 둘레를 돌고 풀리면 날아가는 자세로 이어짐, 굳은 동상·납작 붙은 몸 사진
+- [ ] 발이 미끄러지는 양이 닌자·탱크 기준 안(tools/foot_slide.gd 숫자)
+- [ ] run_tests.gd 실패 0, 8명 그리기 160번 이하
+
+## F1 · 효과·만화 글자·소리 (L)
+- 기댐: S1, S2, W1, W2
+
+날아가는 벽·집 앞면·줄·빙글빙글·전철·시멘트의 효과와 글자, CC0 소리, 맵별 음악, 셰이더 미리 데우기.
+
+파일:
+- godot/client/world/slab_view.gd
+- godot/client/world/hook_fx.gd
+- godot/client/world/bblocks.gd
+- godot/client/world/bblock_look.gd
+- godot/client/world/marks.gd
+- godot/client/world/body_fx.gd
+- godot/client/world/warm_comic.gd
+- godot/client/fx/fx.gd
+- godot/client/fx/fx_config.gd
+- godot/client/fx/comic_text.gd
+- godot/client/fx/ko.gd
+- godot/client/audio/audio.gd
+- godot/client/audio/music.gd
+- godot/client/audio/comic/ (comic.json 과 새 소리)
+- godot/client/tools/prep-comic-sfx.mjs
+- godot/client/assets/CREDITS.md
+- godot/client/tests/comic/test_fx_comic.gd
+- godot/client/tests/test_audio.gd
+- godot/client/tests/test_bblocks.gd
+
+완료 기준:
+- [ ] 약속 D 의 새 이벤트마다 소리·글자·효과가 하나 이상 연결됨을 표로 보는 테스트(빠진 이벤트 0)
+- [ ] 새 소리 파일마다 CREDITS.md 에 출처와 CC0 표시, 새 소리 합 600KB 이하이고 첫 화면 pck 에 안 들어감
+- [ ] 벽 날아감·집 쓰러짐(창문 칸 보임)·빙글빙글·전철 충돌·굳음 다섯 장을 docs/remake/look-fight.jpg 와 나란히 놓은 스크린샷
+- [ ] 8명이 한꺼번에 기술을 쓰는 장면에서 만화 글자가 동시에 6개를 넘지 않고 내 캐릭터가 보임(사진)
+- [ ] 첫 사용 때 셰이더 때문에 멈추는 일 없음(warm_comic 목록 테스트), 그리기 160번 이하, run_tests.gd 실패 0
+
+## U1 · 대기실 네 칸·맵 알림·화면 글 (M)
+- 기댐: B1, S1, S2
+
+캐릭터 네 칸과 기술 설명, 다음 판 말칸과 한 줄 규칙, 새 죽음 원인 글, 메뉴 무대에 네 명, 연습 맵 고르기, 팀전 화면.
+
+파일:
+- godot/client/ui/lobby.gd
+- godot/client/ui/paper_config.gd
+- godot/client/ui/match_config.gd
+- godot/client/ui/round_page.gd
+- godot/client/ui/cards_ui.gd
+- godot/client/ui/hud.gd
+- godot/client/ui/hud_extra.gd
+- godot/client/ui/results.gd
+- godot/client/ui/ui_calc.gd
+- godot/client/ui/awards_calc.gd
+- godot/client/ui/practice.gd
+- godot/client/world/roof_stage.gd
+- godot/client/world/world_config.gd
+- godot/client/core/autopilot.gd
+- godot/client/tests/comic/test_lobby_match.gd
+- godot/client/tests/comic/test_hud.gd
+- godot/client/tests/comic/test_cards_ui.gd
+
+완료 기준:
+- [ ] 대기실에 네 칸, '준비 중' 도장 없음, 고르면 서버로 맞는 id 가 감. 기술 설명 여섯 줄이 이 설계의 규칙과 같음
+- [ ] 맵 셋 모두 다음 판 말칸 → 카운트다운 한 줄이 나옴. 맵을 정해 둔 방에서는 말칸이 안 나옴
+- [ ] 전철·굳음 죽음이 킬 알림·부활 자리 글·결과·상 계산에서 빈칸이나 영어 없이 나옴(네 자리 테스트)
+- [ ] 팀전 2:2 에서 이긴 팀·카드·표지로 가는 길이 개인전과 같이 돌아감(테스트 + 사진)
+- [ ] 메뉴·대기실·카드 쪽·카운트다운 네 장을 docs/remake/look-menu.jpg 와 나란히 놓은 스크린샷, 1280×720 과 960×540 에서 글자가 안 넘침
+- [ ] run_tests.gd 실패 0
+
+## S3 · 밸런스·기준선·중간 시험판 (L)
+- 기댐: M0, B1, D1, E1, S1, S2, W1, W2, B2, F1, U1
+
+네 캐릭터 × 세 맵을 많이 돌려 수치를 맞추고, 합치며 생긴 틈을 고치고, comichash 를 한 번에 다시 고정하고, 중간 시험판을 올린다.
+
+파일:
+- godot/server/src/Tetrafall.Core/ConfigCrew.cs
+- godot/server/src/Tetrafall.Core/ConfigMaps.cs
+- godot/server/tests/Tetrafall.Tests/fixtures/comic-hash.json
+- godot/server/tests/Tetrafall.Tests/CrewBalanceTests.cs (새)
+- godot/server/README.md
+- godot/client/README.md
+- docs/remake/playtest.md
+- 합치기 고침에 필요한 파일(고친 줄과 까닭을 보고에 적음)
+
+완료 기준:
+- [ ] Tetrafall.Sim --match on --map mix --rounds 150 --players 2,4,8 을 시드 1 과 777 로: 시간 초과 0, 무승부 0, 네 캐릭터 ×기대가 두 시드 평균으로 0.85~1.15 (2명 판은 0.8~1.2)
+- [ ] 맵마다 가장 많은 사망 원인이 다름: 옥상 낙사, 지하철 전철, 공사장 굳음
+- [ ] comichash 새 값 고정 + 바뀐 까닭 다섯 가지(캐릭터 넷, 맵 섞기, 마지막 한 명, 왕관, 새 스냅샷 필드)를 README 에. hash·cshash 는 그대로
+- [ ] dotnet test·run_tests.gd 실패 0, 봇 낀 새 테스트는 20번 되풀이해 모두 통과
+- [ ] e2e: 실제 서버 + 클라로 섞기 매치를 표지까지 끝내고 세 맵 사진을 look-fight.jpg 와 나란히
+- [ ] 8명 방 서버 CPU·접속당 전송량이 지금(코어 8~11%, 45~80KB/s)의 1.3배 안
+- [ ] [release <태그>-preview] push 뒤 win·linux·linux-arm64·웹이 릴리스에 있고 내려받은 묶음이 켜짐
+
+## K1 · 꾸미기 (L)
+- 기댐: S3
+
+모자 10·승리 자세 4·말풍선 6·종이왕관, 매치 끝에 하나 받기, 꾸미기 화면, 서버 setLook.
+
+파일:
+- godot/client/chars/hats.gd (새)
+- godot/client/chars/cast.gd
+- godot/client/chars/cast_moves.gd
+- godot/client/chars/body.gd
+- godot/client/world/bodies.gd
+- godot/client/ui/look_page.gd (새)
+- godot/client/ui/lobby.gd
+- godot/client/ui/cover_page.gd
+- godot/client/ui/awards_calc.gd
+- godot/client/ui/ui_prefs.gd
+- godot/client/ui/portrait.gd
+- godot/client/tests/comic/test_looks.gd (새)
+- godot/server/src/Tetrafall.Core/Looks.cs (새)
+- godot/server/src/Tetrafall.Core/Player.Comic.cs
+- godot/server/src/Tetrafall.Core/Game.Snapshot.cs
+- godot/server/src/Tetrafall.Server/Rooms.cs
+- godot/server/tests/Tetrafall.Tests/LookTests.cs (새)
+
+완료 기준:
+- [ ] 받기 규칙 테스트: 상에 묶인 모자 우선, 있으면 다음 순서, 연습은 안 줌, 중간에 나가면 안 줌, 다 받으면 멈춤, 껐다 켜도 남음
+- [ ] 서버: 모르는 id·긴 글자·숫자·매치 중 변경은 무시. 모자를 쓴 봇 판과 안 쓴 봇 판의 결과가 같음(능력치 영향 없음)
+- [ ] 서버의 모자·자세 목록과 클라 목록이 같음을 보는 테스트
+- [ ] 모자를 다 쓴 8명 판의 그리기 수가 안 쓴 판보다 1번 이하로만 많음(왕관)
+- [ ] 네 캐릭터 × 모자 10 그림표, 꾸미기 화면, 표지 자세 사진을 look-menu.jpg 와 나란히 놓은 스크린샷. 냄비 카드가 모자를 덮음
+- [ ] comichash 그대로(꾸민 사람이 없으면 필드가 안 실림)
+
+## Z1 · 통합 리뷰와 마지막 시험판 (M)
+- 기댐: K1
+
+처음부터 끝까지 여러 눈으로 살피고, 확인된 문제만 고치고, 문서와 해 볼 순서를 맞추고, 마지막 시험판을 올린다. main 병합은 재혁이 말할 때만.
+
+파일:
+- docs/remake/README.md
+- docs/remake/design.md
+- docs/remake/playtest.md
+- docs/remake/server.md
+- CLAUDE.md (다시 만들기 절만)
+- godot/client/README.md
+- godot/server/README.md
+- 확인된 지적을 고치는 파일
+
+완료 기준:
+- [ ] dotnet test·run_tests.gd 실패 0, 해시 셋이 README 의 값과 같음
+- [ ] 섞기 매치를 4명·8명·팀전 2:2·중간 재접속 네 가지로 표지까지 끝냄(서버 예외 0, 클라 오류 줄 0)
+- [ ] 웹 빌드에서 첫 화면 크기 기준과 8명 한 매치 끝까지, 느린 회선(150ms·손실) 흉내에서 내 갈고리 줄 이동의 튐 0.25칸 이하
+- [ ] 두 캐릭터·두 맵·꾸미기·로딩 화면을 기준 그림과 나란히 놓은 마지막 사진 묶음
+- [ ] 지적마다 재현 명령이나 테스트가 있고 고친 뒤 통과
+- [ ] playtest.md 에 재혁이 해 볼 순서(10분짜리), 릴리스 묶음 네 가지가 켜짐
+
