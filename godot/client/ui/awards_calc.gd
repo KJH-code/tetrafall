@@ -207,12 +207,16 @@ const MATCH_AWARDS := [
 	["rail", 2, "%s, 난간 %d개 해먹음"],
 	["squash", 2, "%s, %d번 납작해짐"],
 	["bowl", 2, "%s, 사람 볼링 %d핀"],
+	["train", 2, "%s, 전철 %d번 탐"],
+	["mud", 2, "%s, 시멘트에 %d번 굳음"],
 	["fart", 3, "%s, 방귀 %d번 뀜"],
 	["flown", 3, "%s, %d번 날아감"],
 	["throw", 3, "%s, %d명 날려 보냄"],
 	["stomp", 3, "%s, 엉덩방아 %d번"],
 	["flown", 1, "%s, 그래도 %d번밖에 안 날아감"],
 	["selfie", 1, "%s, 발이 미끄러짐"],
+	["train", 1, "%s, 전철에 실려 감"],
+	["mud", 1, "%s, 동상이 됨"],
 	["squash", 1, "%s, 블록과 한 몸이 됨"],
 ]
 
@@ -235,6 +239,10 @@ static func match_add(t: Dictionary, e: Dictionary) -> void:
 		"death":
 			if str(e.get("cause", "")) == "crush":
 				bump.call(e.get("who"), "squash")
+			elif str(e.get("cause", "")) in ["train", "mud"]: # 새 맵의 죽음. 민 사람이 있으면 그 사람이 날려 보낸 것으로도
+				bump.call(e.get("who"), str(e.cause))
+				if e.get("by") != null and e.get("by") != e.get("who"):
+					bump.call(e.get("by"), "throw")
 			elif str(e.get("cause", "")) == "fall":
 				if e.get("by") == null or e.get("by") == e.get("who"):
 					bump.call(e.get("who"), "selfie")

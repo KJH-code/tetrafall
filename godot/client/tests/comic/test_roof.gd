@@ -187,7 +187,7 @@ func test_city() -> void:
 	check(City.build(5.0).pos == City.build(5.0).pos, "늘 같은 도시")
 
 
-# 무대: 사람 자리가 화면 왼쪽 절반 안, 메뉴는 닌자·탱크 + 실루엣 둘
+# 무대: 사람 자리가 화면 왼쪽 절반 안, 메뉴는 네 캐릭터
 func test_stage_spots() -> void:
 	var S: Dictionary = WC.STAGE
 	for n in range(1, 9):
@@ -208,11 +208,10 @@ func test_stage_spots() -> void:
 	for p in S.spots:
 		chars.append(p[0])
 	chars.sort()
-	check(chars == ["ninja", "tank"] and S.shade.size() == 2, "메뉴: 닌자·탱크 + 먹 실루엣 둘")
+	check(chars == ["builder", "hook", "ninja", "tank"], "메뉴: 네 캐릭터 %s" % str(chars))
 	var on := 0
 	for ms in range(0, 40000, 100):
-		var both := Stage.taunting(0, ms) and Stage.taunting(1, ms)
-		check(not both, "한 번에 한 명만 뽐냄 (%d ms)" % ms)
+		check(range(4).filter(func(i): return Stage.taunting(i, ms)).size() <= 1, "한 번에 한 명만 뽐냄 (%d ms)" % ms)
 		on += int(Stage.taunting(0, ms))
 	check(on > 10 and on < 200, "가끔만 뽐냄")
 

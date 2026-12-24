@@ -13,7 +13,7 @@ const Gate := preload("res://core/entry_gate.gd")
 const Opts := preload("res://core/opts.gd")
 const CHARS_PATH := "res://chars/chars.gd"
 const FOV := 26.0
-const SIDE_K := 0.72 # 상자 모서리까지의 거리 중 이만큼이 칸 반너비에 들면 됨 (모서리엔 몸이 없음)
+const SIDE_K := 1.0 # 도는 동안 가장 멀리 나가는 곳 (상자 모서리) 이 칸 반너비의 이만큼 안. 0.72 는 갈고리 뚫어뻥·건축가 망치 끝이 좁은 칸에서 잘렸음
 
 var vp: SubViewport
 var img: TextureRect # vp 를 이 칸 크기로 그림

@@ -15,7 +15,11 @@ const U := preload("res://ui/ui_calc.gd")
 signal picked(i: int) # 내가 고른 순간 (서버로 보낸 뒤)
 
 var page: Control # 밀려 들어오는 쪽
-var bg: Control
+var bg: Control # 집중선·망점·제목: 쪽을 지을 때 한 번만 그림 (망점이 오천 개)
+var fuse: Control # 타는 심지·같이 진 사람들: 매 프레임
+var back: Control # 구경 칸 바탕 전부 (한 번만)
+var front: Control # 구경 칸 얼굴·카드·이름 전부: 바뀐 때만
+var hands: Control # 구경 칸 손가락 전부: 매 프레임
 var win: Control # 승자 도장판
 var win_t := -1.0 # 도장판이 뜬 뒤 흐른 실제 ms. 프레임 dt 를 더하면 안 됨 — 엔진이 50ms 로 잘라 초당 20장 아래에선 도장이 찍히기 전에 쪽이 넘어갔음
 var win_at := 0.0
@@ -29,6 +33,7 @@ var pointed := -1
 var left_ms := 0.0 # 스냅샷이 준 남은 시간
 var left_at := 0.0 # 그 스냅샷을 받은 시각
 var offers: Array = []
+var next := "" # 다음 판 맵 id ("" = 안 알림)
 var slide: Tween
 var known := {} # 본 적 있는 사람 (id → 마지막 스냅샷 칸): 이긴 뒤 방을 나가도 도장판에 이름이 남게
 var send := func(msg: Dictionary): Store.send_room(msg) # 테스트가 가로챔
@@ -46,10 +51,20 @@ func _ready() -> void:
 	page.mouse_filter = Control.MOUSE_FILTER_STOP
 	page.visible = false
 	add_child(page)
-	bg = Control.new()
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.draw.connect(_draw_bg)
-	page.add_child(bg)
+	bg = _sheet(_draw_bg)
+	fuse = _sheet(_draw_top)
+	back = _sheet(_draw_back)
+	front = _sheet(_draw_front)
+	hands = _sheet(_draw_hands)
+
+
+# 쪽 전체 크기 그림 판 하나. 칸마다 따로 그리면 8명 판에서 그리기가 350번이라 층마다 한 번에 (comic_ink.gd Pen)
+func _sheet(f: Callable) -> Control:
+	var n := Control.new()
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.draw.connect(f)
+	page.add_child(n)
+	return n
 
 
 func now_ms() -> float:
@@ -85,6 +100,9 @@ func refresh(st: Dictionary) -> void:
 		left_ms = float(m.left)
 		left_at = now_ms()
 	offers = m.get("offers", [])
+	if next_map(m) != next and stage != "none": # 다음 카운트다운에 넘어가는 쪽에는 그대로 둠
+		next = next_map(m)
+		bg.queue_redraw()
 	for p in st.get("players", []):
 		known[p.id] = p
 	var vp := get_viewport_rect().size if is_inside_tree() else P.BASE
@@ -154,13 +172,13 @@ func _draw_win() -> void:
 	var row_w := goal * slot + (goal - 1) * float(W.slot_gap) * k
 	var ci := win.get_canvas_item()
 	var sb := S.paper("pane", 31, [P.BIG[0] * k, P.BIG[1] * k])
-	win.draw_set_transform(at + Vector2(0, fs * 0.62), -0.03)
+	var pen := Ink.Pen.new(win)
 	if not info.draw:
 		var r := Rect2(-26.0 * k, 0, row_w + 64.0 * k, slot + 34.0 * k)
-		sb.draw(ci, r)
-		win.draw_rect(Rect2(r.position + Vector2(5, 5) * k, Vector2(12.0 * k, r.size.y - 10.0 * k)), info.col)
-	win.draw_set_transform(Vector2.ZERO)
-	if not info.draw:
+		pen.at = Transform2D(-0.03, at + Vector2(0, fs * 0.62))
+		sb.put(ci, r, pen)
+		pen.box(Rect2(r.position + Vector2(5, 5) * k, Vector2(12.0 * k, r.size.y - 10.0 * k)), info.col)
+		pen.at = Transform2D.IDENTITY
 		var s := clampf((win_t - W.stamp_at) / W.stamp_ms, 0.0, 1.0)
 		if s >= 1.0 and not win.get_meta("said"):
 			win.set_meta("said", true)
@@ -169,9 +187,10 @@ func _draw_win() -> void:
 			var c := at + Vector2(14.0 * k + slot * 0.5 + i * (slot + W.slot_gap * k), fs * 0.62 + 17.0 * k + slot * 0.5)
 			c = at + Vector2(0, fs * 0.62) + (c - at - Vector2(0, fs * 0.62)).rotated(-0.03)
 			var last: bool = i == info.n - 1
-			Ink.win_stamp(win, c, slot, false)
+			Ink.win_stamp(win, c, slot, false, 0, 1.0, P.RED, pen)
 			if i < info.n and not last or last and s > 0.0:
-				Ink.win_stamp(win, c, slot, true, i, lerpf(W.stamp_from, 1.0, s) if last else 1.0)
+				Ink.win_stamp(win, c, slot, true, i, lerpf(W.stamp_from, 1.0, s) if last else 1.0, P.RED, pen)
+		pen.done()
 	Ink.shout(win, text, at + Vector2(tw * 0.5, 0), fs, info.col if not info.draw else P.PAPER, -0.04)
 
 
@@ -232,7 +251,9 @@ func _build(st: Dictionary, m: Dictionary, mine: Dictionary, vp: Vector2) -> voi
 	pointed = -1
 	page.mouse_filter = Control.MOUSE_FILTER_STOP
 	page.size = vp
-	bg.size = vp
+	for n in [bg, fuse, back, front, hands]:
+		n.size = vp
+		n.queue_redraw()
 	bg_seed = int(m.get("n", 1))
 	if mine.is_empty():
 		title = "구경이나 하자"
@@ -335,27 +356,21 @@ func _build_watch(vp: Vector2) -> void:
 		var r: Rect2 = rects[i]
 		var root := Control.new()
 		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.position = r.position
-		root.size = r.size
-		root.clip_contents = true
+		root.position = r.position.round() # 칸 바탕·카드는 다른 판에 그려서 반 픽셀도 안 어긋나게
+		root.size = r.size.round()
+		root.clip_contents = true # 산 몸이 칸 밖으로 안 나가게
 		page.add_child(root)
-		var cell := {"id": o.id, "root": root, "who": who, "cards": o.cards, "lv": o.lv, "hover": -1, "pick": -1, "pick_t": 9.0, "body": null, "seed": i, "front": Control.new(), "k": k}
-		root.draw.connect(_draw_cell.bind(cell))
+		page.move_child(root, front.get_index())
+		var cell := {"id": o.id, "root": root, "who": who, "cards": o.cards, "lv": o.lv, "hover": -1, "pick": -1, "pick_t": 9.0, "body": null, "seed": i, "k": k}
 		if offers.size() <= 3 and not who.is_empty():
 			var b := Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "idle", 1.8, [0.5, 1.0, 30.0 + 14.0 * i])
 			b.place(Vector2(r.size.x * 0.2, r.size.y + 6.0 * k), minf(r.size.y * 0.88, r.size.x * 0.6))
 			cell.body = b # 나무에는 _process 가 한 프레임에 하나씩 넣음 (몸 만들기가 몰리지 않게)
-		var front: Control = cell.front
-		front.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		front.size = r.size
-		front.draw.connect(_draw_cell_front.bind(cell))
-		root.add_child(front)
 		var h := Cards.Hand.new()
 		h.color = Ink.color_of(who) if not who.is_empty() else P.RED
 		h.px = clampf(r.size.y * 0.24, 44.0 * k, M.HAND.px * k)
 		h.position = Vector2(r.size.x * 0.7, r.size.y * 1.2)
 		h.to = h.position
-		root.add_child(h)
 		cell.hand = h
 		cells.append(cell)
 
@@ -368,65 +383,100 @@ func mini_card(cell: Dictionary, i: int) -> Dictionary:
 	return {"at": Vector2(x0 + w * 0.6 + i * w * 1.08, z.y * 0.52 + [0.05, -0.03, 0.07][i % 3] * z.y), "size": Vector2(w, w * 1.26), "tilt": [-0.09, 0.03, 0.1][i % 3]}
 
 
-func _draw_cell(c: Dictionary) -> void:
-	var n: Control = c.root
-	var col: Color = Ink.color_of(c.who) if not c.who.is_empty() else P.GREY
-	var ci := n.get_canvas_item()
-	n.draw_rect(Rect2(Vector2.ZERO, n.size), col.lerp(P.PAPER, 0.35))
-	Ink.rays(n, Vector2(n.size.x * 0.21, n.size.y * 0.62), n.size.y * 0.42, n.size.x, 18, col.lerp(P.PAPER, 0.62), 0.05, c.seed * 13)
-	Box.dot_field(ci, Rect2(0, n.size.y * 0.45, n.size.x, n.size.y * 0.55), col.darkened(0.25), 10.0 * c.k, 0.4, 4.6 * c.k)
+func _draw_back() -> void:
+	var pen := Ink.Pen.new(back)
+	for c in cells:
+		var z: Vector2 = c.root.size
+		var col: Color = Ink.color_of(c.who) if not c.who.is_empty() else P.GREY
+		pen.at = Transform2D(0.0, c.root.position)
+		pen.clip = Rect2(c.root.position, z)
+		pen.box(Rect2(Vector2.ZERO, z), col.lerp(P.PAPER, 0.35))
+		Ink.rays(back, Vector2(z.x * 0.21, z.y * 0.62), z.y * 0.42, z.x, 18, col.lerp(P.PAPER, 0.62), 0.05, c.seed * 13, PackedVector2Array(), pen)
+		Box.dot_field(RID(), Rect2(0, z.y * 0.45, z.x, z.y * 0.55), col.darkened(0.25), 10.0 * c.k, 0.4, 4.6 * c.k, PackedVector2Array(), pen)
+	pen.done()
 
 
-func _draw_cell_front(c: Dictionary) -> void:
-	var n: Control = c.front
+func _draw_front() -> void:
+	var pen := Ink.Pen.new(front)
+	for c in cells:
+		pen.at = Transform2D(0.0, c.root.position)
+		pen.clip = Rect2(c.root.position, c.root.size)
+		_put_cell(pen, c)
+	pen.done()
+
+
+func _draw_hands() -> void:
+	var pen := Ink.Pen.new(hands)
+	for c in cells:
+		pen.at = Transform2D(0.0, c.root.position)
+		pen.clip = Rect2(c.root.position, c.root.size).grow(-5.0 * c.k)
+		c.hand.put(hands, pen)
+	pen.done()
+
+
+# 구경 칸 하나의 얼굴·카드·이름을 pen 에 모음 (pen.at = 칸 왼쪽 위)
+func _put_cell(pen: Ink.Pen, c: Dictionary) -> void:
 	var k: float = c.k
-	var z := n.size
+	var z: Vector2 = c.root.size
+	var home := pen.at
 	if c.body == null and not c.who.is_empty(): # 칸이 많으면 멈춘 얼굴
 		var t := Portrait.tex(c.who.get("char"), Ink.color_of(c.who), int(M.PLATE.face_px))
 		if t != null:
 			var s := minf(z.y * 1.0, z.x * 0.44)
-			n.draw_texture_rect(t, Rect2(z.x * 0.19 - s * 0.5, z.y - s, s, s), false)
+			pen.picture(t, Rect2(z.x * 0.19 - s * 0.5, z.y - s, s, s))
 	for i in c.cards.size():
 		var u := mini_card(c, i)
+		var falling := 0.0
 		if c.pick >= 0 and c.pick != i:
-			var f := clampf(c.pick_t / 0.6, 0.0, 1.0)
-			if f >= 1.0:
+			falling = clampf(c.pick_t / 0.6, 0.0, 1.0)
+			if falling >= 1.0:
 				continue
-			u.at += Vector2(0, -40.0 * f * k + 420.0 * f * f * k)
-			u.tilt += (1.0 if i % 2 == 0 else -1.0) * 4.0 * f
+			u.at += Vector2(0, -40.0 * falling * k + 420.0 * falling * falling * k)
+			u.tilt += (1.0 if i % 2 == 0 else -1.0) * 4.0 * falling
 		var on: bool = c.hover == i and c.pick < 0
-		n.draw_set_transform(u.at, u.tilt * (0.3 if on else 1.0), Vector2.ONE * (1.08 if on or c.pick == i else 1.0))
+		pen.at = home * Transform2D(u.tilt * (0.3 if on else 1.0), Vector2.ONE * (1.08 if on or c.pick == i else 1.0), 0.0, u.at)
 		var r := Rect2(u.size * -0.5, u.size)
 		var id := str(c.cards[i])
-		n.draw_rect(Rect2(r.position + Vector2(5, 6) * k, r.size), P.INK)
-		n.draw_rect(r, P.PAPER)
+		pen.box(Rect2(r.position + Vector2(5, 6) * k, r.size), P.INK)
+		pen.box(r, P.PAPER)
 		var m: float = u.size.x * 0.06
 		var a := Rect2(r.position + Vector2(m, m), Vector2(r.size.x - m * 2.0, r.size.x - m * 2.0))
-		n.draw_rect(a, M.CARD.get(id, M.CARD.fist).bg)
+		pen.box(a, M.CARD.get(id, M.CARD.fist).bg)
 		var t := Portrait.prop_tex(id)
 		if t != null:
-			n.draw_texture_rect(t, a.grow(-a.size.x * 0.05), false)
-		n.draw_rect(a, P.INK, false, maxf(2.0, 2.6 * k))
-		n.draw_rect(r, P.INK, false, 3.6 * k)
-		var room := r.end.y - a.end.y
-		var fs := mini_fs(id, r.size.x * 0.86, room * 0.62)
-		var tz := Ink.FONT.get_string_size(Ink.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		n.draw_string(Ink.FONT, Vector2(-tz.x * 0.5, a.end.y + room * 0.5 + fs * 0.32), Ink.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
+			pen.picture(t, a.grow(-a.size.x * 0.05))
+		pen.frame(a, P.INK, maxf(2.0, 2.6 * k))
+		pen.frame(r, P.INK, 3.6 * k)
+		var words := falling <= 0.0 # 글은 모양을 다 그린 뒤에 얹혀 옆 카드·칸 밖으로 나가므로, 떨어지는 카드에는 안 씀
+		if words:
+			var room := r.end.y - a.end.y
+			var fs := mini_fs(id, r.size.x * 0.86, room * 0.62)
+			var tz := Ink.FONT.get_string_size(Ink.card_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			pen.say(Ink.FONT, Ink.card_name(id), Vector2(-tz.x * 0.5, a.end.y + room * 0.5 + fs * 0.32), fs, P.INK)
 		if int(c.lv[i]) >= 2:
-			n.draw_set_transform(u.at + Vector2(u.size.x * 0.36, -u.size.y * 0.46), 0.14)
-			n.draw_rect(Rect2(-20.0 * k, -11.0 * k, 40.0 * k, 22.0 * k), P.YELLOW)
-			n.draw_rect(Rect2(-20.0 * k, -11.0 * k, 40.0 * k, 22.0 * k), P.INK, false, 2.5 * k)
-			n.draw_string(Ink.FONT, Vector2(-14.0 * k, 6.0 * k), "2단", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(15.0 * k), P.RED)
-		n.draw_set_transform(Vector2.ZERO)
+			pen.at = home * Transform2D(0.14, u.at + Vector2(u.size.x * 0.36, -u.size.y * 0.46))
+			pen.box(Rect2(-20.0 * k, -11.0 * k, 40.0 * k, 22.0 * k), P.YELLOW)
+			pen.frame(Rect2(-20.0 * k, -11.0 * k, 40.0 * k, 22.0 * k), P.INK, 2.5 * k)
+			if words:
+				pen.say(Ink.FONT, "2단", Vector2(-14.0 * k, 6.0 * k), roundi(15.0 * k), P.RED)
+		pen.at = home
 		if c.pick == i:
-			Ink.pick_stamp(n, u.at + Vector2(u.size.x * 0.2, -u.size.y * 0.1), u.size.x * 0.62, lerpf(3.0, 1.0, clampf(c.pick_t / 0.16, 0.0, 1.0)))
+			Ink.pick_stamp(front, u.at + Vector2(u.size.x * 0.2, -u.size.y * 0.1), u.size.x * 0.62, lerpf(3.0, 1.0, clampf(c.pick_t / 0.16, 0.0, 1.0)), pen)
 	# 이름 딱지 + 칸 테
 	var nm := Ink.name_of(c.who) if not c.who.is_empty() else "?"
 	var nf := P.fs(P.FS_M, k)
 	var nz := Ink.FONT.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nf)
-	n.draw_rect(Rect2(0, 0, nz.x + 22.0 * k, nf * 1.5), P.INK)
-	n.draw_string(Ink.FONT, Vector2(10.0 * k, nf * 1.1), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, nf, P.PAPER)
-	n.draw_rect(Rect2(Vector2.ZERO, z).grow(-2.5 * k), P.INK, false, 5.0 * k)
+	pen.box(Rect2(0, 0, nz.x + 22.0 * k, nf * 1.5), P.INK)
+	pen.say(Ink.FONT, nm, Vector2(10.0 * k, nf * 1.1), nf, P.PAPER)
+	pen.frame(Rect2(Vector2.ZERO, z).grow(-2.5 * k), P.INK, 5.0 * k)
+
+
+# 구경 칸들이 다시 그려야 하는가 (고른 순간 0.7초 동안은 매 프레임)
+func _front_key() -> Array:
+	var out := []
+	for c in cells:
+		out.append([c.hover, c.pick, minf(c.pick_t, 0.7), c.body == null and not c.who.is_empty() and Portrait.tex(c.who.get("char"), Ink.color_of(c.who), int(M.PLATE.face_px)) != null, c.cards.map(func(id): return Portrait.prop_tex(str(id)) != null)])
+	return out
 
 
 func mini_fs(id: String, w: float, h: float) -> int:
@@ -442,18 +492,56 @@ func _draw_bg() -> void:
 	var k := P.fit(z)
 	var ci := bg.get_canvas_item()
 	var edge := PackedVector2Array([Vector2(-46.0 * k, 0), Vector2(z.x + 46.0 * k, 0), Vector2(z.x + 8.0, z.y), Vector2(-8.0, z.y)])
-	Box.poly(ci, edge, bg_col, P.INK, 12.0 * k)
+	var pen := Ink.Pen.new(bg)
+	Box.poly(ci, edge, bg_col, P.INK, 12.0 * k, pen)
 	var light := bg_col.lerp(P.YELLOW if bg_col == P.ORANGE else P.SKY, 0.62)
-	Ink.rays(bg, Vector2(z.x * 0.5, z.y * 0.58), z.y * 0.2, z.x * 0.75, int(M.PAGE.rays), light, 0.06, bg_seed * 17, Geometry2D.offset_polygon(edge, -5.0 * k)[0])
-	Box.dot_field(ci, Rect2(0, z.y * 0.5, z.x, z.y * 0.5), bg_col.darkened(0.3), 13.0 * k, 0.5, 5.8 * k)
+	Ink.rays(bg, Vector2(z.x * 0.5, z.y * 0.58), z.y * 0.2, z.x * 0.75, int(M.PAGE.rays), light, 0.06, bg_seed * 17, Geometry2D.offset_polygon(edge, -5.0 * k)[0], pen)
+	Box.dot_field(ci, Rect2(0, z.y * 0.5, z.x, z.y * 0.5), bg_col.darkened(0.3), 13.0 * k, 0.5, 5.8 * k, PackedVector2Array(), pen)
+	pen.done()
+	_draw_next(k)
 	Ink.shout(bg, title, Vector2(44.0 * k + Ink.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x * 0.5, 54.0 * k), M.PAGE.title * k, P.YELLOW if bg_col == P.BLUE else P.PAPER, -0.035, false)
-	_draw_fuse(z, k)
+
+
+# 다음 판 맵 (맵을 섞는 방만 — 서버가 정해 둔 방에는 match.next 를 안 보냄)
+static func next_map(m: Dictionary) -> String:
+	return str(m.next) if m.get("next") is String and M.MAPS.has(m.next) else ""
+
+
+# '다음 판: 지하철' 말칸: 제목 오른쪽
+func _draw_next(k: float) -> void:
+	if next == "":
+		return
+	var N: Dictionary = M.NEXT
+	var fs := P.fs(N.fs, k)
+	var pad: float = N.pad * k
+	var x := 44.0 * k + Ink.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x + float(N.x) * k
+	var head := "다음 판:"
+	var hw := Ink.FONT.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var nw := Ink.FONT.get_string_size(M.MAPS[next].name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var box := S.paper("pane", 45, P.MID)
+	box.tail = P.TAIL[0] * k
+	box.tail_at = float(N.h) * k * 0.6
+	var pen := Ink.Pen.new(bg)
+	pen.at = Transform2D(0.02, Vector2(x, float(N.y) * k))
+	box.put(RID(), Rect2(0, 0, pad * 2.5 + hw + nw, float(N.h) * k), pen)
+	var y := float(N.h) * k * 0.5 + fs * 0.36
+	pen.say(Ink.FONT, head, Vector2(pad, y), fs, P.INK)
+	pen.say(Ink.FONT, M.MAPS[next].name, Vector2(pad * 1.5 + hw, y), fs, M.MAPS[next].col)
+	pen.done()
+
+
+func _draw_top() -> void:
+	var z := fuse.size
+	var k := P.fit(z)
+	var pen := Ink.Pen.new(fuse)
+	_put_fuse(pen, z, k)
 	if not faces.is_empty():
-		_draw_others(z, k)
+		_put_others(pen, z, k)
+	pen.done()
 
 
 # 남은 시간: 오른쪽 위 폭탄, 심지가 왼쪽으로 뻗어 타들어 옴. 고르는 시간이 아니면 (공개) 안 그림
-func _draw_fuse(z: Vector2, k: float) -> void:
+func _put_fuse(pen: Ink.Pen, z: Vector2, k: float) -> void:
 	if stage != "pick":
 		return
 	var t := left()
@@ -466,26 +554,26 @@ func _draw_fuse(z: Vector2, k: float) -> void:
 	for i in 25:
 		var u := f * i / 24.0
 		pts.append(c + Vector2(-r * 0.7 - u * M.PAGE.fuse.x * k, -r * 0.72 + sin(u * 9.0) * 9.0 * k))
-	bg.draw_polyline(pts, P.INK, 12.0 * k, true)
-	bg.draw_polyline(pts, P.PAPER, 5.0 * k, true)
+	pen.path(pts, P.INK, 12.0 * k)
+	pen.path(pts, P.PAPER, 5.0 * k)
 	var tip := pts[24]
 	var star := PackedVector2Array()
 	var jig := now_ms() * 0.02
 	for i in 14:
 		star.append(tip + Vector2.from_angle(TAU * i / 14.0 + jig * 0.1) * (17.0 if i % 2 == 0 else 7.5) * k * (0.85 + 0.3 * Box.rnd(i, int(jig))))
-	Box.poly(bg.get_canvas_item(), star, P.YELLOW, P.INK, 3.0 * k)
+	Box.poly(fuse.get_canvas_item(), star, P.YELLOW, P.INK, 3.0 * k, pen)
 	var g := 1.0 + (0.12 * absf(sin(t * 0.0063)) if low else 0.0)
-	bg.draw_circle(c, r * g + 3.0 * k, P.INK)
-	bg.draw_circle(c, r * g, P.RED if low else P.INK)
-	bg.draw_circle(c + Vector2(-0.38, -0.4) * r, r * 0.16, P.PAPER)
+	pen.disc(c, r * g + 3.0 * k, P.INK)
+	pen.disc(c, r * g, P.RED if low else P.INK)
+	pen.disc(c + Vector2(-0.38, -0.4) * r, r * 0.16, P.PAPER)
 	var s := str(int(ceil(t / 1000.0)))
 	var fs := roundi(40.0 * k * g)
 	var w := Ink.FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	bg.draw_string(Ink.FONT, c + Vector2(-w * 0.5, fs * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.PAPER)
+	pen.say(Ink.FONT, s, c + Vector2(-w * 0.5, fs * 0.36), fs, P.PAPER)
 
 
 # 같이 진 사람들: 맨 아래 이름 (다 골랐으면 그 카드 딱지)
-func _draw_others(z: Vector2, k: float) -> void:
+func _put_others(pen: Ink.Pen, z: Vector2, k: float) -> void:
 	var list := offers.filter(func(o): return o.id != Store.my_id)
 	if list.is_empty():
 		return
@@ -505,13 +593,13 @@ func _draw_others(z: Vector2, k: float) -> void:
 		var x: float = spots[i].x
 		var y: float = z.y - 26.0 * k - (spots[-1].y - spots[i].y) * fs * 2.1
 		var r := Rect2(x, y - fs * 0.95, tags[i].w, fs * 1.6)
-		bg.draw_rect(Rect2(r.position + Vector2(3, 4) * k, r.size), P.INK)
-		bg.draw_rect(r, P.PAPER)
-		bg.draw_rect(Rect2(r.position, Vector2(14.0 * k, r.size.y)), Ink.color_of(tags[i].p))
-		bg.draw_rect(r, P.INK, false, 3.0 * k)
-		bg.draw_string(Ink.FONT, Vector2(x + 22.0 * k, y + fs * 0.22), tags[i].name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, P.INK)
+		pen.box(Rect2(r.position + Vector2(3, 4) * k, r.size), P.INK)
+		pen.box(r, P.PAPER)
+		pen.box(Rect2(r.position, Vector2(14.0 * k, r.size.y)), Ink.color_of(tags[i].p))
+		pen.frame(r, P.INK, 3.0 * k)
+		pen.say(Ink.FONT, tags[i].name, Vector2(x + 22.0 * k, y + fs * 0.22), fs, P.INK)
 		if tags[i].done:
-			Ink.sticker(bg, Vector2(r.end.x + 28.0 * k, y - 6.0 * k), 38.0 * k, str(o.cards[int(o.pick)]), int(o.lv[int(o.pick)]), -1, i)
+			Ink.sticker(fuse, Vector2(r.end.x + 28.0 * k, y - 6.0 * k), 38.0 * k, str(o.cards[int(o.pick)]), int(o.lv[int(o.pick)]), -1, i, pen)
 
 
 # 딱지 자리: 폭이 widths 인 것을 왼쪽부터 놓고 화면을 넘으면 다음 줄로 (x = 왼쪽 끝, y = 몇째 줄 — 마지막 줄이 맨 아래)
@@ -538,7 +626,7 @@ func _process(dt: float) -> void:
 		win.queue_redraw()
 	if not page.visible:
 		return
-	bg.queue_redraw()
+	fuse.queue_redraw()
 	for c in cells:
 		if c.body != null and c.body.get_parent() == null:
 			c.root.add_child(c.body)
@@ -553,7 +641,14 @@ func _process(dt: float) -> void:
 			c.hand.to = u.at + Vector2(u.size.x * (0.3 if c.pick >= 0 else 0.05), u.size.y * 0.3)
 		else:
 			c.hand.to = Vector2(z.x * 0.72 + sin(now_ms() * 0.0013 + c.seed) * z.x * 0.1, z.y * 0.86)
-		c.front.queue_redraw()
+		c.hand.step(dt)
+	if cells.is_empty():
+		return
+	hands.queue_redraw()
+	var fk := _front_key()
+	if fk != front.get_meta("key", []):
+		front.set_meta("key", fk)
+		front.queue_redraw()
 
 
 func _input(e: InputEvent) -> void:

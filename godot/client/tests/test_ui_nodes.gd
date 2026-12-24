@@ -213,8 +213,8 @@ func test_lobby_paper_fits() -> void:
 				check(Rect2(Vector2.ZERO, l.swatches.size).grow(2.0).encloses(_rect(b)) and b.size.x <= l.swatches.size.x / 14.0 * 1.13, "%s 색 칸 %d: %s" % [tag, i, str(_rect(b))])
 			check(l.start_btn.visible == host and l.room_row.visible == host and l.people_box.visible != host, "%s 방장만 시작·방장 줄" % tag)
 			check(_rect(l.card_btns.ninja).encloses(_rect(l.cap_box)), "%s 고른 칸 이름표가 칸 안: %s" % [tag, str(_rect(l.cap_box))])
-			for id in P.SOON:
-				check(Rect2(Vector2.ZERO, l.card_btns[id].size).encloses(_rect(l.stamps[id])) and not _rect(l.caps[id]).intersects(_rect(l.stamps[id])), "%s '%s' 도장이 칸 안" % [tag, id])
+			for id in P.PLAYABLE:
+				check(id == "ninja" or Rect2(Vector2.ZERO, l.card_btns[id].size).encloses(_rect(l.caps[id])), "%s '%s' 이름표가 칸 안" % [tag, id])
 	# 같은 스냅샷이면 아무것도 다시 안 칠함 (구운 판이 초당 30번 다시 구워지던 것) — stylebox 를 새로 만들면 버튼이 다시 그려짐
 	var boxes := func() -> Array: return l.find_children("*", "Button", true, false).map(func(b): return b.get_theme_stylebox("normal"))
 	var was: Array = boxes.call()
@@ -233,33 +233,41 @@ func test_lobby_paper_fits() -> void:
 	View.settings["lowGfx"] = keep[4]
 
 
-# 고르기: 닌자·탱크만 setChar 를 보냄. '준비 중' 은 눌러도 아무것도 안 보내고, 예전에 고른 캐릭터를 기억하고 있어도 닌자로 들어감. 고른 칸이 넓음
-func test_lobby_soon_chars_send_nothing() -> void:
+# 고르기: 네 칸 모두 누르면 그 id 로 setChar. 모르는 캐릭터 (예전 판의 바드) 는 안 보내고, 기억하고 있어도 닌자로 들어감. 고른 칸이 넓고 높음
+func test_lobby_four_chars() -> void:
 	var keep = Prefs._load().duplicate()
 	var l = _make("res://ui/lobby.gd")
 	var sent: Array = []
 	l.send_room = func(m: Dictionary): sent.append(m)
 	check(l.card_btns.keys() == ["ninja", "tank", "builder", "hook"], "칸 넷 %s" % str(l.card_btns.keys()))
-	for id in ["builder", "hook"]:
-		check(l.card_btns[id].disabled and l.stamps[id].text == "준비 중", "%s = 준비 중 도장, 못 누름" % id)
-		l.card_btns[id].pressed.emit() # 신호를 억지로 쏴도
-		l._choose(id)
-	check(sent.is_empty(), "준비 중 → 아무것도 안 보냄: %s" % str(sent))
-	Prefs._load()["char"] = "hook" # (파일에는 안 씀)
+	for id in ["builder", "hook", "ninja", "tank"]:
+		check(not l.card_btns[id].disabled, "%s 누를 수 있음" % id)
+		l.card_btns[id].pressed.emit()
+	check(sent == ["builder", "hook", "ninja", "tank"].map(func(id): return {"type": "setChar", "char": id}), "누른 것이 그대로 감: %s" % str(sent))
+	sent.clear()
+	l._choose("bard")
+	check(sent.is_empty(), "모르는 캐릭터 → 안 보냄: %s" % str(sent))
+	Prefs._load()["char"] = "bard" # (파일에는 안 씀)
 	Prefs._load().erase("name")
 	Prefs._load().erase("color")
 	l._on_joined()
 	check(sent == [{"type": "setChar", "char": "ninja"}], "못 고르는 캐릭터 기억 → 닌자: %s" % str(sent))
 	sent.clear()
-	Prefs._load()["char"] = "tank"
+	Prefs._load()["char"] = "hook"
 	l._on_joined()
-	check(sent == [{"type": "setChar", "char": "tank"}], "탱크 기억: %s" % str(sent))
-	for id in P.PLAYABLE:
+	check(sent == [{"type": "setChar", "char": "hook"}], "갈고리 기억: %s" % str(sent))
+	for i in 4:
+		var id: String = P.PLAYABLE[i]
 		l.picked = id
 		l._place_cells()
-		var other: String = "tank" if id == "ninja" else "ninja"
-		check(l.card_btns[id].size.x > l.card_btns[other].size.x * 1.3, "고른 %s 칸이 넓음" % id)
-		check(not l.caps[id].visible and l.caps[other].visible, "안 고른 칸만 작은 이름표")
+		var z: Vector2 = l.card_btns[id].size
+		for j in 4:
+			var o: Vector2 = l.card_btns[P.PLAYABLE[j]].size
+			check(i == j or z.x * z.y > o.x * o.y * 1.3, "고른 %s 칸이 %s 칸보다 넓음" % [id, P.PLAYABLE[j]])
+			check(l.caps[P.PLAYABLE[j]].visible == (i != j), "안 고른 칸만 작은 이름표")
+		check(_rect(l.card_btns[id]).encloses(_rect(l.cap_box)) and _rect(l.card_btns[id]).encloses(_rect(l.skill_btn)), "%s: 이름·기술 설명이 고른 칸 안" % id)
+	l.picked = "ninja"
+	l._place_cells()
 	# 두 칸이 겹치는 사선 틈: 클릭은 보이는 모양 안에서만
 	var a: Button = l.card_btns.ninja
 	var b: Button = l.card_btns.tank
@@ -359,7 +367,7 @@ func test_practice_paper() -> void:
 	var p = _make("res://ui/practice.gd")
 	check(p.win.position == Vector2(14, 70) and _sb(p.win, "panel") is PaperBox and _sb(p.hint) is PaperBox and p.hint.position == Vector2(14, 70), "연습 창·Tab 안내 자리")
 	check(p.char_sel.item_count == P.PLAYABLE.size(), "캐릭터 %d개" % p.char_sel.item_count)
-	check(p.find_children("*", "CheckBox", true, false).is_empty() and p.win.find_children("*", "OptionButton", true, false).size() == 1, "고르기 칸은 캐릭터 하나")
+	check(p.find_children("*", "CheckBox", true, false).is_empty() and p.win.find_children("*", "OptionButton", true, false).size() == 2 and p.map_sel.item_count == 3, "고르기 칸은 캐릭터와 맵")
 	p.free()
 
 

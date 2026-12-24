@@ -12,13 +12,14 @@ const Cards := preload("res://ui/cards_ui.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const U := preload("res://ui/ui_calc.gd")
 const Coords := preload("res://core/coords.gd")
+const Prefs := preload("res://ui/ui_prefs.gd")
 const Keys := preload("res://core/keys.gd")
 const HudExtra := preload("res://ui/hud_extra.gd") # 아래 판이 없을 때 (연습) 내 % 자리 (STACK.corner_x·corner_bottom)
 const SpecCam := preload("res://world/spec_cam.gd") # c11: 관전 안내 띠 접기 (SPEC.hint_ms·hint_full)
 
 const TEAM_KO := {"red": "빨강", "blue": "파랑"}
 const TEAM_COL := {"red": P.RED, "blue": P.BLUE}
-const CAUSE_KO := {"crush": "깔림", "fall": "떨어짐", "lava": "용암", "hp": "쓰러짐"}
+const CAUSE_KO := {"crush": "깔림", "fall": "떨어짐", "lava": "용암", "hp": "쓰러짐", "train": "전철에 실려 감", "mud": "굳어 버림"}
 
 var kill_events := false # 서버가 'kill' 을 보내면 킬 말칸은 그것으로
 var killed := {} # 나를 죽인 것 {by, byName, cause, weapon}
@@ -40,6 +41,8 @@ var damage_label: Shout # 아래 판이 없을 때 (연습) 내 %
 var spec_box: PanelContainer
 var spec_label: Label
 var big: Shout
+var rule: Control # 카운트다운 동안 이기는 법 한 줄 (처음 보는 맵이면 그림 한 칸도)
+var rule_key: Array = [] # [맵 id, 판 번호, 처음 보나]
 var big_until := -1.0
 var ring: Control
 var ghost_ring: Control # 유령 투하 조준 원: 쿨이면 회색이 시계 방향으로 차오름, 안 되는 걸 누르면 흔들림
@@ -138,20 +141,17 @@ class Plate extends Control:
 		var r := Rect2(Vector2.ZERO, size)
 		var ci := get_canvas_item()
 		box.fill = P.GREY if dead else (P.YELLOW if watch else (P.MINE if me else P.PAPER))
-		var bat := Box.Batch.new() # 종이·색 칸·망점을 한 번에
+		var bat := Cards.Pen.new(self) # 종이·색 칸·망점·얼굴을 한 번에
 		box.put(ci, r, bat)
 		var cell := face_cell()
 		bat.fill(cell, col.lerp(P.GREY, 0.75) if dead else col)
 		Box.dot_field(ci, Rect2(0, size.y * 0.42, text_x(), size.y * 0.58), P.INK, 6.5 * k, 0.3 * k, 2.9 * k, cell, bat)
-		bat.flush(ci)
 		if face != null:
 			var x1: float = size.x * M.PLATE.face[1]
 			var fs := size.y * float(M.PLATE.face_zoom)
 			var fr := Rect2(Vector2((text_x() + x1) * 0.25 - fs * 0.5 + 2.0 * k, size.y - fs * 0.99), Vector2(fs, fs))
-			var uv := PackedVector2Array()
-			for v in cell:
-				uv.append((v - fr.position) / fr.size)
-			draw_polygon(cell, PackedColorArray([Color(0.5, 0.5, 0.5) if dead else Color.WHITE]), uv, face)
+			bat.picture(face, fr, Color(0.5, 0.5, 0.5) if dead else Color.WHITE, cell)
+		bat.done()
 
 	# 얼굴 칸 네 꼭짓점 (왼쪽 위부터)
 	func face_cell() -> PackedVector2Array:
@@ -200,14 +200,14 @@ class Plate extends Control:
 		ci.draw_set_transform(position + mid(), jolt * -0.08, Vector2.ONE * (1.0 + jolt * float(M.PLATE.jolt_k)))
 		ci.draw_string(Cards.FONT, Vector2(-z.x * 0.5, pf * 0.38), t, HORIZONTAL_ALIGNMENT_LEFT, -1, pf, M.pct_color(pct))
 
-	func put_stickers(ci: CanvasItem) -> void:
+	func put_stickers(ci: CanvasItem, pen: Cards.Pen) -> void:
 		var x0 := text_x()
 		var sp: float = M.PLATE.sticker * k
 		var room := size.x - x0 - sp * 0.3
 		var step := minf(M.PLATE.sticker_step * k, room / maxf(1.0, own.size()))
 		for i in own.size():
 			var c: Array = own[i]
-			Cards.sticker(ci, position + Vector2(x0 + sp * 0.55 + i * step, -sp * (float(M.PLATE.sticker_up) - 0.5) + (Box.rnd(i, seed_n) - 0.5) * 5.0 * k), sp, str(c[0]), int(c[1]), int(c[2]) if c.size() > 2 else -1, seed_n * 7 + i)
+			Cards.sticker(ci, position + Vector2(x0 + sp * 0.55 + i * step, -sp * (float(M.PLATE.sticker_up) - 0.5) + (Box.rnd(i, seed_n) - 0.5) * 5.0 * k), sp, str(c[0]), int(c[1]), int(c[2]) if c.size() > 2 else -1, seed_n * 7 + i, pen)
 
 
 # 사람 칸 줄 위에 한 번에 얹는 것: ink = 먹 테·KO 네모·딱지, 아니면 글. 칸마다 따로 그리면 그림이 번갈아 바뀌어 칸 하나가 그리기 다섯 번이었음 (8명 40 → 20번 안)
@@ -221,12 +221,12 @@ class Over extends Control:
 	func _draw() -> void:
 		var row := get_parent().get_children().filter(func(c): return c is Plate) # 얹은 것 자신은 internal 이라 안 들어옴
 		if ink:
-			var bat := Box.Batch.new()
+			var pen := Cards.Pen.new(self)
 			for p in row:
-				p.put_ink(get_canvas_item(), bat)
-			bat.flush(get_canvas_item())
+				p.put_ink(get_canvas_item(), pen)
 			for p in row:
-				p.put_stickers(self)
+				p.put_stickers(self, pen)
+			pen.done()
 			return
 		for p in row:
 			p.put_name(self)
@@ -369,6 +369,11 @@ func _ready() -> void:
 	ghost_hint.visible = false
 	add_child(ghost_hint)
 
+	rule = Control.new()
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.visible = false
+	rule.draw.connect(_draw_rule)
+	add_child(rule)
 	big = Shout.new()
 	big.visible = false
 	add_child(big)
@@ -378,9 +383,6 @@ func _ready() -> void:
 
 
 func _player_color(p: Dictionary) -> Color:
-	var st := Store.state
-	if st.get("teamMode", false) and TEAM_COL.has(str(p.get("team", ""))):
-		return TEAM_COL[str(p.team)]
 	return Cards.color_of(p)
 
 
@@ -419,6 +421,10 @@ static func feed_words(victim: String, killer: String, cause: String) -> Array:
 				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["깔아뭉갬", false]]
 			"fall":
 				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["날려 버림", false]]
+			"train":
+				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["전철에 태움", false]]
+			"mud":
+				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["시멘트에 빠뜨림", false]]
 		return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["쓰러뜨림", false]]
 	match cause:
 		"crush":
@@ -494,6 +500,7 @@ func refresh(st: Dictionary) -> void:
 		big.visible = false
 		big.text = ""
 	big.position = Vector2(vp.x * 0.5, vp.y * M.COUNT.y)
+	_rule(st, vp)
 	HProf.begin() # 성능 구간 (W12, --prof 만)
 	_cards(st, vp)
 	HProf.lap("HUD ·아래 판")
@@ -509,6 +516,60 @@ func refresh(st: Dictionary) -> void:
 	if rk != _ring_key:
 		_ring_key = rk
 		ring.queue_redraw()
+
+
+# 카운트다운 동안 이기는 법 한 줄. 이 컴퓨터에서 처음 보는 맵이면 (ui.json seenMaps) 그림 한 칸도 — 시간은 안 늘림
+func _rule(st: Dictionary, vp: Vector2) -> void:
+	var id := str(st.get("map", {}).get("id", "")) if st.get("map") is Dictionary else ""
+	var on: bool = st.phase == "countdown" and st.get("comic", false) and M.MAPS.has(id)
+	if not on:
+		rule.visible = false
+		rule_key = []
+		return
+	if rule_key.is_empty() or rule_key[0] != id or rule_key[1] != st.round.get("n"):
+		var seen: Array = Prefs.get_value("seenMaps", [])
+		rule_key = [id, st.round.get("n"), not seen.has(id)]
+		if not seen.has(id):
+			Prefs.set_value("seenMaps", seen + [id])
+		rule.queue_redraw()
+		if is_inside_tree() and not S.reduced(): # '탁' 붙음
+			rule.scale = Vector2.ONE * float(M.RULE.from)
+			create_tween().tween_property(rule, "scale", Vector2.ONE, M.RULE.in_s).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var at := Vector2(vp.x * 0.5, vp.y * M.RULE.y)
+	if rule_key[2]:
+		at.y = vp.y * M.RULE.pic_y + M.RULE.pic.y * P.fit(vp)
+	if rule.position != at:
+		rule.position = at
+		rule.queue_redraw()
+	rule.visible = true
+
+
+func _draw_rule() -> void:
+	if rule_key.is_empty():
+		return
+	var R: Dictionary = M.RULE
+	var m: Dictionary = M.MAPS[rule_key[0]]
+	var k := P.fit(_vp())
+	var pen := Cards.Pen.new(rule)
+	if rule_key[2]: # 그림 한 칸: 종이 → 그림 → 먹 테
+		var z: Vector2 = R.pic * k
+		var r := Rect2(-z.x * 0.5, float(R.hang) * k - z.y, z.x, z.y)
+		S.paper("pane", 37, P.BIG).put(RID(), r, pen)
+		var inner := r.grow(-float(R.margin) * k)
+		pen.clip = inner
+		Cards.map_pic(pen, rule_key[0], inner)
+		pen.clip = Rect2()
+		pen.frame(inner, P.INK, P.MID[0] * k + P.FEATHER)
+	var fs := P.fs(R.fs, k)
+	var pad: float = R.pad * k
+	var tag := Cards.FONT.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + pad * 2.0
+	var w := tag + Cards.FONT.get_string_size(m.rule, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + pad * 2.0
+	var h: float = R.h * k
+	pen.at = Transform2D(float(R.tilt), Vector2(0, (float(R.hang) + 4.0) * k if rule_key[2] else 0.0))
+	Cards.tag_strip(pen, Rect2(-w * 0.5, -h * 0.5, w, h), tag, m.col, 39)
+	pen.say(Cards.FONT, m.name, Vector2(-w * 0.5 + pad, fs * 0.36), fs, P.PAPER)
+	pen.say(Cards.FONT, m.rule, Vector2(-w * 0.5 + tag + pad, fs * 0.36), fs, P.INK)
+	pen.done()
 
 
 # 대시 쿨 진행 (0 막 씀 → 1 다 참): 총량은 스냅샷 dashMax (방귀 대시면 짧음), 없으면 설정값
@@ -579,8 +640,10 @@ func _stamps(n: int, k: float) -> Control:
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.draw.connect(func():
+		var pen := Cards.Pen.new(c)
 		for i in n:
-			Cards.win_stamp(c, Vector2(px * (0.5 + 0.82 * i), px * 0.5), px, true, i))
+			Cards.win_stamp(c, Vector2(px * (0.5 + 0.82 * i), px * 0.5), px, true, i, 1.0, P.RED, pen)
+		pen.done())
 	return c
 
 

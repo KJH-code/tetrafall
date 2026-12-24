@@ -1,5 +1,5 @@
 # 메뉴·대기실 뒤 3D 무대 (W1): 옥상 (roof_view.gd 를 그대로 씀) + 도시 + 블록 더미 앞에 선 사람들. title/title.gd 가 만들고 매 프레임 step 을 부름 (docs/remake/interfaces.md 6절).
-# 메뉴 = 닌자·탱크 고정 + 뒤에 건축가·갈고리 먹 실루엣. 대기실 = 온 사람들 (화면 왼쪽 절반 — 오른쪽은 말칸). 기준 그림 docs/remake/look-menu.jpg, 자리·수치 WC.STAGE
+# 메뉴 = 네 캐릭터 (탱크·닌자·갈고리 앞줄, 건축가는 뒤 블록 위). 대기실 = 온 사람들 (화면 왼쪽 절반 — 오른쪽은 말칸). 기준 그림 docs/remake/look-menu.jpg, 자리·수치 WC.STAGE
 extends Node3D
 
 const C := preload("res://core/config.gd")
@@ -15,7 +15,7 @@ var cam := Camera3D.new()
 var screen := "menu"
 var low := false
 var roof := RoofView.new()
-var people := {} # 자리 번호 → {want: {id, char, color}, body, key, spot: {x, y, z, yaw}, shade}
+var people := {} # 자리 번호 → {want: {id, char, color}, body, key, spot: {x, y, z, yaw}}
 var G3 = null
 var Chars = null
 var t := 0.0
@@ -65,10 +65,7 @@ func setup(opts: Dictionary) -> void:
 	if screen == "menu":
 		for i in S.spots.size():
 			var p: Array = S.spots[i]
-			_want(i, {"id": ID0 - i, "char": p[0], "color": Co.color(p[4])}, {"x": p[1], "y": p[2], "z": 0.0, "yaw": p[3]}, false)
-		for i in S.shade.size():
-			var p: Array = S.shade[i]
-			_want(10 + i, {"id": ID0 - 10 - i, "char": p[0], "color": PR.INK}, {"x": p[1], "y": p[2], "z": p[3], "yaw": p[4]}, true)
+			_want(i, {"id": ID0 - i, "char": p[0], "color": Co.color(p[5])}, {"x": p[1], "y": p[2], "z": p[3], "yaw": p[4]})
 
 
 # 판 가운데 줄 기준 자리 → 게임 좌표
@@ -111,13 +108,13 @@ static func row_spots(count: int) -> Array:
 	return out
 
 
-# list: [{id, char, color (Color)}]. 메뉴는 닌자·탱크 고정이라 안 씀
+# list: [{id, char, color (Color)}]. 메뉴는 네 캐릭터 고정이라 안 씀
 func set_people(list: Array) -> void:
 	if screen != "lobby":
 		return
 	var spots := row_spots(list.size())
 	for i in list.size():
-		_want(i, list[i], spots[i], false)
+		_want(i, list[i], spots[i])
 	for i in people.keys():
 		if i >= list.size():
 			if people[i].body != null:
@@ -127,11 +124,10 @@ func set_people(list: Array) -> void:
 		bench.visible = list.size() > int(WC.STAGE.row.n)
 
 
-func _want(i: int, w: Dictionary, spot: Dictionary, shade: bool) -> void:
+func _want(i: int, w: Dictionary, spot: Dictionary) -> void:
 	var q: Dictionary = people.get(i, {"body": null, "key": "", "since": t, "root": null})
 	q.want = w
 	q.spot = spot
-	q.shade = shade
 	people[i] = q
 
 
@@ -149,7 +145,6 @@ func step(dt: float) -> void:
 			q.body = Chars.make_body(str(q.want.char), q.want.color)
 			q.key = key
 			q.since = t
-			q.inked = false
 			add_child(q.body)
 		if q.body == null:
 			continue
@@ -157,29 +152,16 @@ func step(dt: float) -> void:
 		var yaw: float = -PI / 2.0 + float(q.spot.yaw)
 		q.body.position = Co.gpos(g)
 		q.body.rotation.y = Co.rot_y(yaw)
-		q.body.pose({"id": ID0 - i, "alive": true, "x": g.x, "y": g.y, "z": g.z, "yaw": yaw, "emote": C.EMOTE_CHAR if taunting(i, (t - q.since) * 1000.0) and not q.shade else -1.0}, now)
-		if q.shade and (not q.inked or not q.body.has_method("silhouette")):
-			q.inked = true
-			_ink(q.body)
+		q.body.pose({"id": ID0 - i, "alive": true, "x": g.x, "y": g.y, "z": g.z, "yaw": yaw, "emote": C.EMOTE_CHAR if taunting(i, (t - q.since) * 1000.0) else -1.0}, now)
 	_cam()
 
 
 # 차례로 한 번씩 뽐냄 (i 번째 사람, 선 뒤 ms)
 static func taunting(i: int, ms: float) -> bool:
 	var T: Array = WC.STAGE.taunt_ms
-	var period: float = float(T[0]) + float(T[1]) * 2.0
+	var period: float = float(T[0]) + float(T[1]) * WC.STAGE.spots.size()
 	var u := fposmod(ms - float(T[0]) * 0.3 - i * float(T[1]), period)
 	return ms > float(T[0]) * 0.3 + i * float(T[1]) and u < float(C.EMOTE_MS)
-
-
-# 먹 실루엣: B1 몸이면 body.silhouette, 아니면 재질을 먹색 하나로
-func _ink(body: Node3D) -> void:
-	if body.has_method("silhouette"):
-		body.silhouette(true)
-		return
-	var m = G3.basic_material(PR.INK)
-	for n in body.find_children("*", "GeometryInstance3D", true, false):
-		(n as GeometryInstance3D).material_override = m
 
 
 func _cam() -> void:

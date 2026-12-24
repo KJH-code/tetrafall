@@ -89,6 +89,99 @@ func test_feed_words() -> void:
 	check(said.call(Hud.feed_words("범준", "", "fall")) == "범준 혼자 떨어짐", "혼자 떨어짐")
 
 
+# 새 맵의 죽음 (전철·굳음): 킬 알림 (민 사람 있음·없음)·죽은 화면·결과 표와 원인 글·표지의 상, 어디에도 빈칸이나 영어가 없음. 새 무기 이름도
+func test_new_deaths_have_words_everywhere() -> void:
+	var A := preload("res://ui/awards_calc.gd")
+	var latin := RegEx.create_from_string("[A-Za-z]")
+	var ok := func(t: String) -> bool: return t.strip_edges() != "" and latin.search(t) == null
+	for c in ["train", "mud"]:
+		var seen := {}
+		for kn in ["", "재혁"]:
+			var w: Array = Hud.feed_words("범준", kn, c)
+			var t := " ".join(w.map(func(x): return str(x[0])))
+			check(w.all(func(x): return ok.call(str(x[0]))) and t.contains("범준") and (kn == "" or t.contains(kn)), "%s 킬 알림 '%s'" % [c, t])
+			seen[t] = true
+		check(seen.size() == 2 and not seen.keys().any(func(t): return t.contains("쓰러")), "%s: 다른 죽음과 다른 말 %s" % [c, seen.keys()])
+		check(ok.call(str(Hud.CAUSE_KO.get(c, ""))) and Hud.CAUSE_KO[c] != Hud.CAUSE_KO.hp, "%s 죽은 화면" % c)
+		check(ok.call(str(preload("res://ui/results.gd").CAUSE_KO.get(c, ""))), "%s 결과 표" % c)
+		check(ok.call(U.cause_text(c, null)) and ok.call(U.cause_text(c, "slab")), "%s 원인 글 '%s'" % [c, U.cause_text(c, "slab")])
+		for n in [1, 3]:
+			var t := A.match_new()
+			for i in n:
+				A.match_add(t, {"type": "death", "who": 2, "cause": c, "by": 1})
+			var lines := A.match_lines(t, {1: "재혁", 2: "범준"})
+			check(lines.any(func(x): return x.begins_with("범준") and ok.call(x)), "%s %d번 상 %s" % [c, n, lines])
+			check(t[1].throw == n, "민 사람은 날려 보낸 것으로도")
+	check(Hud.CAUSE_KO.train == "전철에 실려 감" and Hud.CAUSE_KO.mud == "굳어 버림", "약속한 글")
+	for w in ["slab", "facade", "swing", "swingBump", "zip"]:
+		check(ok.call(U.weapon_ko(w)), "무기 이름 %s = %s" % [w, U.weapon_ko(w)])
+	check(Extra.ULT_FAIL_TEXT.get("none") == "잡을 것 없음", "빙글빙글 헛손질")
+
+
+# 카운트다운 한 줄: 세 맵 모두 나오고 화면 안에 듦. 처음 보는 맵이면 그림도, 한 번 본 뒤로는 한 줄만. 예전 판·판 중에는 없음
+func test_rule_line_in_countdown() -> void:
+	var Prefs := preload("res://ui/ui_prefs.gd")
+	var P := preload("res://ui/paper_config.gd")
+	var was := [Store.state, Store.my_id, Prefs._load().duplicate()]
+	Prefs._load().erase("seenMaps")
+	var h = Hud.new()
+	h._ready()
+	Store.my_id = 1
+	var st := {"phase": "countdown", "comic": true, "teamMode": false, "map": {"id": "roof", "choice": "mix"}, "players": [{"id": 1, "slot": 0, "color": 0, "char": "ninja", "name": "재혁", "wins": 0, "damage": 0.0, "alive": true, "cards": []}], "round": {"n": 1, "countdownLeft": 2900.0}}
+	Store.state = st
+	for id in ["roof", "subway", "site"]:
+		for again in [false, true]:
+			st.map.id = id
+			st.round.n += 1
+			h.refresh(st)
+			check(h.rule.visible and h.rule_key == [id, st.round.n, not again], "%s: 한 줄%s — %s" % [id, "만" if again else " + 그림", h.rule_key])
+			h.refresh(st)
+			check(h.rule_key[2] == not again, "같은 카운트다운 동안은 그림이 그대로")
+		for vp in [Vector2(960, 540), Vector2(1280, 720)]:
+			var k: float = P.fit(vp)
+			var fs := P.fs(M.RULE.fs, k)
+			var w := 0.0
+			for t in [M.MAPS[id].name, M.MAPS[id].rule]:
+				w += Ink.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + M.RULE.pad * 2.0 * k
+			check(w < vp.x * 0.92, "%s %s: 한 줄 폭 %d" % [vp, id, w])
+	check(Prefs.get_value("seenMaps") == ["roof", "subway", "site"], "본 맵을 기억함 %s" % str(Prefs.get_value("seenMaps")))
+	st.phase = "playing"
+	h.refresh(st)
+	check(not h.rule.visible, "시작하면 떼어짐")
+	st.phase = "countdown"
+	st.comic = false
+	h.refresh(st)
+	check(not h.rule.visible, "예전 판에는 없음")
+	h.free()
+	Prefs._data = was[2]
+	Prefs.set_value("seenMaps", was[2].get("seenMaps", []))
+	Store.state = was[0]
+	Store.my_id = was[1]
+
+
+# 맵 그림 표: 맵마다 있고, 모양·색·자리가 다 읽히고, 칸 밖으로 넘친 것은 잘림
+func test_map_pictures_parse() -> void:
+	var n := Control.new()
+	for id in M.MAPS:
+		var shapes: PackedStringArray = str(M.MAP_PIC.get(id, "")).split("|", false)
+		check(shapes.size() > 40, "%s 그림 모양 %d개" % [id, shapes.size()])
+		for s in shapes:
+			var w := s.split(" ")
+			if w[0] == "t":
+				check(w.size() == 7 and w[6].is_valid_html_color(), "글 '%s'" % s)
+				continue
+			check(w[0] in ["z", "l", "o"] and (w[1] == "-" or M.PIC_DOTS.has(w[1]) or w[1].is_valid_html_color()), "채움 '%s'" % s.left(40))
+			check(w[2] == "-" or w[2].get_slice(":", 0).is_valid_html_color() and float(w[2].get_slice(":", 1)) > 0.0, "테 '%s'" % s.left(40))
+			check(w.size() == 6 if w[0] == "o" else (w.size() % 2 == 1 and w.size() >= 7), "자리 '%s'" % s.left(60))
+		var pen := Ink.Pen.new(n)
+		var r := Rect2(100, 50, 300, 140)
+		pen.clip = r
+		Ink.map_pic(pen, id, r)
+		check(pen.idx.size() > 600 and Array(pen.idx).max() < pen.pts.size() and pen.pts.size() == pen.uvs.size() and pen.pts.size() == pen.cols.size(), "%s 한 벌 (세모 %d)" % [id, pen.idx.size() / 3])
+		check(Array(pen.pts).all(func(p): return r.grow(0.01).has_point(p)), "%s 칸 밖으로 안 나감" % id)
+	n.free()
+
+
 # 킬 말칸은 새 판 카운트다운에 비움 (같은 판이면 그대로)
 func test_feed_clears_on_new_round() -> void:
 	var was := [Store.state, Store.my_id]

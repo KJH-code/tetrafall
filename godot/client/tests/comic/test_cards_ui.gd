@@ -186,7 +186,7 @@ func test_practice_sheet_cycles() -> void:
 	check(sent == [1, 2, 0].map(func(l): return {"type": "practiceCard", "id": "fart", "lv": l}), "없음→1단→2단→없음 %s" % [sent])
 	pr.press_card(-1)
 	check(sent.size() == 3, "칸 밖은 안 보냄")
-	for c in [pr.win, pr.my_dmg, pr.char_sel, pr.dummies_box, pr.combo]: # 화면을 안 만들어 (_ready 안 부름) 부모가 없는 칸
+	for c in [pr.win, pr.my_dmg, pr.char_sel, pr.map_sel, pr.dummies_box, pr.combo]: # 화면을 안 만들어 (_ready 안 부름) 부모가 없는 칸
 		c.free()
 	pr.free()
 
@@ -225,6 +225,93 @@ func test_team_win_is_not_a_draw() -> void:
 	o = _page(st)
 	check(o[0].title == "비겼으니 하나씩!", "비긴 판의 제목: %s" % o[0].title)
 	_done(o[0])
+
+
+# 팀전 2:2 의 한 판: 진 팀은 둘 다 고르고 (서로의 딱지가 보임) 이긴 팀은 둘을 구경, 사람 색은 어디서나 팀 색, 고르면 개인전과 같은 메시지
+func test_team_round_goes_like_solo() -> void:
+	var P := preload("res://ui/paper_config.gd")
+	var st := _st("pick")
+	st.teamMode = true
+	st.players = [[1, "red"], [2, "red"], [3, "blue"], [4, "blue"]].map(func(x): return {"id": x[0], "slot": x[0] - 1, "color": x[0] - 1, "char": "hook", "name": "P%d" % x[0], "wins": 0, "cards": [], "alive": x[0] > 2, "team": x[1]})
+	st.round = {"winnerIds": [], "winnerId": null, "winnerTeam": "blue"}
+	st.teamWins = {"red": 0, "blue": 1}
+	st.match.next = "site"
+	for me in [1, 2]:
+		var o := _page(st, me)
+		check(o[0].faces.size() == 3 and o[0].cells.is_empty() and o[0].title == "졌다! 하나 골라" and o[0].next == "site", "진 팀 %d번: 카드 세 장" % me)
+		o[0].choose(1)
+		check(o[1] == [{"type": "cardPick", "i": 1}], "고르기 %s" % str(o[1]))
+		_done(o[0])
+	for me in [3, 4]:
+		var o := _page(st, me)
+		check(o[0].faces.is_empty() and o[0].cells.map(func(c): return int(c.id)) == [1, 2], "이긴 팀 %d번은 진 둘을 구경" % me)
+		check(Ink.color_of(st.players[0]) == P.RED and Ink.color_of(st.players[3]) == P.BLUE, "사람 색 = 팀 색")
+		_done(o[0])
+	Store.state = _st()
+	check(Ink.color_of(Store.state.players[0]) != P.RED, "개인전은 제 색")
+	Store.state = {}
+
+
+# '다음 판' 말칸: 섞는 방 (서버가 match.next 를 실음) 에서 세 맵 모두, 맵을 정한 방·모르는 맵이면 안 나옴
+func test_next_map_note() -> void:
+	for id in ["roof", "subway", "site"]:
+		var st := _st()
+		st.match.next = id
+		var o := _page(st)
+		check(o[0].next == id and M.MAPS[id].name != "", "다음 판 %s" % id)
+		o[0].refresh(_st("none"))
+		check(o[0].next == id, "넘어가는 동안은 그대로")
+		_done(o[0])
+	for n in [null, "", "lava"]:
+		var st := _st()
+		if n != "":
+			st.match.next = n
+		var o := _page(st)
+		check(o[0].next == "", "%s 이면 말칸 없음" % str(n))
+		_done(o[0])
+	for vp in [Vector2(960, 540), Vector2(1280, 720)]: # 가장 긴 제목 + 가장 긴 맵 이름이 심지 앞에서 끝남
+		var k: float = U.P.fit(vp)
+		var fs: int = U.P.fs(M.NEXT.fs, k)
+		var right: float = (44.0 + M.NEXT.x + M.NEXT.pad * 2.5) * k + Ink.FONT.get_string_size("비겼으니 하나씩!", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x + Ink.FONT.get_string_size("다음 판:지하철", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		check(right < vp.x - (66.0 + 27.0 + M.PAGE.fuse.x) * k, "%s 말칸 오른쪽 끝 %d" % [vp, right])
+
+
+# 연습 창의 맵 고르기: 세 맵, 고르면 setMap (섞기는 없음), 지금 맵을 보여 줌
+func test_practice_map_choice() -> void:
+	var pr = load("res://ui/practice.gd").new()
+	pr._ready()
+	var sent := []
+	pr.send = func(msg): sent.append(msg)
+	var ids := range(pr.map_sel.item_count).map(func(i): return pr.map_sel.get_item_metadata(i))
+	check(ids == ["roof", "subway", "site"] and range(3).map(func(i): return pr.map_sel.get_item_text(i)) == ["옥상", "지하철", "공사장"], "맵 셋 %s" % str(ids))
+	for i in 3:
+		pr.map_sel.item_selected.emit(i)
+	check(sent == ids.map(func(id): return {"type": "setMap", "map": id}), "보낸 것 %s" % str(sent))
+	pr._select(pr.map_sel, "site")
+	check(pr.map_sel.selected == 2 and sent.size() == 3, "지금 맵을 보여 주기만 (안 보냄)")
+	pr.free()
+
+
+# 모아 그리기 (comic_ink.gd Pen): 넘친 모양은 네모에서 잘리고 세모 표가 맞음, 뾰족한 별도 한 벌, 글은 모양과 따로 적힘
+func test_pen_collects_shapes() -> void:
+	var n := Control.new()
+	var pen := Ink.Pen.new(n)
+	pen.clip = Rect2(0, 0, 100, 60)
+	Ink.sticker(n, Vector2(96, 30), 40.0, "fist", 2, 0, 1, pen)
+	Ink.draw_hand(n, Vector2(50, 40), 78.0, Color.RED, pen)
+	Ink.rays(n, Vector2(50, 30), 5.0, 300.0, 12, Color.WHITE, 0.05, 3, PackedVector2Array(), pen)
+	Ink.pick_stamp(n, Vector2(0, 0), 60.0, 1.0, pen)
+	pen.dot(Vector2(100, 60), 8.0, Color.RED)
+	check(not pen.pts.is_empty() and pen.pts.size() == pen.uvs.size() and pen.pts.size() == pen.cols.size() and pen.idx.size() % 3 == 0 and Array(pen.idx).max() < pen.pts.size(), "한 벌이 맞음")
+	check(Array(pen.pts).all(func(p): return Rect2(-0.01, -0.01, 100.02, 60.02).has_point(p)), "네모 밖으로 안 나감")
+	check(pen.at == Transform2D.IDENTITY, "자리를 되돌려 놓음")
+	pen.clip = Rect2()
+	var was := pen.pts.size()
+	var star := PackedVector2Array()
+	for i in 14:
+		star.append(Vector2.from_angle(TAU * i / 14.0) * (30.0 if i % 2 == 0 else 6.0))
+	check(pen.outline(star, Color.BLACK, 3.0) and pen.pts.size() > was, "아주 뾰족한 별도 같은 벌에")
+	n.free()
 
 
 # 이긴 사람이 바로 나가도 이름·색·승수가 남음
