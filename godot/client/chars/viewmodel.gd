@@ -564,12 +564,19 @@ func _follow_cast(dt: float) -> void:
 		var h := hurt_pose(char_id, src.ct)
 		for j in q.size():
 			q[j] = lerpf(q[j], h[j], hurt)
+	var back: bool = v.has("sh") and cos(q[40]) * cos(q[39]) < 0.12 and _rest < 0.5 # 머리 뒤로 넘긴 무기: 카메라를 지나가니 안 그리고 두 주먹만 나란히
+	if back and q[49] > 0.5:
+		q[15] = q[12]
+		q[16] = -q[13] + 0.1
+		q[17] = q[14]
+		q[49] = 0.0
 	for i in 2:
 		for j in 3:
 			q[(15 if i else 12) + j] += float(v.rest[i][j]) * _rest
 		q[15 if i else 12] += float(v.fwd)
 		if v.has("near"):
 			q[15 if i else 12] = maxf(q[15 if i else 12], float(v.near))
+			q[17 if i else 14] = clampf(q[17 if i else 14], lerpf(float(v.low), CK.VM_LOW, _rest), float(v.high))
 		q[17 if i else 14] = maxf(q[17 if i else 14], CK.VM_LOW)
 		q[46 + i] = CK.VM_STRETCH
 		var e := 21 if i else 18 # 팔꿈치는 늘 아래·밖 (화면 밖에서 들어오는 팔)
@@ -589,9 +596,16 @@ func _follow_cast(dt: float) -> void:
 		for j in 3:
 			q[39 + j] = lerp_angle(q[39 + j], deg_to_rad(v.sh[j]), _rest)
 		q[49] *= 1.0 - _rest
+		q[40] = minf(q[40], CK.VM_DIP)
 	if v.has("turn"):
 		for j in range(3, 9):
 			q[j] *= float(v.turn)
+		for j in range(36, 39): # 몸이 통째로 돌아도 (스핀·빙글빙글) 팔은 화면 앞에
+			q[j] = 0.0
+	if back and twin.cn.weapon != null:
+		for mi in _arms[0]:
+			if mi == twin.cn.weapon or twin.cn.weapon.is_ancestor_of(mi):
+				mi.layers = 0
 	twin.cweapon = float(v.get("weapon", 1.0))
 	twin.loaded = src.loaded
 	twin.cq = q
