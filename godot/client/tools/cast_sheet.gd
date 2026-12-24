@@ -1,6 +1,6 @@
 # 네 캐릭터 새 몸 견본 (B1): 서버 없이 몸만 세워 사진 — 기준 그림 docs/remake/look-menu.jpg·look-fight.jpg 와 나란히 볼 것
 #   timeout 120 xvfb-run -a $G --path godot/client --audio-driver Dummy --rendering-driver opengl3 --resolution 1280x720 -s res://tools/cast_sheet.gd -- --out <폴더> [--what turn,silhouette,moves,fly,cards,face,walk,close]
-# turn 앞·비스듬·옆·뒤 · silhouette 먹 실루엣 · moves 동작마다 준비·타격·따라감 · fly 피해 20·70·120 의 날아가기·착지·납작 · cards 카드 12장 × 1·2단 + 5장
+# turn 앞·비스듬·옆·뒤 · silhouette 먹 실루엣 · moves 동작마다 준비·타격·따라감 · fly 피해 20·70·120 의 날아가기·착지·납작 · cards 카드 12장 × 1·2단 + 5장 + 열두 장 한꺼번에
 # face 표정 6개 · walk 걷기·점프 여덟 장 · close 메뉴 그림과 같은 자리 · lineup 네 명 한 줄 (앞·옆·뒤) · duo 건축가·갈고리 크게 · sil60 키 60px 먹 실루엣 · tris 삼각형 수. --char 로 하나만
 extends SceneTree
 
@@ -400,6 +400,12 @@ func _do_cards() -> void:
 				b.set_balloons(3 - k)})
 			rows.append(row)
 		await _grid("cards5-" + ch, rows, 2.3, 3.2)
+	var twelve := ids.map(func(id): return [id, 1, 1 if id in ["duck", "pot", "swap", "balloon"] else -1])
+	var all := []
+	for ch in chars: # 열두 장을 한 몸에: 앞·옆·뒤
+		for d in [20.0, 90.0, 160.0]:
+			all.append({"ch": ch, "q": CM.base(ch).duplicate(), "expr": "idle", "deg": d, "setup": func(b): b.set_cards(twelve)})
+	await _grid("cards12", [all.slice(0, 6), all.slice(6)] if all.size() > 6 else [all], 2.0, 3.0)
 
 
 # 1인칭: 쉬는 손·걷기·타격·차기 (판 위에 겹친 실제 viewmodel.gd) + 팔이 덮은 화면 비율을 찍음

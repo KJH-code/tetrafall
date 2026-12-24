@@ -727,7 +727,7 @@ static func _builder() -> Dictionary:
 	r.refs.flaps = []
 	r.refs.mouth = r.ref(r.add(neck, Vector3(hr.x * 0.9, 0.0, hz - 0.2), _mouth(0.085, 0.06), true))
 	r.refs.hat_at = Vector3(-0.03, 0, hz + 0.445)
-	return _finish(r, _spots(r, {"head": Vector3(-0.03, 0, hz + 0.445), "face": Vector3(hr.x, 0, hz + 0.02), "chest": Vector3(0.24, 0, 0.27), "back": Vector3(-0.25, 0, 0.26), "waist": Vector3(0, 0, -0.01),
+	return _finish(r, _spots(r, {"head": Vector3(-0.03, 0, hz + 0.445), "face": Vector3(hr.x + 0.1, 0, hz - 0.03), "chest": Vector3(0.24, 0, 0.27), "back": Vector3(-0.25, 0, 0.26), "waist": Vector3(0, 0, -0.01),
 		"butt": Vector3(-0.17, 0, -0.01), "hand": Vector3(0, 0, -0.09), "foot": Vector3(0.04, 0, -d.foot)}))
 
 
