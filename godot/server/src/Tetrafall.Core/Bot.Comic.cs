@@ -38,9 +38,17 @@ public sealed partial class BotBrain
             brave = rng() < C.BOT_POT_BRAVE;
         }
         if (brave && Game.UsesLeft(p, "pot") > 0) dangers.Clear(); // 깔려도 냄비가 막음
+        MapDangers(g, p, dangers);
+        CrewDangers(g, p, dangers);
         if (g.CrumbleWarn() is not { } left) return;
         dangers.Add(new Danger(Ring(g.edge), left, $"crumble:{g.edge}"));
     }
+
+    // 맵의 위험 (전철이 올 선로·차오를 시멘트) 을 피할 칸에 더함
+    void MapDangers(Game g, Player p, List<Danger> dangers) { }
+
+    // 피할 것을 다 피한 뒤, 싸우기 전: 맵이 시키는 움직임 (높은 곳으로 오르기·선로 건너기). 할 일을 정했으면 true
+    bool MapStep(Game g, Player p, List<Player> enemies, List<int[]> avoid) => false;
 
     static List<int[]> Ring(int k)
     {

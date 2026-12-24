@@ -126,6 +126,8 @@ public static class GameUtil
         "lava" => "용암",
         "disconnect" => "접속 끊김",
         "hp" => "체력",
+        "train" => "전철",
+        "mud" => "굳음",
         _ => cause,
     };
 }

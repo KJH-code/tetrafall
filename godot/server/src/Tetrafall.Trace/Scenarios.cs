@@ -294,7 +294,8 @@ public static class Scenarios
         new("매치 3인 사람", 3, 105, human: true),
     };
 
-    public static (int ticks, string phase) RunComic(ComicScenario sc, Action<List<string>, string> onTick)
+    // map·chars: 정해 준 맵·캐릭터로만 (comichash --map·--chars). 안 주면 방 기본값 (맵) 과 C.COMIC_CHARS
+    public static (int ticks, string phase) RunComic(ComicScenario sc, Action<List<string>, string> onTick, string? map = null, string[]? chars = null)
     {
         double TICK = 1000 / C.TICK_RATE;
         var rnd = new Mulberry32(sc.seed);
@@ -304,7 +305,10 @@ public static class Scenarios
         g.SetBotLevel(sc.level);
         if (sc.human) g.AddPlayer(1);
         for (int i = sc.human ? 1 : 0; i < sc.n; i++) g.AddBot();
-        foreach (var p in g.Players().ToList()) g.SetChar(p.id, C.COMIC_CHARS[(int)Math.Floor(rnd.Next() * C.COMIC_CHARS.Length)]);
+        if (map != null && !g.SetMap(map)) throw new ArgumentException($"맵 없음: {map}");
+        chars ??= C.COMIC_CHARS;
+        if (chars.Length == 0 || chars.Any(c => !C.COMIC_CHARS.Contains(c))) throw new ArgumentException($"캐릭터 없음: {string.Join(",", chars)}");
+        foreach (var p in g.Players().ToList()) g.SetChar(p.id, chars[(int)Math.Floor(rnd.Next() * chars.Length)]);
         if (sc.team) g.SetTeamMode(true);
         if (!g.StartMatch()) throw new InvalidOperationException($"{sc.name}: 매치 시작 못 함");
         var input = new InputMsg();
@@ -333,7 +337,7 @@ public static class Scenarios
         return (ticks, g.match?.stage ?? g.phase);
     }
 
-    public static string HashComic(ComicScenario sc, out int ticks, out string phase, Action<string>? onSnap = null)
+    public static string HashComic(ComicScenario sc, out int ticks, out string phase, Action<string>? onSnap = null, string? map = null, string[]? chars = null)
     {
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         (ticks, phase) = RunComic(sc, (logs, snap) =>
@@ -341,7 +345,7 @@ public static class Scenarios
             foreach (var l in logs) h.AppendData(Encoding.UTF8.GetBytes($"L{l}\n"));
             h.AppendData(Encoding.UTF8.GetBytes(snap));
             onSnap?.Invoke(snap);
-        });
+        }, map, chars);
         return Convert.ToHexString(h.GetHashAndReset()).ToLowerInvariant();
     }
 

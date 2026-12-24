@@ -21,7 +21,8 @@ const ItemsView := preload("res://world/items_view.gd")
 const GhostAim := preload("res://world/ghost_aim.gd")
 const Scenery := preload("res://world/scenery.gd")
 const Labels := preload("res://world/labels.gd")
-const RoofView := preload("res://world/roof_view.gd") # 옥상 맵 (W1)
+const SlabView := preload("res://world/slab_view.gd") # 날아가는 벽·난간·소품·블록
+const COMIC_MAPS := ["roof", "subway", "site"] # 만화 판 맵 id. 모습은 저마다 world/<id>_view.gd (docs/remake/interfaces-2.md H), 파일이 없으면 바닥·블록만 그림
 const LP := preload("res://world/lobby_preview.gd")
 const Prof := preload("res://core/prof.gd") # 성능 구간 재기 (--perf-log 만)
 const Hitch := preload("res://core/hitch.gd")
@@ -57,6 +58,9 @@ var items_view: Node3D
 var ghost_aim: Node3D
 var scenery: Node3D
 var roof_view: Node3D # 옥상 맵: 난간·소품·무너지는 줄·도시 (맵이 옥상일 때만 보임)
+var map_views := {} # 맵 id → 맵 뷰 (파일이 있는 것만, 처음에 다 만들어 둠 — 재질 미리 그리기가 훑음)
+var map_view: Node3D = null # 지금 켠 맵 뷰 (map_views 중 하나), 뷰가 없는 맵이면 null
+var slab_view: Node3D # 날아가는 물건
 var marks: Node3D # 판 쪽 연출 (잔상 줄·예고 칸·블록 출렁·솟는 땅·압사 납작 몸)
 var light_fx: Node3D # 판 빛 무리·빛 터짐 (game-light.js 3D 부분)
 var shots: Node3D # 폭탄·포탄·음표·표창·조준점·화살·조종 줄
@@ -158,9 +162,15 @@ func _ready() -> void:
 	rig = CamRig.new()
 	ghost_aim = GhostAim.new()
 	scenery = Scenery.new()
-	roof_view = RoofView.new()
-	roof_view.floor_mesh = grid_view.floor_mesh
-	roof_view.grid_fn = grid
+	for id: String in COMIC_MAPS:
+		var v = make_map_view(id)
+		if v != null:
+			v.floor_mesh = grid_view.floor_mesh
+			v.grid_fn = grid
+			map_views[id] = v
+	roof_view = map_views.get("roof")
+	slab_view = SlabView.new()
+	slab_view.grid_fn = grid
 	hazard_view.scenery = scenery # 먼 섬 잠김 테 (far_objects)
 	hazard_view.bodies = bodies # 잠기는 몸
 	marks = Marks.new()
@@ -170,7 +180,7 @@ func _ready() -> void:
 	body_fx = BodyFx.new()
 	rig.ghost_aim = ghost_aim
 	rig.bodies = bodies # c8-fix F3: 클로즈업 대상 몸의 가까운 몸 깎기를 끔 (cam_rig.close_uncut)
-	for n in [scenery, roof_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root]:
+	for n in [scenery] + map_views.values() + [slab_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root]:
 		add_child(n)
 	fx_root.name = "Fx"
 	post.add_to_group("print_post")
@@ -187,6 +197,7 @@ func _ready() -> void:
 	if ResourceLoader.exists(BBLOCKS):
 		bblocks = load(BBLOCKS).new()
 		add_child(bblocks)
+		slab_view.bblocks = bblocks
 	if g3_has("xray_skip_body") and g3_has("toon_stencil_write"):
 		# 사냥꾼의 눈: x-ray 는 사람 몸 (스텐실) 에 가린 곳엔 안 그림 — 블록·땅에 가린 곳만 (B3 스텐실)
 		G3.xray_skip_body(body_fx.xray_mat)
@@ -235,7 +246,8 @@ func _ready() -> void:
 			Store.send_room({"type": "hpMode", "on": true}))
 	Store.game_event.connect(bodies.on_event)
 	Store.game_event.connect(_light_event)
-	Store.game_event.connect(roof_view.on_event)
+	Store.game_event.connect(_map_event)
+	Store.game_event.connect(slab_view.on_event)
 	marks.solid = solid_at
 	marks.bodies = bodies
 	shots.solid = solid_at
@@ -399,7 +411,7 @@ func apply_theme_step(map_id: String) -> bool:
 # C7: 낭떠러지 테 (world/edge_look.gd) — 바닥 판·지형 재질에 판 크기와 띠 색을 넣음. 테마 적용 직후 (재질이 새로 생김) 와 판 크기가 바뀔 때.
 # 대기실 미리보기·튜토리얼도 같은 길. 판 크기가 아직 0 이면 꺼진 채 (예전 화소)
 func _edge_look() -> void:
-	var on := 0 if theme_id == WC.ROOF_MAP else 1 # 옥상은 난간·빗금 띠가 가장자리를 말해 줌
+	var on := 0 if theme_id in COMIC_MAPS else 1 # 만화 판 맵은 난간·벽·빗금 띠가 가장자리를 말해 줌
 	EdgeLook.apply(grid_view.floor_mesh.material_override, grid_view.terrain_mmi.material_override, C.WORLD_MAP_THEME.get(theme_id), field.x * on, field.y * on)
 
 
@@ -408,7 +420,7 @@ func _apply_theme_late(map_id: String) -> bool:
 	var tid = C.WORLD_MAP_THEME.get(map_id)
 	var low := bool(View.settings.get("lowGfx", false))
 	if _theme_stage == 1:
-		if g3_has("hazard_material") and map_id != WC.ROOF_MAP: # 옥상엔 용암이 없음
+		if g3_has("hazard_material") and not map_id in COMIC_MAPS: # 만화 판 맵엔 용암이 없음
 			hazard_view.set_g3(G3, tid, low) # 위험 액체 (B3): 필드 판 + 지평선 바다, 물들임
 		_theme_stage = 2
 		return true
@@ -782,13 +794,13 @@ func solid_at(x: float, y: float, z: float) -> bool:
 
 # 메뉴·대기실 (title.gd 가 옥상 무대를 그림) 에서는 판이 숨어 있음 → 몸·격자·1인칭 팔·효과를 다 멈춤. 깨어나면 입장처럼 한 조각씩 다시 지음. 돌려줌: 자는 중
 var _sleeping := false
-var _roof_skip_ver := 0
+var _map_skip_ver := 0
 
 
 func _asleep(hide: bool, dt: float) -> bool:
 	if hide != _sleeping:
 		_sleeping = hide
-		for n in [scenery, roof_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root, vm, bblocks]:
+		for n in [scenery, slab_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim, rig, fx_root, vm, bblocks] + map_views.values():
 			if n != null:
 				n.process_mode = Node.PROCESS_MODE_DISABLED if hide else Node.PROCESS_MODE_INHERIT
 		_entered = false
@@ -798,9 +810,45 @@ func _asleep(hide: bool, dt: float) -> bool:
 		View.world_ready = false
 		if hide:
 			hazard_view.clear()
+			if slab_view != null:
+				slab_view.clear()
 			if vm != null:
 				vm.update(null, false, dt)
 	return hide
+
+
+# ---- 맵 뷰 (만화 판 맵마다 world/<id>_view.gd, 한 번에 하나만 켬)
+static func map_id_of(st: Dictionary) -> String:
+	return str((st.map as Dictionary).get("id", "")) if st.get("map") is Dictionary else ""
+
+
+# 맵 id 의 뷰 노드. 만화 판 맵이 아니거나 파일이 아직 없으면 null
+static func make_map_view(id: String):
+	var path := "res://world/%s_view.gd" % id
+	return load(path).new() if id in COMIC_MAPS and ResourceLoader.exists(path) else null
+
+
+# 지금 맵의 뷰로 바꿈. 앞 맵 뷰는 치우고 (clear) 바닥판을 판 크기로 되돌리고 격자를 다시 깖 (뷰마다 그리는 칸 = skip 이 다름)
+func pick_map_view(st: Dictionary) -> void:
+	var v = map_views.get(map_id_of(st))
+	if v == map_view:
+		return
+	if map_view != null:
+		map_view.clear()
+		map_view.visible = false
+	map_view = v
+	rig.map_view = v
+	grid_view.floor_mesh.visible = true
+	if field.x > 0:
+		grid_view.set_field(field.x, field.y)
+	grid_view.skip = {}
+	_map_skip_ver = v.skip_ver if v != null else 0
+	built_version = -2
+
+
+func _map_event(e: Dictionary) -> void:
+	if map_view != null:
+		map_view.on_event(e)
 
 
 func _process(dt: float) -> void:
@@ -811,9 +859,12 @@ func _process(dt: float) -> void:
 		if not _no_sched():
 			_sched_tick(live, st) # 몸 자료·스크립트 미리 읽기는 숨어서도
 		return
-	var roof_on: bool = live and RoofView.is_roof(st)
-	if roof_view != null:
-		roof_view.visible = roof_on and (_entered or not Gate.on())
+	var comic_map: bool = live and map_id_of(st) in COMIC_MAPS
+	if live:
+		pick_map_view(st)
+	for n in [map_view, slab_view]:
+		if n != null:
+			n.visible = live and (_entered or not Gate.on())
 	for n in [scenery, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim]:
 		n.visible = live and ((_entered and (_tail >= 2 or Gate.no_split("tail"))) or not Gate.on()) and ((n != hazard_view and n != ghost_aim) or n.visible) and (n != scenery or dark == null) # 어두운 무대면 떠 있는 섬·먼 배경 숨김
 	if not live and vm != null:
@@ -840,6 +891,8 @@ func _process(dt: float) -> void:
 	# 대기실: 고른 맵의 시작 지형을 지금 인원 판 크기로 미리 깖 (render.js lobbyPreview), 테마도 그 맵
 	var pk = LP.pick(st, View.menu_theme)
 	var mid := str(pk) if pk != null else str(st.get("map", {}).get("id", ""))
+	if _theme_stage == 0 and mid != theme_id and mid in COMIC_MAPS and theme_id in COMIC_MAPS:
+		theme_id = mid # 만화 판 맵끼리는 하늘·바닥·칸 재질이 같음 → 판마다 다시 안 지음
 	if mid != theme_id or _theme_stage > 0:
 		if not Gate.ok("world.theme"):
 			_entry_wait()
@@ -879,20 +932,23 @@ func _process(dt: float) -> void:
 		_entry_wait()
 		return
 	Prof.lap("world 섬·대기실 ·어두운 무대")
-	if roof_view.stale(st) and not Gate.ok("world.scenery"):
-		_entry_wait()
-		return
-	var trf := Gate.t()
-	var roof_built: bool = roof_view.stale(st)
-	roof_view.low = bool(View.settings.get("lowGfx", false))
-	roof_view.update(st, dt)
-	roof_view.visible = roof_on and (_entered or not Gate.on())
-	if roof_built:
-		Gate.done("world.scenery", trf)
-	if roof_view.skip_ver != _roof_skip_ver:
-		_roof_skip_ver = roof_view.skip_ver
-		built_version = -2
-	Prof.lap("world 옥상")
+	if map_view != null:
+		var map_new: bool = map_view.stale(st)
+		if map_new and not Gate.ok("world.scenery"):
+			_entry_wait()
+			return
+		var tmv := Gate.t()
+		map_view.low = bool(View.settings.get("lowGfx", false))
+		map_view.update(st, dt)
+		map_view.visible = _entered or not Gate.on()
+		if map_new:
+			Gate.done("world.scenery", tmv)
+		if map_view.skip_ver != _map_skip_ver:
+			_map_skip_ver = map_view.skip_ver
+			built_version = -2
+	slab_view.low = bool(View.settings.get("lowGfx", false))
+	slab_view.update(st, dt)
+	Prof.lap("world 맵")
 	var sc_low := bool(View.settings.get("lowGfx", false))
 	var sc_id = C.WORLD_MAP_THEME.get(theme_id)
 	if scenery.stale(sc_id, fs.x, fs.y, sc_low) or scenery.building():
@@ -920,8 +976,8 @@ func _process(dt: float) -> void:
 	if bblocks != null:
 		bblocks.update(st)
 		grid_view.skip = bblocks.skip()
-	if not roof_view.skip.is_empty():
-		var sk: Dictionary = roof_view.skip
+	if map_view != null and not map_view.skip.is_empty():
+		var sk: Dictionary = map_view.skip
 		if not grid_view.skip.is_empty() and not is_same(grid_view.skip, sk):
 			sk = sk.duplicate()
 			sk.merge(grid_view.skip)
@@ -1007,9 +1063,9 @@ func _process(dt: float) -> void:
 	var me := Store.me()
 	pieces_view.update(st, Store.my_id, me, rig.sky_blend)
 	Prof.lap("world 떨어지는 칸")
-	if not roof_on:
+	if not comic_map:
 		hazard_view.update(st, Store.grid, Store.grid_version, me, dt)
-	elif hazard_view.visible: # 용암이 차던 판에서 옥상으로
+	elif hazard_view.visible: # 용암이 차던 판에서 만화 판 맵으로
 		hazard_view.clear()
 		hazard_view.visible = false
 	Prof.lap("world 위험")
@@ -1017,7 +1073,7 @@ func _process(dt: float) -> void:
 		_tail = 2
 		_entry_wait()
 		return
-	grid_view.cliff.visible = not roof_on and scenery.theme_id == null and (hazard_view.G3 != null or not hazard_view.visible) # 테마 섬이 있으면 상자 절벽 대신 · 단순 위험 표면은 반투명이라 절벽이 비침 (G3 재질은 깊이로 가림)
+	grid_view.cliff.visible = map_view == null and scenery.theme_id == null and (hazard_view.G3 != null or not hazard_view.visible) # 테마 섬이 있으면 상자 절벽 대신 · 단순 위험 표면은 반투명이라 절벽이 비침 (G3 재질은 깊이로 가림)
 	items_view.update(st, dt, now)
 	hand_aim.update(st, me, str(View.mode), rig.spectating(), now) # now = Net.now_ms() (판 시계)
 	Prof.lap("world 아이템")

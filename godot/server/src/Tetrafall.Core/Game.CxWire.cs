@@ -2,7 +2,8 @@ using Tetrafall.Core.Js;
 
 namespace Tetrafall.Core;
 
-// 만화 판 연결점 (Game.cs 가 선언, 부르는 자리는 여기저기) 의 본문. 여기서는 나눠 주기만: 옥상은 Game.Roof.cs, 카드는 Game.CardFx.cs
+// 만화 판 연결점 (Game.cs 가 선언, 부르는 자리는 여기저기) 의 본문. 여기서는 나눠 주기만: 옥상은 Game.Roof.cs, 카드는 Game.CardFx.cs,
+// 맵마다 다른 것은 Game.MapRules.cs (Map…), 건축가·갈고리는 Game.Slab.cs (Crew…). 차례는 docs/remake/interfaces-2.md F
 public sealed partial class Game
 {
     static Game()
@@ -12,7 +13,9 @@ public sealed partial class Game
 
     partial void CxRoundStart()
     {
+        CrewReset();
         RoofBuild();
+        MapBuild();
         CardRoundStart();
     }
 
@@ -20,6 +23,8 @@ public sealed partial class Game
     {
         FlightReset(p);
         CardReset(p);
+        MapReset(p);
+        CrewKill(p);
         if (mode == "practice" && phase == "playing") RailsRestore(); // 연습: 누가 제자리로 돌아가면 난간도 다시
     }
 
@@ -27,10 +32,12 @@ public sealed partial class Game
 
     partial void CxTick(double dtMs)
     {
+        MapTick(dtMs); // 전철이 치우고 간 줄이 그 틱에 무너지게 붕괴 앞
         UpdateCrumble();
         SinkRoof();
         SyncProps();
         UpdateBowl();
+        CrewTick(dtMs);
         UpdateCards();
     }
 
@@ -42,6 +49,7 @@ public sealed partial class Game
         FlightReset(t);
         LateHit(t);
         CardHitAfter(t, by, src, launch);
+        CrewHit(t);
     }
 
     partial void CxBasic(Player p, Atk atk, bool landed) => EchoBasic(p, atk);
@@ -53,17 +61,34 @@ public sealed partial class Game
         SpringLand(p, fallSpeed);
     }
 
-    partial void CxWall(Player p, int axis, List<int[]> hits, double speed, ref bool pass) => RailHit(p, axis, hits, speed, ref pass);
+    partial void CxWall(Player p, int axis, List<int[]> hits, double speed, ref bool pass)
+    {
+        CrewWall(p, axis, hits, speed, ref pass);
+        if (!pass) RailHit(p, axis, hits, speed, ref pass);
+    }
 
-    // 둘 다 있으면 바꿔치기 먼저
-    partial void CxVoid(Player p, ref bool saved) => saved = SwapVoid(p) || DuckVoid(p);
+    partial void CxVoid(Player p, ref bool saved) => saved = SaveVoid(p, true);
     partial void CxCrush(Player p, Piece piece, ref bool saved) => saved = PotCrush(p, piece);
-    partial void CxKill(Player p, string cause) => CardKill(p);
+
+    partial void CxKill(Player p, string cause)
+    {
+        CardKill(p);
+        CrewKill(p);
+    }
+
     partial void CxGravity(Player p, ref double grav, ref double airDamp) => BalloonGravity(p, ref grav, ref airDamp);
-    partial void CxSnapshot(JsonOut o) => WriteRoof(o);
+
+    partial void CxSnapshot(JsonOut o)
+    {
+        WriteRoof(o);
+        WriteMap(o);
+        WriteCrew(o);
+    }
 
     partial void CxSnapshotPlayer(JsonOut o, Player p)
     {
         if (p.balloons > 0) o.P("bal", p.balloons);
+        WriteMapPlayer(o, p);
+        WriteCrewPlayer(o, p);
     }
 }
