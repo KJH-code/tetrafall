@@ -134,8 +134,8 @@ public class CardTests
 
     [Theory]
     [InlineData(0, 1, 1, 1)]
-    [InlineData(1, 0.4, 0.95, 0)]
-    [InlineData(2, 0.25, 0.9, 0)]
+    [InlineData(1, 0.35, 0.95, 0)]
+    [InlineData(2, 0.2, 0.9, 0)]
     public void Weight_barely_flies(int lv, double taken, double walk, double airJumps)
     {
         var (g, a, t) = Duel();

@@ -54,7 +54,7 @@ public static partial class C
     public static readonly double[] CARD_SPRING_JUMP = { 10, 11.5 }, CARD_STOMP_R = { 1.6, 2.4 }, CARD_STOMP_DMG = { 5, 8 }, CARD_STOMP_KB = { 4.5, 6 };
     public const double CARD_STOMP_FALL = 9, CARD_STOMP_UP = 5, CARD_STOMP_CD_MS = 500;
     // 10톤 엉덩이: 받는 넉백 · 걷기 (2단 점프 없음)
-    public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.4, 0.25 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
+    public static readonly double[] CARD_WEIGHT_KB_TAKEN = { 0.35, 0.2 }, CARD_WEIGHT_WALK = { 0.95, 0.9 };
     // 방귀 대시: 대시 쿨 ms · 공중 대시 수 · 대시 속도 · 뒤쪽 구름 반경·피해·넉백
     public static readonly double[] CARD_FART_CD_MS = { 700, 450 }, CARD_FART_AIR = { 2, 3 }, CARD_FART_DASH = { 1.2, 1.35 }, CARD_FART_R = { 1.4, 1.9 }, CARD_FART_DMG = { 5, 8 }, CARD_FART_KB = { 7, 9 };
     public const double CARD_FART_BACK = 0.8, CARD_FART_UP = 4;
@@ -77,7 +77,7 @@ public static partial class C
     // 화분 배달: 몇 개 · 맞고 몇 ms 뒤 · 화분 사이 · 몇 칸 위에서 · 한 칸 떨어지는 ms · 한 사람당 쿨 · 아직 경직이면 풀릴 때까지 이만큼은 더 기다림
     public static readonly double[] CARD_PLANT_N = { 1, 3 };
     public const double CARD_PLANT_DELAY_MS = 500, CARD_PLANT_GAP_MS = 250, CARD_PLANT_UP = 5, CARD_PLANT_STEP_MS = 240, CARD_PLANT_CD_MS = 5000, CARD_PLANT_WAIT_MS = 1500;
-    public static readonly string[] CARD_PLANT_SKILLS = { "charge", "slash", "wallkick" }; // 날리기 타가 아니어도 화분이 가는 F
+    public static readonly string[] CARD_PLANT_SKILLS = { "charge", "slash", "wallkick", "hook" }; // 날리기 타가 아니어도 화분이 가는 F
     // 바꿔치기: 판마다 몇 번 · 마지막으로 맞은 지 이 안이거나, 맞은 뒤 아직 발이 땅에 안 닿았으면 (풍선에 매달려 오래 떠도) 됨
     public static readonly double[] CARD_SWAP_USES = { 1, 2 };
     public const double CARD_SWAP_HIT_MS = 2000;

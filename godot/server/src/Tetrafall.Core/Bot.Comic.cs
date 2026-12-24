@@ -38,17 +38,19 @@ public sealed partial class BotBrain
             brave = rng() < C.BOT_POT_BRAVE;
         }
         if (brave && Game.UsesLeft(p, "pot") > 0) dangers.Clear(); // 깔려도 냄비가 막음
-        MapDangers(g, p, dangers);
         CrewDangers(g, p, dangers);
+        MapDangers(g, p, dangers);
         if (g.CrumbleWarn() is not { } left) return;
         dangers.Add(new Danger(Ring(g.edge), left, $"crumble:{g.edge}"));
     }
 
+    double wadeZ = -1; // 깔릴 자리라 시멘트로 내려가도 되는 중: 이 높이 아래 칸은 갈 수는 있지만 먼 셈 (−1 = 아님)
     ((double round, int n) at, bool dodge) heard; // 마지막 전철 종을 들었는지
 
     // 맵의 위험 (전철이 올 선로·차오를 시멘트) 을 피할 칸에 더함. 알아채는 시간은 떨어지는 블록과 같음 (난이도)
     void MapDangers(Game g, Player p, List<Danger> dangers)
     {
+        wadeZ = -1;
         if (g.TrainLeft() is { } left && left <= C.BOT_TRAIN_DODGE_MS)
         {
             var bell = (g.roundNumber, g.trainN);
@@ -58,6 +60,11 @@ public sealed partial class BotBrain
         if (g.Rule.id != "site") return;
         var next = g.SiteNext() is { } n && n.left <= C.BOT_MUD_SEE_MS ? n : (left: 0, z: g.SiteTop());
         if (next.z < 0) return;
+        if (dangers.Any(d => d.eta < C.BOT_MUD_WADE_MS && OverlapsCells(p, d.cells)))
+        {
+            wadeZ = next.z; // 깔리느니 잠깐 빠졌다 올라옴 (굳기까지 SITE_SET_MS). 좁은 꼭대기에서 갈 곳이 없다고 서서 깔리던 것
+            return;
+        }
         var low = Cells((x, y) => g.ColumnTop(x, y) < next.z);
         if (low.Count < W * D) dangers.Add(new Danger(low, next.left, $"mud:{JsNumber.ToJs(next.z)}"));
     }
@@ -93,7 +100,7 @@ public sealed partial class BotBrain
                 var q = (x: c.x + dx, y: c.y + dy);
                 if (seen.ContainsKey(q) || bad.Contains(q) || !Standable(g, q.x, q.y)) continue;
                 int top = g.ColumnTop(q.x, q.y);
-                if (top > h + reach || top <= g.siteZ) continue;
+                if (top > h + reach || (top <= g.siteZ && h0 > g.siteZ)) continue; // 벌써 잠겼으면 잠긴 칸을 디디고라도 올라감
                 seen[q] = (top, steps + 1, steps == 0 ? q : first);
                 queue.Enqueue(q);
             }

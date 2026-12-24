@@ -114,7 +114,7 @@ public sealed partial class BotBrain
     }
 
     // 건축가: 상대 쪽으로 벽을 차거나 집을 기울임 → 묶였거나 가까운 상대에게 집 → 사이에 벽
-    bool BuilderSkills(Game g, Player p, Player t)
+    bool BuilderSkills(Game g, Player p, Player t, List<Player> enemies)
     {
         double dist = JsMath.Hypot(t.x - p.x, t.y - p.y);
         bool level = Math.Abs(t.z - p.z) < 1, tied = g.time < t.stunUntil;
@@ -142,9 +142,9 @@ public sealed partial class BotBrain
         }
         var to = Four(t.x - p.x, t.y - p.y);
         double cx = Math.Floor(p.x) + 0.5, cy = Math.Floor(p.y) + 0.5; // 벽·집은 내가 선 칸에서 줄을 맞춤
-        if (p.ult >= g.UltMax(p) && level && p.grounded && InLane(cx, cy, to, t, C.BOT_FAC_FROM, C.BOT_FAC_TO, 1.4) && (tied || Roll(g, C.BOT_FAC_CHANCE)))
+        if (p.ult >= g.UltMax(p) && p.grounded && FacadeDir(g, p, new XY(cx, cy), enemies) is { } fac)
         {
-            Stand(JsMath.Atan2(to.y, to.x));
+            Stand(JsMath.Atan2(fac.y, fac.x));
             return CrewUse(g, p, "ult");
         }
         if (g.time >= p.skillReadyAt && level && p.grounded && InLane(cx, cy, to, t, C.BOT_WALL_FROM, C.BOT_WALL_TO, 1.4) && (tied || dist < 2.2 || Roll(g, C.BOT_WALL_CHANCE)))
@@ -153,6 +153,21 @@ public sealed partial class BotBrain
             return CrewUse(g, p, "skill");
         }
         return false;
+    }
+
+    // 집을 세울 쪽: 쓰러질 자리에 상대가 가장 많은 쪽. 둘 이상이거나 묶인 사람이 있으면 바로, 한 명뿐이면 가끔. 없으면 null
+    XY? FacadeDir(Game g, Player p, XY from, List<Player> enemies)
+    {
+        XY? best = null;
+        int bn = 0;
+        bool sure = false;
+        foreach (var u in new[] { new XY(1, 0), new XY(-1, 0), new XY(0, 1), new XY(0, -1) })
+        {
+            var hit = enemies.Where(o => Math.Abs(o.z - p.z) < 1 && InLane(from.x, from.y, u, o, C.BOT_FAC_FROM, C.BOT_FAC_TO, 1.4)).ToList();
+            if (hit.Count <= bn) continue;
+            (best, bn, sure) = (u, hit.Count, hit.Count > 1 || hit.Any(o => g.time < o.stunUntil));
+        }
+        return best != null && (sure || Roll(g, C.BOT_FAC_CHANCE)) ? best : null;
     }
 
     // 갈고리: 가까우면 잡아 돌리고, 등 뒤가 낭떠러지면 넘기고, 가끔 물건을 뽑아 던지거나 날아가 참
@@ -185,7 +200,7 @@ public sealed partial class BotBrain
         if (g.HookRayBlock(p, yaw, 0) is { } wall && wall.d < dist) return false; // 벽에 먼저 붙음
         double over = (C.OVER_BACK + t.damage * C.OVER_PCT) * (Game.HasCard(p, "magnet") ? -1 : 1);
         double lx = p.x - dx / dist * over, ly = p.y - dy / dist * over;
-        if (EdgeDist(lx, ly) < C.BOT_OVER_EDGE || (g.time < t.stunUntil && t.comboHits > 0) || Roll(g, C.BOT_OVER_CHANCE))
+        if (BadSpot(g, lx, ly) || (g.time < t.stunUntil && t.comboHits > 0) || Roll(g, C.BOT_OVER_CHANCE))
         {
             Stand(yaw);
             return CrewUse(g, p, "skill");
@@ -195,6 +210,16 @@ public sealed partial class BotBrain
         input.jump = true;
         zipWishUntil = g.time + C.BOT_CREW_ROLL_MS;
         return true;
+    }
+
+    // 넘긴 사람이 떨어지거나 (판 끝), 치이거나 (종이 울린 선로), 잠길 (곧 시멘트가 덮는 낮은 칸) 자리인가
+    static bool BadSpot(Game g, double x, double y)
+    {
+        if (EdgeDist(x, y) < C.BOT_OVER_EDGE) return true;
+        int cx = (int)Math.Floor(x), cy = (int)Math.Floor(y);
+        if (g.OnTrack(cx)) return g.TrainLeft() is { } left && left <= C.SUB_WARN_MS;
+        double mud = g.SiteNext() is { } n && n.left <= C.BOT_MUD_SEE_MS ? n.z : g.SiteTop();
+        return g.Rule.id == "site" && g.ColumnTop(cx, cy) < mud;
     }
 
     // 떨어지는 갈고리가 지금 던지면 (닿을 때쯤) 붙을 곳이 있나: 난간·블록, 또는 판 옆면

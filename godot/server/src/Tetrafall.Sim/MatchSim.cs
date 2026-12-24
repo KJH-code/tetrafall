@@ -29,6 +29,7 @@ public sealed class MatchResult
     public int winSeat = -1;
     public HashSet<int> trailed = new(); // 선두에 TRAIL_WINS 승 넘게 뒤진 적이 있는 자리
     public Dictionary<string, int> skills = new(); // 건축가·갈고리 기술을 쓴 수 (CrewCount)
+    public Dictionary<string, Dictionary<string, int>> fights = new(); // 캐릭터 → 싸움 셈 (FightCount): hit:<때림 종류> · use:skill|ult · kill:<무기> · die:<원인>
     public bool timeout; // 한 판이 BotSim.SIM_ROUND_CAP_MS 안에 안 끝나서 매치를 그만둠
 }
 
@@ -40,6 +41,7 @@ public sealed class MatchSummary
         public double medianRounds, minRounds, maxRounds, medianMatchMs, medianRoundMs, p90RoundMs, maxRoundMs;
         public SortedDictionary<string, int> causes = new(StringComparer.Ordinal);
         public Dictionary<string, int> skills = new();
+        public SortedDictionary<string, SortedDictionary<string, int>> fights = new(StringComparer.Ordinal);
         public SortedDictionary<string, Tally> chars = new(StringComparer.Ordinal); // 판 승률
         public SortedDictionary<string, Tally> charMatches = new(StringComparer.Ordinal); // 매치 우승률
         public SortedDictionary<string, MapRow> maps = new(StringComparer.Ordinal); // 맵마다
@@ -50,6 +52,7 @@ public sealed class MatchSummary
         public int rounds, draws;
         public double medianMs, maxMs;
         public SortedDictionary<string, int> causes = new(StringComparer.Ordinal);
+        public SortedDictionary<string, Tally> chars = new(StringComparer.Ordinal);
     }
     public SortedDictionary<int, Row> byN = new();
     public SortedDictionary<string, Tally> next = new(StringComparer.Ordinal); // 카드를 받은 바로 다음 판
@@ -129,7 +132,9 @@ public static class MatchSim
             foreach (var e in g.DrainEvents())
             {
                 if (r != null && e.Contains("\"type\":\"railBreak\"")) r.railBreaks++;
+                if (r == null) continue;
                 CrewCount(e, res.skills, lastSlab);
+                FightCount(e, res.fights, id => g.GetPlayer(id)?.@char);
             }
             if (g.match == null) break;
             if (g.match.stage != "play" && r != null)
@@ -163,7 +168,7 @@ public static class MatchSim
         string S(string k) => j.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString()! : "";
         switch (S("type"))
         {
-            case "wallRise": Add("wall"); break;
+            case "wallRise": if (j.GetProperty("cells").GetArrayLength() > C.CREW_WALL_H) Add("wall"); break; // 3타 상자 (1칸)·기둥은 빼고
             case "padBoost": Add("pad"); break;
             case "slab":
                 lastSlab[j.GetProperty("by").GetInt32()] = S("k");
@@ -186,6 +191,30 @@ public static class MatchSim
                 else if (S("kind") == "zip") Add("zipHit");
                 else if (S("kind") == "swingBump") Add("bump");
                 else if (S("kind") == "swing") Add("swingThrow");
+                break;
+        }
+    }
+
+    // 캐릭터마다 싸움: 맞힌 수 (때림 종류마다)·F 와 R 을 쓴 수·죽인 수 (무기마다)·죽은 수 (원인마다)
+    static void FightCount(string e, Dictionary<string, Dictionary<string, int>> all, Func<int, string?> charOf)
+    {
+        if (!(e.StartsWith("{\"type\":\"hit\"") || e.StartsWith("{\"type\":\"skill\"") || e.StartsWith("{\"type\":\"skillWindup\"") || e.StartsWith("{\"type\":\"ult\"") || e.StartsWith("{\"type\":\"kill\""))) return;
+        var j = System.Text.Json.JsonDocument.Parse(e).RootElement;
+        void Add(string who, string k)
+        {
+            if (!j.TryGetProperty(who, out var v) || v.ValueKind != System.Text.Json.JsonValueKind.Number || charOf(v.GetInt32()) is not { } c) return;
+            if (!all.TryGetValue(c, out var n)) n = all[c] = new();
+            n[k] = n.GetValueOrDefault(k) + 1;
+        }
+        switch (j.GetProperty("type").GetString())
+        {
+            case "hit": if (j.GetProperty("ok").GetBoolean()) Add("by", "hit:" + (j.TryGetProperty("star", out _) ? "star" : j.GetProperty("kind").GetString())); break;
+            case "skill": if (j.GetProperty("char").GetString() != "hook") Add("who", "use:skill"); break; // 갈고리는 맞힌 때도 늦게 나서 던진 순간으로 셈
+            case "skillWindup": if (j.GetProperty("kind").GetString() == "hook") Add("who", "use:skill"); break;
+            case "ult": Add("who", "use:ult"); break;
+            case "kill":
+                Add("killer", "kill:" + (j.TryGetProperty("weapon", out var w) ? w.GetString() : ""));
+                Add("victim", "die:" + j.GetProperty("cause").GetString());
                 break;
         }
     }
@@ -218,6 +247,11 @@ public static class MatchSim
             var full = grp.Where(r => !r.timeout).ToList();
             row.rounds = rounds.Count;
             foreach (var r in grp) foreach (var (k, v) in r.skills) row.skills[k] = row.skills.GetValueOrDefault(k) + v;
+            foreach (var (c, n1) in grp.SelectMany(r => r.fights))
+            {
+                if (!row.fights.TryGetValue(c, out var to)) to = row.fights[c] = new(StringComparer.Ordinal);
+                foreach (var (k, v) in n1) to[k] = to.GetValueOrDefault(k) + v;
+            }
             row.draws = rounds.Count(x => x.x.winSeats.Count == 0);
             row.railBreaks = rounds.Sum(x => x.x.railBreaks);
             row.medianRounds = BotSim.Median(full.Select(r => (double)r.rounds.Count).ToList());
@@ -232,6 +266,7 @@ public static class MatchSim
             {
                 var mr = row.maps[m.Key] = new MatchSummary.MapRow { rounds = m.Count(), draws = m.Count(x => x.x.winSeats.Count == 0), medianMs = BotSim.Median(m.Select(x => x.x.lenMs).ToList()), maxMs = m.Max(x => x.x.lenMs) };
                 foreach (var (k, v) in m.SelectMany(x => x.x.causes)) mr.causes[k] = mr.causes.GetValueOrDefault(k) + v;
+                foreach (var (job, x) in m) for (int i = 0; i < n; i++) Of(mr.chars, job.chars[i]).Add(x.winSeats.Contains(i), n);
             }
             row.trailers = full.Sum(r => r.trailed.Count);
             row.comebacks = full.Count(r => r.trailed.Contains(r.winSeat));
@@ -250,6 +285,15 @@ public static class MatchSim
         }
         return s;
     }
+
+    // F·R 이 맞히는 때림 종류 (R 물건 던지기는 벽과 같은 종류라 아래 기술 표에서 봄)
+    static readonly Dictionary<string, (List<string> f, List<string> r)> MOVES = new()
+    {
+        ["tank"] = (new() { "charge" }, new() { "slam", "quake" }),
+        ["ninja"] = (new() { "slash", "wallkick" }, new() { "star" }),
+        ["builder"] = (new() { "wall", "slab" }, new() { "facade" }),
+        ["hook"] = (new() { "hook", "zip" }, new() { "swing", "swingBump" }),
+    };
 
     static readonly (string id, string name)[] CAUSES = { ("fall", "낙사"), ("crush", "압사"), ("train", "전철"), ("mud", "굳음") };
 
@@ -297,6 +341,24 @@ public static class MatchSim
             return row;
         }).ToList()));
         o.Add("");
+        o.Add("== 맵마다 캐릭터 ×기대 (판 승) ==");
+        var ids = s.byN.Values.SelectMany(r => r.chars.Keys).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToList();
+        string Name(string c) => C.CHAR_NAMES.TryGetValue(c, out var nm) ? nm : c;
+        o.Add(BotSim.Table(new[] { "인원", "맵" }.Concat(ids.Select(Name)).ToList(), s.byN.SelectMany(kv => kv.Value.maps.Select(m =>
+            new[] { $"{kv.Key}인", Game.MAP_RULES[m.Key].name }.Concat(ids.Select(c => m.Value.chars.TryGetValue(c, out var t) ? X(t) : "-")).ToList())).ToList()));
+        o.Add("");
+        o.Add("== 캐릭터마다 한 명이 한 판에 (맞힘 = 맞은 사람 수) ==");
+        o.Add(BotSim.Table(new List<string> { "인원", "캐릭터", "킬", "평타 맞힘", "F 쓴 수", "F 맞힘/회", "R 쓴 수", "R 맞힘/회", "죽인 무기", "죽은 원인" }, s.byN.SelectMany(kv => kv.Value.fights.Select(f =>
+        {
+            double rounds = kv.Value.chars[f.Key].rounds;
+            int N1(string k) => f.Value.GetValueOrDefault(k);
+            int Sum(string pre) => f.Value.Where(x => x.Key.StartsWith(pre)).Sum(x => x.Value);
+            string Per(double x, double by) => by > 0 ? JsNumber.ToFixed(x / by, 2) : "-";
+            string Top(string pre, int top, Func<string, string> name) => string.Join(" ", f.Value.Where(x => x.Key.StartsWith(pre)).OrderByDescending(x => x.Value).Take(top).Select(x => $"{name(x.Key[pre.Length..])} {JsNumber.ToFixed(100.0 * x.Value / Sum(pre), 0)}%"));
+            var (fk, rk) = MOVES.GetValueOrDefault(f.Key);
+            return new List<string> { $"{kv.Key}인", Name(f.Key), Per(Sum("kill:"), rounds), Per(N1("hit:push") + N1("hit:star"), rounds), Per(N1("use:skill"), rounds), Per((fk ?? new()).Sum(k => N1("hit:" + k)), N1("use:skill")), Per(N1("use:ult"), rounds), Per((rk ?? new()).Sum(k => N1("hit:" + k)), N1("use:ult")), Top("kill:", 4, k => GameUtil.WEAPON_LOG.GetValueOrDefault(k, k)), Top("die:", 4, GameUtil.CauseKo) };
+        })).ToList()));
+        o.Add("");
         o.Add("== 건축가·갈고리 기술: 그 캐릭터 한 명이 한 판에 쓴 수 (맞힌 비율) ==");
         o.Add(BotSim.Table(new List<string> { "인원", "벌떡 벽", "벽 날리기 (사람/벽)", "받아 줌", "기둥", "집", "되밀기", "창문", "머리 위로", "매달리기 사람", "물건·옆면", "빙글 사람", "부딪힘/회", "빙글 물건" }, s.byN.Select(kv =>
         {
@@ -340,11 +402,21 @@ public static class MatchSim
             {
                 j.Key(map).Obj().P("rounds", m.rounds).P("draws", m.draws).P("medianMs", m.medianMs).P("maxMs", m.maxMs).Key("causes").Obj();
                 foreach (var (k, v) in m.causes) j.P(k, v);
-                j.EndObj().EndObj();
+                j.EndObj();
+                T("chars", m.chars);
+                j.EndObj();
             }
             j.EndObj();
             T("chars", r.chars);
             T("charMatches", r.charMatches);
+            j.Key("fights").Obj();
+            foreach (var (c, n1) in r.fights)
+            {
+                j.Key(c).Obj();
+                foreach (var (k, v) in n1) j.P(k, v);
+                j.EndObj();
+            }
+            j.EndObj();
             j.EndObj();
         }
         j.EndObj();
