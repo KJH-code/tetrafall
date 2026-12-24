@@ -1,4 +1,4 @@
-# K1 꾸미기: 모자 10개가 몸 메시에 구워짐 (그리기 수 그대로) · 냄비·왕관이 덮음 · 출렁임 · 받기 규칙 · 저장 · 꾸미기 화면이 보내는 것. 사진 견본은 README '꾸미기'
+# K1 꾸미기: 모자 10개가 몸 메시에 구워짐 (그리기 수 그대로) · 냄비·왕관이 덮음 · 출렁임 · 받기 규칙 · 저장 · 꾸미기 화면이 보내는 것.
 extends RefCounted
 
 const Body := preload("res://chars/body.gd")
@@ -103,6 +103,14 @@ func test_pot_and_crown_cover_the_hat() -> void:
 
 
 # 용수철은 뛰면 눌리고 떨어지면 늘어남, 바나나 껍질은 떨어지면 뒤집힘
+# 아래 사람 칸의 얼굴: 모자를 쓰면 턱은 제자리, 위로만 넓어짐 (모자를 뺀 머리로 재는 것은 사진으로 — 여기선 나무가 없어 크기를 못 잼)
+func test_face_frame_keeps_the_chin() -> void:
+	var f := {"at": Vector3(0.1, 1.5, -0.2), "half": 0.5}
+	var g: Dictionary = load("res://ui/portrait.gd").hat_frame(f)
+	check(is_equal_approx(g.at.y - g.half, f.at.y - f.half) and g.at.x == f.at.x and g.at.z == f.at.z, "턱 자리")
+	check(g.half > f.half * 1.2 and g.half < f.half * 1.6, "모자 밑동은 보이고 얼굴이 너무 작지 않음")
+
+
 func test_hats_wobble() -> void:
 	var b = make("ninja+stomp")
 	for i in 30:

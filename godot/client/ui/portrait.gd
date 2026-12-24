@@ -21,6 +21,7 @@ const PROP_BODY := ["fist", "bean"] # 물건 없이 몸이 바뀌는 카드
 const NO_ID := 1000000 # 판의 누구도 아닌 id (봇 id 는 음수라 −1 이면 그 봇 자리·승리 자세를 따라감)
 const FOV := 26.0
 const HAT_CAM := [24.0, 10.0] # 꾸미기 모자·승리 자세 그림: [옆으로 돈 각, 내려다보는 각, (거리 배)]
+const HAT_BACK := 1.4 # 모자를 쓴 얼굴 칸은 이만큼 넓게 (모자 밑동까지)
 const POSE_CAM := [28.0, 5.0, 0.9]
 const POSE_STEPS := 58 # 승리 자세 그림을 찍는 때 (16 ms 걸음 — 자세마다 이때 가장 잘 읽힘)
 const PRIME_STEPS := 50 # prime_idle 이 부르는 pose 수 (16 ms 걸음 = 0.8 초)
@@ -419,12 +420,24 @@ static func frame(body: Node3D, full: bool) -> Dictionary:
 			return {"at": Vector3((hp as Vector3).x + float(sh[0]), (hp as Vector3).y + up, (hp as Vector3).z + float(sh[1])), "half": half_e}
 	var neck = body.get("neck")
 	if neck is Node3D and (neck as Node3D).is_inside_tree():
+		var hat = body.get("chat") # 꾸미기 모자는 빼고 잼 (모자가 크면 얼굴이 칸 밑으로 잘림)
+		var hatted: bool = hat is Dictionary and not hat.is_empty() and hat.root.visible
+		if hatted:
+			hat.root.visible = false
 		var hb := _bounds(neck) # 목 아래 달린 조각 = 머리 (투구·뿔·모자·눈)
+		if hatted:
+			hat.root.visible = true
 		if hb.size != Vector3.ZERO:
-			return PK.face_frame(str(body.get("char_id")), hb.get_center(), hb.size.y) # c8: 캐릭터마다 표 (portrait_config.gd FACE), 없으면 예전 식
+			var fr := PK.face_frame(str(body.get("char_id")), hb.get_center(), hb.size.y) # c8: 캐릭터마다 표 (portrait_config.gd FACE), 없으면 예전 식
+			return hat_frame(fr) if hatted else fr
 		var np: Vector3 = (neck as Node3D).global_position
 		return {"at": np + Vector3(0, 0.15, 0), "half": 0.25}
 	return {"at": Vector3(cx, z_top - h * 0.12, cz), "half": h * 0.2}
+
+
+# 모자 쓴 얼굴 칸: 턱은 그 자리, 위로 모자가 보일 만큼 물러남
+static func hat_frame(f: Dictionary) -> Dictionary:
+	return {"at": f.at + Vector3(0, f.half * (HAT_BACK - 1.0), 0), "half": f.half * HAT_BACK}
 
 
 # 얼굴 초상 카메라 각·높이 {ang (도), rise}: 외부 모델이면 json "portrait", 아니면 표 FACE 의 그 캐릭터 줄 (PK.view_of — 안 적혀 있으면 예전 값)
