@@ -560,7 +560,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--godot') o.godot = argv[++i];
-    else if (a === '--targets') o.targets = argv[++i].split(',');
+    else if (a === '--targets') o.targets = argv[++i].split(',').map((x) => Object.keys(TARGETS).find((k) => TARGETS[k].rid === x) ?? x); // 묶음 이름 (linux-x64) 으로 적어도 됨
     else if (a === '--out') o.out = path.resolve(argv[++i]);
     else if (a === '--no-godot') o.exportGodot = false;
     else if (a === '--cloudflared') o.cloudflared = true;

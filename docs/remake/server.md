@@ -15,7 +15,7 @@
 - **돈**: 'Always Free'(늘 무료)라고 적힌 것만 쓰면 0원이다. 화면에 `Upgrade` 나 `Pay As You Go`(쓴 만큼 냄) 가 나와도 누르지 않는다.
 - **버튼 이름**: 오라클 공식 안내에 나온 이름을 적었다(2026-12-24 확인). 직접 눌러 보고 쓴 것은 아니라 화면이 조금 다를 수 있다. 한국어 화면이면 괄호 안 영어와 견줘 본다.
 - **자리가 없을 수 있음**: 무료 서버는 인기가 많아 2단계에서 막히는 일이 흔하다. 며칠 동안 다시 눌러 보고, 그동안은 내 PC 에서 연다([안 될 때](#안-될-때) 첫 줄).
-- 아직 확인 못 한 것: 진짜 오라클 서버에서 끝까지 해 보지는 못했다. 같은 우분투 24.04 를 흉내 낸 컴퓨터에서 설치·새 판·되돌리기를 해 봤다.
+- **해 본 것**: 같은 우분투 24.04 를 흉내 낸 컴퓨터에서 7단계부터의 명령을 글자 그대로 돌려 봤다. 진짜 오라클 서버에서는 아직이다. 안 해 본 것은 [맨 끝](#아직-안-해-본-것)에 있다.
 
 낱말 셋만 알면 된다.
 
@@ -117,7 +117,7 @@ ssh -i $HOME\.ssh\tetrafall.key ubuntu@서버IP
 서버에 들어간 채로 아래를 통째로 붙여 넣고 Enter. 5~10분 걸린다.
 
 ```bash
-url=$(curl -fsSL https://api.github.com/repos/KJH-code/tetrafall/releases | grep -om1 'https://[^"]*/install\.sh') && curl -fsSLo install.sh "$url" && sudo bash install.sh
+url=$(curl -fsSL https://api.github.com/repos/KJH-code/tetrafall/releases | grep -o 'https://[^"]*/install\.sh' | head -1 | grep .) && curl -fsSLo install.sh "$url" && sudo bash install.sh
 ```
 
 `[1/7]` 부터 `[7/7]` 까지 차례로 나온다. 받은 게임 묶음이 GitHub 에 올린 것과 같은지는 스스로 확인한다.
@@ -141,7 +141,19 @@ url=$(curl -fsSL https://api.github.com/repos/KJH-code/tetrafall/releases | grep
 sudo tetrafall-doctor
 ```
 
-한 줄에 하나씩 게임 서버·https 인증서·80·443·메모리·디스크를 알려 준다. 문제가 있는 줄에는 고치는 명령이 같이 적혀 있다.
+한 줄에 하나씩 알려 준다. 문제가 있는 줄에는 고치는 명령이 같이 적혀 있다.
+
+**이렇게 나오면 됨** (숫자는 다르다. 맨 아래 줄은 `[주의]` 여도 괜찮다):
+
+```
+[좋음] 게임 서버: 켜짐 — 판 v0.3.0 · 방 0개 · 사람 0명 · 켜진 지 0시간
+[좋음] 컴퓨터를 껐다 켜도 저절로 켜짐
+[좋음] https 인증서: https://203-0-113-7.sslip.io (앞으로 89일, 저절로 갱신됨)
+[좋음] 이 컴퓨터의 80·443: 열림
+[좋음] 밖에서 80·443: 열림
+[좋음] 메모리: 330MB / 954MB 씀 (35%)
+[좋음] 디스크: 6% 씀
+```
 
 그다음 휴대폰의 와이파이를 끄고(데이터로) 친구에게 줄 `https://…` 주소를 연다.
 
@@ -165,9 +177,16 @@ GitHub 에 새 릴리스가 올라온 뒤, 서버에 들어가(6단계) 친다.
 sudo tetrafall-update
 ```
 
+**이렇게 나오면 됨**:
+
+```
+받는 중: v0.3.0 (tetrafall-linux-arm64.zip)
+됨: 지금 켜진 판은 v0.3.0
+```
+
 - 누가 놀고 있으면 멈추고 알려 준다. 그래도 하려면 `sudo tetrafall-update --now`.
 - 새 판이 20초 안에 제대로 안 켜지면 **저절로 앞 판으로 돌아간다.**
-- 앞 판으로 직접 되돌리기: `sudo tetrafall-update 태그이름`. 예: `sudo tetrafall-update v0.2.0`.
+- 앞 판으로 직접 되돌리기: `ls /opt/tetrafall/releases` 로 서버에 남아 있는 판 이름을 보고 `sudo tetrafall-update 판이름`. 앞 판은 3개까지 남아 있다.
 - PC 판에 '새 판이 나왔어요' 가 뜨면 서버와 게임의 판이 다른 것이다. '게임을 새로 받아 주세요' 면 PC 판을, '서버를 새로 올려야 해요' 면 서버를 올린다.
 
 ## 친구 목소리 넣기
@@ -203,7 +222,7 @@ sudo tetrafall-voice voice
 **이렇게 나오면 됨**: 파일마다 `넣음: 두부/hit/….wav` 가 나온다. 서버를 다시 켤 필요는 없다.
 
 - 지금 들어 있는 것 보기: `sudo tetrafall-voice`
-- 두부 목소리 지우기: `sudo rm -r /var/lib/tetrafall/voice/두부`. 지워 달라고 하면 바로 지운다.
+- 두부 목소리 지우기: `sudo rm -rf /var/lib/tetrafall/voice/두부 ~/voice/두부`. 5초 뒤 게임에서 사라진다. 뒤쪽 `~/voice` 는 3번에서 보낸 원본이라, 같이 안 지우면 다음에 4번을 칠 때 도로 들어간다. 지워 달라고 하면 바로 지운다.
 - 내 귀에만 안 들리게: 게임 `설정` → `친구 목소리` 를 끔으로.
 
 ## 안 될 때
@@ -227,3 +246,16 @@ sudo tetrafall-voice voice
 
 - 잠깐 끄기: 서버에서 `sudo systemctl stop tetrafall`. 다시 켜기는 `stop` 을 `start` 로.
 - 아주 없애기: 오라클 화면 `Compute` → `Instances` → `tetrafall` → `Terminate`. `Permanently delete the attached boot volume` 도 켠다. 5단계를 했으면 예약 IP 도 지운다.
+
+## 아직 안 해 본 것
+
+7단계 (설치)·8단계 (점검)·새 판 올리기·되돌리기·목소리 넣기·껐다 켜기·IP 바뀜은 `godot/server/tools/deploy-check.sh` 가 도커 안의 우분투 24.04 에서 이 글의 명령 그대로 돌려 본다 (2026-12-24 통과). 아래는 거기서 못 보는 것이라 재혁이 처음 해 보는 셈이다. 안 되면 나온 글을 그대로 보내면 된다.
+
+- **오라클 화면** (1·2·4·5단계): 가입, 서버 만들기, 80·443 열기, 예약 IP. 공식 안내 글만 보고 적었다.
+- **내 PC 에서 서버로** (3·6단계와 목소리 보내기): PowerShell 의 `move`·`ssh`·`scp`·`icacls`.
+- **ARM 컴퓨터**: 오라클 무료 서버는 ARM 인데 위 확인은 보통 PC 와 같은 x64 로 했다. ARM 용 묶음은 시험판을 올릴 때 GitHub 의 ARM 컴퓨터가 켜 보고 봇 한 판을 돌리게 해 뒀지만, 그 묶음이 든 시험판은 아직 없다.
+- **진짜 인증서**: 상자 안의 가짜 인증 기관에서 받았다. 진짜 Let's Encrypt 와 `sslip.io`·`nip.io` 는 안 불러 봤고, IP 숫자로 받는 인증서는 설정 모양만 봤다.
+- **임시 주소** (`trycloudflare.com`): 상자에 바깥 인터넷이 없어 못 켜 봤다. 못 켰을 때 게임 서버가 그대로 도는 것까지만 봤다.
+- **디스크 메모리 (스왑)**: 도커 상자에서는 만들 수 없다. 없는 채로 메모리 1GB 에서 설치와 봇 판은 됐다.
+- **휴대폰·PC 게임으로 들어가기** (8단계 끝·9단계): 화면 없이 접속만 하는 프로그램으로 봇 방을 만들고 판이 도는 것까지 봤다.
+- 오라클이 노는 서버를 정말 언제 멈추는지.
