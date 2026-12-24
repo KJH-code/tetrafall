@@ -23,7 +23,7 @@ public sealed partial class Game
         for (int i = -half; i <= half; i++)
         {
             int x = cx + side[0] * i, y = cy + side[1] * i;
-            if (!InXY(x, y) || grid[Idx(x, y, z0)] != 0) continue;
+            if (!InXY(x, y) || z0 >= H || grid[Idx(x, y, z0)] != 0) continue; // 격자 꼭대기에 서 있으면 세울 칸이 없음
             for (int h = 0; h < (comic ? C.CREW_WALL_H : C.BUILDER_WALL_HEIGHT); h++) if (z0 + h < H) cells.Add(new[] { x, y, z0 + h });
         }
         if (cells.Count == 0) return false;
@@ -77,7 +77,7 @@ public sealed partial class Game
         ClearLayers();
     }
 
-    // 공중 F: 발밑으로 BUILDER_PAD_HEIGHT 칸 기둥을 세우고 나는 그 위에 섬. 한 칸도 못 놓으면 위로 부스트 (복귀기)
+    // 공중 F: 발밑으로 BUILDER_PAD_HEIGHT 칸 기둥을 세우고 나는 그 위에 섬. 한 칸도 못 놓으면 (판 밖·격자 위) 위로 부스트 (복귀기)
     public bool BuilderPad(Player p)
     {
         int x = (int)Math.Floor(p.x), y = (int)Math.Floor(p.y);
@@ -87,7 +87,7 @@ public sealed partial class Game
         for (int k = 1; k <= C.BUILDER_PAD_HEIGHT; k++)
         {
             int z = top - k;
-            if (!InXY(x, y) || z < 0 || grid[Idx(x, y, z)] != 0 || pieceCells.ContainsKey(CellKey(x, y, z))) break;
+            if (!InXY(x, y) || z < 0 || z >= H || grid[Idx(x, y, z)] != 0 || pieceCells.ContainsKey(CellKey(x, y, z))) break;
             if (Players().Any(o => o != p && OnField(o) && OverlapsCell(o, x, y, z))) break;
             cells.Add(new[] { x, y, z });
         }

@@ -373,7 +373,7 @@ public sealed partial class Game
     // ---------- 공중 F '매달리기' ----------
     bool Rails(int x, int y, int z) => z < C.RAIL_H && RailAt(x, y) != RAIL_NONE && GridAt(x, y, z) == Pieces.CELL.TERRAIN;
 
-    RoofProp? PropAt(int x, int y, int z) => props.Find(q => z < q.h && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.d);
+    RoofProp? PropAt(int x, int y, int z) => props.Find(q => z >= q.z && z < q.z + q.h && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.d);
 
     // 판 밖에서 판 바닥보다 아래로 내려간 사람에게 가장 가까운 판 모서리 (HOOK_RANGE 안). 없으면 null
     public XY? HookEdge(Player p)
@@ -550,12 +550,7 @@ public sealed partial class Game
         {
             var q = PropAt(x, y, z)!;
             (w, h) = (Math.Max(q.w, q.d), q.h);
-            props.Remove(q);
-            foreach (var (cx, cy) in PropCells(q))
-            {
-                if (bblocks.Values.Any(b => b.x == cx && b.y == cy)) for (int i = 0; i < q.h; i++) grid[Idx(cx, cy, i)] = 0; // 위에 건축가 블록이 있으면 그 자리에 둠
-                else DropColumn(cx, cy, q.h);
-            }
+            RemoveProp(q);
         }
         else
         {

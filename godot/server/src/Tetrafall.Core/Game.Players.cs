@@ -35,14 +35,22 @@ public sealed partial class Game
             alive = !InRound(), // 진행 중(카운트다운 포함) 난입은 관전 (죽은 상태)
         };
         p.team = SmallerTeam();
-        var cast = comic ? C.COMIC_CHARS : C.CHARACTERS;
-        p.@char = characters ? (isBot ? cast[(int)Math.Floor(rng() * cast.Length)] : C.CHAR_DEFAULT) : null; // 봇은 무작위
+        var cast = comic && isBot ? FewestChars() : C.CHARACTERS;
+        p.@char = characters ? (isBot ? cast[(int)Math.Floor(rng() * cast.Length)] : C.CHAR_DEFAULT) : null; // 봇은 무작위 (만화 판은 방에 적은 캐릭터부터)
         players[id] = p;
         if (hostId == null && !isBot) hostId = id;
         Log($"{p.name} 접속 (slot {slot}){(hostId == id ? " — 호스트" : "")}");
         if (match != null && !isBot) JoinMatch(p);
         if (!isBot) SyncAutoBots(true);
         return p;
+    }
+
+    // 만화 판 봇이 고를 캐릭터: 지금 방에 (사람이 고른 것까지 세서) 가장 적은 것들 → 봇이 많은 방에 한두 캐릭터만 나오지 않게
+    string[] FewestChars()
+    {
+        int Count(string c) => Players().Count(p => p.@char == c);
+        int least = C.COMIC_CHARS.Min(Count);
+        return C.COMIC_CHARS.Where(c => Count(c) == least).ToArray();
     }
 
     // 방에서 아무도 안 쓰는 색 중 가장 앞 번호

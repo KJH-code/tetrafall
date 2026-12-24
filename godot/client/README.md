@@ -67,7 +67,7 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |
-| `cd godot/server && dotnet test` | 677개, 실패 0 |
+| `cd godot/server && dotnet test` | 701개, 실패 0 |
 | `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `875 통과, 0 실패`. 셋으로 나눠 동시에 돌리려면 `TF_SHARD=1/3` · 일부만은 `TF_TESTS=<파일 이름 일부>` |
 | `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 첫 조각과 같음) |
 | `… Tetrafall.Trace -- comichash` | 값은 `comic-hash.json`, 다시 고정한 내력은 `../server/README.md` |

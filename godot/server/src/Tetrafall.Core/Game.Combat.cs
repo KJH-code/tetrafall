@@ -408,6 +408,7 @@ public sealed partial class Game
         if (!ok)
         {
             p.skillReadyAt = time; // 못 쓰는 상황이면 쿨타임 안 돎
+            if (comic) Emit(o => o.P("type", "castDrop").P("who", p.id).P("kind", "skill").P("why", "room")); // 나갈·세울 자리가 없음: 화면이 까닭을 알게
             return false;
         }
         if (p.chainN > 0 && time < p.chainUntil) p.chainUntil = time + C.BASIC_CHAIN_WINDOW_MS; // 평타 → 스킬 → 평타

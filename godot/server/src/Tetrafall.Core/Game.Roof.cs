@@ -217,11 +217,7 @@ public sealed partial class Game
         int ring = edge++;
         Array.Clear(rails);
         for (int x = 0; x < W; x++) for (int y = 0; y < D; y++) if (!InXY(x, y)) for (int z = 0; z < H; z++) grid[Idx(x, y, z)] = 0;
-        foreach (var q in props.Where(q => PropCells(q).Any(c => !InXY(c.x, c.y))).ToList())
-        {
-            props.Remove(q);
-            foreach (var (x, y) in PropCells(q)) if (InXY(x, y)) DropColumn(x, y, q.h);
-        }
+        foreach (var q in props.Where(q => PropCells(q).Any(c => !InXY(c.x, c.y))).ToList()) RemoveProp(q);
         foreach (var b in bblocks.Where(b => !InXY(b.Value.x, b.Value.y)).Select(b => b.Key).ToList()) bblocks.Remove(b);
         foreach (var pc in pieces.Where(pc => pc.cells.All(c => !InXY(pc.px + c[0], pc.py + c[1]))).ToList()) RemovePiece(pc); // 받칠 바닥이 없는 블록
         GridChanged();
@@ -229,15 +225,28 @@ public sealed partial class Game
         Log($"  [붕괴] 바깥 {ring + 1}줄째 무너짐 @ {FmtTime(Elapsed())} (남은 {W - 2 * edge}×{D - 2 * edge})");
     }
 
-    // 기둥 맨 아래 n 칸을 빼고 위 칸을 그만큼 내림. 탱크 R 로 솟은 땅의 표도 같이 (안 그러면 가라앉을 때 못 찾아 블록이 남음)
-    void DropColumn(int x, int y, int n)
+    // 소품 하나를 치움 (무너진 줄에 걸침·갈고리가 뽑음). 소품 칸 (바닥 q.z 부터 q.h 칸) 만 비고 얹힌 블록은 내려앉음.
+    // 그 기둥에 건축가 블록이 있으면 아무것도 안 내려앉고 그 자리에 뜸 (벽·집은 한 덩어리라 한 줄만 어긋나지 않게)
+    void RemoveProp(RoofProp q)
     {
-        for (int z = 0; z < H; z++)
+        props.Remove(q);
+        foreach (var (x, y) in PropCells(q))
+        {
+            if (!InXY(x, y)) continue;
+            if (bblocks.Values.Any(b => b.x == x && b.y == y)) for (int z = q.z; z < Math.Min(H, q.z + q.h); z++) grid[Idx(x, y, z)] = 0;
+            else DropColumn(x, y, q.z, q.h);
+        }
+    }
+
+    // 기둥에서 z0 층부터 n 칸을 빼고 위 칸을 그만큼 내림. 탱크 R 로 솟은 땅의 표도 같이 (안 그러면 가라앉을 때 못 찾아 블록이 남음)
+    void DropColumn(int x, int y, int z0, int n)
+    {
+        for (int z = z0; z < H; z++)
         {
             grid[Idx(x, y, z)] = z + n < H ? grid[Idx(x, y, z + n)] : (byte)0;
             gridPiece[Idx(x, y, z)] = z + n < H ? gridPiece[Idx(x, y, z + n)] : 0;
         }
-        foreach (var q in quakes) q.cells = q.cells.Where(c => c[0] != x || c[1] != y || c[2] >= n).Select(c => c[0] == x && c[1] == y ? new[] { x, y, c[2] - n } : c).ToList();
+        foreach (var q in quakes) q.cells = q.cells.Where(c => c[0] != x || c[1] != y || c[2] < z0 || c[2] >= z0 + n).Select(c => c[0] == x && c[1] == y && c[2] >= z0 ? new[] { x, y, c[2] - n } : c).ToList();
     }
 
     // 무너지기 시작한 뒤 쌓인 기둥이 ROOF_SINK_H 에 닿으면 맨 아래 층을 지워 다 같이 한 칸 내려앉음 (킬 점수전 SinkIfTall 과 같은 뜻):
