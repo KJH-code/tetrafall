@@ -159,12 +159,13 @@ func layout(view: Vector2) -> void:
 		b.add_theme_font_size_override("font_size", P.fs(m[4], k))
 		b.position = Vector2(m[0] * k, m[1] * k + dy)
 		b.size = Vector2(m[2], m[3]) * k
+	tag_a.add_theme_font_size_override("font_size", P.fs(P.FS_L, k))
+	tag_b.add_theme_font_size_override("font_size", mini(P.fs(P.FS_S, k), P.FS_S - 1))
 	for it in [[tag, P.MENU_TAG.grow_side(SIDE_LEFT, TAG_WIDER), Vector2(shift.x, 0)], [nick_box, P.MENU_NICK, shift]]:
 		var r := P.at(it[1], k)
 		it[0].position = r.position + it[2]
 		it[0].size = r.size
-	tag_a.add_theme_font_size_override("font_size", P.fs(P.FS_L, k))
-	tag_b.add_theme_font_size_override("font_size", mini(P.fs(P.FS_S, k), P.FS_S - 1))
+	tag.position.x -= maxf(0.0, tag.size.x - P.at(P.MENU_TAG, k).size.x - TAG_WIDER * k) # 작은 창에선 글자가 칸만큼 안 줄어듦: 넘치는 만큼 왼쪽으로
 	nick.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
 	msg_box.position = Vector2(P.MENU_MSG.x * k, P.MENU_MSG.y * k + shift.y)
 	room_code.add_theme_font_size_override("font_size", P.fs(P.FS_XL, k))

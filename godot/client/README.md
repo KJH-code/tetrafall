@@ -67,8 +67,8 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |
-| `cd godot/server && dotnet test` | @SRV@ |
-| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | @CLI@. 셋으로 나눠 동시에 돌리려면 `TF_SHARD=1/3` · 일부만은 `TF_TESTS=<파일 이름 일부>` |
+| `cd godot/server && dotnet test` | 657개 (S4 때 셈. 밸런스 S3 를 합치기 전이라 `ComicHashTests` 하나는 아직 옛 해시와 다름) |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `863 통과, 0 실패`. 셋으로 나눠 동시에 돌리려면 `TF_SHARD=1/3` · 일부만은 `TF_TESTS=<파일 이름 일부>` |
 | `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 첫 조각과 같음) |
 | `… Tetrafall.Trace -- comichash` | 값은 `comic-hash.json`, 다시 고정한 내력은 `../server/README.md` |
 | 실제 서버 + 화면 없는 클라 `--auto host --rec` (맵 섞기) | 4명 5승 9판 (6분 27초) · 8명 3승 10판 (9분 9초) · 6명 9판 뒤 '한 매치 더' 까지 표지 → 다음, 서버 예외 0, 스크립트 오류 0 |
