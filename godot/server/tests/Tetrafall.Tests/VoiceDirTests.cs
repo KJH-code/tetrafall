@@ -87,6 +87,17 @@ public sealed class VoiceDirTests : IDisposable
         Assert.Equal("audio/mpeg", VoiceDir.Mime(v.Find("/voice/fall/b.mp3")!));
     }
 
+    // 맥에서 만든 폴더 이름 (자모가 풀린 한글) 도 게임 닉네임과 같은 글자로
+    [Fact]
+    public void Mac_folder_names_match_nicknames()
+    {
+        foreach (var n in new[] { "범준", "재혁 2", "갉wx", "ㅋㅋ", "" }) Assert.Equal(n, VoiceDir.Nfc(n.Normalize(NormalizationForm.FormD)));
+        Put($"{"범준".Normalize(NormalizationForm.FormD)}/fall/b.wav", Wav(1));
+        var v = Make();
+        Assert.Equal(["범준"], Voices(v).Select(x => x.who));
+        Assert.NotNull(v.Find(StaticFiles.StrictDecode(Voices(v)[0].file)!));
+    }
+
     [Fact]
     public void Rejects_big_long_and_wrong_files()
     {

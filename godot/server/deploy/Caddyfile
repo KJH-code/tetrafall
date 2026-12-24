@@ -1,0 +1,16 @@
+# tetrafall install.sh 가 만든 파일 (다시 돌리면 덮어씀). 하는 일: 밖에서 온 https 를 이 서버 안의 게임 서버 (127.0.0.1:3000) 로 넘기고, 인증서를 알아서 받고 갱신
+{
+	# 80·443 TCP 만 열므로 HTTP/3 (UDP) 은 끔
+	servers {
+		protocols h1 h2
+	}
+	__GLOBAL__
+}
+
+__SITE__ {
+	__TLS__
+	# 사람이 붙어 있는 동안 설정을 다시 읽어도 5분은 안 끊음
+	reverse_proxy 127.0.0.1:3000 {
+		stream_close_delay 5m
+	}
+}

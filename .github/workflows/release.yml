@@ -1,15 +1,17 @@
 # 고도판 배포 묶음 → GitHub Release
 # 실행 방법 셋: ① 태그 v* 를 push ② Actions 탭 'Run workflow' (main 에 이 파일이 있을 때) ③ 아무 브랜치에
 # 커밋 메시지에 [release <태그>] 를 넣어 push (예: [release v0.1.0-godot-preview]) — 태그를 직접 못 올릴 때. 태그는 이 커밋에 만들어짐.
-# 묶음: godot/server/tools/package.mjs (서버 + 고도 웹 + 고도 PC 클라 + cloudflared, win·linux zip)
+# 묶음: godot/server/tools/package.mjs (서버 + 고도 웹 + 고도 PC 클라 + cloudflared, win·linux zip + 늘 켜진 서버용 linux-arm64 = 서버 + 웹만)
+# 순서: web-template → package (묶기) → arm64-check (ARM 컴퓨터에서 켜서 /health + 봇들과 한 판) → release (올리기). arm64-check 가 실패하면 arm64 묶음만 빼고 올림
+# 같이 올리는 것: SHA256SUMS·install.sh (docs/remake/server.md — 서버가 이 둘로 받고 확인)
 # 웹 템플릿 (W5 2026-11-02 재혁: 직접 빌드한 웹 템플릿을 배포에도 — wasm br 6.9 → 5.4MB): web-template job 이 godot/client/tools/build-web-template.sh 로
 # 빌드해 artifact 로 package 에 넘김. 캐시 키 = 고도·emsdk 버전 + 스크립트 해시 → 두 번째부터는 빌드 건너뜀 (첫 빌드 40~60분).
 # 캐시는 그 브랜치와 기본 브랜치 (main) 것만 보임 — 새 브랜치의 [release ...] 첫 실행은 main 에 캐시가 없으면 다시 빌드.
 # 템플릿 빌드가 실패하면 (continue-on-error) package 는 공식 템플릿으로 묶음 — 릴리스가 템플릿 때문에 막히지 않게
-# 켜기/끄기 (W36): 기본은 끔 (공식 템플릿 — 첫 빌드가 150분 job 이라 릴리스가 너무 길어짐). 켜려면
-#   ① 저장소 변수 WEB_TEMPLATE_BUILD = true (Settings > Secrets and variables > Actions > Variables, 이후 모든 릴리스) 또는
-#   ② 'Run workflow' 의 web_template 체크 (그 실행만)
-# 한 번 빌드해 캐시에 들어가면 (키 = 고도·emsdk 버전 + 스크립트 해시) 다음부터는 캐시만 받아 몇 분 → 그때 변수를 켜 두면 됨. 끄면 web-template job 은 건너뜀 (skipped)
+# 켜기/끄기: 2026-12-24 부터 기본은 켬 (첫 화면을 작게). 끄려면 (공식 템플릿으로 빨리)
+#   ① 저장소 변수 WEB_TEMPLATE_BUILD = false (Settings > Secrets and variables > Actions > Variables, 이후 모든 릴리스) 또는
+#   ② 'Run workflow' 의 web_template 체크 풀기 (그 실행만)
+# 첫 빌드만 40~60분이고 캐시에 들어가면 (키 = 고도·emsdk 버전 + 스크립트 해시) 다음부터는 캐시만 받아 몇 분. 끄면 web-template job 은 건너뜀 (skipped)
 name: release
 
 on:
@@ -26,9 +28,9 @@ on:
         type: boolean
         default: true
       web_template:
-        description: '작은 웹 템플릿 직접 빌드 (캐시 없으면 40~60분 더 — 기본 끔 = 공식 템플릿)'
+        description: '작은 웹 템플릿 직접 빌드 (캐시 없으면 40~60분 더, 끄면 공식 템플릿)'
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -40,8 +42,8 @@ env:
 
 jobs:
   web-template:
-    # 끔이 기본: 변수 WEB_TEMPLATE_BUILD == 'true' 이거나 수동 실행에서 web_template 을 켰을 때만
-    if: ${{ (vars.WEB_TEMPLATE_BUILD == 'true' || inputs.web_template == true) && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release ')) }}
+    # 켬이 기본: 변수 WEB_TEMPLATE_BUILD 가 'false' 이거나 수동 실행에서 web_template 을 풀었을 때만 건너뜀
+    if: ${{ vars.WEB_TEMPLATE_BUILD != 'false' && (github.event_name != 'workflow_dispatch' || inputs.web_template == true) && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release ')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     continue-on-error: true
@@ -99,6 +101,9 @@ jobs:
     if: ${{ !cancelled() && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release ')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.tag.outputs.name }}
+      pre: ${{ steps.tag.outputs.pre }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -168,7 +173,7 @@ jobs:
             echo "GODOT_WEB_TEMPLATE=$f" >> "$GITHUB_ENV"
             echo "웹 템플릿: 직접 빌드 ($(du -h "$f" | cut -f1))" | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "웹 템플릿: 공식 (직접 빌드 job 결과 ${{ needs.web-template.result }} — skipped 는 끔이 기본, 켜기: 변수 WEB_TEMPLATE_BUILD=true)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "웹 템플릿: 공식 (직접 빌드 job 결과 ${{ needs.web-template.result }} — skipped 는 꺼 둔 것: 변수 WEB_TEMPLATE_BUILD=false)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       # cloudflared (W36): 태그별로 캐시. GitHub 가 504 일 때도 릴리스가 나가게 — 최신 태그 조회가 실패하면 예전 캐시 (restore-keys), 그것도 없으면
@@ -200,24 +205,87 @@ jobs:
         timeout-minutes: 40
         env:
           # 태그를 알면 latest 대신 그 태그를 받아서 캐시 키와 받은 파일이 어긋나지 않게
+          TETRAFALL_TAG: ${{ steps.tag.outputs.name }} # 묶음 안 version.json (서버 /health 의 판 이름) = 릴리스 태그
           CLOUDFLARED_TAG: ${{ steps.cf.outputs.tag != 'unknown' && steps.cf.outputs.tag || '' }}
         # GODOT_WEB_TEMPLATE 가 있으면 package.mjs 가 웹 내보내기에 그 템플릿을 씀 (없으면 공식)
-        run: node godot/server/tools/package.mjs --godot "$GODOT" --targets win,linux --cloudflared --cloudflared-cache "$HOME/cloudflared-cache" --cloudflared-budget 600
+        run: node godot/server/tools/package.mjs --godot "$GODOT" --targets win,linux,linux-arm64 --cloudflared --cloudflared-cache "$HOME/cloudflared-cache" --cloudflared-budget 600
+
+      - name: 묶음 넘기기 (arm64-check·release job 으로)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+            dist/install.sh
+            dist/release-notes.md
+          retention-days: 1
+          compression-level: 0
+
+  # 늘 켜진 서버용 묶음을 진짜 ARM 컴퓨터에서: 풀기 → 켜기 → /health ok → 방 만들고 봇 3명과 한 판이 끝날 때까지 (서버 기록이 그대로 찍힘)
+  arm64-check:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: 묶음 확인 (SHA256) + 켜서 봇 한 판
+        run: |
+          set -e
+          uname -m
+          (cd dist && sha256sum -c SHA256SUMS)
+          node godot/server/tools/package.mjs --smoke dist/tetrafall-linux-arm64.zip
+
+  release:
+    needs: [package, arm64-check]
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: arm64 확인이 실패했으면 그 묶음만 뺌
+        if: needs.arm64-check.result != 'success'
+        run: |
+          mkdir -p skipped
+          mv dist/tetrafall-linux-arm64.zip skipped/
+          sed -i '/tetrafall-linux-arm64\.zip$/d' dist/SHA256SUMS
+          printf '\n### 늘 켜진 서버용 묶음 없음\nARM 컴퓨터에서 켜 보는 확인이 실패해 이번에는 tetrafall-linux-arm64.zip 을 안 올렸습니다. 서버는 앞 판 그대로 두면 됩니다.\n' >> dist/release-notes.md
+          echo "::warning title=arm64 묶음 뺌::arm64-check 가 ${{ needs.arm64-check.result }}"
 
       - name: 릴리스 노트 덧붙임
         id: notes
         run: |
-          # package.mjs 가 cloudflared 를 못 넣은 플랫폼이 있을 때만 dist/release-notes.md 에 글을 씀
+          # package.mjs 가 cloudflared 를 못 넣은 플랫폼이 있거나 arm64 를 뺐을 때만 글이 있음
           if [ -s dist/release-notes.md ]; then echo "body=dist/release-notes.md" >> "$GITHUB_OUTPUT"; fi
 
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag.outputs.name }}
+          tag_name: ${{ needs.package.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || steps.tag.outputs.pre == 'true' }}
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || needs.package.outputs.pre == 'true' }}
           generate_release_notes: true
           body_path: ${{ steps.notes.outputs.body }}
           files: |
             dist/tetrafall-win-x64.zip
             dist/tetrafall-linux-x64.zip
+            dist/tetrafall-linux-arm64.zip
+            dist/SHA256SUMS
+            dist/install.sh

@@ -3,3 +3,7 @@ node_modules/
 logs/
 sim-logs/
 dist/
+# 친구 목소리 (서버의 voice/ 폴더 — 공개 저장소에 안 올림)
+/voice/
+/voice-original/
+godot/server/**/voice/

@@ -87,10 +87,19 @@ public sealed class VoiceDir(string dir, Action<string> log, double rescanMs = V
         }
     }
 
-    // 맥에서 올린 한글 이름은 자모가 풀려 있음 (NFD) → 게임 닉네임과 같은 모양으로
-    static string Nfc(string s)
+    // 맥에서 올린 한글 이름은 자모가 풀려 있음 (ㅂㅓㅁㅈㅜㄴ) → 게임 닉네임처럼 한 글자로. 배포판은 문화권 자료를 빼서 (InvariantGlobalization) string.Normalize 가
+    // 한글을 안 합쳐 줌 → 유니코드 한글 식을 직접: 첫소리 (1100~) · 가운뎃소리 (1161~) · 끝소리 (11A8~)
+    public static string Nfc(string s)
     {
-        try { return s.Normalize(NormalizationForm.FormC); } catch (Exception) { return s; }
+        var o = new StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] is < '\u1100' or > '\u1112' || i + 1 >= s.Length || s[i + 1] is < '\u1161' or > '\u1175') { o.Append(s[i]); continue; }
+            int code = 0xAC00 + ((s[i] - 0x1100) * 21 + (s[++i] - 0x1161)) * 28;
+            if (i + 1 < s.Length && s[i + 1] is >= '\u11A8' and <= '\u11C2') code += s[++i] - 0x11A7;
+            o.Append((char)code);
+        }
+        return o.ToString();
     }
 
     List<string> Entries(string path, Func<string, string[]> list)

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { TARGETS, readme, gpuPrefLines, GPU_PREF_KEY, GPU_PREF_VALUE, download, fetchCloudflared, cloudflaredUrl, releaseNotes, parseArgs, reportBat, reportPs1, reportSh, stampBuildInfo, withBuildInfo, findTag, BUILD_INFO_FILE } from './package.mjs';
+import { TARGETS, readme, gpuPrefLines, GPU_PREF_KEY, GPU_PREF_VALUE, download, fetchCloudflared, cloudflaredUrl, releaseNotes, parseArgs, reportBat, reportPs1, reportSh, stampBuildInfo, withBuildInfo, findTag, BUILD_INFO_FILE, SERVER_RE, sha256Sums, writeZip } from './package.mjs';
 import { spawnSync } from 'node:child_process';
 
 const bat = (name) => TARGETS.win.scripts[name];
@@ -212,12 +212,13 @@ test('옵션: 캐시·예산·필수 (기본은 캐시 없음·600초·필수 �
 });
 
 // ---- release.yml (W36): 작은 웹 템플릿 켜기/끄기 스위치 ----
-test('release.yml: 웹 템플릿 job 은 변수·수동 입력으로만 켜짐 (기본 끔), package 는 건너뛰어도 돎', () => {
+test('release.yml: 웹 템플릿 job 은 기본 켬 (변수·수동 입력으로 끔), 실패하거나 건너뛰어도 package 는 공식 템플릿으로 돎', () => {
   const y = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../.github/workflows/release.yml'), 'utf8');
   const job = y.slice(y.indexOf('  web-template:'), y.indexOf('  package:'));
-  assert.match(job, /vars\.WEB_TEMPLATE_BUILD == 'true'/);
-  assert.match(job, /inputs\.web_template == true/);
-  assert.match(y, /web_template:\n\s+description:[^\n]*\n\s+type: boolean\n\s+default: false/);
+  assert.match(job, /vars\.WEB_TEMPLATE_BUILD != 'false'/);
+  assert.match(job, /github\.event_name != 'workflow_dispatch' \|\| inputs\.web_template == true/);
+  assert.match(job, /continue-on-error: true/);
+  assert.match(y, /web_template:\n\s+description:[^\n]*\n\s+type: boolean\n\s+default: true/);
   assert.match(y, /needs: web-template\n\s+#[^\n]*\n\s+if: \$\{\{ !cancelled\(\)/);
   assert.match(y, /--cloudflared-cache/);
 });
@@ -353,4 +354,172 @@ test('W48 태그 찾기: 환경 변수 → 태그 푸시 → 커밋 [release 태
   assert.equal(findTag({}, git('그냥 커밋', 'v0.1.18\n')), 'v0.1.18');
   assert.equal(findTag({}, git('그냥 커밋', '')), 'dev');
   assert.equal(findTag({ TETRAFALL_TAG: 'a b; rm' }, git('')), 'dev', '이상한 글자는 무시');
+});
+
+// ---------- 늘 켜진 서버 (D1, docs/remake/server.md) ----------
+const deploy = path.join(here, '../deploy');
+const SCRIPTS = ['install.sh', 'tetrafall-update', 'tetrafall-doctor', 'tetrafall-voice', 'tetrafall-tunnel'];
+const yml = () => fs.readFileSync(path.join(here, '../../../.github/workflows/release.yml'), 'utf8');
+
+test('linux-arm64: 서버 + 웹만 (PC 클라·고도 내보내기 없음), 리눅스 묶음에는 deploy/ 가 들어감', () => {
+  const t = TARGETS['linux-arm64'];
+  assert.deepEqual([t.rid, t.preset, t.client, t.deploy], ['linux-arm64', null, [], true]);
+  assert.equal(TARGETS.linux.deploy, true);
+  assert.ok(!TARGETS.win.deploy);
+  assert.match(readme(t), /install\.sh/);
+  assert.deepEqual(parseArgs(['--targets', 'linux-arm64', '--no-godot']).targets, ['linux-arm64']);
+  assert.throws(() => parseArgs(['--targets', 'mac', '--no-godot']), /win, linux, linux-arm64/);
+});
+
+test('--server: 내보내는 동안만 build_info.gd SERVER 에. 안 주면 빈 값 그대로, 이상한 주소는 거절', () => {
+  const src = fs.readFileSync(path.join(here, '../../client', BUILD_INFO_FILE), 'utf8');
+  assert.match(src, /^const SERVER := ""/m, '레포에는 주소를 안 적음');
+  assert.match(stampBuildInfo(src, 'v1', 'abc1234'), /^const SERVER := ""/m);
+  assert.match(stampBuildInfo(src, 'v1', 'abc1234', 'wss://64-176-22-9.sslip.io'), /^const SERVER := "wss:\/\/64-176-22-9\.sslip\.io"/m);
+  for (const bad of ['https://a.b', 'wss://a b', 'wss://a/"+x', 'wss://']) {
+    assert.ok(!SERVER_RE.test(bad), bad);
+    assert.throws(() => stampBuildInfo(src, 'v1', '', bad), /서버 주소/);
+    assert.throws(() => parseArgs(['--no-godot', '--server', bad]), /--server/);
+  }
+});
+
+test('SHA256SUMS: sha256sum -c 가 읽는 모양', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-sum-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'a.zip'), 'abc');
+    assert.equal(sha256Sums([path.join(dir, 'a.zip')]), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.zip\n');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('설치 스크립트: bash -n, 서버는 이 컴퓨터 안에서만 염, 이메일·IP 가 없음', () => {
+  for (const f of SCRIPTS) {
+    const file = path.join(deploy, f);
+    const s = fs.readFileSync(file, 'utf8');
+    if (process.platform !== 'win32') {
+      assert.equal(spawnSync('bash', ['-n', file]).status, 0, f);
+      assert.ok(fs.statSync(file).mode & 0o100, `${f} 실행 권한`);
+    }
+    assert.match(s, /\nmain "\$@"\n$|\nexit \$BAD\n$/, `${f}: 받다가 끊긴 파일이 반만 돌지 않게 (일은 맨 끝 줄에서 시작)`);
+    assert.ok(!/[\w.]+@[\w-]+\.\w/.test(s), `${f}: 메일 주소`);
+    const ips = (s.match(/\b\d{1,3}(\.\d{1,3}){3}\b/g) || []).filter((ip) => ip !== '127.0.0.1');
+    assert.deepEqual(ips, [], `${f}: IP 주소`);
+  }
+  const ins = fs.readFileSync(path.join(deploy, 'install.sh'), 'utf8');
+  assert.match(ins, /env_set TF_BIND 127\.0\.0\.1/);
+  assert.match(ins, /sha256sum -c/);
+  const [sslip, nip] = [ins.indexOf('$dash.sslip.io'), ins.indexOf('$dash.nip.io')];
+  assert.ok(sslip > 0 && nip > sslip && ins.indexOf('"$ip"', nip) > nip && ins.indexOf('tetrafall-tunnel" on') > nip, '주소 순서: sslip → nip → IP → 터널');
+  const unit = fs.readFileSync(path.join(deploy, 'tetrafall.service'), 'utf8');
+  for (const l of ['Restart=always', 'RestartSec=2', 'KillSignal=SIGTERM', 'User=tetrafall', 'EnvironmentFile=/etc/tetrafall.env']) assert.ok(unit.split('\n').includes(l), l);
+  const caddy = fs.readFileSync(path.join(deploy, 'Caddyfile'), 'utf8');
+  assert.match(caddy, /reverse_proxy 127\.0\.0\.1:3000 \{\s+stream_close_delay 5m/);
+});
+
+// tetrafall-update 를 진짜로 돌림: /opt·/etc 대신 임시 폴더 (TF_PREFIX), systemctl 은 current 의 서버를 켜고 끄는 가짜, 서버는 /health 만 답하는 작은 node 스크립트
+const canUpdate = process.platform === 'linux' && ['jq', 'unzip', 'curl', 'flock'].every((t) => spawnSync('sh', ['-c', `command -v ${t}`]).status === 0);
+test('tetrafall-update: 새 판으로 바꿈 · 깨진 묶음이면 앞 판으로 되돌림 · SHA 다르면 안 풂 · 앞 판 3개만', { skip: !canUpdate, timeout: 120_000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-update-'));
+  const plat = process.arch === 'arm64' ? 'linux-arm64' : 'linux-x64';
+  const port = 20000 + (process.pid % 20000);
+  const p = (...a) => path.join(dir, ...a);
+  const current = () => path.basename(fs.readlinkSync(p('root/opt/tetrafall/current')));
+  const env = {
+    ...process.env,
+    PATH: `${p('bin')}:${process.env.PATH}`,
+    TF_PREFIX: p('root'),
+    TF_UPDATE_API: `file://${p('api.json')}`,
+    TF_UPDATE_DL: `file://${p('dl')}`,
+    TF_HEALTH_SEC: '4',
+  };
+  const update = (...a) => spawnSync('bash', [path.join(deploy, 'tetrafall-update'), ...a], { env, encoding: 'utf8' });
+  const release = (tag, server) => {
+    const box = p('dl', tag, `tetrafall-${plat}`);
+    fs.mkdirSync(path.join(box, 'deploy'), { recursive: true });
+    fs.writeFileSync(path.join(box, 'version.json'), JSON.stringify({ tag, commit: '' }));
+    fs.writeFileSync(path.join(box, 'deploy', 'tetrafall.service'), `# ${tag}\n`);
+    fs.writeFileSync(path.join(box, 'Tetrafall.Server'), server, { mode: 0o755 });
+    const zip = p('dl', tag, `tetrafall-${plat}.zip`);
+    writeZip(box, zip);
+    fs.writeFileSync(p('dl', tag, 'SHA256SUMS'), sha256Sums([zip]));
+    const list = fs.existsSync(p('api.json')) ? JSON.parse(fs.readFileSync(p('api.json'), 'utf8')) : [];
+    fs.writeFileSync(p('api.json'), JSON.stringify([{ tag_name: tag, draft: false, prerelease: true, assets: [{ name: `tetrafall-${plat}.zip` }] }, ...list]));
+  };
+  const good = (players = 0) => `#!${process.execPath}
+const v = JSON.parse(require('fs').readFileSync(__dirname + '/version.json', 'utf8'));
+require('http').createServer((q, r) => r.end(JSON.stringify({ ok: true, tag: v.tag, players: ${players} }))).listen(${port}, '127.0.0.1');
+`;
+  try {
+    fs.mkdirSync(p('bin'));
+    fs.mkdirSync(p('root/etc'), { recursive: true });
+    fs.writeFileSync(p('root/etc/tetrafall.env'), `PORT=${port}\n`);
+    fs.writeFileSync(
+      p('bin/systemctl'),
+      `#!/bin/bash
+echo "$*" >> '${p('calls')}'
+[ "$1" = restart ] || exit 0
+if [ -f '${p('pid')}' ]; then kill "$(cat '${p('pid')}')" 2> /dev/null; fi
+cp "$(readlink -f '${p('root/opt/tetrafall/current')}')/Tetrafall.Server" '${p('running.cjs')}'
+cp "$(readlink -f '${p('root/opt/tetrafall/current')}')/version.json" '${p('version.json')}'
+'${p('running.cjs')}' > /dev/null 2>&1 9>&- &
+echo $! > '${p('pid')}'
+`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(p('bin/journalctl'), '#!/bin/sh\necho 마지막 기록 한 줄\n', { mode: 0o755 });
+
+    release('v1', good());
+    let r = update();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(current(), 'v1');
+    assert.equal(fs.readFileSync(p('root/etc/systemd/system/tetrafall.service'), 'utf8'), '# v1\n');
+    assert.match(update().stdout, /이미 v1/, '또 돌려도 바뀐 것 없음');
+
+    release('v2', good());
+    assert.equal(update().status, 0);
+    assert.equal(current(), 'v2');
+
+    release('v3-bad', '#!/bin/sh\nexit 1\n');
+    r = update();
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /마지막 기록 한 줄/);
+    assert.match(r.stderr, /앞 판 v2 으로 되돌렸어요/);
+    assert.equal(current(), 'v2');
+    assert.ok(!fs.existsSync(p('root/opt/tetrafall/releases/v3-bad')), '깨진 판은 안 남음 → 다음에 다시 받음');
+    assert.equal(fs.readFileSync(p('root/etc/systemd/system/tetrafall.service'), 'utf8'), '# v2\n', '서비스 파일도 앞 판 것으로');
+    assert.equal(JSON.parse(spawnSync('curl', ['-s', '--noproxy', '*', `http://127.0.0.1:${port}/health`], { encoding: 'utf8' }).stdout).tag, 'v2', '앞 판이 정말 켜져 있음');
+
+    release('v4', good(2)); // 켜지면 두 명이 노는 중이라고 답함
+    fs.appendFileSync(p('dl/v4', `tetrafall-${plat}.zip`), 'x');
+    r = update('v4');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /SHA256 이 다름/);
+    assert.equal(current(), 'v2');
+    fs.writeFileSync(p('dl/v4/SHA256SUMS'), sha256Sums([p('dl/v4', `tetrafall-${plat}.zip`)]));
+    assert.equal(update('v4').status, 0);
+
+    release('v5', good());
+    r = update();
+    assert.equal(r.status, 3);
+    assert.match(r.stdout, /지금 2명이 놀고 있어서/);
+    assert.equal(current(), 'v4');
+    for (const t of ['v5', 'v6', 'v7']) {
+      if (t !== 'v5') release(t, good());
+      assert.equal(update('--now').status, 0, t);
+    }
+    assert.deepEqual(fs.readdirSync(p('root/opt/tetrafall/releases')).sort(), ['v4', 'v5', 'v6', 'v7'], '지금 판 + 앞 판 3개');
+    assert.deepEqual(fs.readdirSync(p('root/opt/tetrafall')).sort(), ['.lock', 'current', 'releases'], '임시 폴더가 안 남음');
+  } finally {
+    if (fs.existsSync(p('pid'))) spawnSync('kill', [fs.readFileSync(p('pid'), 'utf8').trim()]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release.yml: arm64 묶음을 ARM 러너에서 켜 본 뒤 올림, SHA256SUMS·install.sh 도 붙임', () => {
+  const y = yml();
+  assert.match(y, /--targets win,linux,linux-arm64/);
+  assert.match(y, /runs-on: ubuntu-24\.04-arm/);
+  assert.match(y, /package\.mjs --smoke .*tetrafall-linux-arm64\.zip/);
+  for (const f of ['tetrafall-win-x64.zip', 'tetrafall-linux-x64.zip', 'tetrafall-linux-arm64.zip', 'SHA256SUMS', 'install.sh']) assert.ok(y.includes(`dist/${f}`), f);
 });
