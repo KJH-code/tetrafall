@@ -332,4 +332,4 @@ func test_missing_map_view_keeps_drawing() -> void:
 	var out := []
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://tools/map_shot.gd", "--", "--check"], out, true)
 	var text := "\n".join(out)
-	check(code == 0 and "맵 뷰 확인: 통과" in text, "종료 코드 %d\n%s" % [code, text.right(1500)])
+	check(code == 0 and "맵 화면 확인: 통과" in text, "종료 코드 %d\n%s" % [code, text.right(1500)])

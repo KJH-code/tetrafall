@@ -862,9 +862,10 @@ func _process(dt: float) -> void:
 	var comic_map: bool = live and map_id_of(st) in COMIC_MAPS
 	if live:
 		pick_map_view(st)
-	if map_view != null:
-		map_view.visible = live and (_entered or not Gate.on())
-	for n in [scenery, slab_view, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim]:
+	for n in [map_view, slab_view]:
+		if n != null:
+			n.visible = live and (_entered or not Gate.on())
+	for n in [scenery, grid_view, pieces_view, hazard_view, bodies, sky_aids, items_view, ghost_aim, marks, light_fx, shots, hook_fx, body_fx, bolt_fx, hand_aim]:
 		n.visible = live and ((_entered and (_tail >= 2 or Gate.no_split("tail"))) or not Gate.on()) and ((n != hazard_view and n != ghost_aim) or n.visible) and (n != scenery or dark == null) # 어두운 무대면 떠 있는 섬·먼 배경 숨김
 	if not live and vm != null:
 		vm.update(null, false, dt) # 방 밖: 1인칭 팔 끔

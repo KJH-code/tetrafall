@@ -12,7 +12,7 @@ const MOMENTS := ["calm", "warn", "run"]
 const MAPS := ["subway", "site"]
 const NAMES := {"subway": "지하철", "site": "공사장"}
 const FIRST := 200 # 첫 장면은 몸·배경을 나눠 짓는 입장 몫까지 기다림
-const MEN := [["ninja", "봇 두부"], ["tank", "봇 김치"], ["ninja", "봇 만두"], ["tank", "봇 단무지"], ["ninja", "봇 어묵"], ["tank", "봇 순대"], ["ninja", "봇 떡"], ["tank", "봇 김밥"]]
+const MEN := [["ninja", "봇 두부"], ["tank", "봇 김치"], ["ninja", "봇 만두"], ["tank", "봇 단무지"], ["ninja", "봇 두부 2"], ["tank", "봇 김치 2"], ["ninja", "봇 만두 2"], ["tank", "봇 단무지 2"]]
 const LANE_V := 22.0 # 전철 빠르기 (칸/초) · 길이 (칸)
 const LANE_LEN := 12.0
 const DIP := 0.4 # k번째 시멘트 높이 = k − DIP
@@ -184,7 +184,7 @@ func _initialize() -> void:
 		for m in MAPS:
 			var f := FileAccess.open(fixture_path(m), FileAccess.WRITE)
 			f.store_string(fixture_text(m))
-			print("예시 스냅샷 %s: %d 바이트" % [fixture_path(m), f.get_length()])
+			print("견본 스냅샷 %s: %d 바이트" % [fixture_path(m), f.get_length()])
 		cam.free()
 		quit(0)
 		return
@@ -224,23 +224,23 @@ func _do_check() -> void:
 	var ok := func(cond: bool, msg: String): if not cond: bad.append(msg)
 	var width := func() -> float: return (world.grid_view.floor_mesh.mesh as BoxMesh).size.x
 	await _put(roof.call())
-	ok.call(world.map_view == world.roof_view and world.roof_view.visible and world.rig.map_view == world.roof_view, "옥상이면 옥상 뷰")
+	ok.call(world.map_view == world.roof_view and world.roof_view.visible and world.rig.map_view == world.roof_view, "옥상이면 옥상 화면")
 	ok.call(width.call() == n - 2, "한 줄 무너진 바닥 %s" % width.call())
 	for m: String in MAPS:
 		for at: String in MOMENTS:
 			var st := snap(m, n, at)
 			st.events = [{"type": "trainGo", "n": 1}, {"type": "mudRise", "step": 1, "z": 0.6, "ms": 1500}, {"type": "railBreak", "x": 0, "y": 2, "who": 1, "dx": -1, "dy": 0}]
 			await _put(st)
-			ok.call(world.map_view == null and world.rig.map_view == null and not world.roof_view.visible, "%s %s: 맵 뷰를 다 끔" % [m, at])
+			ok.call(world.map_view == null and world.rig.map_view == null and not world.roof_view.visible, "%s %s: 맵 화면을 다 끔" % [m, at])
 			ok.call(world.grid_view.is_visible_in_tree() and world.grid_view.floor_mesh.is_visible_in_tree() and width.call() == n, "%s %s: 바닥판은 판 전체" % [m, at])
 			ok.call(world.built_version == ver and world.grid_view.skip.is_empty(), "%s %s: 격자 칸을 다 그림" % [m, at])
 			ok.call(world.bodies.is_visible_in_tree() and world.bodies.nodes.size() == st.players.size(), "%s %s: 사람 %d명" % [m, at, world.bodies.nodes.size()])
-			ok.call(view.world_ready and not world.hazard_view.visible, "%s %s: 한 바퀴를 끝까지 돎, 용암 화면은 안 켬" % [m, at])
+			ok.call(view.world_ready and not world.hazard_view.visible, "%s %s: 한 바퀴를 끝까지 감, 용암 화면은 안 켬" % [m, at])
 	await _put(roof.call())
 	ok.call(world.map_view == world.roof_view and world.roof_view.is_visible_in_tree() and width.call() == n - 2, "옥상으로 돌아옴")
 	for b in bad:
-		errors.lines.append("맵 뷰 확인: " + b)
-	print("맵 뷰 확인: %s" % ("통과" if errors.lines.is_empty() else "틀림"))
+		errors.lines.append("맵 화면 확인: " + b)
+	print("맵 화면 확인: %s" % ("통과" if errors.lines.is_empty() else "실패"))
 
 
 # 스냅샷을 판에 넣고 입장이 끝날 때까지 (첫 장면) 또는 몇 프레임 기다림
@@ -282,4 +282,4 @@ func _do_map() -> void:
 		else:
 			_aim(Vector3(n * 0.5, -n * 0.42, n * 1.02), Vector3(n * 0.5, n * 0.46, 0), 55.0)
 		await _shot(name if at != "all" else "%s-%s.png" % [name.get_basename(), m])
-		print("맵 사진 %s %d칸 %s: 뷰 %s · %s" % [map, int(n), m, "있음" if world.map_view != null else "없음 (바닥·블록만)", _info()])
+		print("맵 사진 %s %d칸 %s: 맵 화면 %s · %s" % [map, int(n), m, "있음" if world.map_view != null else "없음 (바닥·블록만)", _info()])
