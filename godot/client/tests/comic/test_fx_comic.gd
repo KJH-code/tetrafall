@@ -547,3 +547,82 @@ func _shown_by(e: Dictionary) -> int:
 	root.free()
 	_close()
 	return n
+
+
+# 화면이 앞질러 그리는 값이 서버와 같음 (godot/server ConfigCrew.cs) — 물건 빠르기·돌리기·집 크기
+func test_crew_numbers_match_server() -> void:
+	var cs := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../server/src/Tetrafall.Core/ConfigCrew.cs"))
+	if cs == "":
+		return
+	var num := func(key: String) -> float:
+		var re := RegEx.create_from_string("\\b%s = ([0-9.]+)" % key)
+		var m := re.search(cs)
+		return float(m.get_string(1)) if m != null else NAN
+	for q in [["SLAB_SPEED", FXC.SLAB.speed], ["SLAB_LEN", FXC.SLAB.len], ["SWING_MS", FXC.ROPE.swing_ms], ["SWING_TURNS", FXC.ROPE.turns], ["SWING_R", FXC.ROPE.radius], ["SWING_LIFT", FXC.ROPE.lift], ["FAC_H", float(FXC.HOUSE.h)], ["FAC_WINDOW", float(FXC.HOUSE.win)]]:
+		check(is_equal_approx(num.call(q[0]), float(q[1])), "%s 서버 %s ≠ 화면 %s" % [q[0], num.call(q[0]), q[1]])
+	check(int(C.BUILDER_WALL_WIDTH) == int(FXC.HOUSE.w), "집 폭")
+
+
+# 집 앞면: 남은 시간이 0 일 때 딱 누움, 그전엔 서 있음, 되밀리면 이어서. 자리는 앞으로 다섯 칸 × 세 칸에 창문 하나
+func test_house_falls_on_time() -> void:
+	check(is_equal_approx(BL.house_tilt(0.0, 1600.0, false, 0.0), PI / 2), "0 에 누움")
+	for ms in 60:
+		check(BL.house_tilt(1500.0 - ms, 1600.0, false, float(ms * 7)) < 0.1, "세운 직후엔 곧게")
+	var last := 0.0
+	for left in range(int(FXC.HOUSE.drop_ms) - 60, -1, -20):
+		var a := BL.house_tilt(left, 1600.0, false, 0.0)
+		check(a >= last, "넘어갈 땐 되돌아오지 않음")
+		last = a
+	var cells := BL.house_cells(5, 5, 1, 0)
+	check(cells.size() == 15 and cells.all(func(c): return c[0] >= 6 and c[0] <= 10 and absi(c[1] - 5) <= 1), "앞 5×3칸")
+	check(cells.filter(func(c): return c[2]).map(func(c): return [c[0], c[1]]) == [[8, 5]], "창문은 가운데 줄 셋째 칸")
+	# 넘어간 집의 창문 구멍이 그 칸 위에 옴 (구멍 가운데 = 바닥에서 셋째 칸)
+	var hole: Vector3 = SlabView.house_xf(5, 5, 0.0, 1, 0, PI / 2) * Vector3(0, 0, float(FXC.HOUSE.win) - 0.5)
+	check(Vector2(hole.x, hole.y).distance_to(Vector2(8.5, 5.5)) < 0.01, "창문 구멍 자리 %s" % hole)
+
+
+# 날아가는 물건: 스냅샷 사이를 서버 빠르기로 앞지르되 늦으면 멈춤, 넓은 면이 나는 쪽과 직각, 벽은 판자 부품으로
+func test_slab_flies_between_snapshots() -> void:
+	var s := {"id": 1, "k": "wall", "x": 4.0, "y": 5.0, "z": 0.0, "dx": 0.0, "dy": 1.0, "w": 3, "h": 2, "by": 1, "age": 0.0}
+	check(is_equal_approx(SlabView.slab_at(s, 50.0).y, 5.0 + 11.0 * 0.05), "50ms 앞")
+	check(is_equal_approx(SlabView.slab_at(s, 900.0).y, 5.0 + 11.0 * float(FXC.SLAB.lead_ms) / 1000.0), "스냅샷이 끊기면 멈춤")
+	var xf := SlabView.slab_xf(Vector3.ZERO, 0.0, 1.0, 0.0)
+	check(absf((xf.basis * Vector3(1, 0, 0)).dot(Vector3(0, 1, 0))) < 0.001, "넓은 면이 나는 쪽을 봄")
+	check((SlabView.slab_xf(Vector3.ZERO, 0.0, 1.0, 0.2) * Vector3(0, 0, 2)).y > 0.1, "앞으로 누움")
+	var v := SlabView.new()
+	v._ready()
+	v.bblocks = {"flying": []}
+	v.update({"time": 1.0, "slabs": [s]}, 0.016)
+	check(v.bblocks.flying.size() == 6 and v.bblocks.flying.filter(func(f): return f.kind == "lattice").size() == 3, "벽 여섯 칸 (윗줄은 격자)")
+	v.update({"time": 2.0, "slabs": []}, 0.016)
+	check(v.bblocks.flying.is_empty(), "끝나면 치움")
+	# 뽑은 것 알아보기: 사라진 소품·사라진 블록 칸
+	var ps := [{"x": 1, "y": 1, "k": "ac"}, {"x": 6, "y": 6, "k": "tank"}]
+	check(SlabView.gone_prop(ps, [ps[0]], Vector2(5, 5)).k == "tank" and SlabView.gone_prop(ps, ps, Vector2(5, 5)).is_empty(), "사라진 소품")
+	var a := PackedByteArray()
+	a.resize(8 * 8 * 2)
+	var b := a.duplicate()
+	a[8 * 2 + 3] = 3
+	a[8 * 2 + 4] = 3
+	b[0] = 0
+	var got := SlabView.gone_cells(a, b, Vector3i(8, 8, 2), Vector2(4, 3))
+	check(got.size() == 2 and is_equal_approx(got[0][0], -0.5) and got[0][2] == 0, "사라진 블록 칸 %s" % str(got))
+	v.free()
+
+
+# 효과 수준·글자 수: 여덟 명이 한꺼번에 기술을 써도 글자는 여섯을 안 넘고 내 글자가 남음
+func test_eight_skills_at_once_keep_words_few() -> void:
+	_open(1)
+	for p in Store.state.players:
+		p.yaw = 0.0
+	Store.state.comic = true
+	for i in 8:
+		fx.on_event(_launch(i + 1, (i + 1) % 8 + 1))
+		fx.on_event(_hit(i + 1, (i + 1) % 8 + 1, {"kind": ["push", "slab", "hook", "swing", "zip", "facade", "swingBump", "push"][i], "finish": true}))
+		fx.on_event({"type": "mudIn", "who": i + 1})
+	var most := 0
+	for k in 40:
+		_step(16.0)
+		most = maxi(most, _words().size())
+	check(most > 0 and most <= 6, "동시에 뜬 글자 %d" % most)
+	_close()
