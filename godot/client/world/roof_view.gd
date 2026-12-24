@@ -1,6 +1,7 @@
 # 옥상 맵 모습 (W1): 스냅샷 roof 객체 (docs/remake/interfaces.md 3절) → 타일 바닥·벽돌 난간 + 철망·금·구멍 끝 빗금 띠·소품·무너지는 줄, 뒤에 도시 (roof_city.gd).
 # 상태로만 그림 (중간에 들어와도 맞음): edge 가 늘면 그 줄이 떨어지고, 난간 글자가 0 이 되면 벽돌이 튐. 이벤트는 방향·흔들림만 더함.
 # 난간·소품 칸 (격자 값 TERRAIN) 은 여기서 그리므로 skip 에 넣어 격자 그리기 (grid_view) 가 건너뜀. 수치·색 WC.ROOF·WC.ROOF_PROP
+# 맵 뷰 셋 (roof·subway·site) 이 같은 변수·함수를 가짐 — 약속은 docs/remake/interfaces-2.md H, 켜고 끄기는 world.gd map_view
 extends Node3D
 
 const C := preload("res://core/config.gd")
@@ -10,6 +11,7 @@ const City := preload("res://world/roof_city.gd")
 const Cells := preload("res://world/cells.gd")
 const G3 := preload("res://shaders/g3.gd")
 const PR := preload("res://core/print_config.gd")
+const Cam := preload("res://world/cam_math.gd")
 
 # 철망: 마름모 줄만 칠하고 나머지는 비침. 줄은 화면에서 px 아래로 안 가늘어지고, 멀어서 줄이 뭉개지면 고른 옅은 색. INSTANCE_CUSTOM.x = 1 이면 찢어진 구멍
 const FENCE_SHADER := """
@@ -83,7 +85,7 @@ var _burst := {} # 이벤트로 이미 튄 칸
 var _rng := RandomNumberGenerator.new()
 
 
-static func is_roof(st: Dictionary) -> bool:
+static func is_map(st: Dictionary) -> bool:
 	return str((st.get("map", {}) as Dictionary).get("id", "") if st.get("map") is Dictionary else "") == WC.ROOF_MAP
 
 
@@ -457,7 +459,7 @@ static func body_parts(w: int, d: int, e: int) -> City.Parts:
 
 # ---- 매 프레임
 func update(st: Dictionary, dt: float) -> void:
-	var on := is_roof(st) and st.has("field")
+	var on := is_map(st) and st.has("field")
 	visible = on
 	if not on:
 		clear()
@@ -554,13 +556,28 @@ func on_event(e: Dictionary) -> void:
 			_chips(c, Vector2(float(e.get("dx", 0)), float(e.get("dy", 0))), int(WC.ROOF.bit_n), 1.0)
 
 
+# 카메라가 가림으로 안 세는 칸: 난간 윗칸 (철망). 난간 글자가 바뀔 때만 다시 만듦
+var _wires := {}
+var _wires_key := ""
+
+
+func wire_cells(st: Dictionary) -> Dictionary:
+	var s := str((st.roof as Dictionary).get("rails", "")) if st.get("roof") is Dictionary else ""
+	var f: Dictionary = st.get("field", {})
+	var key := "%s %s %s" % [f.get("w"), f.get("d"), s]
+	if key != _wires_key:
+		_wires_key = key
+		_wires = Cam.wire_cells(s, int(f.get("w", 0)), int(f.get("d", 0)))
+	return _wires
+
+
 static func city_key(w: float, d: float, low_gfx: bool) -> String:
 	return "%.1f %s" % [maxf(w, d) / 2.0, low_gfx]
 
 
 # 도시를 새로 지어야 하나 (판 크기·화질이 바뀜 — world.gd 가 입장 쪼개기 한 칸으로 침)
 func stale(st: Dictionary) -> bool:
-	return is_roof(st) and st.has("field") and city_key(st.field.w, st.field.d, low) != _city_key
+	return is_map(st) and st.has("field") and city_key(st.field.w, st.field.d, low) != _city_key
 
 
 func _sync_city() -> void:

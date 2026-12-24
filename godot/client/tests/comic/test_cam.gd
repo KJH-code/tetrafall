@@ -6,6 +6,7 @@ const Cam := preload("res://world/cam_math.gd")
 const CamRig := preload("res://world/cam_rig.gd")
 const Sim := preload("res://core/sim_move.gd")
 const Vic := preload("res://world/victory.gd")
+const RoofView := preload("res://world/roof_view.gd")
 const ViewScript := preload("res://core/view.gd")
 
 const N := 14
@@ -59,6 +60,12 @@ static func _fill(f: Sim.Field, x: int, y: int, h: int) -> void:
 		f.grid[(z * f.d + y) * f.w + x] = 1
 
 
+static func _roof_view() -> Node3D:
+	var v = RoofView.new()
+	v._ready() # 장면 트리 밖이라 손으로 (안 하면 자식이 안 붙어 새어 나감)
+	return v
+
+
 # 난간·계단실·쌓인 블록 바로 옆 200자리: 걸으며 도는 동안 카메라가 단단한 칸 안에 안 들어가고 한 프레임에 0.6칸 넘게 안 튐
 func test_cam_third_beside_walls() -> void:
 	var m := _roof()
@@ -71,6 +78,7 @@ func test_cam_third_beside_walls() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var rig = CamRig.new()
+	rig.map_view = _roof_view() # 철망 칸은 맵 뷰가 줌
 	var st := {"field": {"w": N, "d": N}, "roof": {"rails": m.rails}}
 	var spots := 0
 	var inside := 0
@@ -115,6 +123,33 @@ func test_cam_third_beside_walls() -> void:
 	print("   [카메라] 200자리 %d프레임: 칸 속 %d · 가장 큰 한 프레임 %.2f칸 · 0.6 넘음 %d · 당겨진 프레임 %d%%" % [frames, inside, worst, over, near * 100 / frames])
 	check(inside == 0, "칸 속에 들어간 프레임 %d" % inside)
 	check(over == 0, "0.6칸 넘게 튄 프레임 %d (최대 %.2f)" % [over, worst])
+	rig.map_view.free()
+	rig.cam.free()
+	rig.free()
+
+
+# 비치는 칸 = 지금 맵 뷰가 주는 칸 (난간 철망·스크린도어·거푸집) + 두 칸 넘는 건축가 벽의 맨 윗칸. 뷰가 없는 맵이면 벽 윗칸만
+class SeeThrough extends Node3D:
+	func wire_cells(_st: Dictionary) -> Dictionary:
+		return {Vector3i(0, 5, 2): true}
+
+
+func test_see_through_cells() -> void:
+	var bb := func(x: int, z: int, kind: String, group: int) -> Dictionary: return {"x": x, "y": 4, "z": z, "kind": kind, "group": group}
+	var blocks := [bb.call(3, 1, "wall", 7), bb.call(3, 2, "wall", 7), bb.call(4, 1, "wall", 7), bb.call(4, 2, "wall", 7), bb.call(6, 0, "wall", 8), bb.call(8, 0, "pad", 9), bb.call(8, 1, "pad", 9)]
+	var tops := Cam.wall_tops(blocks)
+	check(tops == {Vector3i(3, 4, 2): true, Vector3i(4, 4, 2): true}, "벽 윗칸만 (한 칸 벽·기둥은 아님): %s" % tops)
+	check(Cam.wall_tops([]).is_empty(), "벽 없음")
+	var rig = CamRig.new()
+	var st := {"field": {"w": N, "d": N}, "bblocks": blocks}
+	check(rig.wires(st).size() == 2, "뷰가 없는 맵: 벽 윗칸만")
+	rig.map_view = SeeThrough.new()
+	check(rig.wires(st).size() == 3 and rig.wires(st).has(Vector3i(0, 5, 2)), "맵 뷰가 준 칸 + 벽 윗칸")
+	check(rig.wires({"field": st.field, "bblocks": []}).size() == 1 and rig.wires({}).size() == 1, "벽이 없으면 맵 뷰 것만")
+	check(rig.map_view.wire_cells({}).size() == 1, "맵 뷰의 사전은 안 건드림")
+	var hit := Cam.blocker(func(_x, _y, _z): return true, {}, rig.wires(st))
+	check(not hit.call(3.5, 4.5, 2.5) and hit.call(3.5, 4.5, 1.5) and not hit.call(0.5, 5.5, 2.5), "비치는 칸은 카메라를 안 막음, 벽 아랫칸은 막음")
+	rig.map_view.free()
 	rig.cam.free()
 	rig.free()
 
@@ -133,6 +168,7 @@ func test_cam_waist_above_plates() -> void:
 	var f: Sim.Field = m.f
 	var solid := func(x: float, y: float, z: float) -> bool: return f.solid(floori(x), floori(y), floori(z))
 	var rig = CamRig.new()
+	rig.map_view = _roof_view()
 	var block := Cam.blocker(solid, {}, rig.wires({"field": {"w": N, "d": N}, "roof": {"rails": m.rails}}))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
@@ -173,6 +209,7 @@ func test_cam_waist_above_plates() -> void:
 	check(drawn > 120 and raised > 10, "본 자리 %d · 올라간 자리 %d" % [drawn, raised])
 	check(low <= float(Cam.TP.waist[1]) + 0.01, "가장 낮은 허리 %.3f" % low)
 	check(hid == 0, "올라간 카메라에서 벽에 가린 내 몸 %d" % hid)
+	rig.map_view.free()
 	rig.cam.free()
 	rig.free()
 

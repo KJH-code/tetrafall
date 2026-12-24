@@ -359,7 +359,23 @@ static func wire_cells(rails: String, w: int, d: int) -> Dictionary:
 	return out
 
 
-# 카메라를 막는 칸: 격자 (solid) 와 떨어지는 칸 (pieces), 철망 (wires) 은 뺌. solid 는 (x, y, z) → bool
+# 건축가 벽의 맨 윗칸 (나무 격자라 비쳐 보임) — 두 칸 넘게 쌓인 묶음만. bblocks 는 스냅샷 그대로 [{x, y, z, kind, group}]
+static func wall_tops(bblocks: Array) -> Dictionary:
+	var top := {} # 묶음 → [가장 낮은 z, 가장 높은 z]
+	for b in bblocks:
+		if str(b.get("kind", "")) == "wall":
+			var t: Array = top.get_or_add(b.get("group"), [int(b.z), int(b.z)])
+			t[0] = mini(t[0], int(b.z))
+			t[1] = maxi(t[1], int(b.z))
+	var out := {}
+	for b in bblocks:
+		var t = top.get(b.get("group"))
+		if t != null and str(b.get("kind", "")) == "wall" and t[1] > t[0] and int(b.z) == t[1]:
+			out[Vector3i(int(b.x), int(b.y), int(b.z))] = true
+	return out
+
+
+# 카메라를 막는 칸: 격자 (solid) 와 떨어지는 칸 (pieces), 비치는 칸 (wires — 철망·스크린도어·벽 윗칸) 은 뺌. solid 는 (x, y, z) → bool
 static func blocker(solid: Callable, pieces: Dictionary, wires: Dictionary) -> Callable:
 	if pieces.is_empty() and wires.is_empty():
 		return solid

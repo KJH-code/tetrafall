@@ -5,6 +5,8 @@ const C := preload("res://core/config.gd")
 const WC := preload("res://world/world_config.gd")
 const City := preload("res://world/roof_city.gd")
 const RV := preload("res://world/roof_view.gd")
+const World := preload("res://world/world.gd")
+const MapShot := preload("res://tools/map_shot.gd")
 const Stage := preload("res://world/roof_stage.gd")
 const Labels := preload("res://world/labels.gd")
 const Cells := preload("res://world/cells.gd")
@@ -249,6 +251,7 @@ func test_hidden_world_sleeps() -> void:
 		var dummy := Node3D.new()
 		w.set(n, dummy)
 		w.add_child(dummy)
+	w.map_views = {"roof": w.roof_view}
 	w.hazard_view = preload("res://world/hazard_view.gd").new()
 	w.add_child(w.hazard_view)
 	w._entered = true
@@ -262,3 +265,71 @@ func test_hidden_world_sleeps() -> void:
 	w.sun.free()
 	w.fx_root.free()
 	w.free()
+
+
+# ---- 맵 뷰 약속 (docs/remake/interfaces-2.md H) 과 예시 스냅샷 (tools/map_shot.gd)
+# 있는 맵 뷰는 모두 같은 변수·함수를 가짐 (지하철·공사장 뷰는 파일이 생기면 저절로 봄)
+func test_map_view_contract() -> void:
+	check(World.make_map_view("volcano") == null and World.make_map_view("") == null, "만화 판 맵만 뷰가 있음")
+	for id: String in World.COMIC_MAPS:
+		var v = World.make_map_view(id)
+		if v == null:
+			check(id != "roof", "옥상 뷰는 있음")
+			print("   [맵 뷰] %s: 파일 없음" % id)
+			continue
+		if v.has_method("_ready"): # 장면 트리 밖이라 손으로 (안 하면 자식이 안 붙어 새어 나감)
+			v._ready()
+		for k in ["floor_mesh", "grid_fn", "low", "skip", "skip_ver"]:
+			check(k in v, "%s 뷰 변수 %s" % [id, k])
+		for k in ["update", "on_event", "stale", "clear", "wire_cells", "is_map"]:
+			check(v.has_method(k), "%s 뷰 함수 %s" % [id, k])
+		for m: String in World.COMIC_MAPS:
+			check(v.is_map({"map": {"id": m}}) == (m == id), "%s 뷰는 %s 맵만 그림" % [id, id])
+		check(not v.is_map({}), "%s 뷰: 맵 없음" % id)
+		v.free()
+	var r = World.make_map_view("roof")
+	r._ready()
+	var cells: Dictionary = r.wire_cells(_state(10, {"edge": 0, "warn": null, "rails": _rails(10), "props": []}))
+	check(cells.size() == _rails(10).length() - _rails(10).count("0") and cells.keys().all(func(c): return c.z == 1), "옥상: 난간 윗칸 %d" % cells.size())
+	check(is_same(cells, r.wire_cells(_state(10, {"edge": 0, "warn": null, "rails": _rails(10), "props": []}))), "난간이 그대로면 다시 안 만듦")
+	check(r.wire_cells(_state(10, {"edge": 1, "warn": null, "rails": "0".repeat(36), "props": []})).is_empty() and r.wire_cells({}).is_empty(), "난간이 없으면 빔")
+	r.free()
+
+
+# 예시 스냅샷: 파일 = 식 (14칸), 일곱 크기에서 배치 식 (docs/remake/design-2.md) 이 맞음
+func test_map_examples() -> void:
+	check(MapShot.lanes(10) == [[4, 5]] and MapShot.lanes(12) == [[5, 6]] and MapShot.lanes(14) == [[5, 6], [7, 8]] and MapShot.lanes(16) == [[6, 7], [8, 9]] and MapShot.lanes(18) == [[7, 8], [9, 10]]
+		and MapShot.lanes(17) == [[6, 7], [9, 10]] and MapShot.lanes(19) == [[7, 8], [10, 11]], "선로 줄")
+	for map: String in MapShot.MAPS:
+		var file = JSON.parse_string(FileAccess.get_file_as_string(MapShot.fixture_path(map)))
+		check(file is Dictionary and file.keys() == MapShot.MOMENTS, "%s 예시 셋" % map)
+		check(FileAccess.get_file_as_string(MapShot.fixture_path(map)) == MapShot.fixture_text(map), "%s 예시 파일이 식과 다름 (tools/map_shot.gd --write)" % map)
+		for n: int in [10, 12, 14, 16, 17, 18, 19]:
+			for at: String in MapShot.MOMENTS:
+				var st := MapShot.snap(map, n, at, 8)
+				var where := "%s %d칸 %s" % [map, n, at]
+				check(st.map == {"choice": map, "id": map, "name": MapShot.NAMES[map]} and st.grid.size() == n * n * int(C.GRID_H) and st.players.size() == 8, where)
+				for p in st.players: # 발밑은 단단하고 몸 자리는 빔
+					var i: int = floori(p.y) * n + floori(p.x)
+					var z := int(p.z)
+					check((z == 0 or st.grid[(z - 1) * n * n + i] != 0) and st.grid[z * n * n + i] == 0 and st.grid[(z + 1) * n * n + i] == 0, "%s: %s 이 칸에 묻히거나 떠 있음" % [where, p.name])
+				for q in st.roof.props:
+					check(MapShot.rim(n, q.x, q.y) > 0 and absf(q.x + 0.5 - n / 2.0) > 2.0, "%s: 소품 %s 가 벽 안쪽·가운데 4칸 밖" % [where, q.k])
+	var s := MapShot.snap("site", 14, "run")
+	var col := func(st: Dictionary, x: int, y: int) -> int:
+		var h := 0
+		while st.grid[(h * 14 + y) * 14 + x] != 0:
+			h += 1
+		return h
+	check(col.call(s, 6, 6) == 3 and col.call(s, 5, 6) == 2 and col.call(s, 4, 6) == 1 and col.call(s, 2, 2) == 0 and col.call(s, 0, 6) == 4, "공사장 단 3·2·1, 오르는 중 벽 4칸")
+	var t := MapShot.snap("subway", 14, "warn")
+	check(col.call(t, 0, 3) == 3 and col.call(t, 3, 3) == 1 and col.call(t, 6, 0) == 0 and col.call(t, 7, 13) == 0, "지하철 벽 3 · 승강장 1 · 터널은 뚫림")
+	check(col.call(MapShot.snap("subway", 14, "calm", 0, 1), 0, 3) == 0, "한 줄 무너지면 벽도 없음")
+
+
+# 뷰 파일이 없는 맵 스냅샷이 와도 판이 안 멈춤 (바닥·블록·사람은 그대로), 옥상으로 돌아오면 옥상 뷰. 판 한 바퀴는 장면 트리가 돌아야 해서 따로 띄움
+func test_missing_map_view_keeps_drawing() -> void:
+	var out := []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://tools/map_shot.gd", "--", "--check"], out, true)
+	var text := "\n".join(out)
+	check(code == 0 and "맵 뷰 확인: 통과" in text, "종료 코드 %d\n%s" % [code, text.right(1500)])

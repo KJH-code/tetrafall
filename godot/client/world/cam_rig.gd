@@ -240,7 +240,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	var look := {}
 	var fov: float = float(View.settings.get("fov", C.FOV_DEFAULT))
 	var pieces := SpecCam.cells_of(st.get("pieces", []))
-	var block := Cam.blocker(solid, pieces, wires(st)) # 카메라를 막는 칸 (철망은 뺌)
+	var block := Cam.blocker(solid, pieces, wires(st)) # 카메라를 막는 칸 (비치는 칸은 뺌)
 	var mine = shown.get(Store.my_id) if Store.my_id != null else null
 	var following := false # c10: 이번 프레임이 관전 따라가기 갈래인가 (아니면 spec_dist 를 잊음)
 	if force == "over":
@@ -400,21 +400,18 @@ func third_reset() -> void:
 	tp_turn = 0.0
 
 
-# 철망 칸 (옥상 난간 윗칸). 난간 상태가 바뀔 때만 다시 만듦
-var _wires := {}
-var _wires_key := ""
+# 뒤가 비쳐 보여 카메라를 안 막는 칸: 지금 맵 뷰가 주는 것 (난간 철망·스크린도어·거푸집 윗부분) + 건축가 벽 윗칸
+var map_view = null # 지금 맵 뷰 (world.gd 가 바꿔 줌, 없으면 null)
 
 
 func wires(st: Dictionary) -> Dictionary:
-	var roof = st.get("roof")
-	if not roof is Dictionary:
-		return {}
-	var f: Dictionary = st.get("field", {})
-	var key := "%s %s %s" % [f.get("w"), f.get("d"), roof.get("rails", "")]
-	if key != _wires_key:
-		_wires_key = key
-		_wires = Cam.wire_cells(str(roof.get("rails", "")), int(f.get("w", 0)), int(f.get("d", 0)))
-	return _wires
+	var out: Dictionary = map_view.wire_cells(st) if is_instance_valid(map_view) else {}
+	var bb = st.get("bblocks")
+	var tops: Dictionary = Cam.wall_tops(bb) if bb is Array and not bb.is_empty() else {}
+	if tops.is_empty():
+		return out
+	tops.merge(out)
+	return tops
 
 
 # c10-fix F1: 관전 따라가기에서 대상을 가리는 남의 몸 (눈 → 바라볼 점·눈 → 대상 발 선분이 그 몸 상자를 지남) 을 디더로 옅게 (body.set_see_thru).
