@@ -227,11 +227,11 @@ func _build() -> void:
 	_mm(fall_box, G3.print_piece_mesh(), true)
 	fall_box.material_override = G3.print_piece_material({"ink": PR.INK_PX.stack})
 	var ls := lanes_of(10) # 재질 미리 그리기 (world/warm_comic.gd) 가 훑을 자리 — 판이 오면 바로 다시 지음
-	stage.mesh = stage_mesh(Vector3i(10, 10, 1), ls, [1], 3, [], _mats)
-	var p := Roof.Parts.new()
-	p.box(Vector3.ZERO, Vector3.ONE, Color.WHITE)
-	p.plate(Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Color.WHITE)
-	city.mesh = _city_mesh(p)
+	_city_parts = Roof.Parts.new()
+	_city_parts.box(Vector3.ZERO, Vector3.ONE, Color.WHITE)
+	_city_parts.plate(Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Color.WHITE)
+	city.mesh = _city_mesh()
+	stage.mesh = stage_mesh(Vector3i(10, 10, 1), ls, [1], 3, [], _mats, city.mesh)
 
 
 static func _shader(code: String, params: Dictionary) -> ShaderMaterial:
@@ -254,8 +254,12 @@ func _mm(n: MultiMeshInstance3D, mesh: Mesh, colors: bool) -> void:
 	add_child(n)
 
 
-func _city_mesh(p: Roof.Parts) -> ArrayMesh:
-	var m := p.mesh("flat", p.mesh("body"))
+var _city_parts: Roof.Parts
+
+
+# 역 + 판의 바닥 (타일·선로 바닥은 stage_mesh 가 여기 붙임: 그림자를 안 던지는 것끼리 한 묶음 — 그림자 그리기를 아낌)
+func _city_mesh() -> ArrayMesh:
+	var m := _city_parts.mesh("flat", _city_parts.mesh("body"))
 	m.surface_set_material(0, _mats.city)
 	m.surface_set_material(1, _mats.city_flat)
 	return m
@@ -309,8 +313,8 @@ static func ring_mesh() -> ArrayMesh:
 	return p.mesh()
 
 
-# 판 하나 (안쪽 여백 i): 면 넷 = 먹선 있는 것 · 납작한 것 · 승강장 바닥 · 선로 바닥
-static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mats: Dictionary) -> ArrayMesh:
+# 판 하나 (안쪽 여백 i). 승강장 바닥 타일·선로 바닥은 ground 에 면으로 붙이고, 나머지 (옆면·레일·소품) 를 돌려줌
+static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mats: Dictionary, ground: ArrayMesh) -> ArrayMesh:
 	var S: Dictionary = SC.STAGE
 	var p := Roof.Parts.new()
 	var deck := Roof.Parts.new()
@@ -386,11 +390,13 @@ static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mat
 	bed[Mesh.ARRAY_NORMAL] = Roof.TO_GODOT * bn
 	bed[Mesh.ARRAY_TEX_UV] = bu
 	bed[Mesh.ARRAY_INDEX] = bi
-	var m := deck.mesh("", p.mesh("flat", p.mesh("body")))
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bed)
-	var names := ["solid", "flat", "deck", "bed"]
-	for s in m.get_surface_count():
-		m.surface_set_material(s, mats[names[s]])
+	if not deck.pos.is_empty():
+		deck.mesh("", ground)
+		ground.surface_set_material(ground.get_surface_count() - 1, mats.deck)
+	ground.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bed)
+	ground.surface_set_material(ground.get_surface_count() - 1, mats.bed)
+	var m := p.mesh()
+	m.surface_set_material(0, mats.solid)
 	return m
 
 
@@ -525,7 +531,8 @@ func _sync_city() -> void:
 	if key == _city_key:
 		return
 	_city_key = key
-	city.mesh = _city_mesh(City.build(field.x, field.y, lanes, low))
+	_city_parts = City.build(field.x, field.y, lanes, low)
+	_stage_key = ""
 
 
 func _sync_stage() -> void:
@@ -534,7 +541,8 @@ func _sync_stage() -> void:
 	if key == _stage_key:
 		return
 	_stage_key = key
-	stage.mesh = stage_mesh(field, lanes, dirs, inner, props, _mats)
+	city.mesh = _city_mesh()
+	stage.mesh = stage_mesh(field, lanes, dirs, inner, props, _mats, city.mesh)
 
 
 func _sync_skip() -> void:

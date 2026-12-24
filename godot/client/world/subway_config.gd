@@ -40,4 +40,4 @@ const FONT := "res://assets/fonts/ui_font.tres"
 const TRAIN := {"w": 0.95, "h": 3.0, "car": 5.8, "gap": 0.4, "body": 0xf07a22, "low": 0xc9551f, "band": 0xf6ead2, "roof": 0xd9cfe0, "roof_dark": 0x9a8fb0, "dark": 0x2a2440, "glass": 0x2f3566, "glass_hi": 0x6f86b8, "lamp": 0xffe66b, "tail": 0xe5402f, "eye": 0xfffdf5, "people": 0x55489a,
 	"near": 0.2, # 카메라가 이만큼까지 붙으면 속으로 침 (칸)
 	"far": 0.22, "ink_px": 2.6, "dots": 0.9, "sign": "만두행",
-	"streaks": 26, "streak_fps": 14.0, "streak_len": [2.5, 7.0], "streak_w": [0.03, 0.1], "streak": 0xfffdf5} # 속도선: 수 · 1초에 바뀌는 횟수 (손으로 그린 떨림) · 길이 · 폭
+	"streaks": 26, "streak_fps": 14.0, "streak_len": [2.5, 7.0], "streak_w": [0.03, 0.1], "streak_slim": 4.0, "streak": 0xfffdf5} # 속도선: 수 · 1초에 바뀌는 횟수 (손으로 그린 떨림) · 길이 · 반폭 · 이보다 가까우면 가늘게 (칸)

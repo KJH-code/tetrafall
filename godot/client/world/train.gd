@@ -1,4 +1,4 @@
-# 전철 (W1): 웃는 앞유리의 주황 통근 열차 두 칸 + 뒤로 끌리는 만화 속도선. 메시 하나 (면 셋: 몸통 + 먹선 · 창·얼굴 · 속도선), 선로마다 같은 메시를 하나씩 놓음 (world/subway_view.gd).
+# 전철 (W1): 웃는 앞유리의 주황 통근 열차 두 칸 + 뒤로 끌리는 만화 속도선. 메시 하나 (면 둘: 몸통 + 먹선 · 속도선), 선로마다 같은 메시를 하나씩 놓음 (world/subway_view.gd).
 # 모양은 앞머리 가운데 바닥이 원점, +y 가 가는 쪽. 자리는 docs/remake/interfaces-2.md C 의 sub 식 그대로. 수치·색 world/subway_config.gd TRAIN
 extends RefCounted
 
@@ -10,8 +10,9 @@ const SC := preload("res://world/subway_config.gd")
 # 속도선: 1초에 몇 번씩만 자리를 바꿈 (만화 컷처럼 뚝뚝). UV.x = 줄 번호
 const STREAK := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never; // 깊이를 안 쓰면 그림자도 안 던짐
 uniform float fps = 14.0;
+uniform float slim = 4.0; // 이보다 가까우면 그만큼 가늘게 (칸) — 카메라 앞에서 흰 널빤지가 되지 않게
 float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void vertex() {
 	float t = mod(floor(TIME * fps), 512.0);
@@ -19,6 +20,7 @@ void vertex() {
 	VERTEX.z += a * 2.2;
 	VERTEX.y += (h1(vec2(UV.x + 3.1, t)) - 0.5) * 0.24;
 	if (h1(vec2(UV.x + 7.7, t)) < 0.3) VERTEX = vec3(0.0, 0.5, 6.0); // 이번 컷에는 없음 (몸통 속 한 점)
+	else VERTEX += NORMAL * UV.y * clamp(-(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z / slim, 0.0, 1.0); // NORMAL 옆 방향 · UV.y 반폭
 }
 void fragment() { ALBEDO = COLOR.rgb; }
 """
@@ -279,6 +281,7 @@ static func _streaks(length: float) -> Array:
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
 	var pos := PackedVector3Array()
+	var nor := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var col := PackedColorArray()
 	var idx := PackedInt32Array()
@@ -295,14 +298,16 @@ static func _streaks(length: float) -> Array:
 			if i % 6 == 5:
 				side = Vector3(1, 0, 0)
 		var i0 := pos.size()
-		for q in [at - side * w, at + side * w, at - Vector3(0, l, 0)]:
-			pos.append(q)
-			uv.append(Vector2(i, 0))
+		for q in [[0.0, 0.0], [0.18, w], [0.18, -w], [1.0, 0.0]]: # 양 끝이 뾰족한 붓 자국
+			pos.append(at - Vector3(0, l * q[0], 0))
+			nor.append(side)
+			uv.append(Vector2(i, q[1]))
 			col.append(Co.color(K.streak))
-		idx.append_array([i0, i0 + 1, i0 + 2])
+		idx.append_array([i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = City.TO_GODOT * pos
+	arr[Mesh.ARRAY_NORMAL] = City.TO_GODOT * nor
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_COLOR] = col
 	arr[Mesh.ARRAY_INDEX] = idx
@@ -311,16 +316,15 @@ static func _streaks(length: float) -> Array:
 
 static func mesh(length: float) -> ArrayMesh:
 	var K: Dictionary = SC.TRAIN
-	var p := parts(length)
-	var m := p.mesh("flat", p.mesh("body"))
+	var m := parts(length).mesh() # 닫힌 몸통이라 창·띠도 먹선 껍질과 같이 그려도 안 보임 → 그리기 하나
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _streaks(length))
 	m.surface_set_material(0, G3.toon_material(Color.WHITE, {"vertex_color": true, "ink": K.ink_px, "dots": K.dots}))
-	m.surface_set_material(1, G3.toon_material(Color.WHITE, {"vertex_color": true, "ink": 0.0, "dots": K.dots}))
 	var s := Shader.new()
 	s.code = STREAK
 	var sm := ShaderMaterial.new()
 	sm.shader = s
 	sm.set_shader_parameter("fps", K.streak_fps)
-	m.surface_set_material(2, sm)
+	sm.set_shader_parameter("slim", K.streak_slim)
+	m.surface_set_material(1, sm)
 	m.custom_aabb = AABB(Vector3(-1.4, -0.2, -0.3), Vector3(2.8, 4.0, length + 10.5))
 	return m
