@@ -45,7 +45,7 @@ public static partial class C
     public const int SITE_DRUM_Y = 4;
 
     // ---------- 공사장: 시멘트 ----------
-    public const double SITE_FIRST_MS = 17000; // 판 시작부터 첫 오름
+    public const double SITE_FIRST_MS = 18000; // 판 시작부터 첫 오름
     public const double SITE_EVERY_MS = 7000;
     public const int SITE_FAST_FROM = 4; // 네 번째 오름 뒤부터
     public const double SITE_FAST_MS = 3500; // 이 간격

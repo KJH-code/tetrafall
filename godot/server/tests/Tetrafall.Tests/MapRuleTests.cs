@@ -118,4 +118,33 @@ public class MapRuleTests
             Assert.Equal(st.GetProperty("field").Num("w") * st.GetProperty("field").Num("d") * st.GetProperty("field").Num("h"), st.GetProperty("grid").GetArrayLength());
         }
     }
+
+    // 넓은 판: 만화 판 매치만 COMIC_FIELD_SIZES, 연습 방은 혼자여도 16칸. 예전 판과 튜토리얼 (만화 방에서도 예전 판으로 엶) 은 그대로
+    [Fact]
+    public void Field_size_follows_the_players()
+    {
+        Assert.Equal(new[] { 12, 14, 16, 17, 18, 19, 20 }, Enumerable.Range(2, 7).Select(n => SubwayTests.Open("roof", n).W));
+        int[] old = { 10, 12, 14, 16, 17, 18, 19 };
+        for (int n = 1; n <= 8; n++)
+        {
+            var g = new Game(null, characters: true);
+            for (int i = 1; i <= n; i++) g.AddPlayer(i);
+            Assert.Equal(old[Math.Max(0, n - 2)], g.FieldSizeFor(n));
+            if (n > 1) Assert.True(g.StartRound());
+            Assert.Equal(old[Math.Max(0, n - 2)], g.W);
+        }
+        foreach (var map in C.COMIC_MAPS)
+        {
+            var g = new Game(null, characters: true, comic: true);
+            g.AddPlayer(1);
+            Assert.True(g.StartPractice());
+            Assert.True(g.SetMap(map));
+            Assert.Equal((16, 16), (g.W, g.D));
+            SubwayTests.SpawnsAreFine(g);
+        }
+        var t = new Game(null, characters: true);
+        t.AddPlayer(1);
+        Assert.True(t.StartTutorial(1));
+        Assert.Equal(10, t.W);
+    }
 }

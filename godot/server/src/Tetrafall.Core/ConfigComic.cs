@@ -19,12 +19,16 @@ public static partial class C
     public const double COMIC_VOID_Z = -1.5; // 이보다 아래로 떨어진 틱마다 CxVoid (오리 튜브·바꿔치기)
 
     // 캐릭터별 넉백 배율 (인원별 표, '그 인원 이하 중 가장 큰 칸'). 예전 방 밸런스 표 (ConfigBalance.cs) 는 만화 판에 안 씀 — 밸런스는 S2 가 여기 숫자로
-    public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_DEALT_BY_COUNT = new() { ["2"] = new() { ["ninja"] = 1, ["tank"] = 1 } };
+    public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_DEALT_BY_COUNT = new()
+    {
+        ["2"] = new() { ["ninja"] = 0.96, ["tank"] = 0.96, ["builder"] = 0.96, ["hook"] = 0.96 }, // 둘이면 한 번 떨어져서 판이 끝남: 조금 덜 날려야 블록에 깔릴 틈이 있음
+        ["3"] = new(),
+    };
     public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_TAKEN_BY_COUNT = new()
     {
         ["2"] = new() { ["ninja"] = 1.05, ["tank"] = 0.93 },
         ["4"] = new() { ["ninja"] = 1, ["tank"] = 0.93, ["hook"] = 1.05 },
-        ["6"] = new() { ["ninja"] = 0.9, ["tank"] = 0.9, ["hook"] = 1.05, ["builder"] = 0.95 }, // 여럿이 섞이면 닌자의 이어치기는 자주 끊기고 갈고리의 빙글빙글은 볼링이 됨
+        ["6"] = new() { ["ninja"] = 0.87, ["tank"] = 0.9, ["hook"] = 1.1, ["builder"] = 0.95 }, // 여럿이 섞이면 닌자의 이어치기는 자주 끊기고 갈고리의 빙글빙글은 볼링이 됨
     };
 
     // ---------- 매치 + 카드 ----------

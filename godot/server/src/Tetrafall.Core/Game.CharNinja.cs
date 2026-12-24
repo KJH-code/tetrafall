@@ -16,11 +16,12 @@ public sealed partial class Game
     {
         double fx = JsMath.Cos(p.yaw), fy = JsMath.Sin(p.yaw);
         double fromX = p.x, fromY = p.y, fromZ = p.z;
+        const double CLEAR = 0.05;
         double best = 0;
         bool blocked = false;
         for (double d = 0.1; d <= C.NINJA_BLINK_DIST + 1e-9; d += 0.1)
         {
-            var b = AabbAt(p.x + fx * d, p.y + fy * d, p.z + 0.05); // 발이 바닥에 살짝 안 걸리게
+            var b = AabbAt(p.x + fx * d, p.y + fy * d, p.z + CLEAR); // 발이 바닥에 살짝 안 걸리게
             if (OverlappingSolid(b).Count > 0)
             {
                 blocked = true;
@@ -45,6 +46,7 @@ public sealed partial class Game
         }
         p.x += fx * best;
         p.y += fy * best;
+        if (comic && OverlappingSolid(Aabb(p)).Count > 0) p.z += CLEAR; // 봐준 만큼 올려 놓음 (안 그러면 칸에 몇 틱 끼임)
         Emit(o =>
         {
             o.P("type", "blink").P("who", p.id);

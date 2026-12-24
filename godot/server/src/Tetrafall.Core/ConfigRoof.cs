@@ -11,7 +11,7 @@ public static partial class C
     public const int ROOF_GAP_EVEN = 2, ROOF_GAP_ODD = 3; // 네 변 가운데 구멍 폭 (짝수 판·홀수 판)
 
     // ---------- 붕괴 (용암 대신 바깥 줄부터) ----------
-    public static readonly Dictionary<string, double> CRUMBLE_START_BY_COUNT = new() { ["2"] = 25000, ["4"] = 22000, ["6"] = 20000 };
+    public static readonly Dictionary<string, double> CRUMBLE_START_BY_COUNT = new() { ["2"] = 25000, ["4"] = 24000, ["6"] = 20000 };
     public const double CRUMBLE_EVERY_MS = 5000;
     public const double CRUMBLE_WARN_MS = 3000;
     public static readonly Dictionary<string, int> CRUMBLE_MIN_BY_COUNT = new() { ["2"] = 5, ["4"] = 6 }; // 이보다 좁아지지 않을 때까지 (짝수 판 6×6, 홀수 판 7×7) CRUMBLE_EVERY_MS 마다
