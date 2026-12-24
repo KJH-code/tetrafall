@@ -272,3 +272,64 @@ func test_signs() -> void:
 		var p := Roof.Parts.new()
 		Train.text(p, s, Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0), 1.0, Color.BLACK)
 		check(p.tris() > s.length() * 4 and p.flats.size() == 1, "'%s' 삼각형 %d" % [s, p.tris()])
+
+
+# 예고 띠 (승강장 끝 윗면 + 선로 옆벽): 승강장 안쪽에서도 보임. 선로마다 두 쪽·전체 길이, 평소엔 길이 0, 깜빡임, 전철이 들어오면·끝나면 사라짐, 그리기는 그대로 한 벌
+func test_warn_band_along_platforms() -> void:
+	for n in SIZES:
+		var v = _view()
+		var st := _snap(n, "calm")
+		v.update(st, 0.016)
+		var ls: Array = st.sub.lanes
+		var got := {}
+		var draws := 0
+		for mi in v.find_children("*", "MeshInstance3D", true, false):
+			for s in mi.mesh.get_surface_count() if mi.mesh is ArrayMesh else 0:
+				if mi.mesh.surface_get_material(s) != v._mats.bed and mi.get_surface_override_material(s) != v._mats.bed and mi.material_override != v._mats.bed:
+					continue
+				draws += 1
+				var a: Array = mi.mesh.surface_get_arrays(s)
+				for i in a[Mesh.ARRAY_VERTEX].size():
+					if a[Mesh.ARRAY_TEX_UV2][i].x < 0.5:
+						continue
+					var p: Vector3 = a[Mesh.ARRAY_VERTEX][i]
+					for j in ls.size():
+						for x in [float(ls[j][0]), float(ls[j][-1]) + 1.0]:
+							if absf(p.x - x) < 0.05: # 그 선로의 그 쪽 끝: 가장 앞·뒤, 가장 위·아래
+								var g: Array = got.get([j, x], [INF, -INF, INF, -INF])
+								got[[j, x]] = [minf(g[0], -p.z), maxf(g[1], -p.z), minf(g[2], p.y), maxf(g[3], p.y)]
+		check(draws == 1, "%d칸: 선로 바닥 면 한 벌 (%d)" % [n, draws])
+		var want := 0 # 선로가 승강장과 맞닿은 쪽 (나란히 붙은 두 선로 사이는 빼고)
+		for l in ls:
+			want += int(not SV.on_lane(ls, int(l[0]) - 1)) + int(not SV.on_lane(ls, int(l[-1]) + 1))
+		check(got.size() == want and want >= 2, "%d칸: 승강장 쪽 끝 %d곳 (%d)" % [n, want, got.size()])
+		for k in got:
+			check(got[k][1] - got[k][0] >= n - 2.5 and got[k][2] < 0.1 and got[k][3] > 0.95, "%d칸 %s: 전체 길이 · 옆벽 밑에서 윗면까지 %s" % [n, str(k), str(got[k])])
+		v.free()
+	var keep = View.settings.get("reducedMotion", false)
+	for calm in [false, true]:
+		View.settings.reducedMotion = calm
+		var v = _view()
+		var seen := {}
+		var flips := 0
+		var was = null
+		for i in 75: # 예고 2.5초
+			var st := _snap(14, "warn", 0, {"in": 2500.0 - i * 33.3, "on": null})
+			st.time = 1000.0 + i * 33.3
+			v.update(st, 0.0333)
+			var c = v._mats.bed.get_shader_parameter("band_a")
+			seen[c] = true
+			flips += int(was != null and c != was)
+			was = c
+		check(seen.has(Co.color(SC.HATCH.a)), "빨간 빗금")
+		if calm:
+			check(seen.size() == 1, "움직임 줄이기: 켜진 채")
+		else:
+			check(seen.size() == 2 and flips >= 6 and flips <= 2.5 * 3.0 * 2.0, "깜빡임 %d번 바뀜 (1초에 세 번 아래)" % flips)
+		check(v._mats.bed.get_shader_parameter("hatch").x >= 14.0, "예고가 끝날 무렵엔 전체 길이")
+		var st := _snap(14, "calm", 0, {"in": 9000.0, "on": null})
+		st.time = 9000.0
+		v.update(st, 0.0333)
+		check(v._mats.bed.get_shader_parameter("hatch").x == 0.0, "평소엔 안 보임")
+		v.free()
+	View.settings.reducedMotion = keep

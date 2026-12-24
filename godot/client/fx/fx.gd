@@ -468,9 +468,8 @@ func _stage(e: Dictionary, t: String) -> bool:
 	var fx = effects
 	match t:
 		"trainWarn": # 굴 앞에서 종소리
-			for q in _mouths():
-				word("train_warn", q.at + Vector3(0, 0, 2.2), "small", false, {"ms": FXC.TRAIN.word_ms, "fill": FXC.COL.yellow})
-				break
+			for i in int(ceilf(float(e.get("ms", 2500)) / float(FXC.TRAIN.warn_every))): # 예고 내내, 굴마다
+				_later(FXC.OTHERS_MS + i * float(FXC.TRAIN.warn_every), _bell_words)
 		"trainGo": # 경적: 앞머리를 따라 들어오는 '빠아앙!' (내게 가까운 선로)
 			var qs := _mouths()
 			if qs.is_empty():
@@ -533,6 +532,14 @@ func _stage(e: Dictionary, t: String) -> bool:
 		_:
 			return false
 	return true
+
+
+# 전철이 들어올 굴마다 '땡땡땡!'. 전철이 벌써 들어왔거나 판이 끝났으면 그만. 다른 글자가 있는 자리에는 안 띄움 (shy)
+func _bell_words() -> void:
+	if Store.phase() != "playing" or not Store.state.get("sub") is Dictionary or Store.state.sub.get("on") != null:
+		return
+	for q in _mouths():
+		text.pop(FXC.WORDS.train_warn, q.at + Vector3(0, 0, FXC.TRAIN.warn_z), "bell", {"shy": true})
 
 
 func _last_stand(e: Dictionary) -> void:

@@ -8,6 +8,12 @@ const C := preload("res://core/config.gd")
 const Stone := preload("res://world/chunk_tex.gd")
 const Co := preload("res://core/coords.gd")
 const WC := preload("res://world/world_config.gd")
+const G3 := preload("res://shaders/g3.gd")
+const PR := preload("res://core/print_config.gd")
+const FXC := preload("res://fx/fx_config.gd")
+const SC := preload("res://world/subway_config.gd")
+const TC := preload("res://world/site_config.gd")
+const City := preload("res://world/roof_city.gd")
 
 const PR_INK := 0x0e0a1a
 const DOTS := """
@@ -34,6 +40,7 @@ var quakes := [] # {id, cells, t0, ms, sink_at, node}
 var flats := [] # {node, t0}
 var _pulse_mesh: BoxMesh
 var _quake_mat: Material
+var _chunks := {} # 만화 판: 맵 id → [바닥 덩이 메시, 재질]
 var make_mat = null # Callable(Color) -> Material (G3 툰, 솟는 땅), 없으면 StandardMaterial3D
 
 
@@ -264,6 +271,26 @@ func neighbors(cells: Array) -> Array:
 
 # ---------- 탱크 R 솟는 땅 (render.js quakeRise·quakeFall·clearQuakes·updateQuakes) ----------
 func quake_rise(cells: Array, ms: float, id) -> void:
+	var look := _chunk_look() if Store.state.get("comic", false) else _stone_look()
+	var node := MultiMeshInstance3D.new() # 칸 여럿 = 그리기 한 벌 (칸마다 노드면 8명 판에서 탱크 둘이 R 을 쓸 때 100번 넘게 늘었음 — Z1)
+	node.multimesh = MultiMesh.new()
+	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.use_colors = look.size() > 2
+	node.multimesh.mesh = look[0]
+	node.multimesh.instance_count = cells.size()
+	node.material_override = look[1]
+	var lean := []
+	for j in cells.size():
+		lean.append(chunk_basis(cells[j], look[3]) if look.size() > 2 else Basis())
+		if look.size() > 2:
+			node.multimesh.set_instance_color(j, look[2] if (int(cells[j][0]) + int(cells[j][1])) % 2 else Color.WHITE) # 바닥처럼 두 색이 번갈아
+	add_child(node)
+	quakes.append({"id": id, "cells": cells, "t0": now_ms(), "ms": ms, "sink_at": 0.0, "node": node, "lean": lean})
+	block_pulse(cells, 0xffe8c0, C.QUAKE_RISE_MS + 120, 0.0, 0.5)
+
+
+# 예전 판: 돌 그림 상자 [메시, 재질]
+func _stone_look() -> Array:
 	if _quake_mat == null:
 		if make_mat != null:
 			_quake_mat = make_mat.call(Co.color(C.QUAKE_COLOR))
@@ -276,15 +303,89 @@ func quake_rise(cells: Array, ms: float, id) -> void:
 			_quake_mat = sm
 	var bm := BoxMesh.new()
 	bm.size = Vector3.ONE
-	var node := MultiMeshInstance3D.new() # 칸 여럿 = 그리기 한 벌 (칸마다 노드면 8명 판에서 탱크 둘이 R 을 쓸 때 100번 넘게 늘었음 — Z1)
-	node.multimesh = MultiMesh.new()
-	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	node.multimesh.mesh = bm
-	node.multimesh.instance_count = cells.size()
-	node.material_override = _quake_mat
-	add_child(node)
-	quakes.append({"id": id, "cells": cells, "t0": now_ms(), "ms": ms, "sink_at": 0.0, "node": node})
-	block_pulse(cells, 0xffe8c0, C.QUAKE_RISE_MS + 120, 0.0, 0.5)
+	return [bm, _quake_mat]
+
+
+# 만화 판: 지금 맵의 바닥이 통째로 들려 올라온 덩이 [메시, 재질, 옆 칸 색 배율, 판자 결이 있나]. 색은 그 맵이 바닥에 쓰는 것 그대로
+func _chunk_look() -> Array:
+	var id := str(Store.state.map.get("id", "")) if Store.state.get("map") is Dictionary else ""
+	if not _chunks.has(id):
+		var L := floor_look(id)
+		var ink: float = {SC.ID: SC.STAGE.ink_px}.get(id, WC.ROOF.ink_px)
+		_chunks[id] = [chunk_mesh(L), G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": ink})]
+	var L := floor_look(id)
+	var a := Co.color(L.a)
+	var b := Co.color(L.b)
+	return _chunks[id] + [Color(b.r / a.r, b.g / a.g, b.b / a.b), L.planks > 0]
+
+
+# 맵 id → 바닥 색: a·b 번갈아 놓인 두 색 · line 칸 줄 · edge 깨진 단면의 바닥 두께 · side 그 밑 속 두 켜 [위, 아래] · planks 판자 수 (0 = 타일). 모르는 맵 (연습·튜토리얼 평지) 은 옥상 바닥
+static func floor_look(id: String) -> Dictionary:
+	match id:
+		SC.ID:
+			return {"a": SC.STAGE.a, "b": SC.STAGE.b, "line": SC.STAGE.line, "edge": SC.STAGE.lip, "side": [SC.STAGE.side, SC.STAGE.bed], "planks": 0}
+		TC.MAP:
+			return {"a": TC.STEEL.plank[0], "b": TC.STEEL.plank[1], "line": TC.STEEL.gap_col, "edge": TC.WALL.ply, "side": [TC.FLOOR.a, TC.FLOOR.rim], "planks": TC.STEEL.plank_n}
+	return {"a": PR.FLOOR.a, "b": PR.FLOOR.b, "line": PR.FLOOR.line, "edge": WC.ROOF.cope, "side": [WC.ROOF.brick, WC.ROOF.brick_dark], "planks": 0}
+
+
+# 바닥 덩이 한 칸 (가운데가 원점, 게임 좌표): 윗면은 바닥 그대로 판판하고, 옆은 바닥 두께가 들쭉날쭉 떨어져 나간 자리와 그 밑의 깨진 속
+static func chunk_mesh(L: Dictionary) -> ArrayMesh:
+	var K: Dictionary = FXC.CHUNK
+	var p := City.Parts.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(K.seed)
+	var top := Co.color(L.a)
+	var line := Co.color(L.line)
+	var per: int = K.side_n # 한 변을 몇 조각으로
+	var rings := [[], [], [], []] # 윗면 · 바닥 두께 끝 · 속 가운데 · 밑
+	var out := []
+	for i in per * 4:
+		var u := (float(i % per) / per - 0.5) * 2.0
+		var side := i / per
+		var corner := i % per == 0
+		var at: Vector2 = [Vector2(u, -1), Vector2(1, u), Vector2(-u, 1), Vector2(-1, -u)][side] * 0.5
+		out.append(Vector3(at.x, at.y, 0).normalized())
+		var bite: float = 0.0 if corner else rng.randf_range(0.0, K.bite)
+		rings[0].append(Vector3(at.x, at.y, 0) * (1.0 - bite) + Vector3(0, 0, 0.5))
+		rings[1].append(Vector3(at.x, at.y, 0) * (1.0 - bite * 1.6) + Vector3(0, 0, 0.5 - float(K.cap) * rng.randf_range(0.6, 1.4)))
+		rings[2].append(Vector3(at.x, at.y, 0) * (1.0 - rng.randf_range(K.cave[0], K.cave[1])) + Vector3(0, 0, rng.randf_range(-0.12, 0.12)))
+		rings[3].append(Vector3(at.x, at.y, 0) * (1.0 - rng.randf_range(0.0, K.cave[1])) + Vector3(0, 0, -0.5))
+	var n := out.size()
+	var up := Vector3(0, 0, 1)
+	for i in n:
+		var j := (i + 1) % n
+		p.face([Vector3(0, 0, 0.5), rings[0][i], rings[0][j]], up, top, [up, (out[i] + up).normalized(), (out[j] + up).normalized()])
+		var mid: Vector3 = (out[i] + out[j]).normalized()
+		p.face([rings[0][i], rings[0][j], rings[1][j], rings[1][i]], mid, Co.color(L.edge), [(out[i] + up).normalized(), (out[j] + up).normalized(), out[j], out[i]])
+		for q in 2:
+			var col := Co.color(L.side[q]) # 바닥 밑 속은 두 켜
+			var a: Array = [rings[q + 1][i], rings[q + 1][j], rings[q + 2][j], rings[q + 2][i]]
+			p.face([a[0], a[1], a[2]], mid, col, [out[i], out[j], out[j]]) # 어긋난 네모라 세모 둘로
+			p.face([a[0], a[2], a[3]], mid, col, [out[i], out[j], out[i]])
+	var w := float(K.line)
+	var put := func(c: Vector2, hu: float, hv: float): p.plate(Vector3(c.x, c.y, 0.504), Vector3(hu, 0, 0), Vector3(0, hv, 0), up, line)
+	if L.planks > 0: # 판자 틈 + 못
+		for i in range(1, L.planks):
+			put.call(Vector2(0, float(i) / L.planks - 0.5), 0.47, w)
+		for i in L.planks:
+			for s: float in [-1.0, 1.0]:
+				put.call(Vector2(s * 0.4, (i + 0.5) / L.planks - 0.5), w, w)
+	for c in K.cracks: # 들리면서 간 금: 가장자리에서 안으로 가늘어지는 쐐기 [시작, 꺾인 곳, 끝, 폭]
+		for e in [[c[0], c[1], c[3], c[3] * 0.6], [c[1], c[2], c[3] * 0.6, 0.0]]:
+			var d: Vector2 = (e[1] - e[0]).orthogonal().normalized()
+			var pts := []
+			for v in [e[0] + d * e[2], e[1] + d * e[3], e[1] - d * e[3], e[0] - d * e[2]]:
+				pts.append(Vector3(v.x, v.y, 0.506))
+			p.face(pts if e[3] > 0.0 else [pts[0], pts[1], pts[3]], up, Co.color(PR_INK))
+	return p.mesh()
+
+
+# 칸마다 다르게 돌리고 (판자는 결이 안 꺾이게 반 바퀴씩) 살짝 기울임. 자리로 정해져 녹화·재연에서도 같음
+static func chunk_basis(c: Array, planks: bool) -> Basis:
+	var h := absi(hash(Vector2i(int(c[0]), int(c[1]))))
+	var tilt := float(FXC.CHUNK.tilt)
+	return Basis(Vector3(1, 0, 0), ((h / 7) % 200 / 100.0 - 1.0) * tilt) * Basis(Vector3(0, 0, 1), ((h / 1409) % 200 / 100.0 - 1.0) * tilt) * Basis(Vector3.UP, PI * 0.5 * (h % 2 * 2 if planks else h % 4))
 
 
 # id 로 맞춰 가라앉힘. id 가 없으면 칸으로, 못 맞추면 가장 먼저 솟은 것 (화면에만 남는 유령 블록이 안 되게)
@@ -385,7 +486,7 @@ func step() -> void:
 		var shake: float = C.QUAKE_SINK_SHAKE if q.sink_at > 0.0 else 0.0
 		for j in q.cells.size():
 			var c: Array = q.cells[j]
-			q.node.multimesh.set_instance_transform(j, Transform3D(Basis(), Co.gxyz(c[0] + 0.5 + (randf() - 0.5) * shake, c[1] + 0.5 + (randf() - 0.5) * shake, c[2] - 0.5 + h)))
+			q.node.multimesh.set_instance_transform(j, Transform3D(q.lean[j], Co.gxyz(c[0] + 0.5 + (randf() - 0.5) * shake, c[1] + 0.5 + (randf() - 0.5) * shake, c[2] - 0.5 + h)))
 	for i in range(flats.size() - 1, -1, -1):
 		var f: Dictionary = flats[i]
 		var age: float = now - f.t0
