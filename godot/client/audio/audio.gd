@@ -13,6 +13,7 @@ const Co := preload("res://core/coords.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const MusicNode := preload("res://audio/music.gd")
 const Voice := preload("res://audio/voice.gd")
+const FXC := preload("res://fx/fx_config.gd")
 const SAME_HIT_MS := 200 # 맞음과 날아감 이벤트가 한 묶음인지 (치명·표창이면 비명이 그만큼 늦음)
 
 var sfx: Sfx
@@ -414,7 +415,8 @@ func _on_event(e: Dictionary) -> void:
 			var key := SM.comic_event(table, e)
 			if t == "hookSwingEnd" and not e.get("ok", false): # 놓침: 휘파람 대신 김 빠지는 소리
 				key = str(table.drop)
-			sfx.play(key, 0.0 if _mine(e) or _mine(e, "target") else _dist_p(a), _pos(a, 1.0))
+			var late: float = FXC.LAST.after / 1000.0 if t == "lastStand" else 0.0 # 글자 ('버텼다!') 와 같이
+			sfx.play(key, 0.0 if _mine(e) or _mine(e, "target") else _dist_p(a), _pos(a, 1.0), 1.0, late)
 		"slab", "slabEnd": # 물건 자리에서
 			var z := float(e.get("z", 1.0))
 			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e, "by") else _dist(e.x, e.y, z), Vector3(e.x, e.y, z))

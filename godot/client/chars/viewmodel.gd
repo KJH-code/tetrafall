@@ -606,7 +606,7 @@ func _follow_cast(dt: float) -> void:
 		for mi in _arms[0]:
 			if mi == twin.cn.weapon or twin.cn.weapon.is_ancestor_of(mi):
 				mi.layers = 0
-	twin.cweapon = float(v.get("weapon", 1.0))
+	twin.cweapon = float(v.get("weapon", 1.0)) * src.cweapon # 뚫어뻥이 줄에 나가 있으면 손에는 없음 (world/hook_fx.gd)
 	twin.loaded = src.loaded
 	twin.cq = q
 	twin.cground = false

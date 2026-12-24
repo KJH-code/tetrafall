@@ -511,14 +511,10 @@ func _stage(e: Dictionary, t: String) -> bool:
 			var O: Array = FXC.MUD.out
 			_splash(_at(a, 0.4), FXC.count(O[0], fx.lv), O[1], O[2], float(FXC.MUD.ring) * 0.6)
 			word("mud_out", _at(a, 2.8), "small", _mine(e))
-		"lastStand": # 혼자 남음
-			var a := _pl(e.get("who"))
-			if a.is_empty():
+		"lastStand": # 혼자 남음. 늘 마지막 킬과 같은 틱이라 그 글자 ('콰직!' 등) 가 지나간 뒤에
+			if _pl(e.get("who")).is_empty():
 				return false
-			var L: Dictionary = FXC.LAST
-			fx.star(_at(a, 1.0), L.star[0], L.star[1], FXC.COL.yellow)
-			fx.lines(_at(a, 1.0), Vector3.ZERO, FXC.count(L.lines[0], fx.lv), L.lines[1], L.lines[2], 1.0, 0.8)
-			word("last", _at(a, 2.4), "big", _mine(e), {"ms": 900.0})
+			_later(FXC.LAST.after, _last_stand.bind(e))
 		"crown": # 왕관이 넘어감: 빼앗긴 머리에서 튀어 새 머리로
 			var to := _pl(e.get("to"))
 			if to.is_empty():
@@ -530,6 +526,17 @@ func _stage(e: Dictionary, t: String) -> bool:
 		_:
 			return false
 	return true
+
+
+func _last_stand(e: Dictionary) -> void:
+	var a := _pl(e.get("who"))
+	if a.is_empty():
+		return
+	var L: Dictionary = FXC.LAST
+	var fx = effects
+	fx.star(_at(a, 1.0), L.star[0], L.star[1], FXC.COL.yellow)
+	fx.lines(_at(a, 1.0), Vector3.ZERO, FXC.count(L.lines[0], fx.lv), L.lines[1], L.lines[2], 1.0, 0.8)
+	text.pop(FXC.WORDS.last, _at(a, L.z), "big", {"mine": _mine(e), "ms": L.ms})
 
 
 # 전철이 들어오는 굴 앞들 [{at (선로 가운데), dir (1 | -1)}], 내게 가까운 것부터

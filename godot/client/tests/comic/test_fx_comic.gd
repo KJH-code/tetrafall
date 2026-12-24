@@ -542,12 +542,27 @@ func _shown_by(e: Dictionary) -> int:
 	fx.on_event(e)
 	sv.on_event(e)
 	hk.on_event(e)
+	if e.type == "lastStand": # 마지막 킬 글자가 지나간 뒤에 뜸
+		_step(FXC.LAST.after)
 	_step(120.0)
 	var n: int = _words().size() + int(fx.effects.stats().get("stamps", 0)) + int(fx.effects.stats().get("chunks", 0))
 	root.remove_child(fx)
 	root.free()
 	_close()
 	return n
+
+
+# '버텼다!' 는 늘 마지막 킬과 같은 틱에 옴: 그 킬 글자가 지나간 뒤에 뜸
+func test_last_stand_waits_for_kill_word() -> void:
+	check(float(FXC.LAST.after) >= float(FXC.TEXT.ko.ms), "킬 글자보다 뒤")
+	_open(1)
+	Store.state.comic = true
+	fx.on_event({"type": "lastStand", "who": 2})
+	_step(200.0)
+	check(not FXC.WORDS.last in _words(), "아직 안 뜸 %s" % [_words()])
+	_step(float(FXC.LAST.after))
+	check(FXC.WORDS.last in _words(), "뒤에 뜸 %s" % [_words()])
+	_close()
 
 
 # 맞힌 뚫어뻥이 부풂 (글자·소리가 같은 때) · 갈고리 공중 평타 = 초승달 하나가 돌다 사라짐
