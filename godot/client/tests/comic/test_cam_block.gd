@@ -175,6 +175,10 @@ func test_cast_near_cut() -> void:
 
 # 나중에 붙은 카드 소품: 면과 먹선이 몸과 같은 값으로 옅어지고 되돌아옴 (먹선만 까맣게 남았음). 소품을 갈아도 외곽선 목록이 안 늘어남
 func test_card_props_thin_with_body() -> void:
+	var shared := G3.far_outline(G3.toon_material(Color.WHITE, {"ink": load("res://core/print_config.gd").INK_PX.person}).next_pass) if G3.outline_on else null
+	var rim_was: Material = shared.next_pass if shared != null else null
+	if shared != null:
+		shared.next_pass = G3.ink_material(5.0) # 몸 먹선에 종이색 테가 붙은 판
 	var b = BodyScript.new()
 	b.build("builder", Color.ORANGE)
 	b.set_outline_far(false) # 몸 외곽선을 모음
@@ -186,11 +190,16 @@ func test_card_props_thin_with_body() -> void:
 		check(mat.get_shader_parameter("near_keep") == 0.3 and mat.get_shader_parameter("near_cut") == G3K.NEAR_CUT, "소품 면 %s" % [cards])
 		if G3.outline_on:
 			var o := mat.next_pass as ShaderMaterial
+			check(o != null and o.next_pass == null, "소품 먹선은 한 겹 (그리기 수 그대로) %s" % [cards])
 			check(o != null and o.get_shader_parameter("near_keep") == 0.3 and o.get_shader_parameter("near_cut") == G3K.NEAR_CUT, "소품 먹선 %s" % [cards])
 		b.set_see_thru(1.0)
 		check(mat.get_shader_parameter("near_keep") == null, "되돌림")
+		if G3.outline_on:
+			check(mat.next_pass.next_pass == null and mat.next_pass != shared, "되돌린 뒤에도 한 겹")
 	check(b._ol.size() <= n0 + 1, "외곽선 목록 %d → %d" % [n0, b._ol.size()])
 	b.free()
+	if shared != null:
+		shared.next_pass = rim_was
 
 
 # 틀: 비치는 칸 안의 메시만 눈앞에서 지워지는 재질 사본을 받고, 같은 재질을 쓰는 다른 메시는 그대로. 노드·표면 수는 그대로

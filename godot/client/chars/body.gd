@@ -902,6 +902,8 @@ func outline_far() -> bool:
 	return _ol_far
 
 
+static var _prop_ink := {} # 공용 외곽선 id → 소품이 나눠 쓰는 사본
+
 # 외곽선을 모은 뒤에 붙은 재질 (카드 소품·풍선) 도 몸과 같은 사본으로: 안 그러면 눈앞에서 소품 면만 빠지고 먹선 껍질이 까맣게 남음
 # old = 갈아 끼우기 앞의 재질 (버림)
 func _ol_add(m: Material, old: Material = null) -> void:
@@ -910,7 +912,11 @@ func _ol_add(m: Material, old: Material = null) -> void:
 	var np := m.next_pass as ShaderMaterial
 	if not _ol_built or np == null:
 		return
-	var e := [m, G3.far_outline(np), np]
+	if not _prop_ink.has(np.get_instance_id()):
+		var d := G3.far_outline(np).duplicate() as Material
+		d.next_pass = null # 몸 먹선에 붙는 종이색 테 (world.gd paper_rim) 는 소품엔 없음 — 그리기 수 그대로
+		_prop_ink[np.get_instance_id()] = d
+	var e := [m, _prop_ink[np.get_instance_id()], np]
 	_ol.append(e)
 	m.next_pass = null if _ol_far else _ol_pass(e)
 
