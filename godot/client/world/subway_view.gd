@@ -18,6 +18,7 @@ const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const LEAD_MS := 100.0 # 다음 스냅샷이 늦으면 전철을 이만큼까지만 앞질러 그림
 
 # 선로 바닥: 평소엔 침목과 자갈, 예고부터는 가는 쪽을 가리키는 화살 빗금. UV = (선로 가운데에서 옆으로, 들어오는 끝에서 앞으로) 칸
+# 같은 면에 예고 띠 (승강장 끝 + 선로 옆벽) 도 붙임 — UV2.x 1, UV2.y 전철이 가는 쪽. 승강장 안쪽에서는 한 칸 낮은 선로 바닥이 안 보여서 (review-2 14번). 평소엔 길이가 0 이라 안 보임, 그리기 수 그대로
 const BED := """
 shader_type spatial;
 #define TOON_CUSTOM
@@ -29,12 +30,20 @@ uniform vec2 sleeper_at; // 가운데에서 옆 끝까지 · 폭 (칸)
 uniform vec3 hatch_a : source_color;
 uniform vec3 hatch_b : source_color;
 uniform vec3 hatch; // 덮인 길이 (칸) · 흐른 길이 (칸) · 빗금 한 벌 (칸)
+uniform vec3 band_a : source_color; // 예고 띠의 지금 두 색 (깜빡임은 update 가 바꿔 줌)
+uniform vec3 band_b : source_color;
 varying vec2 q;
+varying float band;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void vertex() {
+	q = UV;
+	band = UV2.x;
+	if (band > 0.5) { // 오는 쪽부터 덮인 데까지만
+		q.y = min(UV.y, hatch.x);
+		VERTEX.z -= (q.y - UV.y) * UV2.y; // 게임 y = 고도 −z
+	}
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	q = UV;
 }
 void fragment() {
 	vec3 n = pr_facet(dFdx(VERTEX), dFdy(VERTEX), VIEW);
@@ -48,11 +57,11 @@ void fragment() {
 	vec2 a = vec2(abs(q.x), abs(fract(q.y) - 0.5));
 	vec2 k = 1.0 - smoothstep(sleeper_at * vec2(1.0, 0.5) - fw * 0.5, sleeper_at * vec2(1.0, 0.5) + fw * 0.5, a);
 	v_base = mix(v_base, sleeper, k.x * k.y);
-	if (q.y + abs(q.x) < hatch.x) {
+	if (band > 0.5 || q.y + abs(q.x) < hatch.x) {
 		float s = (q.y + abs(q.x) - hatch.y) / hatch.z;
 		float w = fwidth(s) + 1e-4;
 		float f = abs(fract(s) - 0.5) * 2.0;
-		v_base = mix(hatch_a, hatch_b, mix(smoothstep(0.5 - w, 0.5 + w, f), 0.5, smoothstep(0.6, 1.4, w)));
+		v_base = mix(band > 0.5 ? band_a : hatch_a, band > 0.5 ? band_b : hatch_b, mix(smoothstep(0.5 - w, 0.5 + w, f), 0.5, smoothstep(0.6, 1.4, w)));
 	}
 	v_amb = vec3(0.0);
 	v_rho = pr_world_rho(pr_face(v_wp, world_n), pr_surf(VIEWPORT_SIZE.y));
@@ -121,6 +130,8 @@ var _snap_time = null
 var _late := 0.0
 var _ran := false # 전철이 지나가는 중이거나 꼬리가 아직 굴로 빠지는 중
 var _hatch := 0.0
+var _blink := 0.0 # 예고 띠가 깜빡인 번 수 (소수는 지금 번의 어디쯤)
+var _lit := true
 var _rng := RandomNumberGenerator.new()
 
 
@@ -138,7 +149,15 @@ static func lanes_of(w: int) -> Array:
 
 
 static func on_lane(ls: Array, x: int) -> bool:
-	return ls.any(func(l): return x >= int(l[0]) and x <= int(l[-1]))
+	return lane_at(ls, x) >= 0
+
+
+# x 줄이 몇 번째 선로인가 (아니면 −1)
+static func lane_at(ls: Array, x: int) -> int:
+	for i in ls.size():
+		if x >= int(ls[i][0]) and x <= int(ls[i][-1]):
+			return i
+	return -1
 
 
 # 맵 지형 높이 (칸): 선로 0 · 승강장 1 · 바깥 줄 (선로 자리 빼고) 은 벽까지 3 · 무너진 줄과 판 밖은 −1
@@ -211,7 +230,7 @@ func _build() -> void:
 	deck.set_shader_parameter("f_b", Co.color(S.b))
 	deck.set_shader_parameter("f_line", Color(Co.color(S.line), S.line_a))
 	_mats.deck = deck
-	_mats.bed = _shader(BED, {"bed": Co.color(S.bed), "stone": Co.color(S.bed_stone), "sleeper": Co.color(S.sleeper), "sleeper_at": Vector2(S.sleeper_w[0], S.sleeper_w[1]), "hatch_a": Co.color(SC.HATCH.a), "hatch_b": Co.color(SC.HATCH.b), "hatch": Vector3(0, 0, SC.HATCH.step), "dots": S.dots})
+	_mats.bed = _shader(BED, {"bed": Co.color(S.bed), "stone": Co.color(S.bed_stone), "sleeper": Co.color(S.sleeper), "sleeper_at": Vector2(S.sleeper_w[0], S.sleeper_w[1]), "hatch_a": Co.color(SC.HATCH.a), "hatch_b": Co.color(SC.HATCH.b), "hatch": Vector3(0, 0, SC.HATCH.step), "band_a": Co.color(SC.HATCH.a), "band_b": Co.color(SC.HATCH.b), "dots": S.dots})
 	_mats.glass = _shader(GLASS, {"col": Color(Co.color(SC.GATE.glass), SC.GATE.glass_a), "shine": SC.GATE.shine})
 	city.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for n in [city, stage]:
@@ -327,6 +346,7 @@ static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mat
 	var t := float(S.floor)
 	var ink := Co.color(S.ink)
 	var side := Co.color(S.side)
+	var edges := [] # 선로 쪽 승강장 끝 [x, 선로가 있는 쪽, 예고 띠 폭]
 	# 승강장 덩이 (선로 사이마다)
 	var x := i
 	while x < f.x - i:
@@ -350,6 +370,7 @@ static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mat
 			var sw := float(S.safe_w) * (0.6 if thin else 1.0)
 			var sx := ex - s * (float(S.safe_at) * (0.5 if thin else 1.0) + sw / 2.0)
 			p.plate(Vector3(sx, mid, h + 0.008), Vector3(sw / 2.0, 0, 0), Vector3(0, ln / 2.0, 0), up, Co.color(S.safe))
+			edges.append([ex, s, minf(float(SC.HATCH.top), w / 2.0)])
 			for k in int(ln) * int(S.bumps):
 				var by := y0 + (k + 0.5) / float(S.bumps)
 				for q in [-0.25, 0.25]:
@@ -361,7 +382,21 @@ static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mat
 	var bp := PackedVector3Array()
 	var bn := PackedVector3Array()
 	var bu := PackedVector2Array()
+	var bw := PackedVector2Array() # 예고 띠 표시
 	var bi := PackedInt32Array()
+	for e in edges: # 예고 띠: 승강장 끝 윗면 + 선로 옆벽
+		var j := lane_at(ls, int(e[0]) - (1 if e[1] < 0 else 0))
+		var fwd := int(ds[j]) > 0 if j < ds.size() else true
+		var up_at := Vector3(e[0] + e[1] * 0.02, 0, h + 0.022)
+		for f2 in [[up_at, up_at - Vector3(e[1] * e[2], 0, 0), up, e[2]], [up_at, Vector3(up_at.x, 0, 0.0), Vector3(e[1], 0, 0), h]]:
+			var i0 := bp.size()
+			for q in [[f2[0], 0.0, 0.0], [f2[1], f2[3], 0.0], [f2[1], f2[3], ln], [f2[0], 0.0, ln]]:
+				bp.append(q[0] + Vector3(0, y0 + q[2] if fwd else y1 - q[2], 0))
+				bn.append(f2[2])
+				bu.append(Vector2(q[1], q[2]))
+				bw.append(Vector2(1.0, 1.0 if fwd else -1.0))
+			var turn: bool = (bp[i0 + 1] - bp[i0]).cross(bp[i0 + 2] - bp[i0]).dot(f2[2]) > 0.0 # 고도 앞면 = 시계 방향
+			bi.append_array([i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2] if turn else [i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3])
 	for j in ls.size():
 		var a := float(ls[j][0])
 		var b := float(ls[j][-1]) + 1.0
@@ -373,6 +408,7 @@ static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mat
 			bp.append(Vector3(q.x, q.y, 0.0))
 			bn.append(up)
 			bu.append(Vector2(q.x - cx, q.y - y0 if fwd else y1 - q.y))
+			bw.append(Vector2.ZERO)
 		bi.append_array([i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2])
 		var e := float(SC.CITY.end)
 		for s: float in [-1.0, 1.0]:
@@ -389,6 +425,7 @@ static func stage_mesh(f: Vector3i, ls: Array, ds: Array, i: int, ps: Array, mat
 	bed[Mesh.ARRAY_VERTEX] = Roof.TO_GODOT * bp
 	bed[Mesh.ARRAY_NORMAL] = Roof.TO_GODOT * bn
 	bed[Mesh.ARRAY_TEX_UV] = bu
+	bed[Mesh.ARRAY_TEX_UV2] = bw
 	bed[Mesh.ARRAY_INDEX] = bi
 	if not deck.pos.is_empty():
 		deck.mesh("", ground)
@@ -629,6 +666,14 @@ func _train(sub: Dictionary, time, dt: float) -> void:
 	var K: Dictionary = SC.HATCH
 	_hatch = _hatch + dt * lerpf(K.rate[0], K.rate[1], alarm) if alarm > 0.0 else 0.0
 	(_mats.bed as ShaderMaterial).set_shader_parameter("hatch", Vector3(alarm * SC.WARN_MS / float(K.sweep) * (field.y + 2.0), fposmod(_hatch, float(K.step)), K.step))
+	# 띠는 깜빡 (움직임 줄이기면 켜진 채)
+	_blink = _blink + dt * lerpf(K.blink[0], K.blink[1], alarm) if alarm > 0.0 else 0.0
+	var view := Roof.auto("View")
+	var lit := fposmod(_blink, 1.0) < 0.5 or view != null and bool(view.settings.get("reducedMotion", false))
+	if lit != _lit:
+		_lit = lit
+		for c in ["a", "b"]:
+			(_mats.bed as ShaderMaterial).set_shader_parameter("band_" + c, Co.color(K[c] if lit else K["off_" + c]))
 	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	var list := []
 	for i in lanes.size():

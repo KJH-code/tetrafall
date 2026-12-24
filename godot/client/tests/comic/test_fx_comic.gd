@@ -726,3 +726,66 @@ func test_unknown_prop_in_every_map() -> void:
 		check(n.mesh != null and n.mesh.get_surface_count() > 0, map)
 		v.free()
 	Store.state = was
+
+
+# '땡땡땡!': 예고 내내, 굴마다. 싸움 글자를 밀어내지 않고, 전철이 들어오면 그침
+func test_bell_words_all_through_warning() -> void:
+	_open(1)
+	Store.state.merge({"comic": true, "time": 1.0, "map": {"id": "subway"}, "sub": {"lanes": [[8, 9], [16, 17]], "dir": [1, -1], "v": 22, "in": 2500.0, "on": null}}, true)
+	var bell: String = FXC.WORDS.train_warn
+	fx.on_event({"type": "trainWarn", "n": 1, "ms": 2500})
+	var rang := 0
+	var was := 0
+	var most := 0
+	for i in 25:
+		_step(100.0)
+		var n := _words().count(bell)
+		most = maxi(most, n)
+		rang += int(n > 0 and was == 0)
+		was = n
+	check(most == 2, "굴마다 하나 (%d)" % most)
+	check(rang >= 3, "예고 동안 되풀이 %d번" % rang)
+	_step(1500.0)
+	check(_words().is_empty(), "예고가 끝나면 그침")
+	fx.on_event({"type": "trainWarn", "n": 2, "ms": 2500})
+	_step(300.0)
+	Store.state.sub.on = 0.0
+	_step(700.0)
+	check(not _words().has(bell), "전철이 들어오면 그침")
+	Store.state.sub.on = null
+	for i in FXC.TEXT_MAX:
+		fx.text.pop("쾅!", Vector3(2.0 + i * 9.0, 5.0, 1.0), "big", {"ms": 5000.0})
+	fx._bell_words()
+	check(_words().count("쾅!") == FXC.TEXT_MAX and not _words().has(bell), "싸움 글자를 안 밀어냄 %s" % str(_words()))
+	_close()
+
+
+# 탱크 R: 만화 판에서는 지금 맵의 바닥이 들려 올라옴 (먹선 있는 인쇄 재질, 새 색 없음, 그리기 한 벌)
+func test_quake_lifts_the_map_floor() -> void:
+	var Marks := preload("res://world/marks.gd")
+	var keep_state = Store.state
+	var tops := {}
+	for id in ["roof", "subway", "site", ""]:
+		Store.state = {"comic": true, "map": {"id": id}}
+		var m = Marks.new()
+		m.quake_rise([[1, 1, 1], [2, 1, 1], [2, 2, 1]], 1000.0, 7)
+		m.step()
+		var L: Dictionary = Marks.floor_look(id)
+		var node: MultiMeshInstance3D = m.quakes[0].node
+		var mat: ShaderMaterial = node.material_override
+		check(node.multimesh.instance_count == 3 and node.multimesh.mesh.get_surface_count() == 1 and m.quakes.size() == 1, "%s: 칸 셋이 한 벌" % id)
+		check(mat.next_pass != null, "%s: 먹선" % id)
+		var a: Array = node.multimesh.mesh.surface_get_arrays(0)
+		var ok := {}
+		for c in [L.a, L.edge, L.side[0], L.side[1], 0x0e0a1a] + ([L.line] if L.planks > 0 else []):
+			ok[Co.color(c).to_html()] = true
+		var used := {}
+		var box: AABB = node.multimesh.mesh.get_aabb()
+		for c in a[Mesh.ARRAY_COLOR]:
+			used[c.to_html()] = true
+		check(used.size() == ok.size() and used.keys().all(func(c): return ok.keys().any(func(o): return Color(o).is_equal_approx(Color(c)) or absf(Color(o).r - Color(c).r) + absf(Color(o).g - Color(c).g) + absf(Color(o).b - Color(c).b) < 0.02)), "%s: 맵 바닥 색만 %s" % [id, used.keys()])
+		check(box.size.x <= 1.001 and box.size.z <= 1.001 and box.end.y >= 0.5 and box.end.y < 0.51 and absf(box.position.y + 0.5) < 0.01, "%s: 한 칸 크기 %s" % [id, box])
+		tops[L.a] = true
+		m.free()
+	check(tops.size() == 3, "맵마다 다른 바닥")
+	Store.state = keep_state

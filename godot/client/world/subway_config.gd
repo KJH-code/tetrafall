@@ -19,7 +19,8 @@ const STAGE := {
 	"end": [0xf4c51c, 0x2a2440], "end_w": 0.34, # 선로 끝 (터널 앞 빈 곳) 빗금 띠
 	"ink": 0x2a2440, "ink_px": 1.8, "dots": 1.0}
 # 예고: 선로 바닥에 화살 빗금 (전철이 가는 쪽을 가리킴)이 오는 쪽 터널부터 덮임. a·b 두 색 · step 빗금 한 벌 (칸) · sweep 다 덮기까지 · rate 흐르는 빠르기 (칸/초, 처음 → 끝)
-const HATCH := {"a": 0xe5402f, "b": 0xfff1d6, "step": 1.0, "sweep": 420.0, "rate": [1.5, 6.0]}
+#   승강장 끝과 선로 옆벽의 띠 (안쪽에서도 보이게): top 승강장 윗면에서의 폭 · blink 1초에 깜빡이는 수 (처음 → 끝, 눈부심 막으려 3 아래) · off_a·off_b 꺼진 순간의 두 색 (안전선 노랑·선로 먹보라)
+const HATCH := {"a": 0xe5402f, "b": 0xfff1d6, "step": 1.0, "sweep": 420.0, "rate": [1.5, 6.0], "top": 0.6, "blink": [1.6, 2.8], "off_a": 0xf4c51c, "off_b": 0x4a3d63}
 # 스크린도어 한 칸
 const GATE := {"frame": 0x2b8c94, "frame_dark": 0x20656f, "tile": 0xeadfc4, "tile_dark": 0xd2c19c, "post": 0.055, "sill": 0.05, "top": 0.055, "ink_px": 1.2, "mark": 0xf4c51c,
 	"glass": 0xbfe9ea, "glass_a": 0.16, "shine": 0.5, # 유리 바탕·빛 줄 진하기

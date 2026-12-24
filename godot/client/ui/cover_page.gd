@@ -16,8 +16,16 @@ const Prefs := preload("res://ui/ui_prefs.gd")
 const Portrait := preload("res://ui/portrait.gd")
 
 # 꾸미기 하나 받음 (1280×720 자리): 권수 딱지 아래 종이 한 장에 먹 실루엣 → 도장 '받음' 쾅과 함께 색
-const HAT_FIT := 0.8 # 모자 쓴 우승자는 이만큼 작게 (모자가 화면 밖으로 안 나가게)
 const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
+
+# 우승자 몸: 판에서처럼 큰 주먹·뚜껑이 얼굴과 모자를 덮으므로 표지에서만 덜 키움
+class Star extends Look.Model:
+	func _step(dt: float) -> void:
+		body.set_cards(cards)
+		body.chand[0] = minf(body.chand[0], M.COVER.hand)
+		body.cshield = minf(body.cshield, M.COVER.shield)
+		super._step(dt)
+
 
 static var volume := 0 # 이 창에서 본 표지 수 (제 N 권)
 
@@ -128,12 +136,12 @@ func _build(vp: Vector2, host: bool) -> void:
 	var who: Dictionary = info.who
 	if not who.is_empty():
 		var r: Rect2 = M.COVER.body
-		body = Look.Model.new().dress(str(who.get("char", P.CHAR_FALLBACK)), who.get("hat"), Ink.color_of(who), who.get("cards", []), body_cam(who.get("cards", [])))
+		body = Star.new().dress(str(who.get("char", P.CHAR_FALLBACK)), who.get("hat"), Ink.color_of(who), cards_of(who.get("cards", []), str(who.get("hat", ""))), body_cam(who.get("cards", []), str(who.get("char", "")), str(who.get("pose", ""))))
 		body.pose = str(who.get("pose", ""))
 		body.win = INF
 		body.hot = true
-		body.spin = 0.12
-		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * (HAT_FIT if Hats.has(str(who.get("hat", ""))) and not who.get("cards", []).any(func(c): return str(c[0]) == "pot") else 1.0))
+		body.spin = M.COVER.spin
+		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * hat_fit(str(who.get("hat", "")), who.get("cards", [])))
 		sheet.add_child(body)
 	var front := Control.new()
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -167,11 +175,27 @@ func _build(vp: Vector2, host: bool) -> void:
 
 
 # 콩알 카드로 작아진 우승자도 표지에선 크게: 몸이 준 만큼 카메라를 당김 [보는 높이, 거리 배, 도는 각]
-static func body_cam(cards: Array) -> Array:
+static func body_cam(cards: Array, ch := "", pose := "") -> Array:
 	var Props = load("res://chars/card_props.gd")
 	var o: Dictionary = Props.shape(Props.levels(cards))
 	var s := minf(1.0, float(o.body) * lerpf(1.0, float(o.head), M.COVER.head)) # 머리는 덜 줄어듦
-	return [0.52 * s, s, 24.0]
+	var turn: Dictionary = M.COVER_TURN.get(ch, {})
+	return [0.52 * s, s, float(turn.get(pose, turn.get("", 24.0)))]
+
+
+# 머리 위에 얹은 것 (모자·냄비) 이 화면 밖으로 안 나가게 몸을 줄이는 배율
+static func hat_fit(hat: String, cards: Array) -> float:
+	if Hats.has(hat):
+		return M.COVER_HAT.get(hat, M.COVER_HAT[""])
+	return M.COVER_HAT.pot if cards.any(func(c): return str(c[0]) == "pot") else 1.0
+
+
+# 표지에서 몸에 다는 카드: 물건이 너무 많으면 한 덩어리로 뭉쳐서 얼굴·모자·팔이 안 읽힘 → COVER_ORDER 앞의 것 COVER.props 개만
+static func cards_of(cards: Array, hat := "") -> Array:
+	cards = cards.filter(func(c): return not M.COVER_HIDE.has(str(c[0])) and not (str(c[0]) == "pot" and Hats.has(hat))) # 고른 모자를 자랑하는 자리: 냄비로 안 덮음
+	var things := cards.filter(func(c): return M.COVER_ORDER.has(str(c[0])))
+	things.sort_custom(func(a, b): return M.COVER_ORDER.find(str(a[0])) < M.COVER_ORDER.find(str(b[0])))
+	return cards.filter(func(c): return not things.has(c)) + things.slice(0, M.COVER.props)
 
 
 func _draw_sheet() -> void:
@@ -181,7 +205,8 @@ func _draw_sheet() -> void:
 	var base := c.lerp(P.YELLOW, 0.2) if c.get_luminance() < 0.75 else P.ORANGE
 	sheet.draw_rect(Rect2(-40, 0, z.x + 80, z.y), base)
 	sheet.draw_rect(Rect2(-46, -6, z.x + 92, z.y + 12), P.INK, false, 12.0)
-	var at := Vector2(z.x * 0.58, z.y * 0.56)
+	var off := Vector2((z.x - 1280.0 * k) * 0.5, (z.y - 720.0 * k) * 0.5)
+	var at := Vector2(off.x + M.COVER.body.get_center().x * k, z.y * 0.56)
 	Ink.rays(sheet, at, z.y * 0.1, z.x, 26, base.lerp(P.PAPER, 0.5), 0.075, volume, PackedVector2Array([Vector2(-40, 0), Vector2(z.x + 40, 0), Vector2(z.x + 40, z.y), Vector2(-40, z.y)]))
 	Box.dot_field(sheet.get_canvas_item(), Rect2(0, z.y * 0.42, z.x, z.y * 0.58), base.darkened(0.42), 14.0 * k, 0.4, 6.4 * k)
 	# 우승자 뒤 삐죽 말풍선

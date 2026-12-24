@@ -50,6 +50,7 @@ const WORDS := {
 const TEXT := {
 	"small": {"px": 46.0, "plate": 0.0, "ms": 380.0, "rank": 0, "up": 1.0, "fill": 0xfffdf5, "ink": 7.0, "tint": 0xffd400, "in_ms": 50.0, "over": 1.5, "out_ms": 80.0},
 	"big": {"px": 92.0, "plate": 2.9, "ms": 450.0, "rank": 1, "up": 1.75, "fill": 0xe5402f, "ink": 8.0, "tint": 0xffd400, "in_ms": 60.0, "over": 1.45, "out_ms": 90.0},
+	"bell": {"px": 104.0, "plate": 0.0, "ms": 560.0, "rank": -1, "up": 1.0, "fill": 0xffd400, "ink": 8.0, "tint": 0xffd400, "in_ms": 50.0, "over": 1.45, "out_ms": 80.0}, # 전철 종: 화면 어디서나 읽히게 크지만 자리다툼에서는 맨 뒤
 	"ko": {"px": 116.0, "plate": 2.9, "ms": 620.0, "rank": 2, "up": 1.6, "fill": 0xe5402f, "ink": 9.0, "tint": 0xffd400, "in_ms": 60.0, "over": 1.6, "out_ms": 110.0},
 }
 const TEXT_MAX := 3 # 동시에 떠 있는 글자
@@ -108,7 +109,8 @@ const ROPE := {"r": 0.045, "color": 0xf08aa8, "cup": 0xd8483a, "cup2": 0x8f2430,
 #   whirl = 빙글빙글 줄: out 붙들린 몸을 화면에서만 더 바깥에 (칸 — 줄이 보일 자리), in·back 나가고 돌아오는 시간 (초) · r 줄 굵기 · gap 얼굴에서 컵 입구까지 · stick 자루를 더 길게 · cup 컵 크기 · bow·sag 뒤로 휨·처짐 (길이 배) · wave 출렁 (칸) · tail 주먹 밑 남은 줄
 #   내 1인칭: eye_hand 줄이 나오는 손 (카메라 기준) · eye_near 이보다 짧은 줄은 안 그림 · eye_ahead 놓을 때 별·줄을 이만큼 더 앞에 (칸)
 # 전철·시멘트. scrap 전철이 지나간 뒤 날리는 종이 [수, 빠르기, 크기] · hit 앞유리에 붙음 [별, 줄 수] · word_v 치인 글자가 전철을 따라가는 몫, word_up 맞은 자리에서 위로 (칸, 얼굴을 안 가리게) · near 이만큼 가까우면 화면이 살짝 떨림 (칸), shake = [세기, ms]
-const TRAIN := {"scrap": [7, 5.0, 0.3], "hit": [1.6, 10], "word_ms": 700.0, "word_v": 0.8, "word_up": 1.7, "near": 2.6, "shake": [0.045, 260.0], "puff": [3, 0.7]}
+#   warn_every 예고 '땡땡땡!' 을 되풀이하는 간격 (ms), warn_z 굴 앞 글자 높이
+const TRAIN := {"warn_every": 800.0, "warn_z": 2.2, "scrap": [7, 5.0, 0.3], "hit": [1.6, 10], "word_ms": 700.0, "word_v": 0.8, "word_up": 1.7, "near": 2.6, "shake": [0.045, 260.0], "puff": [3, 0.7]}
 #   in·out·splash = [방울 수, 빠르기, 크기] 튀는 방울 · ring 퍼지는 자국 반지름 · rise = [자리 수, 늦춤 ms] 차오를 때 벽을 따라 · set 굳음 [금 크기, 조각 수]
 const MUD := {"col": 0xa9a3c4, "dark": 0x6f688f, "in": [10, 5.4, 0.36], "out": [6, 4.2, 0.3], "ring": 1.1, "rise": [11, 1100.0], "splash": [5, 4.6, 0.4], "set": [2.2, 8], "word_near": 7.0}
 const LAST := {"lines": [12, 1.1, 260.0], "after": 720.0, "z": 2.1, "ms": 900.0} # 마지막 한 명: after = 마지막 킬 글자 (OTHERS_MS + TEXT.ko.ms) 가 지나간 뒤 (느린 그림이면 글자처럼 느리게 셈)
@@ -125,6 +127,9 @@ const CHUNK_TONES := {"top": 1.0, "side_a": 0.78, "side_b": 0.6, "bottom": 0.5}
 # 폭발 크기 (예전 판·숨긴 캐릭터): 별판 크기·먼지·조각에 곱함
 const BOOM_K := {"boom": 1.0, "shell": 0.55, "bigShell": 1.25, "groundShot": 0.6, "bblock": 0.5, "bigBomb": 1.3, "amp": 0.8, "muzzle": 0.35}
 const BOOM := {"star": [2.2, 170.0], "puffs": [7, 1.0], "chunks": [8, 7.0, 0.18], "lines": [8, 1.0, 180.0]}
+# 탱크 R 로 들려 올라온 바닥 덩이 (world/marks.gd chunk_mesh, 칸 기준): side_n 한 변의 조각 수 · bite 가장자리가 떨어져 나간 깊이 · cap 바닥 두께 · cave 그 밑 속이 파인 깊이 [적게, 많게] · line 틈·못 반폭 · tilt 칸마다 기운 각 (라디안) · cracks 금 [시작, 꺾인 곳, 끝, 반폭]
+const CHUNK := {"seed": 5, "side_n": 4, "bite": 0.07, "cap": 0.2, "cave": [0.1, 0.3], "line": 0.016, "tilt": 0.05,
+	"cracks": [[Vector2(-0.48, -0.12), Vector2(-0.22, 0.02), Vector2(-0.05, -0.1), 0.028], [Vector2(0.14, 0.49), Vector2(0.2, 0.24), Vector2(0.36, 0.1), 0.024]]}
 const QUAKE := {"ring": [2.0, 320.0], "puffs": [8, 0.7], "chunks": [6, 5.0, 0.16]}
 # 갈고리 사슬 (world/hook_fx.gd — 예전 판만)
 const HOOK_TENSION := {"color": 0xfffdf5, "hot": 0xffd400, "size": 0.2, "ms": 120.0, "a": 0.85, "every": 90.0, "dots": 1, "end_size": 0.6}

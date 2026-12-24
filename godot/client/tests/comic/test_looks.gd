@@ -294,3 +294,55 @@ static func up(b, n: Node3D) -> Transform3D:
 		t = k.transform * t
 		k = k.get_parent() as Node3D
 	return t
+
+
+# 저장 파일이 망가져도 (빈 파일·잘린 글·틀린 종류) 화면이 읽는 값은 늘 맞는 종류, 하나 전 저장이 살아남음
+func test_broken_save_falls_back() -> void:
+	var keep := [Prefs._data, Prefs.path]
+	Prefs.path = "user://test_ui_broken.json"
+	var wipe := func() -> void:
+		for x in ["", ".bak", ".tmp"]:
+			if FileAccess.file_exists(Prefs.path + x):
+				DirAccess.remove_absolute(Prefs.path + x)
+	var write := func(ext: String, text: String) -> void:
+		var f := FileAccess.open(Prefs.path + ext, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+	var good := {"name": "재혁", "color": 3.0, "hats": ["cone"], "hat": "cone", "seenMaps": ["roof"]}
+	var bad := {
+		"빈 파일": "", "잘린 글": JSON.stringify(good).left(40), "배열": "[1, 2]", "글자 하나": "\"재혁\"", "null": "null", "이상한 글": "\u0001{{{",
+	}
+	for why in bad:
+		wipe.call()
+		Prefs._data = null
+		for k in good:
+			Prefs.set_value(k, good[k])
+		Prefs.set_value("char", "tank") # 마지막 저장 — 이것만 잃음
+		write.call("", bad[why])
+		Prefs._data = null
+		check(Prefs.get_value("name") == "재혁" and Prefs.owned("hat") == ["cone"] and Prefs.worn("hat") == "cone" and Prefs.get_value("seenMaps") == ["roof"], "%s: 하나 전 저장 %s" % [why, Prefs._data])
+		Prefs.set_value("color", 5) # 깨진 것이 하나 전 자리를 덮지 않음
+		var bak = Prefs.read(Prefs.path + ".bak")
+		check(bak != null and bak.get("name") == "재혁", "%s: 다음 저장 뒤에도 하나 전 것이 온전" % why)
+		Prefs._data = null
+		check(int(Prefs.get_value("color")) == 5 and Prefs.get_value("name") == "재혁", "%s: 다시 저장됨" % why)
+		wipe.call() # 하나 전 것도 없으면 처음처럼
+		write.call("", bad[why])
+		Prefs._data = null
+		check(Prefs._load().is_empty() and Prefs.owned("hat").is_empty() and Prefs.worn("pose") == "", "%s: 둘 다 없으면 처음부터" % why)
+	# 글은 맞는데 칸마다 틀린 종류: 그 칸만 없는 셈
+	wipe.call()
+	write.call("", JSON.stringify({"name": 7, "color": "빨강", "char": ["x"], "hats": "cone", "poses": {"a": 1}, "hat": 3, "pose": [], "seenMaps": "roof", "lookNew": "네", "lookFrom": 1, "server": {}, "voiceOff": "x", "tutorial": "done", "남": 1}))
+	Prefs._data = null
+	check(Prefs._load() == {"tutorial": "done", "남": 1.0}, "틀린 종류는 뺌 %s" % str(Prefs._data))
+	check(Prefs.owned("hat").is_empty() and Prefs.owned("pose").is_empty() and Prefs.worn("hat") == "" and int(Prefs.get_value("color", 0)) == 0 and Prefs.get_value("seenMaps", []) == [], "읽는 쪽은 처음 값")
+	# 쓰다 꺼짐 (.tmp 만 반쯤): 있던 것 그대로
+	wipe.call()
+	Prefs._data = null
+	Prefs.set_value("name", "재혁")
+	write.call(".tmp", "{\"name\": \"재")
+	Prefs._data = null
+	check(Prefs.get_value("name") == "재혁", "반쯤 쓴 임시 파일은 안 봄")
+	wipe.call()
+	Prefs._data = keep[0]
+	Prefs.path = keep[1]

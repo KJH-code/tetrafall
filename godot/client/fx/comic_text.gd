@@ -1,5 +1,5 @@
 # 만화 글자 (F1): 맞은 자리에 별판 + '퍽!' 을 도장처럼 찍고 (0.45초), 센 타엔 집중선을 0.18초. 화면에 그림 — 3D 바로 위, 인쇄 후처리·HUD 아래라 색 어긋남·종이 알갱이를 같이 먹음.
-#   pop("퍽!", 자리 (게임 좌표), "small"|"big"|"ko", {mine, tint, fill, ms, vel}) · focus_at(자리, 세기)
+#   pop("퍽!", 자리 (게임 좌표), "small"|"big"|"ko"|"bell", {mine, tint, fill, ms, vel, shy = 다른 글자가 있는 자리면 안 띄움}) · focus_at(자리, 세기)
 # 동시에 FXC.TEXT_MAX 개까지 (내 것·큰 것이 남음). 수치 FXC.TEXT·FOCUS. 시간은 step(dt) 로만 흐름 (부르는 쪽 fx.gd)
 extends CanvasLayer
 
@@ -164,6 +164,8 @@ func pop(text: String, at: Vector3, kind: String, o := {}) -> void:
 		if s.on and (s.at.distance_to(at) < FXC.TEXT_NEAR or (box.has_area() and box.intersects(_box(s.text, s.at, s.kind, s.k, s.mine)))):
 			if best == null or rank(s.kind, s.mine) > rank(best.kind, best.mine):
 				best = s
+	if o.get("shy", false) and (best != null or alive() >= slots.size()):
+		return
 	if best == null:
 		for s in slots:
 			if not s.on:
