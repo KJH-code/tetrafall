@@ -281,3 +281,24 @@ static func match_lines(t: Dictionary, names: Dictionary, _winner = null) -> Arr
 			var text := str(a[2])
 			out.append(text % ([names[best], int(t[best][a[0]])] if text.contains("%d") else [names[best]]))
 	return out
+
+
+# ---------- 꾸미기 받기 (cover_page.gd, chars/hats.gd gift) ----------
+# 이 사람이 1등 (같으면 다 같이) 한 상의 열쇠, 표지에 뜬 것이 먼저. names = 표지까지 남은 사람들
+static func match_mine(t: Dictionary, names: Dictionary, me) -> Array:
+	var out := []
+	for a in MATCH_AWARDS:
+		var n := int(t.get(me, {}).get(a[0], 0))
+		if not names.has(me) or n < int(a[1]) or out.has(a[0]):
+			continue
+		if names.keys().all(func(id): return int(t.get(id, {}).get(a[0], 0)) <= n):
+			out.append(a[0])
+	return out
+
+
+# 이 스냅샷에서 선물을 받을 수 있나: 매치가 표지까지 왔고 내가 그 매치의 사람 (구경꾼·연습·먼저 나간 사람은 아님)
+static func gift_due(st: Dictionary, me) -> bool:
+	var m = st.get("match")
+	if not (m is Dictionary) or str(m.get("stage", "")) != "cover" or str(st.get("mode", "")) == "practice":
+		return false
+	return st.get("players", []).any(func(p): return p.get("id") == me and not p.get("spectator", false))

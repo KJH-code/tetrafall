@@ -199,7 +199,11 @@ public sealed partial class Game
         o.EndArr();
         o.P("respawnIn", !p.alive && p.respawnAt != 0 ? Math.Max(0, p.respawnAt - time) : null);
         o.P("shieldLeft", Math.Max(0, p.shieldUntil - time)).P("score", scores.TryGetValue(p.id, out var sc) ? sc : 0);
-        if (comic) WriteComicPlayer(o, p);
+        if (comic)
+        {
+            WriteComicPlayer(o, p);
+            WriteLook(o, p);
+        }
         o.EndObj();
     }
 }

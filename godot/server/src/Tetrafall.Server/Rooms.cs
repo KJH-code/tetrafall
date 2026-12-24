@@ -576,6 +576,9 @@ public sealed class Rooms
             case "setColor": // 대기실 색 고르기 (PLAYER_PALETTE 번호, 쓰는 색·판 중이면 무시)
                 game.SetColor(id, AsNumber(F("color")));
                 break;
+            case "setLook": // 만화 판: 모자·승리 자세 (매치 밖·우승 표지 때, 모르는 id 면 전체 무시)
+                game.SetLook(id, AsString(F("hat")), AsString(F("pose")));
+                break;
             case "teamMode":
                 if (host) game.SetTeamMode(Truthy(F("on")));
                 break;

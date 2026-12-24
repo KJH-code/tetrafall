@@ -10,6 +10,7 @@ public sealed partial class Player
     public CmdState? cmd; // 입력 줄 (번호 붙은 입력을 보낸 사람만 — Game.Cmd.cs)
     public bool newcomer; // 매치 중에 들어와 아직 한 판도 안 뜀 → 캐릭터·색을 고를 수 있음 (첫 판이 열리면 잠김)
     public bool teamPicked; // 방장이 직접 정한 팀 → 매치를 시작할 때까지 자동 맞추기가 안 옮김
+    public string hat = "", pose = ""; // 꾸미기 (Looks.cs): 모자·승리 자세 id, 빈 글자 = 없음. 보이기만 함
     public double viewLag; // 이 사람 화면의 상대가 서버보다 늦은 만큼 (되감기, 0 = 안 씀)
     public readonly PosTrack track = new(); // 지난 자리 (되감기)
 }

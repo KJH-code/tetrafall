@@ -10,15 +10,27 @@ const Ink := preload("res://ui/comic_ink.gd")
 const Kit := preload("res://ui/paper_kit.gd")
 const Cards := preload("res://ui/cards_ui.gd")
 const Awards := preload("res://ui/awards_calc.gd")
+const Look := preload("res://ui/look_page.gd")
+const Hats := preload("res://chars/hats.gd")
+const Prefs := preload("res://ui/ui_prefs.gd")
+const Portrait := preload("res://ui/portrait.gd")
+
+# 꾸미기 하나 받음 (1280×720 자리): 권수 딱지 아래 종이 한 장에 먹 실루엣 → 도장 '받음' 쾅과 함께 색
+const HAT_FIT := 0.8 # 모자 쓴 우승자는 이만큼 작게 (모자가 화면 밖으로 안 나가게)
+const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
 
 static var volume := 0 # 이 창에서 본 표지 수 (제 N 권)
 
+var send_room: Callable = func(m: Dictionary): Store.send_room(m) # 테스트가 바꿔 끼움
 var tally := Awards.match_new()
 var on := false
 var closed := false # '대기실로' 를 누름 (이 표지가 끝날 때까지)
 var sheet: Control
 var logo: Kit.Logo
-var body: Cards.LiveBody
+var body: Look.Model
+var gift := [] # 이번 매치에서 받은 것 [종류, id]
+var gift_box: Control
+var gift_t := 0.0
 var more: Button
 var out: Button
 var wait: Label
@@ -84,6 +96,25 @@ func _read(st: Dictionary, m: Dictionary) -> void:
 	for p in ps:
 		names[p.id] = Ink.name_of(p)
 	lines = Awards.match_lines(tally, names, wid)
+	_receive(st, m, names)
+
+
+# 꾸미기 하나 받기: 매치마다 한 번 (표지에서 새로고침해도 두 번 안 줌)
+func _receive(st: Dictionary, m: Dictionary, names: Dictionary) -> void:
+	gift = []
+	gift_t = 0.0
+	if not Awards.gift_due(st, Store.my_id):
+		return
+	var key := "%s %s %s" % [Store.room.get("code", ""), st.get("round", {}).get("n", 0), str(m.get("winner"))]
+	if str(Prefs.get_value("lookFrom", "")) == key:
+		return
+	Prefs.set_value("lookFrom", key)
+	gift = Hats.gift(Awards.match_mine(tally, names, Store.my_id), Prefs.owned("hat"), Prefs.owned("pose"))
+	if gift.is_empty():
+		return
+	Prefs.add_look(gift[0], gift[1])
+	Prefs.set_value("lookNew", true)
+	send_room.call(Prefs.look_msg()) # 처음 받은 것은 바로 쓰고 나옴
 
 
 func _build(vp: Vector2, host: bool) -> void:
@@ -97,16 +128,28 @@ func _build(vp: Vector2, host: bool) -> void:
 	var who: Dictionary = info.who
 	if not who.is_empty():
 		var r: Rect2 = M.COVER.body
-		body = Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "win", 3.0, body_cam(who.get("cards", [])))
+		body = Look.Model.new().dress(str(who.get("char", P.CHAR_FALLBACK)), who.get("hat"), Ink.color_of(who), who.get("cards", []), body_cam(who.get("cards", [])))
+		body.pose = str(who.get("pose", ""))
+		body.win = INF
 		body.hot = true
 		body.spin = 0.12
-		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k)
+		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * (HAT_FIT if Hats.has(str(who.get("hat", ""))) and not who.get("cards", []).any(func(c): return str(c[0]) == "pot") else 1.0))
 		sheet.add_child(body)
 	var front := Control.new()
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	front.size = vp
 	front.draw.connect(_draw_front.bind(front, k, off))
 	sheet.add_child(front)
+	gift_box = null
+	if not gift.is_empty():
+		var g: Rect2 = GIFT.r
+		gift_box = Control.new()
+		gift_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gift_box.size = g.size * k
+		gift_box.position = Vector2(vp.x - (1280.0 - g.position.x) * k, g.position.y * k)
+		gift_box.rotation = GIFT.tilt
+		gift_box.draw.connect(_draw_gift.bind(gift_box, k))
+		sheet.add_child(gift_box)
 	logo = Kit.Logo.new()
 	logo.fs = 104.0 * k
 	logo.position = off + Vector2(34, 18) * k
@@ -191,6 +234,39 @@ func _draw_front(n: Control, k: float, off: Vector2) -> void:
 		n.draw_string(Ink.FONT, Vector2(13.0 * k, af * 1.2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, af, P.PAPER if i % 3 == 1 else P.INK)
 		yy += af * 1.7 + 17.0 * k
 	n.draw_set_transform(Vector2.ZERO)
+
+
+# 받은 것: 도장이 찍히기 전엔 먹 실루엣, 쾅 하면 색
+func _draw_gift(n: Control, k: float) -> void:
+	var pen := Ink.Pen.new(n)
+	var z := n.size
+	var done: float = gift_t - GIFT.at
+	(S.paper("pane", 71, P.MID) as Box).put(RID(), Rect2(Vector2.ZERO, z), pen)
+	var px: float = GIFT.pic * k
+	var tex: Texture2D = Portrait.hat_tex(gift[1], int(GIFT.pic)) if gift[0] == "hat" else Portrait.pose_tex(gift[1], str(Store.me().get("char", P.CHAR_FALLBACK)), Ink.color_of(Store.me()), int(GIFT.pic))
+	if tex != null:
+		pen.picture(tex, Rect2((z.x - px) * 0.5, 40.0 * k, px, px), Color.WHITE if done >= 0.0 else P.INK)
+	for it in [["하나 받음", 30.0, P.FS_S, P.RED], [Hats.name_of(gift[0], gift[1]) if done >= 0.0 else "?", 182.0, P.FS_M, P.INK]]:
+		var fs := P.fs(it[2], k)
+		pen.say(Ink.FONT, it[0], Vector2((z.x - Ink.FONT.get_string_size(it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) * 0.5, it[1] * k), fs, it[3])
+	if done >= 0.0:
+		Look.word_stamp(pen, "내 거", Vector2(z.x - 14.0 * k, 24.0 * k), 72.0 * k, lerpf(GIFT.slam[0], 1.0, clampf(done / GIFT.slam[1], 0.0, 1.0)))
+	pen.done()
+
+
+func _process(dt: float) -> void:
+	if not on or gift_box == null or not visible:
+		return
+	var was := gift_t - float(GIFT.at)
+	gift_t += dt
+	var now := gift_t - float(GIFT.at)
+	var end: float = GIFT.slam[1] + GIFT.shake[1]
+	if was < 0.0 or was < end: # 찍힌 뒤엔 가만히
+		gift_box.queue_redraw()
+	if was < 0.0 and now >= 0.0:
+		View.sound_cue.emit("stamp", {})
+	var s := now - float(GIFT.slam[1]) # 찍히는 순간 쪽이 덜컹
+	sheet.position = Vector2(0, float(GIFT.shake[0]) * (1.0 - s / GIFT.shake[1]) * cos(s * 70.0)) if s >= 0.0 and s < GIFT.shake[1] else Vector2.ZERO
 
 
 func _again() -> void:
