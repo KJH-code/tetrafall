@@ -36,6 +36,15 @@ class FakeBodies:
 	var nodes := {}
 
 
+class FakePlanks:
+	extends Node3D
+	var flying: Array = []
+	var drawn := 0
+
+	func update(_st: Dictionary) -> void:
+		drawn += 1
+
+
 class FakeMap:
 	extends Node3D
 	var cells := {}
@@ -283,6 +292,99 @@ func test_pivot_height() -> void:
 	check(absf(h + 0.45 - (2.0 - float(T.head_gap))) < 1e-4 and h > float(T.chest), "낮은 천장 아래 %.2f" % h)
 	var bury := func(_x: float, _y: float, z: float) -> bool: return z < 3.0
 	check(Cam.pivot_up(Vector3(5, 5, 0), bury) >= 3.0, "묻혔으면 그 위 %.2f" % Cam.pivot_up(Vector3(5, 5, 0), bury))
+
+
+# 렌즈는 어느 칸 면에서나 lens 만큼 떨어짐 (가까운 자름 면 모서리가 칸 속에 들면 화면 한쪽이 까맘). 이미 떨어져 있으면 그대로
+func test_lens_off_walls() -> void:
+	var r: float = Cam.TP.lens
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var moved := 0
+	for k in 400:
+		var full := {}
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				for z in range(-1, 2):
+					if (x != 0 or y != 0 or z != 0) and rng.randf() < 0.35:
+						full[Vector3i(x, y, z)] = true
+		var solid := func(x: float, y: float, z: float) -> bool: return full.has(Vector3i(floori(x), floori(y), floori(z)))
+		var at := Vector3(rng.randf_range(0.001, 0.999), rng.randf_range(0.001, 0.999), rng.randf_range(0.001, 0.999))
+		var e := Cam.off_walls(at, solid)
+		check(e.distance_to(at) <= r * 1.8 and Vector3i(e.floor()) == Vector3i.ZERO, "같은 칸 안에서 조금만 (%s → %s)" % [at, e])
+		for a in 3:
+			var d := Vector3.ZERO
+			d[a] = r - 0.002
+			for g in [e + d, e - d]:
+				check(not solid.call(g.x, g.y, g.z), "면에서 떨어짐 %s" % [e])
+		var near := false
+		for a in 3:
+			near = near or at[a] < r or at[a] > 1.0 - r
+		if not near:
+			check(e == at, "떨어져 있으면 그대로")
+		moved += int(e != at)
+		var push := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.3
+		var s := Cam.shaken(e, e + push, solid)
+		check(not solid.call(s.x, s.y, s.z) and s.distance_to(e) < push.length() + r * 1.8, "흔들려도 칸 속에 안 듦 (%s → %s)" % [e, s])
+		check(Cam.shaken(e, e, solid) == e, "안 흔들리면 그대로")
+	check(moved > 50, "옮긴 것 %d" % moved)
+
+
+# 카메라가 막 들어간 전철·날아가는 물건·판자는 그 프레임부터 안 그림 (지난 프레임의 카메라로 가리면 한 프레임 까맘)
+func test_lens_clears_things_same_frame() -> void:
+	var keep := _keep()
+	var World = load("res://world/world.gd")
+	var w = World.new()
+	var sub = World.make_map_view("subway")
+	sub._ready()
+	var slabs = World.SlabView.new()
+	slabs._ready()
+	w.rig = CamRig.new()
+	w.map_view = sub
+	w.slab_view = slabs
+	w.bblocks = FakePlanks.new()
+	sub._train_len = 12.0
+	sub._speed = 20.0
+	sub.lanes = [[3, 4], [7, 8]]
+	sub.dirs = [1, 1]
+	sub.field = Vector3i(12, 12, 12)
+	sub.clock = 500.0 # 앞머리 y 9
+	sub.RV._put(sub.train, sub.lanes.map(func(l): return World.Train.place(l, 1, 500.0, 12.0, 20.0, 12.0)))
+	var box := MeshInstance3D.new()
+	box.mesh = BoxMesh.new()
+	box.position = Co.gxyz(4, 20, 1)
+	slabs.things[7] = {"k": "prop", "node": box}
+	var house := MeshInstance3D.new()
+	house.mesh = box.mesh
+	house.position = Co.gxyz(4, 40, 1)
+	slabs.houses[3] = {"node": house}
+	w.bblocks.flying = [{"kind": "plank", "xf": Transform3D(Basis(), Vector3(4, 30, 0)), "owner": 1}, {"kind": "plank", "xf": Transform3D(Basis(), Vector3(5, 30, 0)), "owner": 1}]
+	w.rig.cam.position = Co.gxyz(4, 10, 6) # 다 밖
+	w._clear_lens()
+	check(sub.train.multimesh.instance_count == 2 and box.visible and w.bblocks.flying.size() == 2 and w.bblocks.drawn == 0, "밖이면 그대로")
+	w.rig.cam.position = Co.gxyz(4, 5, 1.5)
+	w._clear_lens()
+	check(sub.train.visible and sub.train.multimesh.instance_count == 1, "지나는 전철만 안 그림 (%d)" % sub.train.multimesh.instance_count)
+	w.rig.cam.position = Co.gxyz(4, 20.1, 1.2)
+	w._clear_lens()
+	check(not box.visible and house.visible, "날아가는 물건 속")
+	w.rig.cam.position = Co.gxyz(4, 40, 1)
+	w._clear_lens()
+	check(not house.visible, "집 앞면 속")
+	w.rig.cam.position = Co.gxyz(3.9, 30.1, 0.5)
+	w._clear_lens()
+	check(w.bblocks.flying.size() == 1 and w.bblocks.drawn == 1, "판자 칸 속: 그 칸만 빼고 다시 놓음 (%d)" % w.bblocks.flying.size())
+	box.free()
+	house.free()
+	slabs.houses.clear()
+	sub.free()
+	slabs.free()
+	w.rig.cam.free()
+	w.rig.free()
+	w.bblocks.free()
+	for n in [w.sun, w.fx_root, w.bolt_fx, w.hand_aim]:
+		n.free()
+	w.free()
+	_restore(keep, null)
 
 
 # 지하철: 판 밖으로 날아가는 동안에도 카메라가 역의 벽 안에. 다른 맵·방 밖은 그대로

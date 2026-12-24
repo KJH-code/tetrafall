@@ -334,6 +334,9 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	# 흔들림·마지막 킬 줌·화면 끝 KO 빛 (render.js: 승자 클로즈업·셀카 중에도 camHook). 하늘 시점이면 fx 가 안 함
 	if hook != null:
 		hook.call(cam)
+		if following or mine3: # 흔들림이 카메라를 옆 칸 속으로 밀지 않게
+			var q := Cam.shaken(Co.game(at), Co.game(cam.position), block)
+			cam.position = Co.gxyz(q.x, q.y, q.z)
 	if _slow_at != null: # KO 난 쪽을 보느라 승자가 화면 밖으로 나가지 않게
 		Cam.keep_in(cam, Co.gxyz(_slow_at.x, _slow_at.y, _slow_at.z), float(Vic.MATCH.slow.keep))
 
@@ -398,6 +401,7 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	var e := pivot + Cam.orbit_dir(yaw, orbit) * float(tp_dist)
 	if smooth and tp_eye != null:
 		e = Cam.slip(tp_eye, e, dt, swing * float(T.dist), block)
+	e = Cam.off_walls(e, block)
 	tp_eye = e
 	eye = {"x": e.x, "y": e.y, "z": e.z}
 	var vp := Cam.keep_waist(Cam.view_pitch(pitch, tp_up), e, s, yaw, float(tp_dist), float(View.settings.get("fov", C.FOV_DEFAULT)) * float(T.fov_k))
@@ -437,12 +441,12 @@ func wires(st: Dictionary) -> Dictionary:
 	return tops
 
 
-# 비치는 칸의 틀 (기둥·살) 은 눈앞에서 지움 (Cam.FRAME): 지금 맵 뷰의 메시 가운데 점이 다 비치는 칸 안에 든 것을 찾아, 그 노드의 재질만 near_cut 을 넣은 사본으로 (그리기 수 그대로).
+# 비치는 칸의 틀 (기둥·살) 과 판 위에 걸친 배경 (공사장 크레인 고리, 맵 뷰의 town) 은 눈앞에서 지움 (Cam.FRAME): 지금 맵 뷰의 메시 가운데 점이 다 비치는 칸 안에 든 것을 찾아, 그 노드의 재질만 near_cut 을 넣은 사본으로 (그리기 수 그대로).
 # 맵·메시가 바뀔 때만 훑음
 var _frame_seen := {} # 노드 id → 살펴본 [메시 id, 조각 수]
 var _frame_done := {} # 노드 id → true (틀로 정해 재질을 바꾼 것)
 var _frame_verts := {} # [메시 id, 표면] → 꼭짓점
-var _frame_ink := {} # 원래 먹선 id → 눈앞에서 지워지는 사본
+var _frame_ink := {} # [원래 먹선 id, 굵기 어림] → 눈앞에서 지워지는 사본
 var _frame_wires := {} # 지난번 비치는 칸
 
 
@@ -450,6 +454,7 @@ func soften_frames(cells: Dictionary) -> void:
 	if cells.is_empty() or is_same(cells, _frame_wires) or not map_view is Node3D:
 		return
 	_frame_wires = cells
+	var town = map_view.get("town")
 	for n: Node in map_view.get_children():
 		var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh if n is MultiMeshInstance3D else null
 		var mesh: Mesh = mm.mesh if mm != null else (n as MeshInstance3D).mesh if n is MeshInstance3D else null
@@ -464,11 +469,12 @@ func soften_frames(cells: Dictionary) -> void:
 		for i in mesh.get_surface_count():
 			var own: Material = (n as GeometryInstance3D).material_override
 			var m := (own if own != null else mesh.surface_get_material(i)) as ShaderMaterial
-			if m == null or not (m.shader == G3.TOON) or not Cam.in_wires(_frame_points(n, mm, mesh, i, count), cells):
+			var air := is_same(n, town)
+			if m == null or not (m.shader == G3.TOON) or not (air or Cam.in_wires(_frame_points(n, mm, mesh, i, count), cells)):
 				continue
 			var d := m.duplicate() as ShaderMaterial
 			d.set_shader_parameter("near_cut", Cam.FRAME.cut)
-			var ink := _ink_of(m)
+			var ink := _ink_of(m, float(Cam.FRAME.air_shell if air else Cam.FRAME.shell))
 			if ink != null:
 				G3.attach_outline(d, ink)
 			_frame_done[id] = true
@@ -497,19 +503,20 @@ func _frame_points(n: Node3D, mm: MultiMesh, mesh: Mesh, i: int, count: int) -> 
 
 
 # 이 재질의 먹선 (설정에서 꺼져 있어도) 을 눈앞에서 같이 지워지는 사본으로
-func _ink_of(m: Material) -> Material:
+func _ink_of(m: Material, shell: float) -> Material:
 	var o: Material = m.next_pass
 	for e in G3._outlined:
 		if o == null and e[0].get_ref() == m:
 			o = e[1]
 	if o == null:
 		return null
-	if not _frame_ink.has(o.get_instance_id()):
+	var key := [o.get_instance_id(), shell]
+	if not _frame_ink.has(key):
 		var d := o.duplicate() as ShaderMaterial
 		d.set_shader_parameter("near_cut", Cam.FRAME.cut)
-		d.set_shader_parameter("near_shell", float(Cam.FRAME.shell))
-		_frame_ink[o.get_instance_id()] = d
-	return _frame_ink[o.get_instance_id()]
+		d.set_shader_parameter("near_shell", shell)
+		_frame_ink[key] = d
+	return _frame_ink[key]
 
 
 # 남의 몸을 디더로 옅게 (body.set_see_thru). 두 까닭 가운데 더 옅은 쪽:

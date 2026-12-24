@@ -50,6 +50,7 @@ const TP := {
 	"cut": 6.0, # 칸. 한 프레임에 이보다 멀리 옮겨지면 (부활·새 판) 바로
 	"r": 0.12, # 카메라 굵기 (가까운 자름 면 모서리가 칸 속에 안 들어가게)
 	"margin": 0.25, # 막힌 칸 앞 여백
+	"lens": 0.09, # 칸 면에서 적어도 이만큼 (가까운 자름 면의 모서리까지 거리): 낮은 천장·지나가는 블록 옆에 바짝 붙으면 화면 한쪽이 그 칸 속 (까만 먹선 껍질) 이었음
 	"min": 0.02, # 가장 가까운 거리 (벽에 등을 붙임)
 	"hide": 0.9, # 이보다 가까우면 내 몸을 숨김 (머리 속)
 	"side_margin": [0.2, 0.06], # 옆 벽에서 피벗까지 여백 [원하는, 적어도]
@@ -409,6 +410,29 @@ static func slip(from: Vector3, to: Vector3, dt: float, swing: float, solid: Cal
 	return to
 
 
+# 칸 면에 렌즈가 닿지 않게 그 면에서 lens 만큼 떨어뜨림 (양쪽이 다 막혔으면 그대로)
+static func off_walls(e: Vector3, solid: Callable, cfg: Dictionary = TP) -> Vector3:
+	var r := float(cfg.lens)
+	for a in 3:
+		var d := Vector3.ZERO
+		d[a] = r
+		var hi: bool = solid.call(e.x + d.x, e.y + d.y, e.z + d.z)
+		if hi != solid.call(e.x - d.x, e.y - d.y, e.z - d.z):
+			e[a] = floorf(e[a] + r) - r - 1e-4 if hi else floorf(e[a] - r) + 1.0 + r + 1e-4
+	return e
+
+
+# 흔들려서 from → to 로 밀린 렌즈: 칸 면 앞 lens 까지만
+static func shaken(from: Vector3, to: Vector3, solid: Callable, cfg: Dictionary = TP) -> Vector3:
+	var far := from.distance_to(to)
+	if far < 1e-6:
+		return to
+	var dir := (to - from) / far
+	var open := far + float(cfg.lens)
+	var t := ray(from, dir, open, solid)
+	return off_walls(to if t >= open else from + dir * maxf(0.0, t - float(cfg.lens)), solid, cfg)
+
+
 # 피벗 (머리 위) 높이, 발에서 칸: 보통 up. 천장이 낮으면 그 아래로, 몸이 칸 속에 끼였으면 그 위 트인 데까지 올림
 static func pivot_up(s: Vector3, block: Callable, cfg: Dictionary = TP) -> float:
 	var up := float(cfg.up)
@@ -481,6 +505,7 @@ static func wall_tops(bblocks: Array) -> Dictionary:
 const FRAME := {
 	"cut": Vector2(0.35, 0.8), # 카메라에서 [안 그림, 다 그림] (칸)
 	"shell": 0.1, # 틀 굵기 어림: 반대편 먹선도 같이 지워지게 (outline.gdshader near_shell)
+	"air_shell": 0.6, # 판 위에 걸친 배경 (공사장 크레인의 고리와 짐) 의 굵기 어림
 	"sample": 48, # 메시마다 살펴볼 점 수
 	"in": 0.5, "all": 0.95, # 그 가운데 비치는 칸 안에 든 비율 · 그 아랫칸까지 합친 비율이 이만큼이면 틀
 	"over": 0.12, # 칸 위·옆으로 이만큼 삐져나온 것까지
