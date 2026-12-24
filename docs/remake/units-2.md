@@ -98,6 +98,26 @@ arm64 묶음, 설치·올리기·점검 스크립트, /health·ETag·접속 상�
 - [ ] 주소 순서 네 단계를 보는 클라 테스트, 설정 창 새 칸을 지금 설정 창 사진과 나란히 놓은 스크린샷
 - [ ] 예전 방(comic 꺼짐) 프로토콜 정답 자료 테스트 그대로 통과(proto 는 comic 방에만)
 
+## D2 · 서버 설치를 진짜 리눅스 상자에서 돌려 보기 (S)
+- 기댐: D1
+
+D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설치·두 번째 설치·올리기·되돌리기·점검) 을 도커 상자에서 끝까지 돌려 보고, 걸리는 것을 고친다. 재혁이 안내 글만 보고 따라 할 것이라 안내 글과 실제 화면이 같은지도 본다.
+
+파일:
+- godot/server/deploy/ (전부)
+- godot/server/tools/deploy-check.sh (새, 도커로 아래를 한 번에 돌리는 스크립트)
+- godot/server/tools/package.mjs, package.test.mjs
+- docs/remake/server.md
+
+완료 기준:
+- [ ] deploy-check.sh 한 번으로: 묶음을 로컬 주소에서 받아 install.sh → tetrafall 서비스가 켜지고 /health ok → install.sh 두 번째도 성공하고 서비스가 그대로 삶 → 새 태그로 tetrafall-update 성공 → 깨진 묶음 (안 켜지는 실행 파일, SHA 가 틀린 zip 각각) 은 앞 판으로 되돌아가고 /health 가 앞 태그 → tetrafall-doctor 가 정상일 때 0, 서비스를 멈추면 0 이 아님
+- [ ] 상자를 껐다 켜도 (docker restart) 서비스가 저절로 켜짐
+- [ ] tetrafall-voice 로 넣은 소리 파일이 /voice/list.json 에 나오고, 이름에 ../ 가 있거나 1MB 를 넘으면 거절
+- [ ] Caddy 설정이 `caddy validate` 를 통과하고, 상자 안에서 Caddy 를 거친 WebSocket 이 봇 방 하나를 만들고 스냅샷을 받음 (인증서는 `tls internal` 로 바꿔 끼운 시험용)
+- [ ] 서버가 일반 사용자 (root 아님) 로 돌고, 서비스 설정 밖의 폴더에 못 씀
+- [ ] server.md 의 명령을 글자 그대로 돌려 안내에 적힌 화면과 같음. 여기서 못 보는 것 (오라클 화면·방화벽·arm64) 은 못 봤다고 문서 끝 '아직 안 해 본 것' 에 적음
+- [ ] shellcheck 오류 0, node --test godot/server/tools/package.test.mjs 통과
+
 ## E1 · 웹 첫 화면과 목소리 받기 (M)
 - 기댐: 없음
 
