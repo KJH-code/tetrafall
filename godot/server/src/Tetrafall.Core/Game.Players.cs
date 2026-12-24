@@ -189,11 +189,12 @@ public sealed partial class Game
         var cells = new List<(int x, int y, int z, byte v)>();
         foreach (var (x, y, h) in Maps.MapColumns(id, W, D))
             for (int z = 0; z < h; z++) cells.Add((x, y, z, Pieces.CELL.TERRAIN));
-        return ResetArena(id, cells);
+        return ResetArena(id, cells, comic);
     }
 
-    // 연습·튜토리얼: 지형을 cells 로 새로 깔고 나머지(블록·아이템·용암 등)는 치움, 모두 제자리로
-    public bool ResetArena(string newMapId, List<(int x, int y, int z, byte v)> cells)
+    // 연습·튜토리얼: 지형을 cells 로 새로 깔고 나머지(블록·아이템·용암 등)는 치움, 모두 제자리로.
+    // build: 만화 판 맵의 난간·소품·선로·철골까지 놓음 (안 주면 cells 만)
+    public bool ResetArena(string newMapId, List<(int x, int y, int z, byte v)> cells, bool build = false)
     {
         mapId = newMapId;
         grid = new byte[W * D * H];
@@ -210,23 +211,18 @@ public sealed partial class Game
         items = new List<Item>();
         bombs = new List<Bomb>();
         lava = new Lava();
-        if (comic)
+        if (build)
         {
             CrewReset();
             edge = 0;
-            rails = Array.Empty<byte>();
-            props = new List<RoofProp>();
-            if (MAP_RULES.ContainsKey(mapId)) // 표에 없는 맵 (튜토리얼 평지) 은 cells 그대로
-            {
-                RoofBuild();
-                MapBuild();
-                foreach (var p in Players().Where(p => !p.dummy)) // 제자리도 이 맵의 시작 자리로 (허수아비는 놓은 자리)
-                {
-                    var sp = spawnPoints[p.slot % spawnPoints.Length];
-                    p.home = new XY(sp.x, sp.y);
-                }
-            }
+            RoofBuild();
+            MapBuild();
             baseAvgHeight = AvgHeight();
+            foreach (var p in Players().Where(p => !p.dummy)) // 제자리도 이 맵의 시작 자리로 (허수아비는 놓은 자리)
+            {
+                var sp = spawnPoints[p.slot % spawnPoints.Length];
+                p.home = new XY(sp.x, sp.y);
+            }
         }
         gridVersion++;
         gridDirty = true;
