@@ -34,7 +34,7 @@ const CITY := {"seed": 5, "end": 6.0, "side": 8.0, "walk": 2.7, "pit": -9.0, "ce
 	"bore": 0x46368a, "rib": 0x6250ad, "bore_end": 0x160f2c, "bore_top": 4.3, "bore_pad": 0.35, "rib_step": 2.4, "rib_w": 0.45, "frame_w": 0.5,
 	"pillar": 0.8, "pillar_step": 4.6, "tiles": 46, "light_len": 3.0, "light_gap": 1.5,
 	"flat": Vector2(1.08, 1.2), "ink_px": 1.3}
-const SIGN := {"name": "왕만두", "prev": "찐빵", "next": "호떡", "posters": ["싸우지 마세요", "김밥 1+1", "한 줄 서기", "단무지 무한"]}
+const SIGN := {"name": "왕만두", "prev": "물만두", "next": "통만두", "posters": ["싸우지 마세요", "1+1", "한 줄 서기", "단무지 무한"]}
 const FONT := "res://assets/fonts/ui_font.tres"
 # 전철: 칸 폭 2 인 선로에 꽉 참. h 지붕 높이 · nose 앞머리 비탈이 시작하는 뒤쪽 · far 굴 안쪽에서 처음 보일 때의 크기 (멀어서 작음) · ink_px 사람보다 살짝 가는 먹선
 const TRAIN := {"w": 0.95, "h": 3.0, "car": 5.8, "gap": 0.4, "body": 0xf07a22, "low": 0xc9551f, "band": 0xf6ead2, "roof": 0xd9cfe0, "roof_dark": 0x9a8fb0, "dark": 0x2a2440, "glass": 0x2f3566, "glass_hi": 0x6f86b8, "lamp": 0xffe66b, "tail": 0xe5402f, "eye": 0xfffdf5, "people": 0x55489a,
