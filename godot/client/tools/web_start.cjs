@@ -3,8 +3,8 @@
 //   · 방 입장 (?auto=host 면 '들어옴' 콘솔) · 프레임 틈 큰 것 (rAF 간격 > 임계)
 // 실행: xvfb-run -a node godot/client/tools/web_start.cjs <웹 빌드 폴더> [Mbps=0] [뒤에 잴 초=10] [임계 ms=150] ["?주소 뒤"]
 //   기본 주소 뒤 = ?boot-log  (방 입장까지 재려면 "?boot-log&server=ws://127.0.0.1:3000&auto=host&bots=3&wait-players=99", JS 서버 필요)
-// 첫 판 소리까지 보기 (E1): 환경 변수 WEB_GAME=<포트> 면 이 서버가 게임 서버 (127.0.0.1:<포트>) 의 WebSocket 을 넘겨줌 = 배포처럼 같은 주소로 붙음,
-//   WEB_VOICE=<폴더> 면 /voice/list.json 과 파일을 흉내 (폴더 모양은 서버와 같음: hit/·fall/ = 누구나, <닉네임>/hit/·fall/). 주소 뒤에 sfx-log 를 넣으면 처음 튼 소리 파일을 모아 보여 줌
+// 첫 판 소리까지 보기 (E1): 환경 변수 WEB_GAME=<포트> 면 이 서버가 게임 서버 (127.0.0.1:<포트>) 의 WebSocket 과 /voice/ 를 넘겨줌 = 배포처럼 같은 주소로 붙음 (서버에 목소리 길이 없으면 404 가 콘솔 오류로 그대로 보임),
+//   WEB_VOICE=<폴더> 면 게임 서버 대신 /voice/list.json 과 파일을 흉내 (폴더 모양은 서버와 같음: hit/·fall/ = 누구나, <닉네임>/hit/·fall/). 주소 뒤에 sfx-log 를 넣으면 처음 튼 소리 파일을 모아 보여 줌
 //   예: WEB_GAME=3304 WEB_VOICE=/tmp/v WEB_SHOT=/tmp/a.png xvfb-run -a node … web_start.cjs <폴더> 0 60 150 "?boot-log&sfx-log&auto=host&bots=3&wait-players=4&name=재혁"
 const { chromium } = require('playwright');
 const net = require('net');
@@ -38,6 +38,11 @@ function voiceList(dir) {
     const u = decodeURIComponent(req.url.split('?')[0]);
     const voice = process.env.WEB_VOICE;
     if (voice && u === '/voice/list.json') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(voiceList(voice))); }
+    if (!voice && process.env.WEB_GAME && u.startsWith('/voice/')) { // 목소리도 게임 서버가 답함
+      const up = http.get({ host: '127.0.0.1', port: Number(process.env.WEB_GAME), path: req.url }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+      return;
+    }
     if (u === '/favicon.ico') { res.writeHead(204); return res.end(); }
     const f = voice && u.startsWith('/voice/') ? path.join(voice, u.slice(7)) : path.join(dir, u === '/' ? 'index.html' : u);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
@@ -75,7 +80,7 @@ function voiceList(dir) {
   page.on('console', (m) => {
     const t = m.text();
     logs.push(t);
-    if (m.type() === 'error' || /\bERROR\b/.test(t)) bad.push(t.slice(0, 200));
+    if (m.type() === 'error' || /\bERROR\b/.test(t)) bad.push(t.slice(0, 200) + (/^Failed to load resource/.test(t) ? ` ← ${m.location().url}` : '')); // 못 받은 것은 주소까지
     if (t.startsWith('[켜기]')) boot.push(t.replace('[켜기]', '').trim());
     const now = Date.now() - t0;
     if (t.includes('들어옴') && marks.joined == null) marks.joined = now;
