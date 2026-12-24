@@ -25,7 +25,7 @@ const RAGDOLL_SLEEP_BLEND_MAX_S := 0.25 # W52 위 상한
 const RAGDOLL_WAKE_BELOW := 0.95 # 모터가 이보다 약할 때만 깨어 있음 (맞음·경직 회복 끝 무렵 0.95~1 은 물리가 목표와 거의 같아 쉼)
 # 1인칭 팔 SubViewport 다중 샘플 = 판 화면과 같음 (JS viewmodel 은 판과 같은 캔버스 = antialias) → world/world_config.gd msaa_3d (웹·PC·그래픽 낮춤)
 # W7 구운 몸 (assets/models/<캐릭터>.glb, 레포 뿌리 tools/bake-bodies.mjs): 있으면 그 파일로 몸을 만듦 (조립·묶기 없음). false 면 늘 예전 조립 (chars/data/bodies.bin)
-# B1 (2026-12): 인쇄 만화 몸 (chars/cast.gd) 으로 바뀌어 끔 — 옛 몸은 건축가·갈고리 먹 실루엣뿐이라 코드 조립이면 충분
+# B1 (2026-12): 인쇄 만화 몸 (chars/cast.gd) 으로 바뀌어 끔 — 건축가·갈고리도 새 몸이라 만화 판에 옛 몸은 안 나옴
 const GLB := false
 
 # W11 탱크 1인칭 방패를 왼손에 쥠 (재혁 2026-11-03: 3·4타 때 1인칭에서 방패가 손에 없이 몸에 고정됨 — JS viewmodel 은 허리에 붙은 채, 고도만 고침).

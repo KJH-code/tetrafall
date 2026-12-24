@@ -1,4 +1,5 @@
 # 카드 소품 (B1, docs/remake/design.md 카드 표): 카드 12장 × 1·2단이 몸에 붙는 모습. 뼈 (refs.card 자리) 아래에 조각으로 달고 한 메시로 묶음 → 몸 메시 1 + 소품 1.
+# 몸마다 다른 치수는 cast_config.gd FIT.
 # 몸 자체가 바뀌는 카드 (왕주먹·콩알탄·용수철·풍선으로 발이 뜸) 는 shape() 가 배율을 돌려주고 body.gd 가 적용. 부딪히는 상자는 그대로 (보이는 것만)
 extends RefCounted
 
@@ -36,23 +37,23 @@ static func shape(lv: Dictionary) -> Dictionary:
 # 한 자리 (뼈) 에 붙는 조각들을 만듦. 돌려줌: [{at, kit, tag, p?}] — at = refs.card 자리 이름, tag = 움직이는 조각 이름 (body.gd 가 흔듦)
 static func parts(ch: String, lv: Dictionary, who := Color.RED) -> Array:
 	var o := []
-	var tank := ch == "tank"
+	var F: Dictionary = K.FIT[ch]
 	for id in IDS: # 늘 같은 순서로
 		if lv.has(id):
 			var two: bool = lv[id][0] == 2
 			var left: int = lv[id][1]
 			match id:
-				"fist": _fist(o, tank, two)
-				"spring": _spring(o, tank, two)
-				"weight": _weight(o, tank, two)
-				"fart": _fart(o, tank, two)
-				"duck": _duck(o, tank, two, left)
-				"pot": _pot(o, tank, two, left)
-				"echo": _echo(o, tank, two)
-				"magnet": _magnet(o, tank, two)
-				"balloon": _pump(o, tank, two)
-				"plant": _plant(o, tank, two)
-				"swap": _swap(o, tank, two)
+				"fist": _fist(o, F, two)
+				"spring": _spring(o, F, two)
+				"weight": _weight(o, F, two)
+				"fart": _fart(o, F, two)
+				"duck": _duck(o, F, two, left)
+				"pot": _pot(o, F, two, left)
+				"echo": _echo(o, F, two)
+				"magnet": _magnet(o, F, two)
+				"balloon": _pump(o, F, two)
+				"plant": _plant(o, F, two)
+				"swap": _swap(o, F, two)
 	return o
 
 
@@ -66,7 +67,7 @@ static func _put(o: Array, at: String, kit, tag := "", p := Vector3.ZERO, left :
 
 
 # 왕주먹: 주먹 자체는 body 가 키우고, 여기선 손목에 감은 붕대 (2단은 별 반창고까지)
-static func _fist(o: Array, _tank: bool, two: bool) -> void:
+static func _fist(o: Array, _F: Dictionary, two: bool) -> void:
 	var k = _kit()
 	k.tube([Vector3(0, 0, 0.09), Vector3(0, 0, 0.04)], [0.1, 0.12], "white", 8, 3)
 	k.tube([Vector3(0, 0, 0.045), Vector3(0, 0, -0.005)], [0.115, 0.135], "red" if two else "white", 8, 3)
@@ -74,9 +75,9 @@ static func _fist(o: Array, _tank: bool, two: bool) -> void:
 
 
 # 용수철 신발: 발밑 굵은 코일 + 받침
-static func _spring(o: Array, tank: bool, two: bool) -> void:
+static func _spring(o: Array, F: Dictionary, two: bool) -> void:
 	var h: float = K.CARD_SPRING[1 if two else 0]
-	var r := 0.15 if tank else 0.12
+	var r: float = F.spring
 	for i in 2:
 		var k = _kit()
 		var path := []
@@ -92,7 +93,7 @@ static func _spring(o: Array, tank: bool, two: bool) -> void:
 
 
 # 쇠추: 엉덩이에 '10톤' 추가 덜렁
-static func _weight(o: Array, tank: bool, two: bool) -> void:
+static func _weight(o: Array, F: Dictionary, two: bool) -> void:
 	var k = _kit()
 	var s := 1.32 if two else 1.0
 	k.tube([Vector3(0.04, 0, 0.03), Vector3(-0.1, 0, -0.05)], [0.022, 0.022], "tin2", 4, 0) # 사슬 (한 가닥)
@@ -102,7 +103,7 @@ static func _weight(o: Array, tank: bool, two: bool) -> void:
 	k.rings([PackedVector3Array([Vector3(-0.13 * s, -w, -0.33 * s), Vector3(0.11 * s, -w, -0.33 * s), Vector3(0.11 * s, w, -0.33 * s), Vector3(-0.13 * s, w, -0.33 * s)]),
 		PackedVector3Array([Vector3(-0.075 * s, -w * 0.66, -0.02), Vector3(0.075 * s, -w * 0.66, -0.02), Vector3(0.075 * s, w * 0.66, -0.02), Vector3(-0.075 * s, w * 0.66, -0.02)])], "iron")
 	_glyphs(k, "10톤", -0.104 * s, -0.185 * s, 0.17 * s, "white")
-	_put(o, "butt", k, "weight", Vector3(-0.14 if tank else 0.0, 0, 0.04 if tank else 0.0))
+	_put(o, "butt", k, "weight", F.weight)
 
 
 # 글자 '10톤' 을 네모 띠로 (뒤 −x 를 봄): 먹선 없는 면
@@ -134,17 +135,17 @@ static func _glyphs(k, text: String, x: float, z: float, h: float, col: String) 
 
 
 # 방귀 분사: 빵빵한 엉덩이 + 부탄가스통
-static func _fart(o: Array, tank: bool, two: bool) -> void:
+static func _fart(o: Array, F: Dictionary, two: bool) -> void:
 	var k = _kit()
 	var s := 1.25 if two else 1.0
-	var r := (0.23 if tank else 0.17) * s
+	var r: float = F.butt[0] * s
 	for i in 2:
-		k.ball(Vector3(-0.08 if tank else 0.0, (1.0 if i else -1.0) * r * 0.78, 0.0), Vector3(r, r * 0.95, r), "pants" if tank else "navy", 8, 3)
+		k.ball(Vector3(F.butt[1], (1.0 if i else -1.0) * r * 0.78, 0.0), Vector3(r, r * 0.95, r), F.butt[2], 8, 3)
 	_put(o, "butt", k, "butt")
 	var c = _kit()
 	for i in 2 if two else 1:
 		var y := ((i - 0.5) * 0.27) if two else 0.0
-		c.at(Vector3(-0.17 if not tank else -0.34, y, 0.2), Vector3(0, -16, 0)) # 부탄가스통: 빨강 통 + 노란 띠 + 흰 꼭지
+		c.at(Vector3(F.can, y, 0.2), Vector3(0, -16, 0)) # 부탄가스통: 빨강 통 + 노란 띠 + 흰 꼭지
 		c.tube([Vector3(0, 0, -0.17), Vector3(0, 0, 0.17), Vector3(0, 0, 0.22)], [0.115, 0.115, 0.06], "red", 8, 3)
 		c.tube([Vector3(0, 0, -0.07), Vector3(0, 0, 0.06)], [0.121, 0.121], "yellow", 8, 0)
 		c.tube([Vector3(0, 0, 0.22), Vector3(0, 0, 0.28)], [0.032, 0.032], "white", 5, 2)
@@ -152,9 +153,9 @@ static func _fart(o: Array, tank: bool, two: bool) -> void:
 
 
 # 오리 튜브: 허리 노란 튜브 + 머리·부리. 남은 횟수만큼 빵빵 (0 이면 쭈글)
-static func _duck(o: Array, tank: bool, two: bool, left: int) -> void:
-	var R := 0.52 if tank else 0.3
-	var r := (0.115 if two else 0.095) * (1.12 if tank else 1.0)
+static func _duck(o: Array, F: Dictionary, two: bool, left: int) -> void:
+	var R: float = F.duck[0]
+	var r: float = (0.115 if two else 0.095) * float(F.duck[1])
 	for flat in [false, true] if left >= 0 else [false]: # 다 쓰면 쭈글
 		var k = _kit()
 		var full := 0.45 if flat else 1.0
@@ -184,13 +185,13 @@ static func _duck(o: Array, tank: bool, two: bool, left: int) -> void:
 
 
 # 양은 냄비: 머리에 뒤집어씀. 막을 때마다 찌그러지고 혹이 남
-static func _pot(o: Array, tank: bool, two: bool, left: int) -> void:
-	var R := 0.33 if not tank else 0.31
+static func _pot(o: Array, F: Dictionary, two: bool, left: int) -> void:
+	var R: float = F.pot[0]
 	var h := 0.27 if two else 0.2
 	var most := 2 if two else 1
 	for dent in most + 1 if left >= 0 else 1: # 막을 때마다 찌그러짐
 		var k = _kit()
-		k.at(Vector3(-0.02, 0.0, (-0.115 if not tank else -0.02)), Vector3(7 - dent * 9, -6, 0))
+		k.at(Vector3(-0.02, 0.0, F.pot[1]), Vector3(7 - dent * 9, -6, 0))
 		var rs := []
 		for j in 4:
 			var z: float = [0.0, 0.035, h * 0.86, h][j]
@@ -216,11 +217,11 @@ static func _pot(o: Array, tank: bool, two: bool, left: int) -> void:
 
 
 # 메아리 주먹: 가슴에 멘 확성기 (2단은 둘)
-static func _echo(o: Array, tank: bool, two: bool) -> void:
+static func _echo(o: Array, F: Dictionary, two: bool) -> void:
 	var k = _kit()
 	for i in 2 if two else 1:
-		var y := ((i - 0.5) * (0.46 if tank else 0.34)) if two else 0.0
-		k.at(Vector3(0.0, y, -0.02 if tank else -0.02), Vector3(0, -8, (i - 0.5) * 40.0 if two else -14.0))
+		var y := ((i - 0.5) * float(F.echo)) if two else 0.0
+		k.at(Vector3(0.0, y, -0.02), Vector3(0, -8, (i - 0.5) * 40.0 if two else -14.0))
 		k.tube([Vector3(-0.02, 0, 0), Vector3(0.07, 0, 0), Vector3(0.24, 0, 0)], [0.07, 0.065, 0.19], "red", 9, 1) # 나팔
 		k.tube([Vector3(0.225, 0, 0), Vector3(0.265, 0, 0)], [0.2, 0.2], "white", 9, 0) # 흰 테
 		k.tube([Vector3(0.24, 0, 0), Vector3(0.245, 0, 0)], [0.19, 0.185], "yellow", 9, 2)
@@ -229,7 +230,7 @@ static func _echo(o: Array, tank: bool, two: bool) -> void:
 
 
 # 자석 장갑: 오른손 말굽자석
-static func _magnet(o: Array, _tank: bool, two: bool) -> void:
+static func _magnet(o: Array, _F: Dictionary, two: bool) -> void:
 	var k = _kit()
 	var s := 1.75 if two else 1.35
 	var a := []
@@ -246,7 +247,7 @@ static func _magnet(o: Array, _tank: bool, two: bool) -> void:
 
 
 # 풍선 달기 (내 것): 손에 든 풍선 펌프
-static func _pump(o: Array, tank: bool, two: bool) -> void:
+static func _pump(o: Array, F: Dictionary, two: bool) -> void:
 	var k = _kit()
 	k.at(Vector3(0.04, 0, 0), Vector3(-10, 0, 0))
 	k.tube([Vector3(0, 0, -0.2), Vector3(0, 0, 0.12)], [0.095, 0.095], "sky", 8, 3)
@@ -255,14 +256,14 @@ static func _pump(o: Array, tank: bool, two: bool) -> void:
 	k.tube([Vector3(0.05, 0, -0.17), Vector3(0.17, -0.03, -0.12), Vector3(0.19, -0.04, 0.02)], [0.024, 0.024, 0.02], "ink", 4, 0) # 호스 끝에 부풀다 만 풍선
 	var r := 0.19 if two else 0.13
 	k.ball(Vector3(0.19, -0.04, 0.02 + r), Vector3(r * 0.86, r * 0.86, r), "pink", 8, 3)
-	_put(o, "waist", k, "", Vector3(0.34, -0.42, 0.02) if tank else Vector3(0.06, -0.33, -0.02))
+	_put(o, "waist", k, "", F.pump)
 
 
 # 화분 지게: 등에 화분 + 새싹 (2단은 큰 잎·꽃)
-static func _plant(o: Array, tank: bool, two: bool) -> void:
+static func _plant(o: Array, F: Dictionary, two: bool) -> void:
 	var k = _kit()
-	var x := -0.24 if tank else -0.2
-	var z := 0.0 if tank else -0.12
+	var x: float = F.plant.x
+	var z: float = F.plant.z
 	k.at(Vector3(x, 0, z), Vector3(0, -12, 0))
 	k.lathe([[-0.16, 0.13], [0.06, 0.19]], "clay", 9, 1)
 	k.lathe([[0.05, 0.225], [0.12, 0.225]], "clay", 9)
@@ -289,11 +290,11 @@ static func _plant(o: Array, tank: bool, two: bool) -> void:
 
 
 # 바꿔치기 가면: 얼굴에 낙서 종이 + 나를 때린 사람 색으로 칠한 얼굴 ('player' 정점 = 소품 재질의 skin_tint, body.gd card_mask 가 바꿈). 쓰는 동안 자기 눈은 숨김
-static func _swap(o: Array, tank: bool, two: bool) -> void:
+static func _swap(o: Array, F: Dictionary, two: bool) -> void:
 	var k = _kit()
-	var w := 0.32 if not tank else 0.31
-	var h := 0.27 if not tank else 0.24
-	k.at(Vector3(0.12 if not tank else 0.09, 0, 0.0), Vector3(0, 0, 5))
+	var w: float = F.swap[1]
+	var h: float = F.swap[2]
+	k.at(Vector3(F.swap[0], 0, 0.0), Vector3(0, 0, 5))
 	var pt := [[-1.0, -0.9], [-0.15, -1.06], [0.95, -0.94], [1.04, 0.1], [0.94, 0.96], [0.0, 1.03], [-1.02, 0.92], [-0.96, 0.0]]
 	var bend := func(y: float, z: float, x: float) -> Vector3: return Vector3(x - 0.09 * absf(y), y * w, z * h) # 얼굴을 따라 살짝 휨
 	var f := []

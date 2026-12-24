@@ -1,5 +1,6 @@
-# 닌자·탱크 몸을 코드로 만듦 (B1): 지금 몸 자료 (chars/data/bodies.bin) 와 같은 모양의 표 {nodes, mats, refs} + 메시 목록.
+# 네 캐릭터 몸을 코드로 만듦 (B1): 지금 몸 자료 (chars/data/bodies.bin) 와 같은 모양의 표 {nodes, mats, refs} + 메시 목록.
 # 관절마다 색 정점 메시 하나 (부품 20개 안팎, 무늬 그림 없음) → body.gd 가 노드로 만들고 shaders/batch.gd 가 한 메시로 묶음.
+# refs: 관절 · 얼굴 부품 · card (카드 소품 자리) · hat_at (모자 자리, Vector3, 머리 = neck 기준) · flaps (흔들리는 천) + 있는 몸만: shield 뚜껑 · weapon 든 무기 · cup 뚫어뻥 컵 · cap 쓴 모자 · stache 콧수염 · patch 안대 · smirk 입꼬리
 # 정점 법선은 먹선용 (맞닿은 면들의 바깥 방향 평균). 면 밝기는 셰이더가 화면 미분으로 냄. UV2.x = 1 이면 플레이어 색
 extends RefCounted
 
@@ -19,7 +20,8 @@ static func shape(ch: String) -> Dictionary:
 # {nodes, mats, refs, meshes}
 static func table(ch: String) -> Dictionary:
 	if not _tables.has(ch):
-		_tables[ch] = _ninja() if ch == "ninja" else _tank()
+		var make := {"ninja": _ninja, "tank": _tank, "builder": _builder, "hook": _hook}
+		_tables[ch] = make[ch].call()
 	return _tables[ch]
 
 
@@ -206,6 +208,33 @@ class Kit:
 				tri.append_array([a, a + seg, b, b, a + seg, b + seg])
 		solid(p, tri, col, Vector3(1, 0, 0))
 
+	# 두께 있는 천 (앞이 갈라진 치마): 바깥 줄·안쪽 줄 (줄마다 같은 수의 점, 위 → 아래) + 네 가장자리를 막음
+	func sheet(out: Array, inn: Array, col: String) -> void:
+		var m: int = out.size()
+		var n: int = out[0].size()
+		var p := PackedVector3Array()
+		var tri := PackedInt32Array()
+		for g in [out, inn]:
+			for row in g:
+				p.append_array(PackedVector3Array(row))
+		var B := m * n
+		var quad := func(a: int, b: int, c: int, e: int) -> void: tri.append_array([a, b, c, b, e, c])
+		for j in m - 1:
+			for i in n - 1:
+				var a := j * n + i
+				quad.call(a, a + 1, a + n, a + n + 1)
+				quad.call(B + a + 1, B + a, B + a + n + 1, B + a + n)
+		for i in n - 1: # 위·아래 끝
+			var z := (m - 1) * n + i
+			quad.call(i + 1, i, B + i + 1, B + i)
+			quad.call(z, z + 1, B + z, B + z + 1)
+		for j in m - 1: # 앞자락 두 끝
+			var a := j * n
+			var b := j * n + n - 1
+			quad.call(a, a + n, B + a, B + a + n)
+			quad.call(b + n, b, B + b + n, B + b)
+		solid(p, tri, col)
+
 	func mesh() -> ArrayMesh:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -240,7 +269,7 @@ class Rig:
 		return {"node": i}
 
 
-# 두 캐릭터 같은 뼈대: 관절 노드 + 관절마다 메시 한 장 (늘어나는 팔은 메시만 늘림). kits = {torso, hips, head, upper[2], fore[2], hand[2], thigh[2], shin[2], foot[2]}
+# 네 캐릭터 같은 뼈대: 관절 노드 + 관절마다 메시 한 장 (늘어나는 팔은 메시만 늘림). kits = {torso, hips, head, upper[2], fore[2], hand[2], thigh[2], shin[2], foot[2]}
 static func _rig(ch: String, kits: Dictionary) -> Rig:
 	var d: Dictionary = K.SHAPE[ch]
 	var r := Rig.new()
@@ -294,15 +323,18 @@ static func _rig(ch: String, kits: Dictionary) -> Rig:
 # 눈·눈꺼풀·감은 눈·입 (chars/face.gd 가 표정마다 자리·크기·보이기를 바꿈). 눈 노드 원점 = 흰자 가운데
 static func _eyes(r: Rig, ch: String, neck: int) -> void:
 	var E: Dictionary = K.EYE[ch]
-	var lid := "player" if ch == "ninja" or K.BUCKET_PLAYER_COLOR else "red"
 	for i in 2:
 		var s := 1.0 if i else -1.0
-		var rr: float = E.r * (E.uneven if i else 1.0)
+		var rr: float = E.r * (E.uneven if i else E.get("right", 1.0))
 		var w := Kit.new()
-		w.ball(Vector3.ZERO, Vector3(rr * 0.92, rr, rr), "white", 9, 3)
-		var eye := r.add(neck, Vector3(E.at[0], s * E.at[1], E.at[2]), w)
+		if i == 0 and E.has("right"): # 안대 밑
+			w.ball(Vector3.ZERO, Vector3(rr * 0.92, rr, rr), "white", 7, 2)
+		else:
+			w.ball(Vector3.ZERO, Vector3(rr * 0.92, rr, rr), "white", 9, 3)
+		var eye := r.add(neck, Vector3(E.at[0] - (0.0 if i else E.get("back", 0.0)), s * E.at[1], E.at[2]), w)
 		var p := Kit.new()
-		p.cap(Vector3.ZERO, Vector3(rr * 0.92, rr, rr) * 1.03, rad_to_deg(asin(E.pupil)), rad_to_deg(asin(E.pupil)) * 1.12, "ink", 10, 2)
+		var bare: bool = i == 1 or not E.has("right")
+		p.cap(Vector3.ZERO, Vector3(rr * 0.92, rr, rr) * 1.03, rad_to_deg(asin(E.pupil)), rad_to_deg(asin(E.pupil)) * 1.12, "ink", 10 if bare else 6, 2 if bare else 1)
 		p.cap(Vector3.ZERO, Vector3(rr * 0.92, rr, rr) * 1.045, 7.0, 7.0, "white", 6, 1) # 반짝 한 점
 		var q := 8 + 1 # 반짝을 눈동자 왼쪽 위로 (마지막 덩어리)
 		for k in range(p.vs.size() - 7, p.vs.size()):
@@ -314,17 +346,18 @@ static func _eyes(r: Rig, ch: String, neck: int) -> void:
 		for j in 3:
 			var a: float = [0.0, 0.72, 1.3][j]
 			var ring := PackedVector3Array()
-			for m in 8:
-				var b := TAU * (m + 0.5) / 8.0
+			var seg := 8 if bare else 5
+			for m in seg:
+				var b := TAU * (m + 0.5) / seg
 				ring.append(Vector3(cos(b) * cos(a) * rr * 1.0, sin(b) * cos(a) * rr * 1.1, sin(a) * rr * 1.12))
 			rs.append(ring)
-		l.rings(rs, lid)
+		l.rings(rs, E.lid)
 		var li := r.add(eye, Vector3.ZERO, l, true)
 		# 감은 눈: '>' (찡그림) 와 '^' (웃음) 는 같은 꺾은선을 돌려 씀
 		var c := Kit.new()
 		var y := rr * 0.72
-		var th := 0.012 if ch == "ninja" else 0.022 # 검은 눈구멍 위에선 흰 줄
-		c.tube([Vector3(0.02, -y, -y * 0.55), Vector3(0.045, 0, y * 0.65), Vector3(0.02, y, -y * 0.55)], [th, th * 1.3, th], "ink" if ch == "ninja" else "white", 5)
+		var th: float = E.shut[1]
+		c.tube([Vector3(0.02, -y, -y * 0.55), Vector3(0.045, 0, y * 0.65), Vector3(0.02, y, -y * 0.55)], [th, th * 1.3, th], E.shut[0], 5)
 		var sh := r.add(neck, Vector3(E.at[0] + 0.05, s * E.at[1], E.at[2]), c, true)
 		r.refs.eyes.append(r.ref(eye))
 		r.refs.pupils.append(r.ref(pu))
@@ -339,6 +372,18 @@ static func _mouth(w: float, h: float) -> Kit:
 	k.ball(Vector3.ZERO, Vector3(0.035, w, h), "mouth", 8, 2)
 	k.ball(Vector3(0.022, 0, -h * 0.5), Vector3(0.03, w * 0.6, h * 0.36), "tongue", 6, 1)
 	return k
+
+
+# 오른손에 쥔 무기: 자루 +x, 머리 축 z. 쥔 각은 K.HOLD (밑 자세에서 오른어깨 위로 비스듬히 서게)
+static func _held(r: Rig, ch: String, p: Vector3, kit: Kit) -> int:
+	var n := r.add(r.refs.hands[0].node, p, kit)
+	r.nodes[n].q = _quat(K.HOLD[ch])
+	return n
+
+
+static func _quat(deg: Vector3) -> Array:
+	var q := Basis.from_euler(deg * PI / 180.0, EULER_ORDER_ZYX).get_rotation_quaternion()
+	return [q.x, q.y, q.z, q.w]
 
 
 static func _finish(r: Rig, card: Dictionary) -> Dictionary:
@@ -453,6 +498,7 @@ static func _ninja() -> Dictionary:
 		r.nodes[n].flap = true
 		r.refs.flaps.append({"obj": r.ref(n), "base": [-1.0, -0.62][i], "side": s, "lift": [0.95, 0.72][i], "flutter": 0.22, "yaw": s * [0.95, 0.8][i]})
 	r.refs.mouth = r.ref(r.add(neck, Vector3(hr.x * 0.98, 0.0, hz - 0.155), _mouth(0.075, 0.07), true))
+	r.refs.hat_at = Vector3(0, 0, hz + hr.z)
 	return _finish(r, {"head": r.ref(r.add(neck, Vector3(0, 0, hz + hr.z))), "face": r.ref(r.add(neck, Vector3(hr.x, 0, hz))), "chest": r.ref(r.add(waist, Vector3(0.17, 0, 0.24))),
 		"back": r.ref(r.add(waist, Vector3(-0.17, 0, 0.24))), "waist": r.ref(r.add(waist, Vector3(0, 0, 0.0))), "butt": r.ref(r.add(r.refs.hips.node, Vector3(-0.15, 0, -0.02))),
 		"hand_R": r.ref(r.add(r.refs.hands[0].node, Vector3(0, 0, -0.075))), "foot_R": r.ref(r.add(r.refs.feet[0].node, Vector3(0.03, 0, -d.foot))), "foot_L": r.ref(r.add(r.refs.feet[1].node, Vector3(0.03, 0, -d.foot)))})
@@ -555,6 +601,296 @@ static func _tank() -> Dictionary:
 	l.ball(Vector3(0, 0, 0.19), Vector3(0.09, 0.09, 0.07), "player", 7, 2)
 	r.refs.shield = r.ref(r.add(r.refs.hands[1].node, Vector3(0, 0, -0.1), l))
 	r.refs.mouth = r.ref(r.add(neck, Vector3(0.245, 0, 0.115), _mouth(0.075, 0.05), true))
+	r.refs.hat_at = Vector3(0, 0, 0.7)
 	return _finish(r, {"head": r.ref(r.add(neck, Vector3(0, 0, 0.7))), "face": r.ref(r.add(neck, Vector3(0.37, 0, 0.41))), "chest": r.ref(r.add(waist, Vector3(0.45, 0, 0.36))),
 		"back": r.ref(r.add(waist, Vector3(-0.47, 0, 0.4))), "waist": r.ref(r.add(waist, Vector3(0, 0, 0.14))), "butt": r.ref(r.add(r.refs.hips.node, Vector3(-0.38, 0, 0.06))),
 		"hand_R": r.ref(r.add(r.refs.hands[0].node, Vector3(0, 0, -0.1))), "foot_R": r.ref(r.add(r.refs.feet[0].node, Vector3(0.05, 0, -d.foot))), "foot_L": r.ref(r.add(r.refs.feet[1].node, Vector3(0.05, 0, -d.foot)))})
+
+
+# 카드·모자가 붙는 자리 (네 캐릭터 같은 이름). at = {head, face, chest, back, waist, butt, hand, foot}, 손·발은 두 쪽 같은 자리
+static func _spots(r: Rig, at: Dictionary) -> Dictionary:
+	var neck: int = r.refs.neck.node
+	var waist: int = r.refs.waist.node
+	var o := {}
+	for k in ["head", "face"]:
+		o[k] = r.ref(r.add(neck, at[k]))
+	for k in ["chest", "back", "waist"]:
+		o[k] = r.ref(r.add(waist, at[k]))
+	o.butt = r.ref(r.add(r.refs.hips.node, at.butt))
+	o.hand_R = r.ref(r.add(r.refs.hands[0].node, at.hand))
+	o.foot_R = r.ref(r.add(r.refs.feet[0].node, at.foot))
+	o.foot_L = r.ref(r.add(r.refs.feet[1].node, at.foot))
+	return o
+
+
+# ---------- 건축가: 안전모 · 콧수염 · 형광 조끼 · 목장갑 · 왕망치 ----------
+static func _builder() -> Dictionary:
+	var d: Dictionary = K.SHAPE.builder
+	var hz: float = d.headZ
+	var hr := Vector3(d.headR[0], d.headR[1], d.headR[2])
+	var k := {}
+	var h := Kit.new()
+	h.ball(Vector3(0, 0, 0.0), Vector3(0.205, 0.24, 0.13), "jeans", 8, 1)
+	k.hips = h
+	var t := Kit.new() # 배가 나온 역삼각형 조끼 + 반사 띠 둘 + 러닝셔츠 깃
+	t.lathe([[-0.05, 0.205, 0.235], [0.1, 0.25, 0.275], [0.3, 0.232, 0.36], [0.41, 0.175, 0.33], [0.49, 0.1, 0.17]], "vest", 10)
+	t.lathe([[0.02, 0.222, 0.248], [0.055, 0.262, 0.286], [0.09, 0.238, 0.264]], "glow", 10, 0)
+	t.lathe([[0.235, 0.226, 0.322], [0.27, 0.254, 0.364], [0.305, 0.222, 0.348]], "glow", 10, 0)
+	t.lathe([[0.45, 0.145, 0.2], [0.53, 0.115, 0.135]], "vestin", 8)
+	t.strip([Vector3(0.158, 0.105, 0.475), Vector3(0.2, 0.065, 0.4), Vector3(0.246, 0.0, 0.31)], [Vector3(0.158, -0.105, 0.475), Vector3(0.2, -0.065, 0.4), Vector3(0.246, -0.001, 0.31)], "vestin", Vector3(1, 0, 0.3)) # 앞섶 사이 러닝
+	t.at(Vector3(-0.232, 0, 0.265), Vector3(0, 7, 0)) # 등판 번호 칸
+	t.box(Vector3(0, 0, 0), Vector3(0.05, 0.4, 0.31), "white", 1.0)
+	t.box(Vector3(-0.012, 0, 0), Vector3(0.05, 0.345, 0.255), "player", 1.0)
+	t.strip([Vector3(-0.04, 0.09, 0.085), Vector3(-0.04, -0.085, 0.085)], [Vector3(-0.04, 0.09, 0.04), Vector3(-0.04, -0.085, 0.04)], "white", Vector3(-1, 0, 0)) # 7
+	t.strip([Vector3(-0.04, -0.03, 0.042), Vector3(-0.04, 0.045, -0.09)], [Vector3(-0.04, -0.085, 0.042), Vector3(-0.04, -0.01, -0.09)], "white", Vector3(-1, 0, 0))
+	k.torso = t
+	var m := Kit.new() # 머리: 넓고 납작한 얼굴 + 귀 + 주먹코 + 처진 눈썹 + 귀에 꽂은 연필
+	m.ball(Vector3(0, 0, hz), hr, "skin", 10, 3)
+	m.tube([Vector3(0, 0, -0.05), Vector3(0, 0, 0.08)], [0.1, 0.11], "skin", 7, 0)
+	for s in [-1.0, 1.0]:
+		m.ball(Vector3(-0.02, s * (hr.y + 0.01), hz - 0.03), Vector3(0.06, 0.05, 0.085), "skin", 4, 1)
+	m.ball(Vector3(hr.x + 0.05, 0, hz - 0.045), Vector3(0.095, 0.092, 0.078), "skin", 7, 1)
+	m.tube([Vector3(-0.2, 0.37, hz + 0.02), Vector3(0.17, 0.405, hz + 0.1)], [0.024, 0.02], "red", 4)
+	k.head = m
+	k.upper = []
+	k.fore = []
+	k.hand = []
+	k.thigh = []
+	k.shin = []
+	k.foot = []
+	for i in 2:
+		var s := 1.0 if i else -1.0
+		var u := Kit.new()
+		u.tube([Vector3(0, -s * 0.03, 0.075), Vector3(0, 0, 0.02), Vector3(0, 0, -d.upper - 0.03)], [0.07, 0.122, 0.085], "skin", 7)
+		k.upper.append(u)
+		var f := Kit.new()
+		f.tube([Vector3(0, 0, 0.04), Vector3(0, 0, -0.035), Vector3(0, 0, -d.lower + 0.03)], [0.07, 0.1, 0.08], "skin", 7, 1)
+		f.tube([Vector3(0, 0, -d.lower + 0.075), Vector3(0, 0, -d.lower + 0.0)], [0.112, 0.098], "vestin", 8) # 목장갑 목
+		k.fore.append(f)
+		var a := Kit.new()
+		a.ball(Vector3(0.0, 0, -0.09), Vector3(0.15, 0.142, 0.142), "white", 8, 2)
+		a.ball(Vector3(0.1, -s * 0.06, -0.06), Vector3(0.06, 0.064, 0.052), "white", 5, 1)
+		k.hand.append(a)
+		var th := Kit.new()
+		th.tube([Vector3(0, 0, 0.05), Vector3(0, 0, 0.0), Vector3(0, 0, -d.thigh), Vector3(0, 0, -d.thigh - 0.025)], [0.06, 0.142, 0.128, 0.03], "jeans", 8, 0)
+		k.thigh.append(th)
+		var n := Kit.new()
+		if i == 0: # 오른 바지는 장화 속에
+			n.tube([Vector3(0, 0, 0.02), Vector3(0, 0, -0.03)], [0.04, 0.125], "jeans", 8, 0)
+			n.tube([Vector3(0, 0, -0.015), Vector3(0, 0, -0.06)], [0.152, 0.15], "work2", 8)
+			n.tube([Vector3(0, 0, -0.05), Vector3(0, 0, -d.shin), Vector3(0, 0, -d.shin - 0.05)], [0.135, 0.126, 0.045], "work", 8, 0)
+		else: # 왼 바지는 장화 밖으로 (일부러 어긋나게)
+			n.tube([Vector3(0, 0, 0.045), Vector3(0, 0, -0.01), Vector3(0, 0, -0.1)], [0.09, 0.13, 0.142], "jeans", 8, 1)
+			n.tube([Vector3(0, 0, -0.085), Vector3(0, 0, -0.135)], [0.16, 0.155], "robe2", 8)
+			n.tube([Vector3(0, 0, -0.12), Vector3(0, 0, -d.shin), Vector3(0, 0, -d.shin - 0.05)], [0.13, 0.126, 0.045], "work", 8, 0)
+		k.shin.append(n)
+		var b := Kit.new()
+		var z0: float = -d.foot
+		b.slab([[-0.14, -0.085], [0.12, -0.135], [0.24, -0.115], [0.29, -0.03], [0.285, 0.055], [0.215, 0.125], [0.1, 0.135], [-0.14, 0.08]], z0, z0 + 0.05, "work2", 1.02)
+		b.ball(Vector3(0.12, 0, z0 + 0.095), Vector3(0.166, 0.13, 0.1), "work", 8, 2)
+		b.ball(Vector3(-0.02, 0, z0 + 0.115), Vector3(0.135, 0.12, 0.11), "work", 6, 1)
+		k.foot.append(b)
+	var r := _rig("builder", k)
+	var neck: int = r.refs.neck.node
+	# 안전모 (뒤로 5도): 넓은 통 + 플레이어 색 옆 띠 + 능선 + 앞챙. 따로 노드라 맞으면 떠오를 수 있음
+	var c := Kit.new()
+	c.lathe([[0.0, 0.365, 0.4], [0.115, 0.352, 0.386], [0.215, 0.27, 0.296], [0.285, 0.11, 0.12]], "hard", 10, 2)
+	c.lathe([[0.0, 0.36, 0.395], [0.02, 0.392, 0.43], [0.115, 0.378, 0.414], [0.125, 0.34, 0.374]], "player", 10, 0)
+	var ridge := []
+	var rad := []
+	for i in 5:
+		var b := lerpf(-1.3, 1.3, i / 4.0)
+		ridge.append(Vector3(sin(b) * 0.33, 0, cos(b) * 0.32 - 0.005))
+		rad.append([0.075, 0.045])
+	c.tube(ridge, rad, "hard2", 4, 0)
+	c.at(Vector3(0.02, 0, 0.005), Vector3(0, 9, 0))
+	c.slab([[0.08, -0.4], [0.4, -0.31], [0.55, -0.1], [0.55, 0.1], [0.4, 0.31], [0.08, 0.4]], -0.022, 0.026, "hard", 0.98)
+	c.home()
+	c.lathe([[-0.03, 0.4, 0.44], [0.016, 0.4, 0.44]], "hard2", 10)
+	var cn := r.add(neck, Vector3(-0.02, 0, hz + 0.17), c)
+	r.nodes[cn].q = _quat(Vector3(0, -5, 0))
+	r.refs.cap = r.ref(cn)
+	# 콧수염: 가운데가 처진 굵은 덩어리 (노드 원점 = 인중, 옆 축으로 돌리면 곤두섬)
+	var w := Kit.new()
+	w.tube([Vector3(-0.06, -0.262, -0.03), Vector3(0.01, -0.15, 0.004), Vector3(0.045, 0.0, -0.034), Vector3(0.01, 0.15, 0.0), Vector3(-0.06, 0.272, -0.05)],
+		[[0.014, 0.014], [0.066, 0.054], [0.082, 0.066], [0.068, 0.054], [0.014, 0.014]], "stache", 6)
+	r.refs.stache = r.ref(r.add(neck, Vector3(hr.x + 0.0, 0, hz - 0.115), w))
+	# 왕망치 (오른손): 자루 + 통나무만 한 머리 + 노란 테 둘
+	var g := Kit.new()
+	g.tube([Vector3(-0.19, 0, 0), Vector3(0.55, 0, 0)], [0.036, 0.042], "wood", 5, 1)
+	g.tube([Vector3(-0.215, 0, 0), Vector3(-0.165, 0, 0)], [0.054, 0.054], "yellow", 5)
+	var at := 0.6
+	g.tube([Vector3(at, 0, -0.33), Vector3(at, 0, -0.29), Vector3(at, 0, 0.29), Vector3(at, 0, 0.33)], [0.175, 0.212, 0.212, 0.175], "red", 8)
+	for z in [-0.2, 0.2]:
+		g.tube([Vector3(at, 0, z - 0.034), Vector3(at, 0, z), Vector3(at, 0, z + 0.034)], [0.2, 0.232, 0.2], "yellow", 8, 0)
+	r.refs.weapon = r.ref(_held(r, "builder", Vector3(0.0, 0, -0.09), g))
+	r.refs.flaps = []
+	r.refs.mouth = r.ref(r.add(neck, Vector3(hr.x * 0.9, 0.0, hz - 0.2), _mouth(0.085, 0.06), true))
+	r.refs.hat_at = Vector3(-0.03, 0, hz + 0.445)
+	return _finish(r, _spots(r, {"head": Vector3(-0.03, 0, hz + 0.445), "face": Vector3(hr.x + 0.1, 0, hz - 0.03), "chest": Vector3(0.24, 0, 0.27), "back": Vector3(-0.25, 0, 0.26), "waist": Vector3(0, 0, -0.01),
+		"butt": Vector3(-0.17, 0, -0.01), "hand": Vector3(0, 0, -0.09), "foot": Vector3(0.04, 0, -d.foot)}))
+
+
+# ---------- 갈고리: 신문지 해적모자 · 안대 · 목욕 가운 · 뚫어뻥 + 줄넘기 ----------
+static func _hook() -> Dictionary:
+	var d: Dictionary = K.SHAPE.hook
+	var hz: float = d.headZ
+	var hr := Vector3(d.headR[0], d.headR[1], d.headR[2])
+	var k := {}
+	var h := Kit.new()
+	h.ball(Vector3(0, 0, 0.0), Vector3(0.14, 0.165, 0.11), "robe", 5, 1)
+	k.hips = h
+	var t := Kit.new() # 가운: 가는 허리 + 굵은 크림색 깃 (왼깃이 오른깃을 덮음) + 허리끈
+	t.lathe([[-0.05, 0.155, 0.185], [0.08, 0.15, 0.18], [0.29, 0.162, 0.235], [0.41, 0.085, 0.13]], "robe", 8)
+	t.strip([Vector3(0.115, 0.1, 0.385), Vector3(0.156, 0.075, 0.3), Vector3(0.168, 0.0, 0.14)], [Vector3(0.115, -0.1, 0.385), Vector3(0.156, -0.075, 0.3), Vector3(0.168, -0.004, 0.14)], "skin", Vector3(1, 0, 0.3))
+	for s in [-1.0, 1.0]:
+		var e := 0.018 if s > 0.0 else 0.0
+		t.tube([Vector3(-0.12, 0, 0.39), Vector3(0.0, s * 0.145, 0.4), Vector3(0.145 + e, s * 0.1, 0.28), Vector3(0.17 + e, -s * 0.03, 0.05)], [0.045, 0.06, 0.054, 0.034], "robe2", 4)
+	t.lathe([[-0.025, 0.14, 0.17], [0.0, 0.198, 0.232], [0.055, 0.198, 0.23], [0.08, 0.138, 0.168]], "player", 8, 0)
+	t.ball(Vector3(0.165, 0.12, 0.02), Vector3(0.075, 0.08, 0.07), "player", 6, 1) # 매듭
+	var path := [] # 줄넘기 줄: 허리에 비스듬히 한 바퀴
+	var rad := []
+	for i in 11:
+		var a := TAU * i / 10.0
+		var end := i % 10 == 0 # 두 끝은 깃 밑에 묻음
+		path.append(Vector3(cos(a) * (0.175 if end else 0.205), sin(a) * 0.24, 0.105 + 0.03 * sin(a) + 0.015 * cos(a)))
+		rad.append(0.01 if end else 0.024)
+	t.tube(path, rad, "rope", 4, 0)
+	k.torso = t
+	var m := Kit.new() # 머리: 길쭉한 얼굴 + 뾰족코 + 귀 + 안대 끈 + 뒤통수 머리털
+	m.ball(Vector3(0, 0, hz), hr, "skin", 9, 3)
+	m.tube([Vector3(0, 0, -0.05), Vector3(0, 0, 0.08)], [0.08, 0.095], "skin", 6, 0)
+	m.tube([Vector3(0.21, 0, hz + 0.02), Vector3(0.33, -0.005, hz - 0.005), Vector3(0.425, -0.012, hz - 0.045)], [0.06, 0.056, 0.024], "skin", 5, 2)
+	m.ball(Vector3(-0.02, hr.y + 0.005, hz - 0.01), Vector3(0.05, 0.04, 0.066), "skin", 5, 1)
+	m.ball(Vector3(-0.02, -hr.y - 0.005, hz - 0.01), Vector3(0.05, 0.04, 0.066), "skin", 5, 1)
+	var strap := []
+	var sr := []
+	for i in 10:
+		var b := TAU * i / 9.0 - 0.4 # 두 끝은 안대 밑
+		var z := 0.07 + 0.065 * sin(b)
+		var q := sqrt(1.0 - z * z / (hr.z * hr.z)) + 0.04
+		strap.append(Vector3(cos(b) * hr.x * q, sin(b) * hr.y * q, hz + z))
+		sr.append([0.026, 0.012])
+	m.tube(strap, sr, "stache", 4, 0)
+	m.tube([Vector3(-0.08, 0, hz + 0.1), Vector3(-0.235, 0, hz + 0.02), Vector3(-0.33, 0.03, hz - 0.13), Vector3(-0.4, 0.07, hz - 0.2)], [[0.17, 0.08], [0.2, 0.075], [0.11, 0.05], [0.01, 0.01]], "stache", 6, 2) # 모자 밑으로 뻗친 뒷머리 한 덩어리
+	k.head = m
+	k.upper = []
+	k.fore = []
+	k.hand = []
+	k.thigh = []
+	k.shin = []
+	k.foot = []
+	for i in 2:
+		var s := 1.0 if i else -1.0
+		var u := Kit.new()
+		u.tube([Vector3(0, 0, 0.055), Vector3(0, 0, 0.015), Vector3(0, 0, -d.upper - 0.03)], [0.055, 0.1, 0.088], "robe", 7)
+		k.upper.append(u)
+		var f := Kit.new()
+		if i == 0: # 오른소매는 나팔처럼 퍼짐
+			f.tube([Vector3(0, 0, 0.04), Vector3(0, 0, -0.02), Vector3(0, 0, -d.lower + 0.055)], [0.06, 0.094, 0.122], "robe", 8, 1)
+			f.tube([Vector3(0, 0, -d.lower + 0.075), Vector3(0, 0, -d.lower + 0.03)], [0.138, 0.14], "robe2", 8)
+			f.tube([Vector3(0, 0, -d.lower + 0.06), Vector3(0, 0, -d.lower - 0.01)], [0.06, 0.056], "skin", 6, 0)
+		else: # 왼소매는 걷어 올림 (일부러 어긋나게)
+			f.tube([Vector3(0, 0, 0.035), Vector3(0, 0, -0.035)], [0.112, 0.122], "robe2", 8)
+			f.tube([Vector3(0, 0, -0.02), Vector3(0, 0, -d.lower - 0.01)], [0.072, 0.056], "skin", 7, 0)
+		k.fore.append(f)
+		var a := Kit.new()
+		a.ball(Vector3(0.0, 0, -0.075), Vector3(0.13, 0.12, 0.124), "skin", 8, 2)
+		a.ball(Vector3(0.08, -s * 0.05, -0.045), Vector3(0.052, 0.055, 0.046), "skin", 5, 1)
+		k.hand.append(a)
+		var th := Kit.new()
+		th.tube([Vector3(0, 0, 0.03), Vector3(0, 0, -d.thigh - 0.025)], [0.09, 0.074], "skin", 7)
+		k.thigh.append(th)
+		var n := Kit.new()
+		n.tube([Vector3(0, 0, 0.035), Vector3(0, 0, -0.02), Vector3(-0.012, 0, -0.1), Vector3(0, 0, -d.shin - 0.03)], [0.05, 0.074, 0.074, 0.02], "skin", 7, 1)
+		for j in 3: # 다리털 세 가닥
+			var z := -0.05 - j * 0.055
+			n.strip([Vector3(0.012 + (j % 2) * 0.03, s * 0.078, z), Vector3(-0.012 + (j % 2) * 0.03, s * 0.08, z - 0.04)], [Vector3(-0.006 + (j % 2) * 0.03, s * 0.079, z), Vector3(-0.022 + (j % 2) * 0.03, s * 0.08, z - 0.034)], "stache", Vector3(0, s, 0))
+		k.shin.append(n)
+		var b := Kit.new() # 욕실 슬리퍼: 앞이 막힌 두꺼운 고무
+		var z0: float = -d.foot
+		b.slab([[-0.13, -0.062], [0.08, -0.1], [0.2, -0.088], [0.25, -0.03], [0.25, 0.035], [0.2, 0.09], [0.07, 0.098], [-0.13, 0.055]], z0, z0 + 0.048, "rope", 1.04)
+		b.ball(Vector3(-0.02, 0, z0 + 0.075), Vector3(0.1, 0.064, 0.058), "skin", 5, 1)
+		b.ball(Vector3(0.125, 0, z0 + 0.07), Vector3(0.128, 0.102, 0.08), "rope", 7, 2)
+		k.foot.append(b)
+	var r := _rig("hook", k)
+	var neck: int = r.refs.neck.node
+	var waist: int = r.refs.waist.node
+	r.refs.flaps = []
+	# 가운 자락: 앞이 갈라진 치마 (뿌리 = 골반, 뛰면 조금 뒤로)
+	var sk := Kit.new()
+	var out := []
+	var inn := []
+	for j in 3:
+		var u: Array = [[0.03, 0.16, 0.19], [-0.15, 0.255, 0.285], [-0.315, 0.32, 0.385]][j]
+		var ro := []
+		var ri := []
+		for i in 9:
+			var a := deg_to_rad(lerpf(13.0, 347.0, i / 8.0))
+			var z: float = u[0] - (0.045 if j == 2 and i % 2 == 1 else 0.0)
+			ro.append(Vector3(cos(a) * u[1], sin(a) * u[2], z))
+			ri.append(Vector3(cos(a) * (u[1] - 0.03), sin(a) * (u[2] - 0.03), z + 0.004))
+		out.append(ro)
+		inn.append(ri)
+	sk.sheet(out, inn, "robe")
+	for s in [0, 8]: # 앞자락 안감
+		sk.tube([out[0][s] + Vector3(0.012, 0, 0), out[1][s] + Vector3(0.006, 0, 0), out[2][s] + Vector3(0.0, 0, 0.0)], [0.034, 0.036, 0.034], "robe2", 4)
+	var sn := r.add(r.refs.hips.node, Vector3.ZERO, sk)
+	r.refs.flaps.append({"obj": r.ref(sn), "base": 0.0, "side": 0.0, "lift": 0.2, "flutter": 0.04, "yaw": 0.0})
+	# 허리끈 두 가닥 (매듭에서 늘어짐)
+	for i in 2:
+		var L := 0.36 if i else 0.27
+		var y := 0.03 if i else -0.02
+		var f := Kit.new()
+		f.tube([Vector3(0, 0, 0.0), Vector3(0.05, y, -L * 0.45), Vector3(0.075, y * 1.8, -L + 0.05)], [[0.038, 0.024], [0.055, 0.024], [0.064, 0.026]], "player", 4, 1)
+		f.tube([Vector3(0.073, y * 1.75, -L + 0.06), Vector3(0.082, y * 1.9, -L)], [[0.074, 0.034], [0.076, 0.034]], "dark", 4)
+		var n := r.add(waist, Vector3(0.2, 0.12 + y, 0.01), f)
+		r.refs.flaps.append({"obj": r.ref(n), "base": -0.12 + 0.1 * i, "side": 0.0, "lift": 0.55, "flutter": 0.2, "yaw": [-0.5, -0.75][i]})
+	# 신문지 모자: 접은 배 (양 끝이 뾰족, 비스듬히 씀) + 플레이어 색 접은 띠 + 세모 꼭대기에 먹 글줄
+	var c := Kit.new()
+	var hull := func(u: float, v: float, z: float, up: float) -> PackedVector3Array:
+		var o := PackedVector3Array()
+		for i in 10:
+			var b := TAU * i / 10.0
+			o.append(Vector3(cos(b) * u, signf(sin(b)) * pow(absf(sin(b)), 1.35) * v, z + up * pow(absf(cos(b)), 3.0)))
+		return o
+	c.rings([hull.call(0.35, 0.27, -0.02, 0.0), hull.call(0.47, 0.325, 0.085, 0.075), hull.call(0.45, 0.29, 0.1, 0.075)], "player")
+	var tri := func(z: float) -> PackedVector3Array:
+		var f: float = (z - 0.05) / 0.37
+		var u := lerpf(0.35, 0.05, f)
+		var v := lerpf(0.22, 0.035, f)
+		return PackedVector3Array([Vector3(u, 0, z), Vector3(u * 0.62, v, z), Vector3(-u * 0.62, v, z), Vector3(-u, 0, z), Vector3(-u * 0.62, -v, z), Vector3(u * 0.62, -v, z)])
+	c.rings([tri.call(0.05), tri.call(0.42)], "news")
+	for s in [-1.0, 1.0]: # 앞뒤 면에 큰 제목 한 줄 + 글줄 둘
+		for l in [[0.15, 0.205, 0.55, -0.52], [0.238, 0.262, 0.5, -0.3], [0.292, 0.316, 0.3, -0.5]]:
+			var row := func(z: float, e: float) -> Vector3:
+				var f: float = (z - 0.05) / 0.37
+				return Vector3(lerpf(0.35, 0.05, f) * e, s * (lerpf(0.22, 0.035, f) + 0.005), z)
+			c.strip([row.call(l[1], l[2]), row.call(l[1], l[3])], [row.call(l[0], l[2]), row.call(l[0], l[3])], "stache", Vector3(0, s, 0.5))
+	var cn := r.add(neck, Vector3(-0.015, 0, hz + 0.175), c)
+	r.nodes[cn].q = _quat(Vector3(4, -7, 62))
+	r.refs.cap = r.ref(cn)
+	# 안대 (오른눈): 목 축으로 돌리면 왼눈으로 넘어감. 가운데 허연 해골 대신 단추 하나
+	var pa := Kit.new()
+	pa.at(Vector3(0.262, -0.108, hz + 0.043), Vector3(0, 6, -22))
+	pa.ball(Vector3.ZERO, Vector3(0.062, 0.112, 0.116), "stache", 7, 2)
+	r.refs.patch = r.ref(r.add(neck, Vector3.ZERO, pa))
+	# 한쪽 입꼬리만 올린 웃음
+	var sm := Kit.new()
+	sm.tube([Vector3(0.236, -0.075, -0.012), Vector3(0.246, 0.045, -0.012), Vector3(0.205, 0.128, 0.05)], [0.01, 0.018, 0.01], "stache", 4)
+	r.refs.smirk = r.ref(r.add(neck, Vector3(0, 0, hz - 0.13), sm))
+	# 뚫어뻥 (오른손) + 부풀 수 있는 컵
+	var g := Kit.new()
+	g.tube([Vector3(-0.2, 0, 0), Vector3(0.42, 0, 0)], [0.036, 0.036], "stick", 5, 1)
+	g.tube([Vector3(-0.17, 0, 0), Vector3(-0.2, 0.02, -0.09), Vector3(-0.15, 0.03, -0.2), Vector3(-0.24, 0.02, -0.29)], [0.022, 0.022, 0.022, 0.022], "rope", 4, 2) # 자루 끝에 묶은 줄넘기
+	var wp := _held(r, "hook", Vector3(0.0, 0, -0.075), g)
+	r.refs.weapon = r.ref(wp)
+	var cu := Kit.new()
+	cu.at(Vector3.ZERO, Vector3(0, 90, 0))
+	cu.lathe([[-0.03, 0.06], [0.03, 0.08], [0.075, 0.18], [0.215, 0.25], [0.24, 0.23]], "cup", 8)
+	cu.lathe([[0.225, 0.195], [0.245, 0.185]], "cup2", 8, 2)
+	r.refs.cup = r.ref(r.add(wp, Vector3(0.42, 0, 0), cu))
+	r.refs.mouth = r.ref(r.add(neck, Vector3(hr.x * 0.93, 0.0, hz - 0.145), _mouth(0.07, 0.068), true))
+	r.refs.hat_at = Vector3(-0.03, 0, hz + 0.53)
+	return _finish(r, _spots(r, {"head": Vector3(-0.03, 0, hz + 0.56), "face": Vector3(hr.x + 0.02, 0, hz + 0.02), "chest": Vector3(0.17, 0, 0.24), "back": Vector3(-0.16, 0, 0.24), "waist": Vector3(0, 0, 0.0),
+		"butt": Vector3(-0.16, 0, -0.04), "hand": Vector3(0, 0, -0.075), "foot": Vector3(0.03, 0, -d.foot)}))

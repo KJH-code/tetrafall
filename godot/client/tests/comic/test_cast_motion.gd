@@ -98,7 +98,7 @@ static func _like(q: PackedFloat32Array, S: PackedFloat32Array) -> bool:
 func test_strike_reads() -> void:
 	for ch in CK.CHARS:
 		var b = _make(ch)[0]
-		for nm in CM.MOVES[ch]:
+		for nm in CM.MOVES[CM.own(ch)]:
 			var m := CM.move(ch, nm)
 			var got := []
 			for ph in [m.W, m.S]:
@@ -130,7 +130,7 @@ func test_feet_reach() -> void:
 	for ch in CK.CHARS:
 		var b = _make(ch)[0]
 		b.cground = true
-		for nm in CM.MOVES[ch]:
+		for nm in CM.MOVES[CM.own(ch)]:
 			var m := CM.move(ch, nm)
 			for ph in ["W", "S", "F"]:
 				if m[ph] == null or m.run or nm.contains("공중") or nm in ["내려 차기", "방패 내려치기", "ninjaWallKick"]:

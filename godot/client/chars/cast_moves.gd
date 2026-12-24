@@ -1,4 +1,4 @@
-# 닌자·탱크 동작 (B1): 자세 = 실수 49칸 (골반·가슴·머리 방향, 손·발 '목표 자리') → 팔다리 각은 IK 로 풂 (디딘 발이 안 미끄러지고, 주먹이 늘 같은 데로 감).
+# 닌자·탱크 동작 (B1, 다른 몸은 own 으로 닌자 것을 빌림): 자세 = 실수 49칸 (골반·가슴·머리 방향, 손·발 '목표 자리') → 팔다리 각은 IK 로 풂 (디딘 발이 안 미끄러지고, 주먹이 늘 같은 데로 감).
 # 고도 노드 없는 순수 계산. 표는 도·몸 단위로 적고 compile() 이 배열로 바꿈. 적지 않은 칸은 밑 자세 (서기·걷기) 그대로
 # 칸: pel 골반 옮김 · pr 골반 [기울임, 숙임, 돌림] · ch 가슴 · hd 머리 (셋 다 몸 앞 기준 절대 각) · hR/hL 손목 자리 (어깨 가운데 기준, 가슴이 돌아도 안 돎)
 #     eR/eL 팔꿈치가 나올 쪽 · fR/fL 발 자리 (바닥 기준) · tR/tL 발 [숙임 (+ = 뒤꿈치 듦), 돌림, 기울임] · rig 몸 전체 돌기 [기울임, 숙임, 돌림]
@@ -122,7 +122,7 @@ const AIR := {
 const TUCK := {"pr": [0, 30, 0], "ch": [0, 56, 0], "hd": [0, 50, 0], "hR": [0.24, -0.24, -0.26], "hL": [0.24, 0.24, -0.26], "fR": [0.24, -0.12, 0.42], "fL": [0.24, 0.12, 0.42], "tR": [20, 0, 0], "tL": [20, 0, 0]}
 const AIR_DASH := {"pr": [0, 66, 0], "ch": [0, 74, 0], "hd": [0, 20, 0], "hR": [0.46, -0.16, 0.06], "eR": [0, -1, 0], "hL": [-0.34, 0.26, 0.1], "eL": [0, 1, 0], "fR": [-0.52, -0.1, 0.5], "fL": [-0.44, 0.1, 0.62], "tR": [80, 0, 0], "tL": [80, 0, 0], "sq": [-0.05]}
 const LAND := {"pel": [0, 0, -0.17], "pr": [0, 14, 0], "ch": [0, 32, 0], "hd": [0, 6, 0], "hR": [0.1, -0.46, 0.0], "eR": [-0.3, -1, 0.3], "hL": [0.1, 0.46, 0.0], "eL": [-0.3, 1, 0.3], "fR": [-0.02, -0.2, 0], "fL": [0.08, 0.2, 0], "sq": [0.12]}
-const LAND_K := {"ninja": 1.0, "tank": 0.55} # 짧은 다리는 덜 앉음
+const LAND_K := {"ninja": 1.0, "tank": 0.55, "builder": 0.7, "hook": 1.0} # 짧은 다리는 덜 앉음
 # 일어나기: 웅크림 → 섬
 const GETUP := {"pel": [-0.04, 0, -0.22], "pr": [0, 30, 0], "ch": [0, 58, 0], "hd": [0, 40, 0], "hR": [0.28, -0.24, -0.34], "hL": [0.28, 0.24, -0.34], "fR": [-0.18, -0.16, 0], "tR": [40, 0, 0], "fL": [0.14, 0.16, 0], "sq": [0.06]}
 
@@ -135,6 +135,29 @@ const GAIT := {
 const FULL_SPEED := 4.5 # 이 속도에서 가장 큰 걸음 (m/s)
 
 static var _cache := {}
+
+
+# 동작 표가 없는 캐릭터 (건축가·갈고리) 는 B2 전까지 닌자 동작을 빌림. 빌린 자세는 다리 길이·어깨 너비만큼 맞춤 (fit)
+static func own(ch: String) -> String:
+	return ch if BASE.has(ch) else "ninja"
+
+
+# 빌린 자세 → 이 몸: 발·골반은 다리 길이 비율, 손은 어깨가 넓은 만큼 밖으로
+static func fit(ch: String, q: PackedFloat32Array) -> PackedFloat32Array:
+	var src := own(ch)
+	if src == ch:
+		return q
+	var a: Dictionary = K.SHAPE[src]
+	var b: Dictionary = K.SHAPE[ch]
+	var leg: float = (b.thigh + b.shin) / (a.thigh + a.shin)
+	var side: float = b.shoulderY - a.shoulderY
+	for o in [0, 1, 2, 24, 25, 26, 27, 28, 29]:
+		if q[o] > NO * 0.5:
+			q[o] *= leg
+	for o in [13, 16]:
+		if q[o] > NO * 0.5:
+			q[o] += -side if o == 13 else side
+	return q
 
 
 const SWAP := {"hR": "hL", "hL": "hR", "eR": "eL", "eL": "eR", "fR": "fL", "fL": "fR", "tR": "tL", "tL": "tR"}
@@ -178,7 +201,7 @@ static func compile(d: Dictionary, mirror := false) -> PackedFloat32Array:
 static func base(ch: String) -> PackedFloat32Array:
 	var k := "b/" + ch
 	if not _cache.has(k):
-		_cache[k] = compile(BASE[ch])
+		_cache[k] = fit(ch, compile(BASE[own(ch)]))
 	return _cache[k]
 
 
@@ -193,28 +216,31 @@ static func move(ch: String, name: String) -> Dictionary:
 	var key := "m/%s/%s" % [ch, name]
 	if _cache.has(key):
 		return _cache[key]
-	var set_: Dictionary = MOVES.get(ch, {})
-	var m: Dictionary = DRAGGED if name == "hookDragged" else set_.get(name, set_.get("찌르기" if ch == "ninja" else "주먹", {}))
+	var set_: Dictionary = MOVES[own(ch)]
+	var m: Dictionary = DRAGGED if name == "hookDragged" else set_.get(name, set_.get("찌르기" if own(ch) == "ninja" else "주먹", {}))
 	var mir := m.has("mir")
 	if mir:
 		m = set_[m.mir]
-	var S := compile(m.S, mir)
+	var S := fit(ch, compile(m.S, mir))
 	var out := {"S": S, "run": m.get("run", false), "rec": float(m.get("rec", 0.4)), "float": m.get("float", false)}
 	# 준비·따라감에서 안 적은 칸은 타격 자세의 것을 안 씀 (밑 자세로) — 따라감은 타격 자세 위에 덮음
-	out.W = compile(m.W, mir) if m.has("W") else null
+	out.W = fit(ch, compile(m.W, mir)) if m.has("W") else null
 	var F := S.duplicate()
 	for q in ["sz", "st"]:
 		for j in CH[q][1]:
 			F[CH[q][0] + j] = 1.0
 	if m.has("F"):
-		_lay(F, m.F, mir)
+		var over := fit(ch, compile(m.F, mir))
+		for i in N:
+			if over[i] > NO * 0.5:
+				F[i] = over[i]
 	out.F = F
 	_cache[key] = out
 	return out
 
 
 static func has_move(ch: String, name: String) -> bool:
-	return name == "hookDragged" or MOVES.get(ch, {}).has(name)
+	return name == "hookDragged" or MOVES[own(ch)].has(name)
 
 
 # a 를 b 쪽으로 w 만큼 (b 의 NO 칸은 그대로)
@@ -238,13 +264,13 @@ static func out3(u: float) -> float:
 
 # ---------- 걷기 ----------
 static func step_len(ch: String, speed: float) -> float:
-	var g: Dictionary = GAIT[ch]
+	var g: Dictionary = GAIT[own(ch)]
 	return lerpf(g.step[0], g.step[1], clampf(speed / FULL_SPEED, 0.0, 1.2))
 
 
 # 발 하나의 자리 (몸 단위, 진행 방향 dir 단위 벡터): ph 0~1, 바닥에 붙은 동안 정확히 간 만큼 뒤로
 static func foot_at(ch: String, ph: float, speed: float, sc: float) -> Dictionary:
-	var g: Dictionary = GAIT[ch]
+	var g: Dictionary = GAIT[own(ch)]
 	var step := step_len(ch, speed) / sc
 	var L := minf(float(g.stance) / sc, step * 0.98)
 	var s := L / (2.0 * step) # 바닥에 붙은 몫
@@ -261,7 +287,7 @@ static func foot_at(ch: String, ph: float, speed: float, sc: float) -> Dictionar
 
 # 걷는 자세를 q 에 씀. ph = 오른발 걸음 (0~1), dir = 몸 기준 가는 쪽, speed m/s
 static func walk(ch: String, q: PackedFloat32Array, ph: float, speed: float, dir: Vector2) -> void:
-	var g: Dictionary = GAIT[ch]
+	var g: Dictionary = GAIT[own(ch)]
 	var sc: float = K.SHAPE[ch].scale
 	var k := clampf(speed / FULL_SPEED, 0.0, 1.1)
 	var back := dir.x < -0.3
@@ -303,7 +329,7 @@ static func walk(ch: String, q: PackedFloat32Array, ph: float, speed: float, dir
 	q[10] = lean * 0.12 + cos(w * 2.0 + 0.8) * 0.05 * k
 	q[11] = 0.0
 	var sw := sin(w) # + = 오른발이 뒤
-	if ch == "ninja":
+	if own(ch) == "ninja":
 		var b := k * float(g.back) if not back else 0.0
 		# 빠르면 두 팔을 뒤로 흘림, 느리면 가드한 채 까딱
 		var run := [Vector3(-0.36, -0.2 , -0.03 + 0.03 * sw), Vector3(-0.36, 0.2, -0.03 - 0.03 * sw)]
@@ -333,7 +359,7 @@ static func walk(ch: String, q: PackedFloat32Array, ph: float, speed: float, dir
 
 # ---------- 서기: 숨쉬기·들썩, 가끔 버릇 ----------
 static func idle(ch: String, q: PackedFloat32Array, t: float, since: float) -> void:
-	if ch == "ninja":
+	if own(ch) == "ninja":
 		var b := sin(t * 7.0)
 		q[2] += -0.012 + 0.014 * b
 		q[7] += 0.02 * sin(t * 7.0 - 0.7)
@@ -447,7 +473,7 @@ static func act_pose(ch: String, a: Dictionary, from: PackedFloat32Array, q: Pac
 
 # ---------- 도발·승리 ----------
 static func timeline(ch: String, kind: String, q: PackedFloat32Array, t: float, end: float) -> void:
-	var P: Dictionary = POSES[ch][kind]
+	var P: Dictionary = POSES[own(ch)][kind]
 	var ks: Array = P.keys
 	var last: float = ks[ks.size() - 1][0]
 	var tt := t

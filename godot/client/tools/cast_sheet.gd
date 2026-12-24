@@ -1,7 +1,7 @@
-# 닌자·탱크 새 몸 견본 (B1): 서버 없이 몸만 세워 사진 — 기준 그림 docs/remake/look-menu.jpg·look-fight.jpg 와 나란히 볼 것
+# 네 캐릭터 새 몸 견본 (B1): 서버 없이 몸만 세워 사진 — 기준 그림 docs/remake/look-menu.jpg·look-fight.jpg 와 나란히 볼 것
 #   timeout 120 xvfb-run -a $G --path godot/client --audio-driver Dummy --rendering-driver opengl3 --resolution 1280x720 -s res://tools/cast_sheet.gd -- --out <폴더> [--what turn,silhouette,moves,fly,cards,face,walk,close]
-# turn 앞·비스듬·옆·뒤 · silhouette 먹 실루엣 · moves 동작마다 준비·타격·따라감 · fly 피해 20·70·120 의 날아가기·착지·납작 · cards 카드 12장 × 1·2단 + 5장
-# face 표정 6개 · walk 걷기·점프 여덟 장 · close 메뉴 그림과 같은 자리. --char ninja|tank 로 하나만
+# turn 앞·비스듬·옆·뒤 · silhouette 먹 실루엣 · moves 동작마다 준비·타격·따라감 · fly 피해 20·70·120 의 날아가기·착지·납작 · cards 카드 12장 × 1·2단 + 5장 + 열두 장 한꺼번에
+# face 표정 6개 · walk 걷기·점프 여덟 장 · close 메뉴 그림과 같은 자리 · lineup 네 명 한 줄 (앞·옆·뒤) · duo 건축가·갈고리 크게 · sil60 키 60px 먹 실루엣 · tris 삼각형 수. --char 로 하나만
 extends SceneTree
 
 const Body := preload("res://chars/body.gd")
@@ -11,6 +11,12 @@ const CK := preload("res://chars/cast_config.gd")
 const Launch := preload("res://chars/launch_pose.gd")
 const RED := Color("e5402f")
 const BLUE := Color("3f7fe0")
+const TINT := {"ninja": RED, "tank": BLUE, "builder": Color("3fae5a"), "hook": Color("d6336c")}
+# 줄 세울 때의 자세 (밑 자세 위에 덮음): 건축가는 왕망치를 어깨에, 갈고리는 뚫어뻥을 번쩍 — 기준 그림 look-menu 와 같은 몸짓
+const SHOW := {
+	"builder": {"pel": [0.02, 0, -0.02], "pr": [0, -4, 0], "ch": [0, -8, 8], "hd": [0, 4, 0], "hR": [0.16, -0.46, -0.1], "hL": [0.1, 0.42, -0.26], "eL": [-0.8, 1, 0.1], "fR": [-0.02, -0.21, 0], "fL": [0.05, 0.21, 0], "tR": [0, -28, 0], "tL": [0, 26, 0]},
+	"hook": {"pel": [0, 0, -0.03], "pr": [0, 2, -8], "ch": [-4, 4, -14], "hd": [6, 0, 6], "hR": [0.16, -0.42, 0.02], "hL": [0.16, 0.3, -0.28], "eL": [-0.6, 1, 0], "fR": [-0.1, -0.15, 0], "fL": [0.14, 0.13, 0], "tR": [0, -34, 0], "tL": [0, 12, 0]},
+}
 
 var out_dir := ""
 var what: Array = ["turn", "silhouette", "moves", "fly", "cards", "face"]
@@ -113,7 +119,7 @@ func _do_turn() -> void:
 		_clear()
 		var i := 0
 		for f in [0.0, 38.0, 90.0, 180.0, -140.0]:
-			_man(ch, -3.6 + i * 1.8, 0, f, RED if ch == "ninja" else BLUE)
+			_man(ch, -3.6 + i * 1.8, 0, f, TINT[ch])
 			i += 1
 		_look(Vector3(0, 1.5, 9.4), Vector3(0, 0.95, 0), 30.0)
 		await _save("turn-" + ch)
@@ -127,11 +133,78 @@ func _do_close() -> void:
 	await _save("close")
 
 
+# 줄 세울 자세로 세운 몸
+func _show(ch: String, x: float, z: float, face: float) -> Node3D:
+	var b := _man(ch, x, z, face, TINT[ch])
+	var q := CM.base(ch).duplicate()
+	CM.mix(q, CM.compile(SHOW.get(ch, {})), 1.0)
+	b.cast_pose(q, "idle")
+	return b
+
+
+# 네 명 한 줄: 앞 (look-menu 와 같은 거리)·옆·뒤
+func _do_lineup() -> void:
+	for v in [["front", 14.0], ["side", 90.0], ["back", 194.0]]:
+		_clear()
+		for i in CK.CHARS.size():
+			_show(CK.CHARS[i], [-0.7, -2.72, 1.3, 3.2][i], 0.0, v[1])
+		_look(Vector3(0, 1.25, 7.6), Vector3(0, 1.08, 0), 34.0)
+		await _save("lineup-" + v[0])
+
+
+func _do_duo() -> void:
+	for ch in ["builder", "hook"]:
+		_clear()
+		var i := 0
+		for f in [12.0, 90.0, 192.0]:
+			_show(ch, -2.05 + i * 2.05, 0.0, f)
+			i += 1
+		_look(Vector3(0, 1.2, 6.8), Vector3(0, 1.08, 0), 32.0)
+		await _save("duo-" + ch)
+
+
+# 화면에서 키가 60px 인 먹 실루엣 (앞·뒤·옆, 쉬는 자세와 줄 세울 자세) + 그 그림을 4배로
+func _do_sil60() -> void:
+	_clear()
+	_floor(false)
+	var bg := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(200, 200)
+	bg.mesh = qm
+	bg.position = Vector3(0, 0, -20)
+	bg.material_override = G3.basic_material(Color("ffd84a"))
+	stage.add_child(bg)
+	for i in CK.CHARS.size():
+		for j in 4:
+			var b: Node3D = _show(CK.CHARS[i], (i - 1.5) * 2.6, 0, [14.0, 194.0, 90.0, 194.0][j]) if j < 3 else _man(CK.CHARS[i], (i - 1.5) * 2.6, 0, 194.0)
+			b.get_parent().position.y = (1.5 - j) * 2.9 - 1.0
+			b.silhouette(true)
+	var fov := 10.0
+	_look(Vector3(0, 0, 1.9 * 720.0 / 60.0 * 0.5 / tan(deg_to_rad(fov / 2.0))), Vector3.ZERO, fov) # 키 1.9m = 60px
+	await _save("sil60")
+	var im := Image.load_from_file(out_dir.path_join("sil60.png"))
+	var cut := im.get_region(Rect2i(440, 170, 400, 380))
+	cut.resize(1200, 1140, Image.INTERPOLATE_NEAREST)
+	cut.save_png(out_dir.path_join("sil60-x3.png"))
+	_floor(true)
+
+
+func _do_tris() -> void:
+	_clear()
+	for ch in chars:
+		var b := _man(ch, 0, 0, 0)
+		var n := 0
+		for mi in b.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh != null and mi.layers != 0 and mi.visible:
+				n += mi.mesh.get_faces().size() / 3
+		print("삼각형 %s %d" % [ch, n])
+
+
 func _do_colors() -> void:
 	_clear()
 	var C := preload("res://core/config.gd")
 	for i in 8:
-		_man("ninja" if i % 2 == 0 else "tank", -4.4 + i * 1.25, 0, 20.0, Color.hex((int(C.PLAYER_PALETTE[i]) << 8) | 0xff))
+		_man(CK.CHARS[i % CK.CHARS.size()], -4.4 + i * 1.25, 0, 20.0, Color.hex((int(C.PLAYER_PALETTE[i]) << 8) | 0xff))
 	_look(Vector3(0, 1.8, 11.0), Vector3(0, 0.95, 0), 30.0)
 	await _save("colors")
 
@@ -141,9 +214,9 @@ func _do_silhouette() -> void:
 	var i := 0
 	for ch in chars:
 		for f in [20.0, 90.0, 180.0]:
-			_man(ch, -4.2 + i * 1.7, 0, f).silhouette(true)
+			_man(ch, (i - chars.size() * 1.5 + 0.5) * 1.75, 0, f).silhouette(true)
 			i += 1
-	_look(Vector3(0, 1.5, 9.4), Vector3(0, 0.95, 0), 32.0)
+	_look(Vector3(0, 1.5, 4.8 * chars.size()), Vector3(0, 0.95, 0), 32.0)
 	await _save("silhouette")
 
 
@@ -158,7 +231,7 @@ func _grid(name: String, rows: Array, dx := 1.9, dy := 2.55, deg := 70.0) -> voi
 			var e = rows[r][c]
 			if e == null:
 				continue
-			var b := _man(e.ch, (c - (cols - 1) / 2.0) * dx, 0, e.get("deg", deg), RED if e.ch == "ninja" else BLUE)
+			var b := _man(e.ch, (c - (cols - 1) / 2.0) * dx, 0, e.get("deg", deg), TINT[e.ch])
 			b.get_parent().position.y = -r * dy + float(e.get("z", 0.25 if e.get("air", false) else 0.0))
 			b.cground = not e.get("air", false)
 			if e.has("setup"):
@@ -186,7 +259,7 @@ func _floor(on: bool) -> void:
 
 func _do_moves() -> void:
 	for ch in chars:
-		var names: Array = CM.MOVES[ch].keys().filter(func(n): return not CM.MOVES[ch][n].has("mir"))
+		var names: Array = CM.MOVES[CM.own(ch)].keys().filter(func(n): return not CM.MOVES[CM.own(ch)][n].has("mir"))
 		for page in ceili(names.size() / 6.0):
 			var rows := []
 			for i in range(page * 6, mini(names.size(), page * 6 + 6)):
@@ -210,7 +283,7 @@ func _do_moves() -> void:
 			await _grid("moves-%s-%d" % [ch, page], rows, 2.05)
 		var pr := []
 		for r in 2:
-			var ks: Array = CM.POSES[ch][["taunt", "victory"][r]].keys
+			var ks: Array = CM.POSES[CM.own(ch)][["taunt", "victory"][r]].keys
 			var row := []
 			for k in ks.size():
 				var q := CM.base(ch).duplicate()
@@ -320,13 +393,19 @@ func _do_cards() -> void:
 			for d in [20.0, 80.0, 150.0]:
 				row.append({"ch": ch, "q": CM.base(ch).duplicate(), "expr": "idle", "deg": d, "setup": func(b): b.set_cards(five[k])})
 			var q := CM.base(ch).duplicate()
-			CM.mix(q, CM.move(ch, "찌르기" if ch == "ninja" else "주먹").S, 1.0)
+			CM.mix(q, CM.move(ch, "주먹" if ch == "tank" else "찌르기").S, 1.0)
 			row.append({"ch": ch, "q": q, "deg": 70.0, "setup": func(b): b.set_cards(five[k])})
 			row.append({"ch": ch, "q": CM.base(ch).duplicate(), "expr": "scared", "deg": 30.0, "setup": func(b):
 				b.set_cards([["pot", 2, k]] if k == 0 else [["duck", 2, 0]])
 				b.set_balloons(3 - k)})
 			rows.append(row)
 		await _grid("cards5-" + ch, rows, 2.3, 3.2)
+	var twelve := ids.map(func(id): return [id, 1, 1 if id in ["duck", "pot", "swap", "balloon"] else -1])
+	var all := []
+	for ch in chars: # 열두 장을 한 몸에: 앞·옆·뒤
+		for d in [20.0, 90.0, 160.0]:
+			all.append({"ch": ch, "q": CM.base(ch).duplicate(), "expr": "idle", "deg": d, "setup": func(b): b.set_cards(twelve)})
+	await _grid("cards12", [all.slice(0, 6), all.slice(6)] if all.size() > 6 else [all], 2.0, 3.0)
 
 
 # 1인칭: 쉬는 손·걷기·타격·차기 (판 위에 겹친 실제 viewmodel.gd) + 팔이 덮은 화면 비율을 찍음
@@ -334,12 +413,12 @@ func _do_fp() -> void:
 	_clear()
 	var VM := load("res://chars/viewmodel.gd")
 	for ch in chars:
-		var b := _man(ch, 0, 60, 0, RED if ch == "ninja" else BLUE)
+		var b := _man(ch, 0, 60, 0, TINT[ch])
 		_look(Vector3(0, 1.6, 6), Vector3(0, 1.2, 0), 70.0)
 		var vm = VM.new()
 		root.add_child(vm)
 		await process_frame
-		var names: Array = ["rest"] + CM.MOVES[ch].keys().filter(func(n): return not CM.MOVES[ch][n].has("mir"))
+		var names: Array = ["rest"] + CM.MOVES[CM.own(ch)].keys().filter(func(n): return not CM.MOVES[CM.own(ch)][n].has("mir"))
 		for nm in names:
 			b.cq = CM.base(ch).duplicate()
 			b.cur_act = null
@@ -382,25 +461,26 @@ func _do_ui() -> void:
 		for full in [false, true]:
 			var t: Texture2D = null
 			for k in 60:
-				t = P.tex(ch, RED if ch == "ninja" else BLUE, 220, full)
+				t = P.tex(ch, TINT[ch], 220, full)
 				if t != null:
 					break
 				await process_frame
 			var r := TextureRect.new()
 			r.texture = t
-			r.position = Vector2(20 + (i % 2) * 240, 20 + (i / 2) * 340)
-			r.custom_minimum_size = Vector2(220, 220)
+			r.position = Vector2(10 + (i % 2) * 170, 10 + (i / 2) * 176)
+			r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			r.size = Vector2(165, 165)
 			layer.add_child(r)
 			print("초상 %s %s %s" % [ch, "전신" if full else "얼굴", t.get_size() if t != null else "없음"])
 			i += 1
-	var x := 520
+	var x := 360
 	for ch in chars:
 		var s = load("res://ui/char_stage.gd").new()
-		s.position = Vector2(x, 60)
-		s.size = Vector2(340, 560)
+		s.position = Vector2(x, 60 if chars.size() < 3 else 140)
+		s.size = Vector2(340, 560) if chars.size() < 3 else Vector2(225, 400)
 		layer.add_child(s)
-		s.show_char(ch, RED if ch == "ninja" else BLUE)
-		x += 370
+		s.show_char(ch, TINT[ch])
+		x += 370 if chars.size() < 3 else 229
 	for k in 40:
 		await process_frame
 	await _save("ui")
@@ -468,7 +548,7 @@ func _do_echo() -> void:
 	_clear()
 	var i := 0
 	for ch in chars:
-		var b := _man(ch, -2.2 + i * 3.6, 0, 74.0, RED if ch == "ninja" else BLUE)
+		var b := _man(ch, -2.2 + i * 3.6, 0, 74.0, TINT[ch])
 		b.pid = 7
 		b.posed = true
 		b.on_event({"type": "echo", "who": 7, "x": -1.3 + i * 3.6, "y": 0.5, "z": 0.0, "yaw": deg_to_rad(-16.0), "n": 1, "air": false})

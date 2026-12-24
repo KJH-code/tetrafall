@@ -1553,7 +1553,7 @@ func test_c8_portrait_table() -> void:
 			continue
 		var f: Dictionary = PK.FACE[ch]
 		check(absf(float(f.side)) == 1.0, "%s side %s (±1)" % [ch, f.side])
-		var big: bool = ch in ["ninja", "tank"] # B1 새 몸: 머리가 1.6배 크고 닌자 머리 상자엔 뒤 소매가 들어 있음
+		var big: bool = ch in ["ninja", "tank", "builder", "hook"] # B1 새 몸: 머리가 1.6배 크고 닌자 머리 상자엔 뒤 소매가 들어 있음
 		var half_max := 0.6 if big else 0.45
 		var sh_max := 0.28 if big else 0.15
 		check(float(f.half) >= 0.12 and float(f.half) <= half_max, "%s half %s m (0.12~%s)" % [ch, f.half, half_max])
