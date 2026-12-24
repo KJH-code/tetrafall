@@ -35,6 +35,8 @@ var pend := {} # 같은 묶음의 launch (맞은 사람 → 이벤트) — 뒤�
 var counters := {} # 맞은 사람 → 카운터 시각
 var _shown := false
 var last_by := {} # 맞은 사람 → {by, at} 마지막으로 날린 사람
+var world = null # world/world.gd — 지금 맵 (전철 앞머리·시멘트 높이)
+var _train := {} # 선로 번호 → {line, shook} 지나가는 전철의 바람 줄
 
 
 func _init() -> void:
@@ -60,6 +62,7 @@ func _ready() -> void:
 	if w != null and w.has_method("solid_at"):
 		effects.solid = w.solid_at # 조각이 땅에 닿아 튐
 		event_fx.world = w # 빙판이 칸 윗면을 찾음
+		world = w
 	if Opts.args().has("--fx-demo"):
 		demo_next = 0.0
 	Store.game_event.connect(on_event)
@@ -117,6 +120,7 @@ func step(dt: float) -> void:
 	var cam: Camera3D = rig.cam if rig != null else (get_viewport().get_camera_3d() if is_inside_tree() else null)
 	text.cam = cam
 	_run_queue()
+	_train_wind()
 	effects.update(dt, cam)
 	text.step(dt)
 	event_fx.update(dt, cam, Store.state, bool(View.settings.get("lowGfx", false)))
@@ -183,6 +187,11 @@ static func _cell(c: Array, dz := 0.0) -> Vector3:
 	return Vector3(float(c[0]) + 0.5, float(c[1]) + 0.5, float(c[2]) + dz)
 
 
+# 만화 글자 (FXC.WORDS 의 이름). 남의 것은 화면 보간만큼 늦게
+func word(key: String, at: Vector3, size := "small", mine := false, o := {}) -> void:
+	_later(0.0 if mine else float(FXC.OTHERS_MS), text.pop.bind(FXC.WORDS[key], at, size, o.merged({"mine": mine})))
+
+
 # ms 뒤에 냄 (0 이면 바로)
 func _later(ms: float, f: Callable) -> void:
 	if ms <= 0.0:
@@ -233,6 +242,7 @@ func on_event(e: Dictionary) -> void:
 			done = _feel(e, t)
 			done = cards.on_event(e) or done
 			done = _skill(e, t) or done
+			done = _stage(e, t) or done
 	if done:
 		events += 1
 
@@ -444,3 +454,142 @@ func _skill(e: Dictionary, t: String) -> bool:
 		_:
 			return false
 	return true
+
+
+# ---------- 둘째 조각: 지하철·공사장·이긴 사람 (벽·집은 world/slab_view.gd, 줄은 world/hook_fx.gd) ----------
+func _stage(e: Dictionary, t: String) -> bool:
+	var fx = effects
+	match t:
+		"trainWarn": # 굴 앞에서 종소리
+			for q in _mouths():
+				word("train_warn", q.at + Vector3(0, 0, 2.2), "small", false, {"ms": FXC.TRAIN.word_ms, "fill": FXC.COL.yellow})
+				break
+		"trainGo": # 경적: 앞머리를 따라 들어오는 '빠아앙!' (내게 가까운 선로)
+			var qs := _mouths()
+			if qs.is_empty():
+				return false
+			_train.clear()
+			var q: Dictionary = qs[0]
+			var v := float((Store.state.sub as Dictionary).get("v", 22))
+			word("train_go", q.at + Vector3(0, 0, 2.6), "big", false, {"vel": Vector3(0, q.dir * v * 0.35, 0), "ms": FXC.TRAIN.word_ms, "tint": FXC.COL.orange})
+		"trainEnd": # 지나간 바람에 신문지·먼지
+			var S: Array = FXC.TRAIN.scrap
+			for q in _mouths():
+				var d := {"x": 0.0, "y": q.dir}
+				var mid := Vector3(q.at.x, q.at.y + q.dir * float(Store.state.field.d) * 0.5, 0.4)
+				fx.bits("chip", mid, d, FXC.count(S[0], fx.lv), S[1], S[2], FXC.COL.paper, 1100.0)
+				fx.puffs(mid, FXC.count(3, fx.lv), 0.6, 460.0, 2.0)
+		"trainSave", "mudSave": # 아슬아슬하게 살아남음
+			var a := _pl(e.get("who"))
+			if a.is_empty():
+				return false
+			fx.puffs(_at(a, 0.1), FXC.count(3, fx.lv), 0.5, 380.0)
+			word("saved", _at(a, 2.2), "small", _mine(e), {"ms": 700.0})
+		"mudWarn": # 다음 높이를 알리는 후진 소리 (벽의 눈금자는 world/site_view.gd)
+			word("mud_warn", _mud_spot(float(e.get("z", 0)) + 1.2), "small", false, {"ms": 800.0, "fill": FXC.COL.yellow})
+		"mudRise": # 벽을 따라 꿀렁꿀렁 튐
+			var R: Array = FXC.MUD.rise
+			var P: Array = FXC.MUD.splash
+			var f: Dictionary = Store.state.field
+			var z := float(e.get("z", 0)) - 0.5
+			for i in FXC.count(R[0], fx.lv):
+				var u := randf()
+				var at: Vector3 = [Vector3(1.2 + u * (f.w - 2.4), 1.2, z), Vector3(1.2 + u * (f.w - 2.4), f.d - 1.2, z), Vector3(1.2, 1.2 + u * (f.d - 2.4), z), Vector3(f.w - 1.2, 1.2 + u * (f.d - 2.4), z)][i % 4]
+				_later(float(R[1]) * i / float(R[0]), _splash.bind(at, P[0], P[1], P[2], 0.55))
+			word("mud_rise", _mud_spot(z + 1.0), "big", false, {"tint": FXC.COL.shade, "ms": 800.0})
+		"mudIn": # 철푸덕
+			var a := _pl(e.get("who"))
+			if a.is_empty():
+				return false
+			var I: Array = FXC.MUD["in"]
+			_splash(_at(a, 0.35), FXC.count(I[0], fx.lv), I[1], I[2], float(FXC.MUD.ring))
+			word("mud_in", _at(a, 1.9), "big" if _mine(e) else "small", _mine(e), {"tint": FXC.COL.shade})
+		"mudOut": # 뽁 빠져나옴, 몸에서 뚝뚝
+			var a := _pl(e.get("who"))
+			if a.is_empty():
+				return false
+			var O: Array = FXC.MUD.out
+			_splash(_at(a, 0.4), FXC.count(O[0], fx.lv), O[1], O[2], float(FXC.MUD.ring) * 0.6)
+			word("mud_out", _at(a, 1.8), "small", _mine(e))
+		"lastStand": # 혼자 남음
+			var a := _pl(e.get("who"))
+			if a.is_empty():
+				return false
+			var L: Dictionary = FXC.LAST
+			fx.star(_at(a, 1.0), L.star[0], L.star[1], FXC.COL.yellow)
+			fx.lines(_at(a, 1.0), Vector3.ZERO, FXC.count(L.lines[0], fx.lv), L.lines[1], L.lines[2], 1.0, 0.8)
+			word("last", _at(a, 2.4), "big", _mine(e), {"ms": 900.0})
+		"crown": # 왕관이 넘어감: 빼앗긴 머리에서 튀어 새 머리로
+			var to := _pl(e.get("to"))
+			if to.is_empty():
+				return false
+			fx.star(_at(to, 2.1), 1.0, 160.0, FXC.COL.yellow)
+			fx.bits("chip", _at(to, 2.1), null, FXC.count(FXC.CROWN.bits[0], fx.lv), FXC.CROWN.bits[1], FXC.CROWN.bits[2], FXC.COL.yellow)
+			if e.get("from") != null:
+				word("crown", _at(to, 2.7), "big", _mine(e, "to") or _mine(e, "from"), {"ms": 900.0})
+		_:
+			return false
+	return true
+
+
+# 전철이 들어오는 굴 앞들 [{at (선로 가운데), dir (1 | -1)}], 내게 가까운 것부터
+func _mouths() -> Array:
+	var sub = Store.state.get("sub")
+	if not sub is Dictionary:
+		return []
+	var out := []
+	var d := float(Store.state.field.d)
+	var lanes: Array = sub.get("lanes", [])
+	for i in lanes.size():
+		var dirs = sub.get("dir", 1)
+		var dir := float(dirs[i] if dirs is Array else dirs)
+		out.append({"at": Vector3((float(lanes[i][0]) + float(lanes[i][-1]) + 1.0) / 2.0, 0.0 if dir > 0 else d, 0.0), "dir": dir})
+	var p := Store.me()
+	if not p.is_empty():
+		out.sort_custom(func(a, b): return absf(a.at.x - p.x) < absf(b.at.x - p.x))
+	return out
+
+
+# 시멘트 글자 자리: 내 앞쪽 판 가운데 근처
+func _mud_spot(z: float) -> Vector3:
+	var f: Dictionary = Store.state.field
+	var c := Vector3(f.w / 2.0, f.d / 2.0, z)
+	var p := Store.me()
+	return c if p.is_empty() else Vector3(p.x, p.y, z).lerp(c, 0.65)
+
+
+# 시멘트가 튐: 회색 방울 + 납작한 자국 하나
+func _splash(at: Vector3, n: int, speed: float, size: float, ring: float) -> void:
+	var M: Dictionary = FXC.MUD
+	effects.chunks(at, null, M.col, n, speed, size)
+	effects.puffs(at, 1, 0.55, 360.0, 1.0, 0.5, 0.0, M.col)
+	if ring > 0.0:
+		effects.shock(at, ring, 320.0, M.col)
+
+
+# 달리는 전철 앞머리 양옆의 바람 줄 + 내 옆을 스치면 화면이 살짝 떨림
+func _train_wind() -> void:
+	var v = world.map_view if world != null and world.get("map_view") != null else null
+	if v == null or not v.has_method("train_front") or not Store.state.get("sub") is Dictionary:
+		return
+	var K: Dictionary = FXC.TRAIN
+	var now := Effects.now_ms()
+	var p := Store.me()
+	for i in (Store.state.sub.get("lanes", []) as Array).size():
+		var f = v.train_front(i)
+		if f == null:
+			_train.erase(i)
+			continue
+		if not _train.has(i):
+			_train[i] = {"line": 0.0, "shook": false, "y": f.y}
+		var q: Dictionary = _train[i]
+		var dir := signf(f.y - float(q.y))
+		if now >= float(q.line) and dir != 0.0 and f.y > -1.0 and f.y < float(Store.state.field.d) + 1.0:
+			q.line = now + 45.0
+			for sx in [-1.35, 1.35]:
+				effects.stamp("wedge", f + Vector3(sx + randf_range(-0.15, 0.15), -dir * 1.2, randf_range(0.6, 2.4)), 1.9, 170.0, FXC.COL.paper, {"mode": effects.ALONG, "vel": Vector3(0, -dir * 3.0, 0), "wide": 0.14, "fade": 0.4})
+			effects.puffs(f + Vector3(randf_range(-1.0, 1.0), 0, 0.1), 1, K.puff[1], 360.0, 1.6)
+		q.y = f.y
+		if not q.shook and not p.is_empty() and p.get("alive", false) and absf(f.x - p.x) < float(K.near) and absf(f.y - p.y) < 2.0:
+			q.shook = true
+			effects.shake(K.shake[0], K.shake[1])

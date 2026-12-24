@@ -481,3 +481,69 @@ func test_pulse_one_draw() -> void:
 	check(m.get_child_count() == 1, "칸이 없으면 안 만듦")
 	m.step()
 	m.free()
+
+
+# ---------- 둘째 조각 (docs/remake/interfaces-2.md D): 새 이벤트마다 소리·글자·효과 ----------
+const NEW_EVENTS := {
+	"trainWarn": {"n": 1, "ms": 2500}, "trainGo": {"n": 1}, "trainEnd": {"n": 1}, "trainSave": {"who": 2},
+	"mudWarn": {"step": 1, "z": 1.0, "ms": 2000}, "mudRise": {"step": 1, "z": 1.0, "ms": 1500}, "mudIn": {"who": 2}, "mudOut": {"who": 2}, "mudSave": {"who": 2},
+	"lastStand": {"who": 2}, "slab": {"id": 1, "k": "wall", "by": 2, "x": 5.0, "y": 5.0, "z": 0.0, "dx": 1.0, "dy": 0.0, "w": 3, "h": 2}, "slabCatch": {"who": 2, "id": 1},
+	"slabEnd": {"id": 1, "x": 5.0, "y": 5.0, "why": "rail"}, "facade": {"id": 1, "who": 2, "ms": 1600}, "facadeTurn": {"id": 1, "by": 2, "ax": 1, "ay": 0, "ms": 800},
+	"facadeFall": {"id": 1, "by": 2, "ax": 1, "ay": 0, "hit": [3.0], "window": [4.0]}, "hookOver": {"who": 2, "target": 3}, "hookZip": {"who": 2, "k": "rail", "to": [5.0, 0.5, 1.5], "ms": 300},
+	"hookSwing": {"who": 2, "target": 3, "k": "", "ms": 900}, "hookSwingEnd": {"who": 2, "target": 3, "ok": true}, "crown": {"from": 2, "to": 3}, "nextMap": {"id": "subway"},
+}
+const SOUND_ONLY := ["nextMap"] # 맵 소개는 화면 (ui/) 이 하고 여기선 소리만
+const SlabView := preload("res://world/slab_view.gd")
+const HookFx := preload("res://world/hook_fx.gd")
+const BL := preload("res://world/bblock_look.gd")
+
+
+# 서버가 보내는 새 이벤트 이름이 이 표에 다 있고, 저마다 소리 하나 + 글자나 그림 하나
+func test_new_events_all_wired() -> void:
+	var doc := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../docs/remake/interfaces-2.md"))
+	if doc != "":
+		for k in NEW_EVENTS:
+			check(k + " {" in doc or k in doc, "약속 문서에 없는 이름 " + k)
+	var table := preload("res://audio/sfx.gd").comic_table()
+	var SMath := preload("res://audio/sound_math.gd")
+	var heard := FileAccess.get_file_as_string("res://audio/audio.gd")
+	for k in NEW_EVENTS:
+		var e: Dictionary = {"type": k}.merged(NEW_EVENTS[k])
+		check(table.sfx.has(SMath.comic_event(table, e)), "소리 없음 " + k)
+		check('"%s"' % k in heard, "소리 처리기에 없음 " + k)
+		if k in SOUND_ONLY:
+			continue
+		var got := _shown_by(e)
+		check(got > 0, "글자·그림 없음 " + k)
+
+
+# 이벤트 하나를 새 판에 흘려 나온 글자 + 그림 수
+func _shown_by(e: Dictionary) -> int:
+	_open(1)
+	Store.state.merge({"comic": true, "time": 1.0, "map": {"id": "subway"}, "sub": {"lanes": [[8, 9], [16, 17]], "dir": [1, -1], "v": 22}, "fac": [], "slabs": []}, true)
+	var tree := Engine.get_main_loop() as SceneTree
+	var root := Node3D.new()
+	tree.root.add_child(root)
+	root.add_child(fx)
+	var sv := SlabView.new()
+	var hk := HookFx.new()
+	root.add_child(sv)
+	root.add_child(hk)
+	sv._ready()
+	hk._ready()
+	sv.fx_node = fx
+	hk.fx_node = fx
+	hk.effects = fx.effects
+	for p in Store.state.players:
+		p.yaw = 0.0
+	Store.state.fac = [{"id": 1.0, "x": 5.0, "y": 5.0, "z": 0.0, "ax": 1.0, "ay": 0.0, "in": 500.0, "of": 1600.0, "by": 2.0}]
+	sv.update(Store.state, 0.016)
+	fx.on_event(e)
+	sv.on_event(e)
+	hk.on_event(e)
+	_step(120.0)
+	var n: int = _words().size() + int(fx.effects.stats().get("stamps", 0)) + int(fx.effects.stats().get("chunks", 0))
+	root.remove_child(fx)
+	root.free()
+	_close()
+	return n

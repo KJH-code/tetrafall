@@ -29,6 +29,10 @@ var sig := ""
 var shard_mm := MultiMesh.new()
 var shards: Array = []
 var G3 = null
+# 만화 판 (둘째 조각): 옛 상자 대신 판자 벽·격자·나무 상자 — 종류마다 MultiMesh 하나 (정점 색 + 먹선). 집 앞면 칸 (kind fac) 은 world/slab_view.gd 가 한 채로 그림
+var comic := {} # 종류 (BL.COMIC_KINDS·band) → {mm, mi, n}
+var flying: Array = [] # 날아가는·돌려지는 벽 칸 [{kind, xf (게임 좌표), owner}] — slab_view 가 프레임마다 넣음
+var warm_nodes: Array = [] # 재질 미리 그리기 (world/warm_comic.gd) 가 훑을 노드 (옛 상자는 뺌)
 var demo := false # 확인용 (명령줄 --bb-demo): 필드 가운데에 종류별 가짜 블록 + 2.5초마다 연쇄 폭발
 var demo_next := 0.0
 
@@ -76,6 +80,36 @@ func _init() -> void:
 	smi.multimesh = shard_mm
 	smi.extra_cull_margin = 16384.0
 	add_child(smi)
+	warm_nodes.append(smi)
+	_comic_pools()
+
+
+func _comic_pools() -> void:
+	if G3 == null:
+		return
+	var ink: float = G3.PR.INK_PX.stack
+	var mat: Material = G3.toon_material(Color.WHITE, {"vertex_color": true, "ink": ink})
+	for k in BL.COMIC_KINDS + ["band"]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		if k == "band": # 주인 색 띠
+			var box := BoxMesh.new()
+			box.material = mat
+			mm.mesh = box
+		else:
+			var m: ArrayMesh = BL.comic_parts(k).mesh()
+			m.surface_set_material(0, mat)
+			mm.mesh = m
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Comic_%s" % k
+		mi.multimesh = mm
+		mi.extra_cull_margin = 16384.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if k == "band" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.visible = false
+		add_child(mi)
+		comic[k] = {"mm": mm, "mi": mi, "n": 0}
+		warm_nodes.append(mi)
 
 
 func _pool(name: String, mat: Material, shadow := true) -> void:
@@ -168,6 +202,11 @@ func update(st: Dictionary) -> void:
 		if w != null and "built_version" in w:
 			w.built_version = -2 # 칸을 다시 깖 (빠진 칸이 바뀜)
 	var now := now_ms()
+	if st.get("comic", false) and not comic.is_empty():
+		_draw_comic(list, st, now)
+		return
+	for k in comic:
+		comic[k].mi.visible = false
 	var items := []
 	for b in list:
 		var color := _tint(b.get("owner"), st)
@@ -215,6 +254,74 @@ func update(st: Dictionary) -> void:
 			if n != null and n.get("group") == b.get("group"):
 				straps.append({"x": b.x + 0.5 + d[0] * 0.5, "y": b.y + 0.5 + d[1] * 0.5, "z": b.z + 1.01, "dx": d[0], "dy": d[1]})
 	draw(items, straps)
+
+
+# ---------- 만화 판 ----------
+# 선 벽 + 날아가는 벽 + 무너지는 칸. 솟을 땐 위로 넘쳤다 멈추고, 곧 사라질 땐 덜덜 떨다 내려앉음 (빛·깜빡임 없음)
+func _draw_comic(list: Array, st: Dictionary, now: float) -> void:
+	var K: Dictionary = FXC.PLANK
+	for k in pools:
+		pools[k].mi.visible = false
+	for k in comic:
+		comic[k].n = 0
+	for it in BL.comic_cells(list):
+		var b: Dictionary = it.b
+		var key := _key(b.x, b.y, b.z)
+		var tint := _tint(b.get("owner"), st)
+		last[key] = {"kind": it.kind, "color": tint, "turn": it.turn}
+		var at := Vector3(b.x + 0.5, b.y + 0.5, b.z)
+		var sz := 1.0
+		if born.has(key):
+			var u: float = (now - born[key].at) / float(K.pop)
+			if u >= 1.0:
+				born.erase(key)
+			else: # 묶음이 통째로 바닥에서 솟음
+				sz = BL.rise_scale(u)
+				at.z = born[key].z + (b.z - born[key].z) * sz
+		var left := float(b.get("left", INF))
+		if left < float(K.blink):
+			var s: float = float(K.shake) * (1.0 - left / float(K.blink))
+			at += Vector3(sin(now / 17.0 + b.y), sin(now / 19.0 + b.x), 0) * s
+		_put_comic(it.kind, Transform3D(Basis(Vector3(0, 0, 1), it.turn).scaled_local(Vector3(1, 1, sz)), at), tint)
+	for f in flying:
+		_put_comic(f.kind, f.xf, _tint(f.get("owner"), st))
+	collapses = collapses.filter(func(c): return now - c.t0 < C.BB_COLLAPSE_MS)
+	for c in collapses:
+		var k := BL.collapse_at((now - c.t0) / C.BB_COLLAPSE_MS)
+		var b := Basis(Vector3(-sin(c.dir), cos(c.dir), 0), k.tilt) * Basis(Vector3(0, 0, 1), c.get("turn", 0.0)).scaled_local(Vector3(1, 1, k.sz))
+		_put_comic(c.kind if comic.has(c.kind) else "crate", Transform3D(b, Vector3(c.x + 0.5, c.y + 0.5, c.z - k.sink)), c.color)
+	for k in comic:
+		var p: Dictionary = comic[k]
+		p.mm.visible_instance_count = p.n
+		p.mi.visible = p.n > 0
+
+
+func _put_comic(kind: String, m: Transform3D, tint: Color) -> void:
+	_push_comic(kind, m, Color.WHITE)
+	if kind != "plank": # 주인 색 띠: 벽은 맨 위 가로대, 상자는 허리
+		var K: Dictionary = FXC.PLANK
+		var wall := kind == "lattice"
+		_push_comic("band", m * Transform3D(Basis.from_scale(Vector3(1.0 if wall else 0.99, float(K.t) * 0.88 if wall else 0.99, K.band)), Vector3(0, 0, 0.92 if wall else 0.5)), tint)
+
+
+func _push_comic(k: String, m: Transform3D, c: Color) -> void:
+	var p: Dictionary = comic[k]
+	var mm: MultiMesh = p.mm
+	if p.n >= mm.instance_count:
+		var keep := []
+		for i in p.n:
+			keep.append([mm.get_instance_transform(i), mm.get_instance_color(i)])
+		mm.instance_count = maxi(int(C.INSTANCE_POOL_MIN), mm.instance_count * 2)
+		for i in keep.size():
+			mm.set_instance_transform(i, keep[i][0])
+			mm.set_instance_color(i, keep[i][1])
+	mm.set_instance_transform(p.n, _g(m))
+	mm.set_instance_color(p.n, c)
+	p.n += 1
+
+
+static func is_comic() -> bool:
+	return bool(Store.state.get("comic", false))
 
 
 # 게임 좌표 변환 m → 고도 (TB m TB⁻¹)
@@ -310,6 +417,12 @@ func born_cells(cells: Array) -> void:
 	var bottom := INF
 	for c in cells:
 		bottom = minf(bottom, c[2])
+	if is_comic(): # 묶음이 통째로 솟음 + 밑에서 먼지
+		for c in cells:
+			born[_key(c[0], c[1], c[2])] = {"at": now, "z": bottom}
+			if fx != null and c[2] == bottom:
+				fx.puffs(Vector3(c[0] + 0.5, c[1] + 0.5, c[2] + 0.1), 2, 0.55, 380.0, 2.6, 0.5)
+		return
 	for c in cells:
 		born[_key(c[0], c[1], c[2])] = now
 		if fx != null and c[2] == bottom:
@@ -321,12 +434,16 @@ func collapse(cells: Array) -> void:
 	var now := now_ms()
 	var fx = _fx()
 	var L: Dictionary = C.BB_LOOK
+	var cm := is_comic()
 	for c in cells:
 		var key := _key(c[0], c[1], c[2])
-		var l: Dictionary = last.get(key, {"kind": "wall", "color": Co.color(0xc08040)})
+		var l: Dictionary = last.get(key, {"kind": "crate" if cm else "wall", "color": Co.color(0xc08040)})
 		last.erase(key)
-		collapses.append({"x": c[0], "y": c[1], "z": c[2], "kind": l.kind, "color": l.color, "t0": now, "dir": randf() * TAU})
+		collapses.append({"x": c[0], "y": c[1], "z": c[2], "kind": l.kind, "color": l.color, "t0": now, "dir": randf() * TAU, "turn": l.get("turn", 0.0)})
 		var pos := Vector3(c[0] + 0.5, c[1] + 0.5, c[2] + 0.4)
+		if cm:
+			break_wood(pos, null, 3)
+			continue
 		spawn_shards(pos, null, BL.shard_count("collapse", _low()), [int(L.wood), int(L.woodPad), 0x8a6a40], 2.5)
 		if fx != null:
 			fx.burst(pos, null, 0x9a9080, 3 if _low() else 8, 2.0, 0.1, 0.5)
@@ -375,6 +492,14 @@ func pop(gh: Dictionary, big := false) -> void:
 			if d < (7.0 if big else 4.0):
 				fx.shake(0.4 if big else 0.15, 450.0 if big else 200.0)
 	View.sound_cue.emit("blast", {"x": pos.x, "y": pos.y, "z": pos.z, "big": big, "wood": true})
+
+
+# 만화 판 판자 조각 n 개 + 먼지 (dir = 날아가던 쪽 {x, y} 또는 null)
+func break_wood(pos: Vector3, dir, n: int, speed := 4.5) -> void:
+	spawn_shards(pos, dir, maxi(1, roundi(n * (C.BB_LOW_FX if _low() else 1.0))), FXC.PLANK.wood + [FXC.PLANK.post], speed)
+	var fx = _fx()
+	if fx != null:
+		fx.puffs(pos, 1, 0.6, 420.0, 1.8, 0.4)
 
 
 # ---------- 판자 조각 (client/shards.js) ----------

@@ -34,12 +34,16 @@ const BODY_FLASH_MS := 50.0 # 맞은 몸 흰 번쩍 한 칸 (몸이 스스로 �
 const LOCAL_ATTACK_MS := 200.0 # 누른 프레임에 시작한 내 준비 자세를 서버 attack 이 이 안에 확인 안 해 주면 풂 (거절된 공격)
 const STOP_MS := {"jab": 60.0, "smash": 150.0, "crit": 225.0} # 서버 멈칫 (ConfigComic COMIC_STOP_MS) — 날아가기 먼지는 이 뒤 (몸의 멈칫이 끝나는 때를 봄, 여기 값은 견본·테스트용)
 
-# 낱말. 때린 물건 (탱크 = 깡통, 닌자 = 슬리퍼) 마다 [날리기, 치명] · 그 밖은 까닭마다
+# 낱말. 때린 물건 (탱크 = 깡통, 닌자 = 슬리퍼, 건축가 = 왕망치, 갈고리 = 뚫어뻥) 마다 [날리기, 치명] · 그 밖은 까닭마다
 const WORDS := {
 	"ninja": ["퍽!", "뻑!"], "tank": ["쾅!", "콰직!"], "other": ["퍽!", "쾅!"],
-	"skill": {"charge": "쾅!", "slam": "쾅!", "quake": "쾅!", "blink": "뻑!"},
+	"builder": ["꽝!", "콰앙!"], "hook": ["뻥!", "뻐엉!"],
+	"skill": {"charge": "쾅!", "slam": "쾅!", "quake": "쾅!", "blink": "뻑!", "slab": "퍽!", "facade": "벌떡!", "hook": "영차!", "zip": "뻥!", "swing": "날아가라!", "swingBump": "뻑!"},
 	"crush": "콰직!", "rail": "와장창!", "fall": "으아아~", "bowl": "뻑!", "land": "철퍼덕!", "wall": "쿵!",
 	"fart": "뿌웅!", "stomp": "쿵!", "duck": "꽥!", "pot": "텅!", "swap": "바꿔!", "plant": "쨍그랑!", "pop": "펑!",
+	"wall_up": "벌떡!", "slab": "휘잉~", "slab_catch": "텅!", "slab_break": "우지끈!", "fac_up": "짠!", "fac_turn": "끼이익~", "fac_fall": "콰당!", "window": "쏙!",
+	"stick": "뽁!", "zip": "슈웅~", "spin": "빙글빙글~", "train_warn": "땡땡땡!", "train_go": "빠아앙!", "train": "철썩!", "saved": "휴~",
+	"mud_warn": "삐- 삐-", "mud_rise": "꿀렁~", "mud_in": "철푸덕!", "mud_out": "뽁!", "mud": "딱!", "last": "버텼다!", "crown": "왕관 내놔!",
 }
 # 글자 갈래 (px = 720 기준 글자 높이): plate = 별판 지름 ÷ 글자 높이 (0 = 별판 없음) · ms 떠 있는 시간 · rank 자리다툼 (큰 쪽이 남음) · up 맞은 자리에서 위로 (글자 높이 배)
 #   fill 글자 색 · ink 먹 테 px · tint 별판 띠 색 · in_ms 찍히는 시간 (over 배에서 1 로) · out_ms 사라지는 시간
@@ -81,6 +85,28 @@ const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0]
 const POT_WAIT_MS := 2500 # 화분이 떨어지길 이만큼만 기다림 (소리 표 plantWaitMs 와 같음)
 const POP_COLORS := [0x0e0a1a, 0xe5402f, 0xffd400, 0x3fae5a] # 풍선 조각: 먹 + 풍선 색 (chars/card_props.gd balloons)
 
+# ---------- 둘째 조각: 건축가·갈고리 새 기술, 지하철·공사장 ----------
+# 날아가는 물건 (world/slab_view.gd). speed·len 은 서버 ConfigCrew.cs SLAB_SPEED·SLAB_LEN 과 같은 값 (테스트)
+#   lead_ms 다음 스냅샷이 늦어도 이만큼까지만 앞질러 그림 · lean 앞으로 눕는 각·turn_ms 넓은 면이 앞을 보게 도는 시간 · line = [간격 ms, 길이, ms] 뒤로 남는 쐐기 줄 · dust_ms 바닥 먼지 간격
+#   word_v 글자가 물건을 따라가는 몫 · shards 부서질 때 칸마다 조각 수 · chunk = [조각 수, 빠르기, 크기] 난간·소품·블록
+const SLAB := {"speed": 11.0, "len": 7.0, "lead_ms": 100.0, "lean": 0.2, "turn_ms": 90.0, "line": [45.0, 1.5, 150.0], "dust_ms": 90.0, "word_v": 0.8, "shards": 5, "chunk": [6, 6.0, 0.2]}
+# 건축가 판자 벽 (world/bblock_look.gd 가 모양을 만듦): 색 (0xRRGGBB) · t 벽 두께 · shake 곧 사라질 때 떨림 (칸) · pop = 솟는 시간 ms
+const PLANK := {"wood": [0xe9b266, 0xdb9c4e, 0xf2c47e], "post": 0xb8742f, "gap": 0x6b3f22, "nail": 0x3a2a3a, "t": 0.62, "band": 0.16, "shake": 0.035, "pop": 230.0, "blink": 1500.0}
+# 집 앞면: 골판지에 매직으로 그린 집. w·h·win (창문은 아래에서 몇째 칸) 은 서버 BUILDER_WALL_WIDTH·FAC_H·FAC_WINDOW
+#   t 두께 · rise_ms 벌떡 · sway 서서 흔들 [처음, 끝] 라디안 · lean 친 쪽으로 기운 각 · drop_ms 넘어가는 시간 (끝나는 때 = 서버 판정) · lie_ms 누워 있는 시간 · gone_ms 그 끝에 구겨짐
+#   shade 쓰러질 자리 먹점이 덮는 비율 [처음, 끝] · dust = [먼지 수, 크기] · chunks 골판지 조각
+const HOUSE := {"w": 3, "h": 5, "win": 3, "t": 0.24, "rise_ms": 260.0, "sway": [0.015, 0.07], "lean": 0.13, "drop_ms": 330.0, "lie_ms": 850.0, "gone_ms": 180.0, "shade": [0.32, 0.72], "dust": [12, 0.8], "chunks": [9, 5.5, 0.2],
+	"card": 0xdcae72, "card2": 0xb98650, "edge": 0x8f6238, "roof": 0xe5402f, "door": 0x2f5fd0, "shut": 0x3fae5a, "paper": 0xfffdf5, "knob": 0xffd400, "ink": 0x0e0a1a, "win_floor": 0xffd400}
+# 갈고리 줄 (만화 판): r 줄 반지름 · 색은 줄넘기 분홍, 컵·자루 (chars/cast_config.gd 와 같은 색) · over_ms 넘기는 동안 줄이 붙어 있는 시간 · trail = [간격 ms, 길이, ms] 도는 것·날아가는 몸 뒤 줄
+#   turns·swing_ms·radius·lift 는 서버 SWING_TURNS·SWING_MS·SWING_R·SWING_LIFT · arrow 던질 쪽 화살표 [시작, 끝, 폭] 칸
+const ROPE := {"r": 0.045, "color": 0xf08aa8, "cup": 0xd8483a, "cup2": 0x8f2430, "stick": 0xc89a5c, "over_ms": 520.0, "trail": [40.0, 0.9, 170.0], "turns": 1.5, "swing_ms": 900.0, "radius": 1.5, "lift": 0.6, "arrow": [0.95, 2.7, 0.42], "arrow_col": 0xffd400}
+# 전철·시멘트. scrap 전철이 지나간 뒤 날리는 종이 [수, 빠르기, 크기] · hit 앞유리에 붙음 [별, 줄 수] · near 이만큼 가까우면 화면이 살짝 떨림 (칸), shake = [세기, ms]
+const TRAIN := {"scrap": [7, 5.0, 0.3], "hit": [1.6, 10], "word_ms": 700.0, "near": 2.6, "shake": [0.045, 260.0], "puff": [3, 0.7]}
+#   drop = [방울 수, 빠르기, 크기] 튀는 덩어리 · ring 퍼지는 자국 반지름 · rise = [자리 수, 늦춤 ms] 차오를 때 벽을 따라 · set 굳음 [금 크기, 조각 수]
+const MUD := {"col": 0xa9a3c4, "dark": 0x6f688f, "in": [7, 4.6, 0.17], "out": [4, 3.4, 0.14], "ring": 1.1, "rise": [9, 1100.0], "splash": [3, 3.6, 0.18], "set": [2.2, 8], "word_near": 7.0}
+const LAST := {"star": [1.5, 200.0], "lines": [12, 1.1, 260.0]} # 마지막 한 명 · 왕관
+const CROWN := {"bits": [8, 5.0, 0.26]}
+
 # 화질별 그림 수 배율 (글자·별은 그대로)
 const LEVELS := {"high": {"mult": 1.0}, "medium": {"mult": 0.8}, "low": {"mult": 0.5}}
 const NEAR_FADE := [0.5, 1.4] # 카메라 바로 앞이면 점으로 흩어져 사라짐 (칸)
@@ -89,11 +115,11 @@ const FADE_FROM := 0.55 # 수명의 이 뒤부터 점이 커지며 사라짐
 # 조각 상자 면 밝기 (윗면·옆 둘·밑)
 const CHUNK_TONES := {"top": 1.0, "side_a": 0.78, "side_b": 0.6, "bottom": 0.5}
 
-# 폭발 크기 (건축가·대포수 — 지금은 숨긴 캐릭터): 별판 크기·먼지·조각에 곱함
+# 폭발 크기 (예전 판·숨긴 캐릭터): 별판 크기·먼지·조각에 곱함
 const BOOM_K := {"boom": 1.0, "shell": 0.55, "bigShell": 1.25, "groundShot": 0.6, "bblock": 0.5, "bigBomb": 1.3, "amp": 0.8, "muzzle": 0.35}
 const BOOM := {"star": [2.2, 170.0], "puffs": [7, 1.0], "chunks": [8, 7.0, 0.18], "lines": [8, 1.0, 180.0]}
 const QUAKE := {"ring": [2.0, 320.0], "puffs": [8, 0.7], "chunks": [6, 5.0, 0.16]}
-# 갈고리 사슬 (world/hook_fx.gd — 숨긴 캐릭터)
+# 갈고리 사슬 (world/hook_fx.gd — 예전 판만)
 const HOOK_TENSION := {"color": 0xfffdf5, "hot": 0xffd400, "size": 0.2, "ms": 120.0, "a": 0.85, "every": 90.0, "dots": 1, "end_size": 0.6}
 
 # 맞은 몸 번쩍 (chars/body.gd 가 읽음): 소리 단계마다 ms. 색 = 종이 흰색, 치명은 노랑을 섞음

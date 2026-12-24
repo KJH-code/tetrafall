@@ -26,6 +26,7 @@ var hz_pop: AudioStreamPlayer
 var volume := 1.0
 var duck_until := 0.0
 var duck_gain := 1.0
+var song_file := "" # 지금 곡의 파일
 var fetch: Fetch # 곡 녹음본 (웹은 따로 받음)
 
 
@@ -119,13 +120,27 @@ func _pos_ratio(p: AudioStreamPlayer) -> float:
 	return fmod(p.get_playback_position(), len) / len if len > 0 else 0.0
 
 
+# 곡 하나: 만화 판 맵 곡 (comic.json songs — 긴장 버전은 같은 파일을 빠르게) 이 먼저, 없으면 구운 곡 목록. → {file, gain, rate, comic} 또는 null
+static func song_rec(key: String, music: Dictionary, comic: Dictionary):
+	var id := key.trim_suffix(".tense")
+	var own = comic.get("songs", {}).get(id)
+	if own != null:
+		return {"file": "comic/" + str(own.file), "gain": float(own.gain), "rate": float(own.tense) if id != key else 1.0, "comic": true}
+	var rec = music.get(key)
+	return null if rec == null else {"file": rec.file, "gain": float(rec.gain), "rate": 1.0, "comic": false}
+
+
 func _song(key: String) -> void:
 	if key == song_key and song_a.playing:
 		return
-	var rec = sfx.manifest.get("music", {}).get(key)
+	var rec = song_rec(key, sfx.manifest.get("music", {}), sfx.comic)
 	if rec == null:
 		return
-	var st = fetch.stream(rec.file)
+	if song_a.playing and song_file == rec.file: # 같은 곡이 급해지거나 풀림: 이어서 빠르기만
+		song_key = key
+		create_tween().tween_property(song_a, "pitch_scale", rec.rate, FADE)
+		return
+	var st = sfx.stream(rec.file) if rec.comic else fetch.stream(rec.file) # 맵 곡은 효과음 묶음 (sfx.pck) 안
 	if st == null:
 		return # 웹에서 아직 못 받은 곡 — 곡 없이 (받으면 다음 프레임에 틂)
 	if st is AudioStreamOggVorbis:
@@ -142,7 +157,9 @@ func _song(key: String) -> void:
 	song_b = old
 	_fade_out(song_b)
 	song_key = key
+	song_file = rec.file
 	song_a.stream = st
+	song_a.pitch_scale = rec.rate
 	var target := linear_to_db(float(rec.gain))
 	song_a.volume_db = target - 30
 	song_a.play(ratio * st.get_length())

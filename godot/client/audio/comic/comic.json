@@ -2,7 +2,9 @@
 	"about": "인쇄 만화판 소리 표. sfx·sources 는 tools/prep-comic-sfx.mjs 가 구울 때 채움 (손대지 않음), 나머지 칸은 손으로 고침. 시간 ms",
 	"object": {
 		"tank": "can",
-		"ninja": "slip"
+		"ninja": "slip",
+		"builder": "hammer",
+		"hook": "cup"
 	},
 	"objectDefault": "fist",
 	"tier": {
@@ -30,7 +32,36 @@
 		"crumbleWarn": "crumble.warn",
 		"crumble": "crumble",
 		"matchStart": "match.start",
-		"matchEnd": "match.end"
+		"matchEnd": "match.end",
+		"slab": "slab.fly",
+		"slabCatch": "slab.catch",
+		"slabEnd": "slab.break",
+		"facade": "fac.up",
+		"facadeTurn": "fac.creak",
+		"facadeFall": "fac.fall",
+		"hookOver": "hook.over",
+		"hookZip": "hook.zip",
+		"hookSwing": "hook.spin",
+		"hookSwingEnd": "hook.fling",
+		"trainWarn": "train.bell",
+		"trainGo": "train.go",
+		"trainEnd": "train.end",
+		"trainSave": "save",
+		"mudWarn": "mud.beep",
+		"mudRise": "mud.rise",
+		"mudIn": "mud.in",
+		"mudOut": "mud.out",
+		"mudSave": "save",
+		"lastStand": "last.stand",
+		"crown": "crown",
+		"nextMap": "map.next"
+	},
+	"drop": "hook.drop",
+	"kindObject": {
+		"slab": "hammer",
+		"facade": "hammer",
+		"zip": "fist",
+		"swingBump": "fist"
 	},
 	"cards": {
 		"duck": "card.duck",
@@ -67,7 +98,9 @@
 		"cutMs": 60,
 		"char": {
 			"tank": 0.9,
-			"ninja": 1.05
+			"ninja": 1.05,
+			"builder": 0.88,
+			"hook": 1.1
 		},
 		"card": {
 			"bean": [
@@ -89,7 +122,9 @@
 	"music": {
 		"calm": "lobby",
 		"map": {
-			"roof": "mushroom"
+			"roof": "mushroom",
+			"subway": "subway",
+			"site": "site"
 		},
 		"ambient": false
 	},
@@ -300,6 +335,125 @@
 				"src": [
 					"rd100",
 					"thwack",
+					"impact"
+				]
+			}
+		],
+		"hit.hammer.light": [
+			{
+				"file": "hit_hammer_light_0.ogg",
+				"gain": 0.5,
+				"src": [
+					"thwack",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_hammer_light_1.ogg",
+				"gain": 0.5,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.hammer.mid": [
+			{
+				"file": "hit_hammer_mid_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.hammer.heavy": [
+			{
+				"file": "hit_hammer_heavy_0.ogg",
+				"gain": 0.95,
+				"src": [
+					"thwack",
+					"wood35",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_hammer_heavy_1.ogg",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"wood35",
+					"impact"
+				]
+			}
+		],
+		"hit.hammer.crit": [
+			{
+				"file": "hit_hammer_crit_0.ogg",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"wood35",
+					"impact"
+				]
+			}
+		],
+		"hit.cup.light": [
+			{
+				"file": "hit_cup_light_0.ogg",
+				"gain": 0.5,
+				"src": [
+					"thwack",
+					"rd100",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_cup_light_1.ogg",
+				"gain": 0.5,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.cup.mid": [
+			{
+				"file": "hit_cup_mid_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"hit.cup.heavy": [
+			{
+				"file": "hit_cup_heavy_0.ogg",
+				"gain": 0.95,
+				"src": [
+					"thwack",
+					"squeak",
+					"impact"
+				]
+			},
+			{
+				"file": "hit_cup_heavy_1.ogg",
+				"gain": 0.95,
+				"src": [
+					"rd100",
+					"squeak",
+					"impact"
+				]
+			}
+		],
+		"hit.cup.crit": [
+			{
+				"file": "hit_cup_crit_0.ogg",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"squeak",
 					"impact"
 				]
 			}
@@ -808,6 +962,335 @@
 					"drums"
 				]
 			}
+		],
+		"slab.break": [
+			{
+				"file": "slab_break_0.ogg",
+				"gain": 0.85,
+				"src": [
+					"rd100",
+					"wood35",
+					"rd75",
+					"impact"
+				]
+			},
+			{
+				"file": "slab_break_1.ogg",
+				"gain": 0.85,
+				"src": [
+					"rd100",
+					"wood35",
+					"rd75",
+					"impact"
+				]
+			}
+		],
+		"swing.hammer": [
+			{
+				"file": "swing_hammer_0.ogg",
+				"gain": 0.5,
+				"src": [
+					"swish"
+				]
+			}
+		],
+		"swing.cup": [
+			{
+				"file": "swing_cup_0.ogg",
+				"gain": 0.45,
+				"src": [
+					"swish",
+					"rd100"
+				]
+			}
+		],
+		"wall.up": [
+			{
+				"file": "wall_up_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"impact",
+					"rd100"
+				]
+			}
+		],
+		"pad.up": [
+			{
+				"file": "pad_up_0.ogg",
+				"gain": 0.6,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"wood.drop": [
+			{
+				"file": "wood_drop_0.ogg",
+				"gain": 0.4,
+				"src": [
+					"rd75",
+					"impact"
+				]
+			}
+		],
+		"slab.fly": [
+			{
+				"file": "slab_fly_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"swish",
+					"rd100b",
+					"impact"
+				]
+			}
+		],
+		"slab.catch": [
+			{
+				"file": "slab_catch_0.ogg",
+				"gain": 0.8,
+				"src": [
+					"thwack",
+					"impact",
+					"rd100"
+				]
+			}
+		],
+		"fac.up": [
+			{
+				"file": "fac_up_0.ogg",
+				"gain": 0.75,
+				"src": [
+					"paper",
+					"spring",
+					"impact"
+				]
+			}
+		],
+		"fac.creak": [
+			{
+				"file": "fac_creak_0.ogg",
+				"gain": 0.5,
+				"src": [
+					"synth",
+					"rd100"
+				]
+			}
+		],
+		"fac.fall": [
+			{
+				"file": "fac_fall_0.ogg",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"impact",
+					"wood35",
+					"paper",
+					"rd75"
+				]
+			}
+		],
+		"hook.throw": [
+			{
+				"file": "hook_throw_0.ogg",
+				"gain": 0.5,
+				"src": [
+					"synth",
+					"swish"
+				]
+			}
+		],
+		"hook.stick": [
+			{
+				"file": "hook_stick_0.ogg",
+				"gain": 0.75,
+				"src": [
+					"rd100",
+					"balloon",
+					"squeak"
+				]
+			}
+		],
+		"hook.over": [
+			{
+				"file": "hook_over_0.ogg",
+				"gain": 0.6,
+				"src": [
+					"balloon",
+					"swish"
+				]
+			}
+		],
+		"hook.zip": [
+			{
+				"file": "hook_zip_0.ogg",
+				"gain": 0.55,
+				"src": [
+					"swish",
+					"synth"
+				]
+			}
+		],
+		"hook.spin": [
+			{
+				"file": "hook_spin_0.ogg",
+				"gain": 0.65,
+				"src": [
+					"swish"
+				]
+			}
+		],
+		"hook.fling": [
+			{
+				"file": "hook_fling_0.ogg",
+				"gain": 0.65,
+				"src": [
+					"synth",
+					"swish",
+					"impact"
+				]
+			}
+		],
+		"hook.drop": [
+			{
+				"file": "hook_drop_0.ogg",
+				"gain": 0.45,
+				"src": [
+					"squeak",
+					"impact"
+				]
+			}
+		],
+		"train.bell": [
+			{
+				"file": "train_bell_0.ogg",
+				"gain": 0.5,
+				"src": [
+					"synth"
+				]
+			}
+		],
+		"train.go": [
+			{
+				"file": "train_go_0.ogg",
+				"gain": 0.85,
+				"src": [
+					"synth",
+					"impact"
+				]
+			}
+		],
+		"train.end": [
+			{
+				"file": "train_end_0.ogg",
+				"gain": 0.35,
+				"src": [
+					"rd100b",
+					"paper"
+				]
+			}
+		],
+		"train.hit": [
+			{
+				"file": "train_hit_0.ogg",
+				"gain": 1,
+				"src": [
+					"rd100",
+					"qimpact",
+					"impact"
+				]
+			}
+		],
+		"mud.beep": [
+			{
+				"file": "mud_beep_0.ogg",
+				"gain": 0.28,
+				"src": [
+					"synth"
+				]
+			}
+		],
+		"mud.rise": [
+			{
+				"file": "mud_rise_0.ogg",
+				"gain": 0.65,
+				"src": [
+					"gastric",
+					"synth",
+					"rd100"
+				]
+			}
+		],
+		"mud.in": [
+			{
+				"file": "mud_in_0.ogg",
+				"gain": 0.7,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"mud.out": [
+			{
+				"file": "mud_out_0.ogg",
+				"gain": 0.55,
+				"src": [
+					"rd100",
+					"impact"
+				]
+			}
+		],
+		"mud.set": [
+			{
+				"file": "mud_set_0.ogg",
+				"gain": 0.85,
+				"src": [
+					"rd100",
+					"impact",
+					"rd75"
+				]
+			}
+		],
+		"save": [
+			{
+				"file": "save_0.ogg",
+				"gain": 0.35,
+				"src": [
+					"synth"
+				]
+			}
+		],
+		"last.stand": [
+			{
+				"file": "last_stand_0.ogg",
+				"gain": 0.6,
+				"src": [
+					"drums",
+					"synth"
+				]
+			}
+		],
+		"crown": [
+			{
+				"file": "crown_0.ogg",
+				"gain": 0.4,
+				"src": [
+					"rd100",
+					"synth"
+				]
+			}
+		],
+		"map.next": [
+			{
+				"file": "map_next_0.ogg",
+				"gain": 0.55,
+				"src": [
+					"book",
+					"impact",
+					"rd100b"
+				]
+			}
 		]
 	},
 	"sources": {
@@ -937,6 +1420,12 @@
 			"license": "CC0 1.0",
 			"file": "swishes.zip"
 		},
+		"synth": {
+			"by": "Tetrafall (직접 합성)",
+			"url": "https://creativecommons.org/publicdomain/zero/1.0/",
+			"license": "CC0 1.0",
+			"file": "tools/prep-comic-sfx.mjs SYNTH"
+		},
 		"thwack": {
 			"by": "AntumDeluge",
 			"url": "https://opengameart.org/content/thwack-sounds",
@@ -954,6 +1443,32 @@
 			"url": "https://opengameart.org/content/male-gruntyelling-sounds",
 			"license": "CC0 1.0",
 			"file": "yelling sounds.zip (OGA-BY 3.0 과 CC0 중 CC0 로 씀)"
+		}
+	},
+	"songs": {
+		"subway": {
+			"file": "song_subway.ogg",
+			"gain": 0.0279,
+			"length": 24.6154,
+			"bpm": 156,
+			"tense": 1.12,
+			"src": [
+				"drums",
+				"impact",
+				"synth"
+			]
+		},
+		"site": {
+			"file": "song_site.ogg",
+			"gain": 0.0401,
+			"length": 25.7143,
+			"bpm": 112,
+			"tense": 1.14,
+			"src": [
+				"drums",
+				"impact",
+				"synth"
+			]
 		}
 	}
 }

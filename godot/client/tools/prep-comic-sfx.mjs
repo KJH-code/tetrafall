@@ -1,8 +1,10 @@
 // 인쇄 만화판 소리 만들기 (A1, 2026-12-23): CC0 원본을 겹쳐 godot/client/audio/comic/*.wav·ogg + comic.json 의 sfx·sources 칸
 //   node tools/prep-comic-sfx.mjs <원본 폴더>   굽기 (원본 폴더 = 아래 SOURCES 의 dir 마다 빈 폴더에 받아 푼 것. repo 는 이 레포 client/assets/sfx)
 //   node tools/prep-comic-sfx.mjs --report      구운 파일 재기 (원본 없이 됨). 기준을 못 지키면 종료 코드 1
-//   node tools/prep-comic-sfx.mjs --reel <출력.mp3>   들어 볼 묶음 하나로 (사이에 쉼)
-// 타격음 = 세 겹: 짧은 '딱' (snap, 맨 앞) + 낮은 '쿵' (thump) + 물건 (탱크 깡통 can · 닌자 슬리퍼 slip · 맨주먹 fist).
+//   node tools/prep-comic-sfx.mjs --reel <출력.mp3> [이름 일부]   들어 볼 묶음 하나로 (사이에 쉼). [이름 일부] = 쉼표로 여럿 (예: slab,train)
+//   ONLY=slab,train node … <원본 폴더>          그 이름이 든 것만 다시 구움 (없는 파일은 늘 구움)
+// 타격음 = 세 겹: 짧은 '딱' (snap, 맨 앞) + 낮은 '쿵' (thump) + 물건 (탱크 깡통 can · 닌자 슬리퍼 slip · 맨주먹 fist · 건축가 왕망치 hammer · 갈고리 뚫어뻥 cup).
+// 둘째 조각 (F1): 벽·집·갈고리·전철·시멘트 소리 + 맵 곡 둘 (SONGS — 드럼은 CC0 샘플, 가락은 여기서 합성). 원본 'synth' = 파일 없이 여기서 만든 소리
 // 귀로 못 들으니 수치로 지킴: 시작 5ms 안에 최고값의 절반, 200Hz 아래가 약→중→강, 강 − 약 6dB 이상, 최고값 −1dB 이하, 합계 2.5MB 이하.
 // 파일을 바꾸면 --headless --import 로 다시 가져오기. comic.json 의 다른 칸 (사건 → 소리, 비명 규칙, 곡) 은 손으로 고침 — 여기서 안 건드림
 import { spawnSync } from 'node:child_process';
@@ -46,6 +48,7 @@ export const SOURCES = {
   yell: cc0('yell/x/yelling sounds', 'HaelDB', OGA + 'male-gruntyelling-sounds', 'yelling sounds.zip (OGA-BY 3.0 과 CC0 중 CC0 로 씀)'),
   strain: cc0('strain/x', 'qubodup', OGA + '15-vocal-male-strainhurtpainjump-sounds', 'slightscreams.7z'),
   preben: cc0('preben/x', 'EmoPreben', OGA + 'pain-sounds-by-emopreben', 'painsounds.zip'),
+  synth: cc0(null, 'Tetrafall (직접 합성)', 'https://creativecommons.org/publicdomain/zero/1.0/', 'tools/prep-comic-sfx.mjs SYNTH'),
 };
 
 // ---------- 겹 (층) 하나: [원본, 파일, {값}] ----------
@@ -62,17 +65,23 @@ const OBJ = {
   fist: [['punch', 'qubodupPunch01.flac', { hp: 180 }], ['qimpact', 'qubodupImpactMeat02.flac', { hp: 180 }]],
   can: [['metal27', MT('05'), { hp: 250, rate: 0.95 }], ['metal27', MT('04'), { hp: 250, rate: 0.9 }], ['rd100', 'metal_07.ogg', { hp: 220, rate: 0.95 }], ['rd100', 'metal_12.ogg', { hp: 220 }]],
   slip: [['qimpact', 'qubodupImpactMeat01.flac', { hp: 500, rate: 1.15 }], ['thwack', 'thwack-10.wav', { hp: 400, rate: 1.1 }]],
+  hammer: [['impact', 'impactWood_heavy_000.ogg', { hp: 160 }], ['impact', 'impactWood_heavy_002.ogg', { hp: 160 }], ['wood35', 'impactwood03.mp3.flac', { hp: 180 }], ['wood35', 'impactwood09.mp3.flac', { hp: 180 }]],
+  cup: [['rd100', 'plop_01.ogg', { hp: 200, rate: 0.8 }], ['rd100', 'plop_02.ogg', { hp: 200, rate: 0.75 }], ['squeak', 'squeak toy - squeak3.wav', { hp: 300, rate: 0.6, to: 0.42 }], ['squeak', 'squeak toy - squeak5.wav', { hp: 300, rate: 0.55, to: 0.38 }]],
 };
+const OGG_HITS = new Set(['hammer', 'cup']); // 뒤에 넣은 물건은 ogg 로 (웹 크기)
 const objLayer = (o, i, len, g, rate = 1) => {
   const [s, f, p] = OBJ[o][i % OBJ[o].length];
   return [s, f, { ...p, len, fade: len * 0.6, rate: (p.rate ?? 1) * rate, g }];
 };
 const PUNCH = (k, i) => ['impact', `impactPunch_${k}_00${i}.ogg`];
 
+const add = (...a) => addTo(...a);
 const FILES = {}; // 이름 → {key, layers, …}
-const add = (key, i, layers, o = {}) => { FILES[`${key.replace(/\./g, '_')}_${i}`] = { key, layers, gain: 1, ext: 'wav', ...o }; };
+const addTo = (key, i, layers, o = {}) => { FILES[`${key.replace(/\./g, '_')}_${i}`] = { key, layers, gain: 1, ext: 'wav', ...o }; };
 
 for (const o of Object.keys(OBJ)) {
+  const small = OGG_HITS.has(o);
+  const add = (key, i, layers, q) => { if (!small || i === 0 || !key.endsWith('.mid')) addTo(key, i, layers, small ? { ...q, ext: 'ogg', q: 2 } : q); }; // 중타는 하나씩 (연타 높낮이가 바꿔 줌)
   // 약: 딱이 앞서고 쿵은 살짝
   for (let i = 0; i < 2; i++) add(`hit.${o}.light`, i, [snap(i, 0), objLayer(o, i, 0.16, -3, 1.1), [...PUNCH('medium', i), { len: 0.14, fade: 0.1, g: -9, rate: 1.15 }]], { len: 0.2, fade: 0.1, gain: 0.5, drive: 1.2 });
   // 중
@@ -142,6 +151,127 @@ add('match.end', 0, [['jingle', 'jingles_STEEL02.ogg', { g: 1 }], ['drums', 'sna
 add('count', 0, [['drums', 'side-stick.ogg', { g: 0 }], ['impact', 'impactWood_light_000.ogg', { g: -2 }]], { len: 0.18, fade: 0.1, gain: 0.5 });
 add('go', 0, [snap(0, -3), ['drums', 'cowbell1.ogg', { g: 0 }], ['drums', 'snare0.ogg', { g: -3 }], ['drums', 'kick4.ogg', { g: 2, len: 0.3, fade: 0.2 }]], { len: 0.45, fade: 0.2, gain: 0.65, drive: 1.5 });
 
+// ---------- 둘째 조각 (F1): 건축가·갈고리·지하철·공사장 ----------
+for (let i = 0; i < 2; i++) {
+  // 우지끈: 판자가 부서져 흩어짐
+  add('slab.break', i, [snap(1, 0), ['wood35', `impactwood0${i ? 6 : 5}.mp3.flac`, { len: 0.9, fade: 0.6, g: 1, rate: 0.95 }], ['rd75', `bfh1_wood_breaking_0${i + 1}.ogg`, { g: 0, at: 25 }], ['rd75', `bfh1_wood_falling_0${i + 1}.ogg`, { g: -4, at: 200 }], ['impact', `impactPunch_heavy_00${i + 1}.ogg`, { g: 1, rate: 0.85 }]], { len: 1.05, fade: 0.5, gain: 0.85, drive: 1.9, ext: 'ogg', q: 1 });
+}
+add('swing.hammer', 0, [['swish', 'swish-5.wav', { rate: 0.5, g: 0 }], ['swish', 'swish-12.wav', { rate: 0.42, g: -8, at: 30 }]], { gain: 0.5, soft: true, ext: 'ogg', q: 1 });
+add('swing.cup', 0, [['swish', 'swish-10.wav', { rate: 0.75, to: 1.05, g: 0 }], ['rd100', 'plop_02.ogg', { g: -14, at: 60, rate: 1.4 }]], { gain: 0.45, soft: true, ext: 'ogg', q: 1 });
+// 벌떡 벽: 바닥 쿵 → 용수철 → 판자 딱딱딱
+add('wall.up', 0, [['impact', 'impactWood_heavy_001.ogg', { g: 2, rate: 0.85 }], ['impact', 'impactSoft_heavy_001.ogg', { g: 1 }], ['rd100', 'spring_05.ogg', { g: -3, rate: 0.8, to: 1.25, at: 30 }], ...[0, 1, 2].map((k) => ['impact', `impactWood_light_00${k}.ogg`, { g: -3, at: 95 + k * 55, rate: 1 + k * 0.12 }])], { len: 0.6, fade: 0.25, gain: 0.7, drive: 1.6, ext: 'ogg', q: 1 });
+add('pad.up', 0, [['rd100', 'plop_01.ogg', { g: 0, rate: 0.9, to: 1.4 }], ['impact', 'impactWood_light_001.ogg', { g: -2 }], ['rd100', 'plop_02.ogg', { g: 0, rate: 1.15, to: 1.7, at: 110 }], ['impact', 'impactWood_light_002.ogg', { g: -2, at: 110, rate: 1.15 }]], { len: 0.42, fade: 0.15, gain: 0.6, ext: 'ogg', q: 1 });
+add('wood.drop', 0, [['rd75', 'bfh1_wood_falling_01.ogg', { g: 0, rate: 0.95 }], ['impact', 'impactWood_light_000.ogg', { g: -4 }]], { len: 0.6, fade: 0.3, gain: 0.4, ext: 'ogg', q: 1 });
+// 휘잉~: 바람 가르며 멀어짐
+add('slab.fly', 0, [['swish', 'swish-7.wav', { rate: 0.42, to: 0.3, g: 0 }], ['rd100b', 'sfx100v2_air_02.ogg', { len: 0.65, fade: 0.45, g: -4, rate: 0.95, to: 0.7 }], ['impact', 'impactWood_heavy_003.ogg', { g: -3, rate: 0.9 }]], { len: 0.75, fade: 0.4, gain: 0.7, soft: true, ext: 'ogg', q: 1 });
+add('slab.catch', 0, [snap(0, 0), ['impact', 'impactWood_heavy_004.ogg', { g: 2, rate: 0.75 }], ['rd100', 'pot_01.ogg', { g: -7, rate: 0.6 }], ['impact', 'impactPunch_heavy_003.ogg', { g: 1, rate: 0.9 }], ['rd100', 'spring_03.ogg', { g: -8, at: 40 }]], { len: 0.55, fade: 0.3, gain: 0.8, drive: 1.7, ext: 'ogg', q: 1 });
+// 집 앞면: 골판지가 벌떡 · 끼이익 · 콰당
+add('fac.up', 0, [['paper', 'Paper Crushed - 1.wav', { len: 0.4, fade: 0.25, g: -2, hp: 200, rate: 0.7 }], ['spring', 'door spring - Region #5.wav', { g: -2, rate: 0.55, to: 0.95, at: 40 }], ['impact', 'impactWood_heavy_002.ogg', { g: 1, rate: 0.8, at: 190 }], ['impact', 'impactSoft_heavy_000.ogg', { g: 1, at: 190 }]], { len: 0.8, fade: 0.35, gain: 0.75, drive: 1.5, soft: true, ext: 'ogg', q: 1 });
+add('fac.creak', 0, [['synth', 'creak', { sec: 0.75, f: [130, 310], g: 0 }], ['rd100', 'door_open.ogg', { g: -3, rate: 0.55, to: 0.8 }]], { len: 0.8, fade: 0.2, gain: 0.5, soft: true, ext: 'ogg', q: 1 });
+add('fac.fall', 0, [snap(1, -1), ['impact', 'impactSoft_heavy_002.ogg', { g: 4, rate: 0.7 }], ['impact', 'impactPunch_heavy_000.ogg', { g: 3, rate: 0.7 }], ['wood35', 'impactwood08.mp3.flac', { len: 1, fade: 0.7, g: 0, rate: 0.8 }], ['paper', 'Paper Crushed - 1.wav', { g: -3, len: 0.6, fade: 0.4, rate: 0.6, at: 30 }], ['rd75', 'bfh1_wood_falling_02.ogg', { g: -7, at: 220 }]], { len: 1.2, fade: 0.6, gain: 1, drive: 2.3, ext: 'ogg', q: 1 });
+// 갈고리: 줄 '피융' · 뽁 · 부우욱 넘어감 · 슈웅 · 붕붕붕 · 휘파람 · 놓침
+add('hook.throw', 0, [['synth', 'twang', { sec: 0.35, f: [240, 520], g: -3 }], ['swish', 'swish-11.wav', { g: 0, rate: 0.9, to: 1.3 }]], { len: 0.38, fade: 0.15, gain: 0.5, soft: true, ext: 'ogg', q: 1 });
+add('hook.stick', 0, [['rd100', 'plop_01.ogg', { g: 2, rate: 0.62 }], ['balloon', 'pop.flac', { g: -7, len: 0.08, fade: 0.06, lp: 2500, rate: 0.7 }], ['squeak', 'squeak toy - squeak3.wav', { g: -8, rate: 0.7, to: 1.0, len: 0.16, fade: 0.08, at: 30 }]], { len: 0.32, fade: 0.12, gain: 0.75, drive: 1.4, ext: 'ogg', q: 1 });
+add('hook.over', 0, [['balloon', 'inflate.flac', { ss: 0.3, len: 0.42, rate: 0.7, to: 1.15, g: 0, fade: 0.08 }], ['swish', 'swish-8.wav', { rate: 0.45, to: 0.75, g: 0, at: 60 }]], { len: 0.62, fade: 0.2, gain: 0.6, soft: true, ext: 'ogg', q: 1 });
+add('hook.zip', 0, [['swish', 'swish-6.wav', { rate: 0.5, to: 1.15, g: 0 }], ['synth', 'twang', { sec: 0.4, f: [180, 640], g: -7 }]], { len: 0.55, fade: 0.2, gain: 0.55, soft: true, ext: 'ogg', q: 1 });
+add('hook.spin', 0, [0, 250, 450, 610, 740, 850].map((at, k) => ['swish', `swish-${[7, 5, 8, 7, 5, 8][k]}.wav`, { at, rate: 0.5 + k * 0.07, len: 0.24, fade: 0.12, g: -4 + k * 0.8 }]), { len: 1.05, fade: 0.15, gain: 0.65, soft: true, ext: 'ogg', q: 1 });
+add('hook.fling', 0, [['synth', 'whistle', { sec: 0.55, f: [900, 2100], g: -5 }], ['swish', 'swish-3.wav', { rate: 0.55, g: 0 }], ['impact', 'impactSoft_heavy_001.ogg', { g: -1 }]], { len: 0.65, fade: 0.25, gain: 0.65, soft: true, ext: 'ogg', q: 1 });
+add('hook.drop', 0, [['squeak', 'squeak toy - squeak2.wav', { rate: 0.6, to: 0.3, g: 0 }], ['impact', 'impactSoft_heavy_000.ogg', { g: -4, at: 120 }]], { len: 0.45, fade: 0.2, gain: 0.45, ext: 'ogg', q: 1 });
+// 지하철: 땡땡땡 · 빠아앙 + 덜컹덜컹 · 지나간 바람 · 철썩
+add('train.bell', 0, [0, 260, 520, 780, 1040, 1300].map((at, k) => ['synth', 'bell', { at, sec: 0.5, f: k % 2 ? 932 : 784, g: 0 }]), { len: 1.75, fade: 0.35, gain: 0.5, ext: 'ogg', q: 1 });
+add('train.go', 0, [['synth', 'horn', { sec: 0.95, f: [277.2, 349.2, 415.3], g: 0 }], ['synth', 'rumble', { sec: 1.9, g: 1, at: 200 }], ...[0, 1, 2, 3, 4, 5].flatMap((k) => [['impact', 'impactMetal_medium_001.ogg', { at: 480 + k * 230, g: -9, rate: 0.6, lp: 2500 }], ['impact', 'impactMetal_medium_003.ogg', { at: 560 + k * 230, g: -11, rate: 0.62, lp: 2500 }]])], { len: 2.1, fade: 0.8, gain: 0.85, drive: 1.6, soft: true, ext: 'ogg', q: 1 });
+add('train.end', 0, [['rd100b', 'sfx100v2_air_01.ogg', { len: 1, fade: 0.8, g: 0, rate: 0.8, to: 0.6 }], ['paper', 'Paper Sound - 3.wav', { g: -8, len: 0.4, fade: 0.2, at: 200 }]], { len: 1, fade: 0.6, gain: 0.35, soft: true, ext: 'ogg', q: 1 });
+add('train.hit', 0, [snap(1, 2), ['qimpact', 'qubodupImpactMeat01.flac', { g: 2, rate: 0.8 }], ['impact', 'impactPunch_heavy_004.ogg', { g: 4, rate: 0.7 }], ['impact', 'impactGlass_heavy_000.ogg', { g: -5, rate: 0.7 }], ['impact', 'impactPlate_heavy_002.ogg', { g: -3, rate: 0.65 }]], { len: 0.8, fade: 0.45, gain: 1, drive: 2.5, ext: 'ogg', q: 1 });
+// 공사장: 후진 삐- 삐- · 꿀렁 · 철푸덕 · 뽁 · 딱 굳음
+add('mud.beep', 0, [0, 560, 1120].map((at) => ['synth', 'beep', { at, sec: 0.32, f: 1060, g: 0 }]), { len: 1.5, fade: 0.05, gain: 0.28, soft: true, ext: 'ogg', q: 1 });
+add('mud.rise', 0, [['gastric', 'a.wav', { ss: 2.28, len: 0.9, fade: 0.4, lp: 700, g: 0, rate: 0.55 }], ['synth', 'rumble', { sec: 1.5, g: -5 }], ...[120, 420, 640, 930, 1180].map((at, k) => ['rd100', `plop_0${(k % 2) + 1}.ogg`, { at, g: -3 - k * 0.5, rate: 0.5 + (k % 3) * 0.1, to: 0.8, lp: 1800 }])], { len: 1.6, fade: 0.5, gain: 0.65, in: 0.1, soft: true, ext: 'ogg', q: 1 });
+add('mud.in', 0, [['rd100', 'splash_01.ogg', { g: 0, rate: 0.62, len: 0.6, fade: 0.35, lp: 3500 }], ['impact', 'slime_000.ogg', { g: 0, rate: 0.7 }], ['impact', 'impactSoft_heavy_000.ogg', { g: 1 }]], { len: 0.65, fade: 0.35, gain: 0.7, drive: 1.5, ext: 'ogg', q: 1 });
+add('mud.out', 0, [['rd100', 'plop_02.ogg', { g: 1, rate: 0.55, to: 1.1 }], ['impact', 'slime_000.ogg', { g: -3, rate: 1.05, at: 20 }]], { len: 0.42, fade: 0.2, gain: 0.55, ext: 'ogg', q: 1 });
+add('mud.set', 0, [snap(2, 2), ['impact', 'impactMining_001.ogg', { g: 1, len: 0.5, fade: 0.3 }], ['rd75', 'bfh1_rock_breaking_01.ogg', { g: 0, len: 0.6, fade: 0.35, at: 15 }], ['rd75', 'bfh1_rock_falling_05.ogg', { g: -7, at: 180, len: 0.6, fade: 0.4 }]], { len: 0.85, fade: 0.4, gain: 0.85, drive: 1.8, ext: 'ogg', q: 1 });
+// 휴~ · 마지막 한 명 · 왕관 · 다음 맵
+add('save', 0, [['synth', 'breath', { sec: 0.6, f: [1500, 650], g: 0 }]], { len: 0.6, fade: 0.25, gain: 0.35, soft: true, ext: 'ogg', q: 1 });
+add('last.stand', 0, [['drums', 'kick4.ogg', { g: 1, len: 0.3, fade: 0.2 }], ['drums', 'cymbal0.ogg', { g: -7, len: 0.9, fade: 0.7 }], ...[[0, 392], [130, 392], [260, 523.3], [390, 659.3]].map(([at, f], k) => ['synth', 'brass', { at, sec: k === 3 ? 0.6 : 0.12, f, g: 0 }])], { len: 1.1, fade: 0.4, gain: 0.6, drive: 1.3, soft: true, ext: 'ogg', q: 1 });
+add('crown', 0, [['rd100', 'metal_07.ogg', { g: -4, rate: 1.3, len: 0.3, fade: 0.2 }], ...[[0, 784], [110, 988], [220, 1318.5]].map(([at, f]) => ['synth', 'bell', { at, sec: 0.5, f, g: -1 }])], { len: 0.8, fade: 0.4, gain: 0.4, ext: 'ogg', q: 1 });
+add('map.next', 0, [['book', 'BookFlip11.wav', { g: -2, hp: 250 }], ['impact', 'impactWood_heavy_002.ogg', { g: 0, at: 300 }], ['rd100b', 'sfx100v2_wood_hit_01.ogg', { g: -2, at: 300 }]], { len: 0.6, fade: 0.2, gain: 0.55, soft: true, ext: 'ogg', q: 1 });
+
+// ---------- 합성 (원본 synth): (값) → Float32Array ----------
+const TAU = 2 * Math.PI;
+// 늘 같은 소리가 나오게 하는 난수
+const rand = (seed) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const gen = (sec, f) => Float32Array.from({ length: Math.round(sec * SR) }, (_, i) => f(i / SR, i));
+// 배음을 쌓은 소리 하나 (위로 갈수록 bright 만큼 줄어듦, 위상은 배음마다 다르게)
+const stack = (n, bright) => (ph) => { let v = 0; for (let k = 1; k <= n; k++) v += Math.sin(ph * k + k * k) * bright ** (k - 1); return v; };
+const env = (t, sec, a, d) => Math.min(1, t / a) * Math.min(1, Math.max(0, sec - t) / d);
+const SYNTH = {
+  // 전철 경적: 화음 셋이 살짝 어긋나 울림
+  horn: ({ sec, f }) => { const w = stack(9, 0.72); return gen(sec, (t) => env(t, sec, 0.05, 0.25) * f.reduce((s, q, k) => s + w(TAU * q * (1 - 0.03 * Math.exp(-t * 14)) * (1 + 0.002 * k) * t), 0)); },
+  // 나팔 한 음
+  brass: ({ sec, f }) => { const w = stack(7, 0.62); return gen(sec, (t) => env(t, sec, 0.018, Math.min(0.2, sec * 0.5)) * w(TAU * f * t + 0.12 * Math.sin(TAU * 5.5 * t))); },
+  // 건널목 종: 어긋난 배음이 빨리 사라짐
+  bell: ({ sec, f }) => gen(sec, (t) => Math.min(1, t / 0.001) * [[1, 1, 6], [2.76, 0.6, 9], [5.4, 0.35, 16], [8.9, 0.2, 30]].reduce((s, [m, a, d]) => s + a * Math.sin(TAU * f * m * t) * Math.exp(-t * d), 0)),
+  // 후진 경고음: 뭉툭한 네모파
+  beep: ({ sec, f }) => gen(sec, (t) => env(t, sec, 0.004, 0.01) * [1, 3, 5].reduce((s, k) => s + Math.sin(TAU * f * k * t) / k / k, 0)),
+  // 우르르: 낮은 잡음 (커졌다 작아짐)
+  rumble: ({ sec }) => { const r = rand(7); let a = 0, b = 0; return gen(sec, (t) => { a += (r() * 2 - 1 - a) * 0.02; b += (a - b) * 0.05; return b * Math.sin((Math.PI * t) / sec) ** 0.7 * (1 + 0.35 * Math.sin(TAU * 8.7 * t)); }); },
+  // 끼이익: 띄엄띄엄 튕기다 빨라지는 마찰
+  creak: ({ sec, f }) => {
+    const r = rand(3); const x = new Float32Array(Math.round(sec * SR)); let next = 0;
+    for (let i = 0; i < x.length; i++) if (i >= next) { const u = i / x.length; for (let k = 0; k < 420 && i + k < x.length; k++) x[i + k] += Math.exp(-k / 90) * (Math.sin((TAU * 1250 * k) / SR) + 0.6 * Math.sin((TAU * 2350 * k) / SR)) * (0.7 + 0.3 * r()); next = i + (SR / (f[0] + (f[1] - f[0]) * u ** 0.6)) * (0.8 + 0.4 * r()); }
+    return x.map((v, i) => v * Math.sin((Math.PI * i) / x.length) ** 0.5);
+  },
+  // 피융: 튕긴 줄이 위로 미끄러짐
+  twang: ({ sec, f }) => { const w = stack(8, 0.7); let ph = 0; return gen(sec, (t) => { ph += (TAU * (f[0] + (f[1] - f[0]) * (t / sec) ** 0.7)) / SR; return w(ph) * Math.exp(-t * 7) * Math.min(1, t / 0.002); }); },
+  // 휘이익: 미끄럼 휘파람 (올라갔다 살짝 내려옴)
+  whistle: ({ sec, f }) => { const r = rand(5); let ph = 0; return gen(sec, (t) => { const u = t / sec; ph += (TAU * (f[0] + (f[1] - f[0]) * Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.5) - 260 * Math.max(0, u - 0.8) * 5)) / SR; return env(t, sec, 0.03, 0.2) * (Math.sin(ph + 0.15 * Math.sin(TAU * 6 * t)) + 0.12 * (r() * 2 - 1)); }); },
+  // 휴: 숨소리 (울림이 내려감)
+  breath: ({ sec, f }) => { const r = rand(11); let y1 = 0, y2 = 0; return gen(sec, (t) => { const u = t / sec, w = (TAU * (f[0] + (f[1] - f[0]) * u)) / SR, q = 0.965; const y = (r() * 2 - 1) * 0.1 + 2 * q * Math.cos(w) * y1 - q * q * y2; y2 = y1; y1 = y; return y * Math.sin(Math.PI * u ** 0.55); }); },
+};
+
+// ---------- 맵 곡 ----------
+// 박자 격자 = 16분음표. 드럼은 CC0 샘플 (drums·impact), 가락은 합성. 끝에서 넘친 소리는 앞으로 감아 이어짐 (끊김 없는 고리)
+//   drum: 이름 → [원본, 파일, 값] · beat: 마디 무늬 (x = 침, o = 세게, . = 쉼) · part: [악기, 크기, 마디마다 음 줄 ("a3:2" = 음:길이 16분음, "." = 쉼 1)]
+const N = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+const hz = (n) => { const m = /^([a-g])(#|b)?(\d)$/.exec(n); return 440 * 2 ** ((N[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (Number(m[3]) + 1) * 12 - 69) / 12); };
+const VOICE = {
+  bass: (f, sec) => { const w = stack(10, 0.78); let lp = 0; return gen(sec + 0.05, (t) => { const v = w(TAU * f * t); lp += (v - lp) * (0.05 + 0.22 * Math.exp(-t * 16)); return (lp + 0.5 * Math.sin(TAU * f * t)) * env(t, sec + 0.05, 0.004, 0.05); }); },
+  tuba: (f, sec) => { const w = stack(6, 0.55); return gen(sec + 0.06, (t) => w(TAU * f * t) * env(t, sec + 0.06, 0.02, 0.07) * (0.75 + 0.25 * Math.exp(-t * 9))); },
+  brass: (f, sec) => { const a = stack(8, 0.68), b = stack(8, 0.66); return gen(sec + 0.05, (t) => (a(TAU * f * t) + b(TAU * f * 1.006 * t)) * env(t, sec + 0.05, 0.014, 0.06) * (0.7 + 0.3 * Math.exp(-t * 12))); },
+  marimba: (f) => gen(0.5, (t) => Math.min(1, t / 0.002) * (Math.sin(TAU * f * t) * Math.exp(-t * 9) + 0.35 * Math.sin(TAU * f * 3.98 * t) * Math.exp(-t * 26) + 0.12 * Math.sin(TAU * f * 9.6 * t) * Math.exp(-t * 60))),
+  bell: (f) => SYNTH.bell({ sec: 0.6, f }),
+};
+const D = (file, p = {}) => ['drums', file, p];
+export const SONGS = {
+  // 지하철: 몰아치는 박자 — 여덟 박 내달리는 베이스, 뒤 박 하이햇, 건널목 종
+  subway: {
+    bpm: 156, bars: 16, tense: 1.12,
+    drum: { k: D('kick4.ogg', { g: 0, len: 0.25, fade: 0.12 }), s: D('snare0.ogg', { g: -3, len: 0.25, fade: 0.15 }), h: D('hihat-closed.ogg', { g: -13 }), o: D('hihat-open0.ogg', { g: -13, len: 0.16, fade: 0.08 }), b: D('cowbell1.ogg', { g: -11 }), c: D('cymbal0.ogg', { g: -11, len: 1.4, fade: 1 }), t: ['impact', 'impactMetal_medium_001.ogg', { g: -13, rate: 0.7 }] },
+    beat: {
+      k: ['o...x...o...x...', 'o...x...o...x.x.'], s: ['....o.......o...', '....o.......o..x', '....o.......o...', '....o..x....o.xx'],
+      h: ['x.x.x.x.x.x.x.x.', 'x.xxx.x.x.xxx.x.'], o: ['..x...x...x...x.'], b: ['', '', '', 'x.x.x...x.x.x...'], c: ['o', '', '', '', '', '', '', ''], t: ['..............x.', '............x.x.'],
+    },
+    part: [
+      ['bass', 0.62, ['a1:2 a1:2 a2:2 a1:2 c2:2 a1:2 g1:2 a1:2', 'a1:2 a1:2 a2:2 a1:2 e2:2 d2:2 c2:2 g1:2', 'f1:2 f1:2 f2:2 f1:2 a1:2 f1:2 c2:2 f1:2', 'g1:2 g1:2 g2:2 g1:2 b1:2 g1:2 d2:2 g#1:2']],
+      ['brass', 0.2, ['a3:1 . . c4:1 . . a3:1 . . . . . . . . .', 'a3:1 . . c4:1 . . e4:1 . . . d4:1 . c4:1 . . .', 'a3:1 . . c4:1 . . f4:1 . . . . . . . . .', 'b3:1 . . d4:1 . . g4:1 . f4:1 . d4:1 . b3:1 . g#3:1 .']],
+      ['marimba', 0.3, ['', '', '', '', '', '', '', '', 'e5:2 . . e5:1 . d5:1 . c5:1 . d5:1 . e5:1 . a4:1 .', 'c5:2 . . c5:1 . b4:1 . a4:1 . b4:1 . c5:1 . e4:1 .', 'f5:2 . . f5:1 . e5:1 . c5:1 . a4:1 . c5:1 . f5:1 .', 'g5:2 . . g5:1 . f5:1 . d5:1 . b4:1 . d5:1 . g#4:1 .']],
+    ],
+  },
+  // 공사장: 쿵쿵 딱 — 마디마다 한 층씩 올라가는 튜바, 망치·쇠막대 소리
+  site: {
+    bpm: 112, bars: 12, tense: 1.14,
+    drum: { k: D('kick4.ogg', { g: 1, len: 0.35, fade: 0.2, rate: 0.85 }), f: ['impact', 'impactSoft_heavy_000.ogg', { g: -4, rate: 0.8 }], w: ['impact', 'impactWood_heavy_000.ogg', { g: -3 }], s: D('snare1.ogg', { g: -7, len: 0.25, fade: 0.15 }), a: ['impact', 'impactMetal_medium_000.ogg', { g: -12 }], h: D('shaker.ogg', { g: -13 }), c: D('cymbal0.ogg', { g: -12, len: 1.6, fade: 1.2 }) },
+    beat: {
+      k: ['o.x.....o.x.....'], f: ['o.x.....o.x.....'], w: ['....o.......o...', '....o.......o.x.', '....o.......o...', '....o..x....oxxx'], s: ['....x.......x...'],
+      a: ['', '..............x.', '', '........x.x.x.x.'], h: ['..x...x...x...x.', '..x.x.x...x.x.x.'], c: ['o', '', '', ''],
+    },
+    part: [
+      ['tuba', 0.5, ['e1:3 . e1:3 . b1:3 . e2:2 . b1:1 .', 'g1:3 . g1:3 . d2:3 . g2:2 . d2:1 .', 'a1:3 . a1:3 . e2:3 . a2:2 . e2:1 .', 'b1:3 . b1:3 . f#2:3 . b2:2 a2:1 f#2:1']],
+      ['brass', 0.17, ['e3:2 . . . . . . b3:1 . e4:2 . . . . .', 'g3:2 . . . . . . b3:1 . d4:2 . . . . .', 'a3:2 . . . . . . c4:1 . e4:2 . . . . .', 'b3:2 . . d#4:2 . . f#4:2 . . a4:2 . . . .']],
+      ['marimba', 0.34, ['', '', '', '', 'e4:1 . g4:1 . b4:1 . . e5:1 . . d5:1 . b4:1 . . .', 'g4:1 . b4:1 . d5:1 . . g5:1 . . e5:1 . d5:1 . . .', 'a4:1 . c5:1 . e5:1 . . a5:1 . . g5:1 . e5:1 . . .', 'b4:1 . d#5:1 . f#5:1 . . a5:1 . g5:1 f#5:1 . d#5:1 . b4:1 .', 'e5:2 . . . b4:1 . e5:1 . g5:2 . . . e5:1 . .', 'd5:2 . . . b4:1 . d5:1 . g5:2 . . . d5:1 . .', 'c5:2 . . . a4:1 . c5:1 . e5:2 . . . a5:1 . .', 'b4:1 b4:1 . b4:1 d#5:1 d#5:1 . d#5:1 f#5:1 f#5:1 . f#5:1 b5:2 . .']],
+    ],
+  },
+};
+const SONG = { sr: 26000, q: '0', rms: 0.126, gain: 0.058 }; // 곡 파일: 표본 수·ogg 질 · 게임 크기는 옥상 곡 (rms 에서 gain) 에 맞춤
+
 // ---------- 소리 계산 ----------
 const db = (v) => 20 * Math.log10(Math.max(1e-9, v));
 const lin = (d) => 10 ** (d / 20);
@@ -183,6 +313,12 @@ function layer(root, [src, file, p], voice) {
   const dir = SOURCES[src].dir === null ? REPO_SFX : path.join(root, SOURCES[src].dir);
   const k = JSON.stringify([src, file, p]);
   if (cache.has(k)) return cache.get(k);
+  if (src === 'synth') { // 파일 없이 만듦
+    const y = SYNTH[file](p);
+    const amp = lin(p.g ?? 0) / Math.max(1e-6, peakOf(y));
+    cache.set(k, y.map((v) => v * amp));
+    return cache.get(k);
+  }
   let x = decode(path.join(dir, file), [p.hp && `highpass=f=${p.hp}`, p.lp && `lowpass=f=${p.lp}`].filter(Boolean));
   if (p.ss) x = x.slice(Math.round(p.ss * SR));
   x = trimHead(x, voice ? 0.12 : 0.2, 0.001);
@@ -227,8 +363,38 @@ function bake(root, f) {
   } else y = trimHead(y, 0.04, 0.002);
   for (let i = 0, n = Math.min(y.length, Math.round((f.in ?? 0) * SR)); i < n; i++) y[i] *= i / n; // 천천히 커짐
   fadeOut(y, f.fade ?? 0.03);
-  const g = lin(f.ext === 'ogg' ? -2.5 : -1.1) / peakOf(y); // ogg 는 풀 때 조금 넘쳐서 여유
+  const g = lin(f.ext === 'ogg' ? (f.q ? -3.5 : -2.5) : -1.1) / peakOf(y); // ogg 는 풀 때 조금 넘쳐서 여유
   return y.map((v) => v * g);
+}
+
+// 곡 하나: 고리 길이 버퍼에 음을 더함 (끝에서 넘치면 앞으로)
+function song(root, S) {
+  const step = (60 / S.bpm / 4) * SR;
+  const n = Math.round(step * 16 * S.bars);
+  const y = new Float32Array(n);
+  const put = (x, at, g) => { for (let i = 0, a = Math.round(at); i < x.length; i++) y[(a + i) % n] += x[i] * g; };
+  for (const [d, rows] of Object.entries(S.beat)) {
+    const x = layer(root, S.drum[d]);
+    for (let b = 0; b < S.bars; b++) [...rows[b % rows.length]].forEach((c, i) => c !== '.' && put(x, (b * 16 + i) * step, c === 'o' ? 1 : 0.65));
+  }
+  for (const [v, g, rows] of S.part) {
+    const made = new Map();
+    for (let b = 0; b < S.bars; b++) {
+      let i = 0;
+      for (const w of rows[b % rows.length].split(' ').filter(Boolean)) {
+        if (w === '.') { i++; continue; }
+        const [note, len] = w.split(':');
+        if (i >= 16) throw new Error(`마디가 넘침 ${v} ${b}: ${w}`);
+        if (!made.has(w)) made.set(w, VOICE[v](hz(note), (Number(len) * step * 0.92) / SR));
+        put(made.get(w), (b * 16 + i) * step, g / 2);
+        i += Number(len);
+      }
+    }
+  }
+  const g = 1.5 / peakOf(y);
+  const z = y.map((q) => Math.tanh(q * g)); // 두껍게 눌러 담고 최고값 맞춤
+  const k = lin(-3.5) / peakOf(z);
+  return z.map((q) => q * k);
 }
 
 function wavBytes(x) {
@@ -277,25 +443,40 @@ function build(root) {
     src.forEach((s) => used.add(s));
     (sfx[f.key] ??= []).push({ file, gain: f.gain, src });
     const to = path.join(OUT, file);
-    if (only && !name.includes(only) && fs.existsSync(to)) continue;
+    if (only && !only.split(',').some((o) => name.includes(o)) && fs.existsSync(to)) continue;
     const wav = wavBytes(bake(root, f));
     if (f.ext === 'wav') fs.writeFileSync(to, wav);
     else {
-      const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', '-', '-c:a', 'libvorbis', '-q:a', '3', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-serial_offset', '1', to], { input: wav });
+      const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', '-', '-c:a', 'libvorbis', '-q:a', String(f.q ?? 3), '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-serial_offset', '1', to], { input: wav });
       if (r.status !== 0) throw new Error(`ogg 못 만듦 ${file}: ${r.stderr}`);
     }
   }
-  const keep = new Set(Object.values(sfx).flat().map((r) => r.file));
+  const songs = {};
+  for (const [id, S] of Object.entries(SONGS)) {
+    const file = `song_${id}.ogg`;
+    const src = [...new Set([...Object.values(S.drum).map((l) => l[0]), 'synth'])];
+    src.forEach((q) => used.add(q));
+    const to = path.join(OUT, file);
+    if (!only || only.split(',').some((o) => file.includes(o)) || !fs.existsSync(to)) {
+      const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', '-', '-ar', String(SONG.sr), '-c:a', 'libvorbis', '-q:a', SONG.q, '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-serial_offset', '1', to], { input: wavBytes(song(root, S)) });
+      if (r.status !== 0) throw new Error(`곡 못 만듦 ${file}: ${r.stderr}`);
+    }
+    const x = decode(to);
+    const rms = Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
+    songs[id] = { file, gain: Number(((SONG.gain * SONG.rms) / rms).toFixed(4)), length: Number(((60 / S.bpm) * 4 * S.bars).toFixed(4)), bpm: S.bpm, tense: S.tense, src };
+  }
+  const keep = new Set([...Object.values(sfx).flat(), ...Object.values(songs)].map((r) => r.file));
   for (const n of fs.readdirSync(OUT)) if (/\.(wav|ogg)$/.test(n) && !keep.has(n)) for (const s of ['', '.import']) fs.rmSync(path.join(OUT, n + s), { force: true });
   const t = readTable();
   t.sfx = sfx;
+  t.songs = songs;
   t.sources = Object.fromEntries([...used].sort().map((k) => [k, { by: SOURCES[k].by, url: SOURCES[k].url, license: SOURCES[k].license, file: SOURCES[k].file }]));
   fs.writeFileSync(TABLE, `${JSON.stringify(t, null, '\t')}\n`);
   console.log(`구움 ${keep.size}개 → ${OUT}`);
 }
 
 function report() {
-  const { sfx } = readTable();
+  const { sfx, songs } = readTable();
   const bad = [];
   let total = 0;
   const M = {};
@@ -310,9 +491,17 @@ function report() {
       if (key.startsWith('hit.') && m.onset > LIMIT.onsetMs) bad.push(`${rec.file} 시작 ${m.onset.toFixed(1)}ms`);
     }
   }
+  for (const [id, rec] of Object.entries(songs ?? {})) {
+    const m = measure(rec);
+    total += m.bytes;
+    console.log(rec.file.padEnd(26), m.sec.toFixed(2), m.peak.toFixed(1).padStart(8), `곡 ${id} 길이 ${rec.length} · 크기 ×${rec.gain}`.padStart(30), (m.bytes / 1024).toFixed(0).padStart(8));
+    if (Math.abs(m.sec - rec.length) > 0.01) bad.push(`${rec.file} 고리 길이 ${m.sec}`);
+  }
   const avg = (k, f) => M[k].reduce((s, m) => s + m[f], 0) / M[k].length;
   console.log('\n200Hz 아래 에너지 (파일 그대로 / 크기 곱한 뒤): 약 → 중 → 강');
   for (const o of Object.keys(OBJ)) {
+  const small = OGG_HITS.has(o);
+  const add = (key, i, layers, q) => { if (!small || i === 0 || !key.endsWith('.mid')) addTo(key, i, layers, small ? { ...q, ext: 'ogg', q: 2 } : q); }; // 중타는 하나씩 (연타 높낮이가 바꿔 줌)
     const v = TIERS.map((t) => avg(`hit.${o}.${t}`, 'low')), h = TIERS.map((t) => avg(`hit.${o}.${t}`, 'heard'));
     const span = v[2] - v[0];
     console.log(`  ${o.padEnd(5)} ${v.map((n) => n.toFixed(1)).join(' → ')}  (강−약 ${span.toFixed(1)}dB)  /  ${h.map((n) => n.toFixed(1)).join(' → ')}`);
@@ -326,8 +515,10 @@ function report() {
 }
 
 // 들어 볼 묶음: 키 순서대로 게임에서 나는 크기로, 사이 0.35초. 끝에 한 방 (맞음 → 멈칫 150ms → 꼬리음 + 비명) 을 물건마다
-function reel(to) {
-  const { sfx } = readTable();
+function reel(to, only) {
+  const table = readTable();
+  const pick = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !only || only.split(',').some((q) => k.includes(q))));
+  const sfx = pick(table.sfx);
   const parts = [];
   let t = 0.3;
   const put = (rec, at) => { const x = decode(path.join(OUT, rec.file)); parts.push({ x, at, g: rec.gain }); return x.length / SR; };
@@ -336,7 +527,7 @@ function reel(to) {
     marks.push(`${t.toFixed(1)}초 ${key}`);
     for (const rec of list) t += put(rec, t) + 0.35;
   }
-  for (const [i, o] of Object.keys(OBJ).entries()) for (const [tier, tail, stop] of [['heavy', 'tail', 0.15], ['crit', 'tail.crit', 0.225]]) {
+  if (!only) for (const [i, o] of Object.keys(OBJ).entries()) for (const [tier, tail, stop] of [['heavy', 'tail', 0.15], ['crit', 'tail.crit', 0.225]]) {
     marks.push(`${t.toFixed(1)}초 한 방 (${o} ${tier}: 맞음 → 멈칫 → 꼬리음 + 비명)`);
     put(sfx[`hit.${o}.${tier}`][0], t);
     put(sfx[tail][0], t + stop);
@@ -351,9 +542,9 @@ function reel(to) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [a, b] = process.argv.slice(2);
+  const [a, b, c] = process.argv.slice(2);
   if (a === '--report') report();
-  else if (a === '--reel' && b) reel(b);
+  else if (a === '--reel' && b) reel(b, c);
   else if (a && !a.startsWith('--')) build(a);
   else {
     console.error('사용법: node tools/prep-comic-sfx.mjs <원본 폴더> | --report | --reel <출력.mp3>');
