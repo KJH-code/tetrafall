@@ -15,6 +15,8 @@ ENV_FILE=/etc/tetrafall.env
 LOG=/var/log/tetrafall-install.log
 HTTPS_WAIT=${TF_HTTPS_WAIT:-75}
 SWAP_MB=1024
+CADDY_MIN=2.10.0 # 우리 설정이 필요로 하는 가장 낮은 판: IP 인증서의 profile 이 2.10 부터 (stream_close_delay 는 2.7 부터)
+CADDY_REPO=https://dl.cloudsmith.io/public/caddy/stable
 STEP=0
 URL=''
 TUNNEL=0
@@ -69,6 +71,7 @@ user_and_folders() {
   env_default TF_TRUST_PROXY 1
   env_default TF_MAX_CONN 64
   env_default TF_MAX_CONN_IP 12
+  env_default TF_MAX_ROOMS_IP 3
   env_default TF_VOICE_DIR "$VAR/voice"
   env_default TF_LOG_DIR "$VAR/logs"
   say "됨: 사용자 tetrafall, 설정 $ENV_FILE"
@@ -152,13 +155,28 @@ ports() {
   say "됨: 이 컴퓨터의 80·443. 오라클 화면에서도 따로 열어야 해요 (server.md 4단계)"
 }
 
+# 깔린 (또는 apt 가 깔려는) Caddy 가 우리 설정을 읽을 만큼 새 판인가
+caddy_new() { [ -n "$1" ] && dpkg --compare-versions "$1" ge "$CADDY_MIN"; }
+caddy_now() { ! command -v caddy > /dev/null || caddy version 2> /dev/null | sed -n '1s/^v\{0,1\}\([0-9][^ ]*\).*/\1/p'; }
+
+# 우분투에 든 caddy 는 옛 판이라 공식 저장소에서. 받다가 하나라도 실패하면 아무것도 안 깔고 멈춤 → 다시 돌리면 처음부터.
+# 옛 판이 이미 깔려 있으면 (예전 설치가 남긴 것) 새 판으로 올림
 caddy_install() {
-  if command -v caddy > /dev/null; then return 0; fi
-  # 우분투에 든 caddy 는 옛 판이라 (IP 인증서를 못 받음) 공식 저장소에서
-  curl -fsSL --retry 3 https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-  get https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt /etc/apt/sources.list.d/caddy-stable.list
-  chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
-  apt_get update && apt_get install caddy
+  local old key=/usr/share/keyrings/caddy-stable-archive-keyring.gpg list=/etc/apt/sources.list.d/caddy-stable.list next
+  old=$(caddy_now)
+  if caddy_new "$old"; then return 0; fi
+  [ -z "$old" ] || say "옛 Caddy ($old) 를 새 판으로 올림"
+  get "$CADDY_REPO/gpg.key" "$TMP_DIR/caddy.key" 2>> "$LOG" || return 1
+  gpg --batch --yes --dearmor -o "$TMP_DIR/caddy.gpg" "$TMP_DIR/caddy.key" 2>> "$LOG" || return 1
+  get "$CADDY_REPO/debian.deb.txt" "$TMP_DIR/caddy.list" 2>> "$LOG" || return 1
+  install -m 644 "$TMP_DIR/caddy.gpg" "$key" || return 1
+  install -m 644 "$TMP_DIR/caddy.list" "$list" || return 1
+  apt_get update || return 1
+  # apt 는 저장소 하나를 못 받아도 넘어가고, 그러면 우분투의 옛 판을 고름 → 깔기 전에 확인
+  next=$(LC_ALL=C apt-cache policy caddy | awk '/Candidate:/ { print $2 }')
+  caddy_new "$next" || { say "Caddy 공식 저장소에서 새 판을 못 받음 (지금 받을 수 있는 것: ${next:-없음})"; return 1; }
+  apt_get install -o Dpkg::Options::=--force-confold caddy || return 1 # 우리가 쓴 Caddyfile 을 두고 올림 (안 그러면 물어보다가 멈춤)
+  caddy_new "$(caddy_now)"
 }
 
 public_ip() {
@@ -214,7 +232,7 @@ restart_game() {
 https() {
   local ip=$1 dash host now
   if no_systemd; then say "시험 모드: 건너뜀"; return 0; fi
-  caddy_install || die "Caddy 를 못 깔았어요 (인터넷 확인)"
+  caddy_install || die "https 를 맡는 프로그램 (Caddy) 을 못 받았어요. 게임 서버는 켜져 있어요. 받는 곳이 잠깐 안 되는 것일 수 있으니 몇 분 뒤 다시: sudo bash install.sh"
   [ -n "$ip" ] || ip=$(public_ip) || die "공용 IP 를 못 알아냈어요. 오라클 화면의 공용 IP 로: sudo bash install.sh --ip <공용 IP>"
   dash=${ip//./-}
   now=$(env_get TF_PUBLIC_URL)
