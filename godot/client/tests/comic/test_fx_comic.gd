@@ -552,16 +552,23 @@ func _shown_by(e: Dictionary) -> int:
 	return n
 
 
-# '버텼다!' 는 늘 마지막 킬과 같은 틱에 옴: 그 킬 글자가 지나간 뒤에 뜸
+# '버텼다!' 는 늘 마지막 킬과 같은 틱에 옴: 느린 그림에서도 그 킬 글자가 지나간 뒤에 뜸 (순위가 낮아 살아 있으면 버려짐)
 func test_last_stand_waits_for_kill_word() -> void:
-	check(float(FXC.LAST.after) >= float(FXC.TEXT.ko.ms), "킬 글자보다 뒤")
+	check(float(FXC.LAST.after) >= float(FXC.OTHERS_MS) + float(FXC.TEXT.ko.ms), "킬 글자보다 뒤")
 	_open(1)
 	Store.state.comic = true
+	var heard := []
+	var on := func(kind: String, i: Dictionary): if kind == "lastStand": heard.append(i.who)
+	View.sound_cue.connect(on)
+	fx.on_event({"type": "death", "who": 3, "by": 2, "cause": "crush", "x": 6.0, "y": 5.0, "z": 0.0})
 	fx.on_event({"type": "lastStand", "who": 2})
-	_step(200.0)
-	check(not FXC.WORDS.last in _words(), "아직 안 뜸 %s" % [_words()])
-	_step(float(FXC.LAST.after))
-	check(FXC.WORDS.last in _words(), "뒤에 뜸 %s" % [_words()])
+	for k in 100: # 네 배 느린 그림으로 1초
+		t.ms += 10.0
+		fx.step(0.0025)
+	check(not FXC.WORDS.last in _words() and heard.is_empty(), "킬 글자 동안엔 안 뜸 %s" % [_words()])
+	_step(600.0)
+	check(_words() == [FXC.WORDS.last] and heard == [2], "뒤에 글자와 소리 %s" % [_words()])
+	View.sound_cue.disconnect(on)
 	_close()
 
 

@@ -111,7 +111,7 @@ const ROPE := {"r": 0.045, "color": 0xf08aa8, "cup": 0xd8483a, "cup2": 0x8f2430,
 const TRAIN := {"scrap": [7, 5.0, 0.3], "hit": [1.6, 10], "word_ms": 700.0, "word_v": 0.8, "word_up": 1.7, "near": 2.6, "shake": [0.045, 260.0], "puff": [3, 0.7]}
 #   in·out·splash = [방울 수, 빠르기, 크기] 튀는 방울 · ring 퍼지는 자국 반지름 · rise = [자리 수, 늦춤 ms] 차오를 때 벽을 따라 · set 굳음 [금 크기, 조각 수]
 const MUD := {"col": 0xa9a3c4, "dark": 0x6f688f, "in": [10, 5.4, 0.36], "out": [6, 4.2, 0.3], "ring": 1.1, "rise": [11, 1100.0], "splash": [5, 4.6, 0.4], "set": [2.2, 8], "word_near": 7.0}
-const LAST := {"star": [1.5, 200.0], "lines": [12, 1.1, 260.0], "after": 640.0, "z": 2.1, "ms": 900.0} # 마지막 한 명: after = 마지막 킬 글자 (TEXT.ko.ms) 가 지나간 뒤
+const LAST := {"lines": [12, 1.1, 260.0], "after": 720.0, "z": 2.1, "ms": 900.0} # 마지막 한 명: after = 마지막 킬 글자 (OTHERS_MS + TEXT.ko.ms) 가 지나간 뒤 (느린 그림이면 글자처럼 느리게 셈)
 const CROWN := {"bits": [8, 5.0, 0.26]}
 
 # 화질별 그림 수 배율 (글자·별은 그대로)
