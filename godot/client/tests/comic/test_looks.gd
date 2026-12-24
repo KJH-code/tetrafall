@@ -211,7 +211,6 @@ func test_page_sends_set_look() -> void:
 	var keep: Dictionary = Prefs._load().duplicate(true)
 	Prefs._load().merge({"hats": ["bowl"], "poses": ["dance"], "hat": "", "pose": ""}, true)
 	var page = preload("res://ui/look_page.gd").new()
-	page._ready()
 	var sent := []
 	page.changed.connect(func(m): sent.append(m))
 	page.layout(Vector2(700, 20), 1.0)

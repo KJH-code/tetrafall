@@ -79,7 +79,7 @@ var slam := -1.0 # 막 찍은 도장 (초)
 var slam_at := ["", ""]
 
 
-func _ready() -> void:
+func _init() -> void: # 나무에 넣기 전에 자리를 잡을 수 있게
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	board = Control.new()
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,7 +90,6 @@ func _ready() -> void:
 	close_btn = S.button("닫기", func(): visible = false, "ghost", P.FS_S)
 	add_child(close_btn)
 	mouse_exited.connect(func(): _point(-1))
-	_watch_pictures()
 
 
 # 물건 그림이 다 그려지면 다시
