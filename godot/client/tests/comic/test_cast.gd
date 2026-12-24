@@ -50,7 +50,7 @@ func test_refs() -> void:
 			b.face(k)
 			check(b.cface == k, "%s 표정 %s" % [ch, k])
 		b.free()
-	check(Face.EXPR.keys().size() == 6, "표정 6개")
+	check(Face.EXPR.keys().size() == 7, "표정 7개 (B2 하품)")
 	check(CK.CHARS == ["ninja", "tank", "builder", "hook"], "새 몸 넷 %s" % str(CK.CHARS))
 
 

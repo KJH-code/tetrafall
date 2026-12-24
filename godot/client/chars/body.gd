@@ -993,6 +993,8 @@ func pose(p: Dictionary, now_ms: float) -> void:
 	if dummy:
 		_dummy_pose(p, now_ms)
 		return
+	if cstill != "": # 동상·앞유리에 붙은 몸은 굳어 있음
+		return
 	while not _others.is_empty() and Motion_.now_ms() >= float(_others[0].at):
 		on_event(_others.pop_front().e)
 	if not _parent_shown():
@@ -2122,7 +2124,9 @@ func on_event(e: Dictionary) -> void:
 				_attack_start(e, now)
 		"swing":
 			if mine:
-				if act != null and act.struck == null and act.broken == null:
+				if act != null and act.has("press") and act.get("local", false): # 기억해 둔 기술의 준비가 먼저 — 이 판정은 앞 평타 것
+					pass
+				elif act != null and act.struck == null and act.broken == null:
 					act.struck = now
 				else:
 					act = _new_act("punch", now, 0.0, now, 0.3)
@@ -2166,7 +2170,7 @@ func on_event(e: Dictionary) -> void:
 				var dv = _dir_from(who)
 				_hit_react(-dv if dv != null else null, false, false, "", now)
 				_skill_move("hookDragged", 0.0, now)
-			elif mine and e.get("block") != null and target == null:
+			elif mine and not cast and e.get("block") != null and target == null:
 				_skill_move("hookZip", 0.0, now)
 		"airJump":
 			if mine:
@@ -2242,7 +2246,7 @@ func _new_act(move: String, now: float, windup: float, struck, rec: float, air :
 	seq += 1
 	if cast: # 타격 자세를 83ms 붙듦 (그만큼 회복에서 뺌), 동작을 시작할 때의 자세에서 이어짐
 		cfrom = cq.duplicate()
-		return {"id": seq, "move": move, "t0": now, "windup": windup, "struck": struck, "rec": maxf(0.08, rec - (CK.STRIKE_HOLD_S - C.FIGURE_STRIKE_S)), "broken": null, "air": air, "lf": -1.0, "ss": CK.STRIKE_HOLD_S}
+		return {"id": seq, "move": move, "t0": now, "windup": windup, "struck": struck, "rec": maxf(0.08, rec - (CK.STRIKE_HOLD_S - C.FIGURE_STRIKE_S)), "broken": null, "air": air, "lf": -1.0, "ss": CK.STRIKE_HOLD_S + float(CM.move(char_id, move).hold)}
 	return {"id": seq, "move": move, "t0": now, "windup": windup, "struck": struck, "rec": rec, "broken": null, "air": air, "lf": K.lead_frac(char_id, move), "ss": K.strike_s(char_id, move)}
 
 
@@ -2262,8 +2266,50 @@ static func _can_attack(p: Dictionary) -> bool:
 	return bool(p.get("alive", false)) and not p.get("stunned", false) and not p.get("controlling", false)
 
 
-# 프레임마다: 미리 누른 평타
+# 내 F·R 도 누른 프레임에 준비 자세부터 (B2). kind "skill" / "ult". 쿨이 남았거나 게이지가 모자라거나 다른 기술 중이면 아무것도 안 함.
+# 평타 준비 중·빗나간 후딜 중이면 서버 (Cast) 처럼 기억했다가 맞힌 순간 또는 후딜이 끝날 때
+func press_skill(p: Dictionary, kind: String) -> void:
+	if not cast or not CK.PRESS.has(char_id) or not _can_skill(p, kind):
+		return
+	var now := Motion_.now_ms() / 1000.0
+	if act != null and act.broken == null and act.move in _skill_moves(): # 다른 기술 중 (따라감까지 갔으면 새로 냄)
+		if act.struck == null or act.get("auto", false) or now < act.struck + act.ss:
+			return
+	elif act != null and act.struck == null and act.broken == null or now < basic.ready and not basic.get("landed", false):
+		basic.queued = false
+		basic.cast = kind
+		return
+	_press_start(p, kind, now)
+
+
+func _press_start(p: Dictionary, kind: String, now: float) -> void:
+	basic.cast = ""
+	basic.queued = false
+	var air: bool = get_meta("air", false)
+	var move: String = CK.PRESS[char_id][2 if kind == "ult" else (1 if air else 0)]
+	act = _new_act(move, now, CK.PRESS_WIND_S, null, CM.move(char_id, move).rec, air)
+	act.local = true
+	act.press = kind
+
+
+static func _can_skill(p: Dictionary, kind: String) -> bool:
+	if not _can_attack(p) or p.get("swing") != null or p.get("heldBy") != null:
+		return false
+	return float(p.get("ult", 0.0)) >= float(p.get("ultMax", 100.0)) if kind == "ult" else float(p.get("skillCd", 0.0)) <= 0.0
+
+
+func _skill_moves() -> Array:
+	return CK.PRESS.get(char_id, []) + ["hookOver", "hookZip", "hookKick", "hookFling"]
+
+
+# 프레임마다: 미리 누른 평타·기술
 func basic_step(p: Dictionary) -> void:
+	if str(basic.get("cast", "")) != "":
+		var at := Motion_.now_ms() / 1000.0
+		if not _can_skill(p, basic.cast):
+			basic.cast = ""
+		elif not (act != null and act.struck == null and act.broken == null) and (at >= basic.ready or basic.get("landed", false)):
+			_press_start(p, basic.cast, at)
 	if not basic.queued:
 		return
 	var now := Motion_.now_ms() / 1000.0
@@ -2275,6 +2321,7 @@ func basic_step(p: Dictionary) -> void:
 
 func _basic_stop(now: float) -> void:
 	basic.queued = false
+	basic.cast = ""
 	basic.ready = now
 
 
@@ -2289,6 +2336,9 @@ func _local_attack(p: Dictionary, now: float) -> void:
 	if char_id == "ninja" and float(p.get("empower", 0.0)) > 0.0 and (air or n <= 3): # 닌자 강화: 표창
 		name = "표창"
 		windup = float(C.NINJA_STAR.windup)
+	if loaded and list[n - 1].has("loaded"): # 갈고리 장전: 셋째 타가 '뻥'
+		name = str(list[n - 1].loaded.name)
+		windup = float(list[n - 1].loaded.windup)
 	act = null
 	_attack_start({"char": char_id, "n": n, "air": air, "name": name, "windup": windup}, now)
 	act.local = true
@@ -2330,6 +2380,7 @@ func _attack_start(e: Dictionary, now: float) -> void:
 	else:
 		act = _new_act(move, now, windup, null, rec, air)
 	var size: int = (set_.air if air else set_.chain).size() if set_ != null else 0
+	basic.landed = false
 	basic.ready = t0 + windup + rec
 	basic.until = t0 + windup + C.BASIC_CHAIN_WINDOW_MS / 1000.0
 	basic["air_n" if air else "n"] = n if n < size else 0
@@ -2339,7 +2390,21 @@ func _skill_move(move: String, windup_ms: float, now: float) -> void:
 	basic.queued = false
 	var rec: float = Moves.MOVES.get(move, {}).get("rec", 0.4)
 	if cast and CM.has_move(char_id, move):
-		rec = CM.move(char_id, move).rec
+		var m := CM.move(char_id, move)
+		rec = m.rec
+		var wind: float = m.wind if windup_ms <= 0.0 else windup_ms / 1000.0
+		if act != null and act.move == move and act.broken == null and (act.struck == null or act.get("auto", false)): # 누른 프레임이나 예고에 이미 준비를 시작함
+			act.local = false
+			if windup_ms > 0.0:
+				act.windup = now - act.t0 + wind
+				act.late = 0.0
+			else:
+				act.struck = maxf(now, act.t0 + wind)
+				act.auto = true
+			return
+		act = _new_act(move, now, wind, null if windup_ms > 0.0 else now + wind, rec)
+		act.auto = windup_ms <= 0.0 and wind > 0.0
+		return
 	act = _new_act(move, now, windup_ms / 1000.0, null if windup_ms > 0.0 else now, rec)
 
 
@@ -2480,7 +2545,7 @@ func _act_for(_now_ms: float):
 	if act == null:
 		return null
 	var now := Motion_.now_ms() / 1000.0
-	if act.rec <= 0.0 or now - act.t0 > C.FIGURE_ACT_MAX_S or not Moves.MOVES.has(act.move):
+	if act.rec <= 0.0 or now - act.t0 > C.FIGURE_ACT_MAX_S or not (Moves.MOVES.has(act.move) or cast and CM.has_move(char_id, act.move)):
 		act = null
 		return null
 	if act.broken != null:
@@ -2489,13 +2554,16 @@ func _act_for(_now_ms: float):
 			act = null
 			return null
 		return {"id": act.id, "move": act.move, "phase": "broken", "u": ub, "air": act.air}
-	if act.struck == null:
+	if act.get("auto", false) and now >= act.struck:
+		act.auto = false
+	if act.struck == null or act.get("auto", false): # auto = 때가 정해진 타격 (서버 예고가 없는 기술): 그때까지 준비
 		var age: float = now - act.t0
 		if act.get("local", false) and age > FXC.LOCAL_ATTACK_MS / 1000.0: # 서버가 안 받은 공격
+			if not act.has("press"):
+				_basic_stop(now)
 			act = null
-			_basic_stop(now)
 			return null
-		if age > act.windup + C.FIGURE_SWING_WAIT_S + float(act.get("late", 0.0)):
+		if act.struck == null and age > act.windup + C.FIGURE_SWING_WAIT_S + float(act.get("late", 0.0)):
 			act = null
 			return null
 		return {"id": act.id, "move": act.move, "phase": "wind", "u": minf(1.0, age / act.windup) if act.windup > 0.0 else 1.0, "air": act.air, "ws": act.windup, "lf": act.get("lf", -1.0)}
@@ -2552,6 +2620,11 @@ func _cast_ready() -> void:
 	for k in ["upm", "form", "thm", "shm", "handm", "footm", "eyes", "pupils", "lids", "shut"]:
 		cn[k] = [_n(refs[k][0]), _n(refs[k][1])]
 	cn.mouth = _n(refs.mouth)
+	cn.ch = char_id
+	for k in ["weapon", "cup", "cap", "stache", "patch", "smirk", "headm"]:
+		cn[k] = _n(refs.get(k))
+		if cn[k] != null:
+			cpart[k] = {"rest": cn[k].transform, "x": 0.0, "v": 0.0}
 	cn.parts = _n(refs.parts)
 	cn.masked = false
 	cn.sc = hips.get_parent()
@@ -2583,15 +2656,55 @@ func silhouette(on: bool) -> void:
 	_sil = on
 	if _sil_mat == null:
 		_sil_mat = G3.basic_material(PR.INK)
+	_cover(_sil_mat if on else null)
+
+
+# 몸 전체를 한 재질로 덮음 (null = 원래 색으로)
+func _cover(mat) -> void:
 	for dr in drawn:
-		(dr.mi as MeshInstance3D).material_overlay = null
-		if on:
-			dr.color_mat = (dr.mi as MeshInstance3D).material_override
-			(dr.mi as MeshInstance3D).material_override = _sil_mat
-			dr.solid = _sil_mat
+		var mi := dr.mi as MeshInstance3D
+		mi.material_overlay = null
+		if mat != null:
+			if not dr.has("color_mat"):
+				dr.color_mat = mi.material_override
+			mi.material_override = mat
+			dr.solid = mat
 		elif dr.has("color_mat"):
-			(dr.mi as MeshInstance3D).material_override = dr.color_mat
+			mi.material_override = dr.color_mat
 			dr.solid = dr.color_mat
+			dr.erase("color_mat")
+
+
+# 죽은 뒤에도 남는 몸: "mud" 시멘트에 굳은 회색 동상 · "train" 전철 앞유리에 붙은 큰대자 · "" 원래대로. 자리·두께는 world/bodies.gd
+static var _stone_mat: ShaderMaterial
+var cstill := ""
+
+
+func still(kind: String) -> void:
+	if not cast or kind == cstill:
+		return
+	cstill = kind
+	_cover(null)
+	act = null
+	cfly = null
+	cflat = -1.0
+	cq = CM.base(char_id).duplicate()
+	for i in CM.N:
+		cv[i] = 0.0
+	last_ms = null
+	prev_pos = null
+	if kind == "":
+		return
+	set_balloons(0)
+	if kind == "mud":
+		Launch.stuck(char_id, cq)
+	else:
+		Launch.splat(char_id, cq)
+	cast_pose(cq, "scared" if kind == "mud" else "fly")
+	if kind == "mud":
+		if _stone_mat == null:
+			_stone_mat = G3.toon_material(CK.STONE.gray)
+		_cover(_stone_mat)
 
 
 func _cast_event(ty: String, e: Dictionary, mine: bool, hit_me: bool, now: float) -> void:
@@ -2601,6 +2714,11 @@ func _cast_event(ty: String, e: Dictionary, mine: bool, hit_me: bool, now: float
 				var by: Dictionary = _store().player(int(e.by))
 				if not by.is_empty():
 					card_mask(Color.hex((int(C.PLAYER_PALETTE[int(by.get("color", 0)) % C.PLAYER_PALETTE.size()]) << 8) | 0xff))
+			if e.get("ok", false) and e.get("by") != null and int(e.by) == pid:
+				basic.landed = true
+				if e.get("kind") == "zip": # 매달려 날아가 발차기
+					act = null
+					_skill_move("hookKick", 0.0, now)
 			if e.get("ok", false) and e.get("by") != null and int(e.by) == pid and not e.get("star", false):
 				hold(CK.STOP_MS.single if e.get("crit", false) else CK.STOP_MS.light) # 때린 쪽도 같이 멈칫 (타격 자세 그대로)
 				chold_hit = false
@@ -2616,6 +2734,51 @@ func _cast_event(ty: String, e: Dictionary, mine: bool, hit_me: bool, now: float
 		"echo":
 			if mine:
 				_cast_echo(e)
+		"skillWindup":
+			if mine and CK.PRESS.has(char_id):
+				_skill_move(CK.PRESS[char_id][0], float(e.get("ms", C.SKILL_WINDUP_MS)), now)
+		"castDrop", "ultFail": # 서버가 안 받은 기술: 준비 자세를 바로 풂
+			if mine:
+				basic.cast = ""
+				if act != null and act.get("local", false) and act.has("press"):
+					act = null
+		"empower":
+			if mine and char_id == "ninja":
+				_skill_move("ninjaSeal", 0.0, now)
+		"facade":
+			if mine and char_id == "builder":
+				_skill_move("builderHouse", 0.0, now)
+		"hookOver":
+			if mine:
+				act = null
+				_skill_move("hookOver", 0.0, now)
+			elif hit_me and cfly == null:
+				var to = _dir_from(e.get("who"))
+				_cast_launch(-to if to != null else Vector2(1, 0), float(_store().player(pid).get("damage", 0.0)))
+		"hookZip":
+			if mine:
+				act = null
+				_skill_move("hookZip", 0.0, now)
+				act.hold = true
+				var ms := float(e.get("ms", 0.0))
+				act.zip = now + ms / 1000.0
+				act.up = str(e.get("k", "")) != "who"
+				var at = e.get("to")
+				if at is Array and cpos != null and Vector2(float(at[0]) - cpos.x, float(at[1]) - cpos.y).length() > 0.3:
+					act.face = atan2(float(at[1]) - cpos.y, float(at[0]) - cpos.x)
+		"hookSwing":
+			if mine:
+				_skill_move("hookSwing", 0.0, now)
+		"hookSwingEnd":
+			if mine:
+				act = null
+				if e.get("ok", false):
+					for i in [36, 37, 38]: # 던지는 쪽 (보는 쪽) 으로 홱
+						cq[i] = 0.0
+					_skill_move("hookFling", 0.0, now)
+				else:
+					act = _new_act("hookSwing", now, 0.0, now, 0.3)
+					act.broken = now
 
 
 func _cast_launch(dir: Vector2, damage: float) -> void:
@@ -2923,7 +3086,9 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	if cfloat > 0.0:
 		CM.mix(q, _float_pose(), CM.ease01(cfloat))
 	elif not stunned:
-		CM.idle(char_id, q, ct, st.idle)
+		var ex := CM.idle(char_id, q, ct, st.idle)
+		if ex != "" and expr == "idle":
+			expr = ex
 	cwalk = move_toward(cwalk, 1.0 if walking else 0.0, dt * CK.WALK_BLEND)
 	if st.airDash > 0.0 and not stunned:
 		CM.mix(q, CM.wide(char_id, "dash", CM.AIR_DASH), minf(1.0, st.airDash * 4.0))
@@ -2980,13 +3145,19 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	var a = st.act
 	cur_act = a
 	if a != null and not stunned:
+		a.go = walking
 		CM.act_pose(char_id, a, cfrom, cq)
 		for i in CM.N:
 			cv[i] = 0.0
-		expr = "hit" if a.phase == "broken" else "glare"
+		expr = "hit" if a.phase == "broken" else str(CK.ACT_FACE.get(a.move, ["glare", "glare"])[1 if a.phase == "rec" else 0])
+		if act != null and act.has("zip"):
+			_cast_zip(yaw)
+	_cast_ring(p, dt, yaw)
 	# ---- 맞음·날아가기
 	_cast_hit(p, st, dt, air, stunned, body_dir)
-	if cfly != null:
+	if cring.k == "held":
+		expr = "fly"
+	elif cfly != null:
 		expr = "fly" if cfly.mode == "fly" else "hit"
 	elif stunned or (st.hit != null and st.hit.age < 0.35):
 		expr = "hit"
@@ -2996,11 +3167,108 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 		expr = "scared"
 	cface_now = cface if cface != "" else expr
 	cn.masked = clv.has("swap")
-	Face.apply(cn, cface_now, ct, maxf(dt, 0.004), ceye, Vector2(sin(ct * 0.7) * 0.05, 0.0) if cface_now == "idle" else Vector2.ZERO, 1.0 if cfly != null and cfly.mode == "butt" else 0.0)
+	Face.apply(cn, cface_now, ct, maxf(dt, 0.004), ceye, Vector2(sin(ct * 0.7) * 0.05, 0.0) if cface_now == "idle" else Vector2.ZERO, 1.0 if cfly != null and cfly.mode == "butt" or cring.k == "held" or a != null and a.move == "hookFling" and a.phase == "rec" else 0.0)
 	_cast_flaps(dt)
+	_cast_parts(dt)
 	set_cards(p.get("cards", []) if p.get("cards") is Array else [])
 	set_balloons(int(p.get("bal", 0)) if p.get("bal") != null else 0)
 	_card_motion(dt)
+
+
+# 매달려 날아가는 동안: 붙은 쪽을 보고 두 다리를 앞으로. 닿으면 (물건) 뒤로 한 바퀴 돌며 튀어 오름
+func _cast_zip(yaw: float) -> void:
+	if act.has("face"):
+		cq[38] = wrapf(float(act.face) - yaw, -PI, PI)
+	cq[36] += 0.16 * sin(ct * 19.0) # 대롱대롱
+	if Motion_.now_ms() / 1000.0 >= float(act.zip):
+		if act.up:
+			flip = 0.0
+		act = null
+
+
+# 빙글빙글 (갈고리 R): 돌리는 몸은 붙든 쪽을 보고 두 손으로 버티며 발을 구르고, 붙들린 몸은 얼굴이 끌려간 채 팔다리가 바깥으로 뻗음
+var cring := {"k": "", "t": 0.0, "a": 0.0, "raw": INF}
+var clink = null # 상대가 화면에 있는 쪽 (판 좌표 각 — world/bodies.gd 가 프레임마다, 없으면 스냅샷 각을 이어 감)
+
+
+func _cast_ring(p: Dictionary, dt: float, yaw: float) -> void:
+	var held: bool = p.get("heldBy") != null and int(p.heldBy) != 0
+	var sw = p.get("swing")
+	var k := "held" if held else ("swing" if sw is Dictionary else "")
+	if k != cring.k:
+		cring = {"k": k, "t": 0.0, "a": 0.0, "raw": INF}
+	if k == "":
+		return
+	cring.t += dt
+	if sw is Dictionary:
+		if cring.raw == INF:
+			cring.a = float(sw.a)
+		elif float(sw.a) != cring.raw:
+			cring.a += wrapf(float(sw.a) - cring.a, -PI, PI) * 0.35
+		cring.a += CK.RING.rate * dt
+		cring.raw = float(sw.a)
+	var ang: float = float(clink) if clink != null else cring.a
+	var q := cq.duplicate()
+	if held:
+		cfly = null
+		cflat = -1.0
+		Launch.held(char_id, q, ct)
+	else:
+		if act != null and act.move == "hookSwing":
+			act = null
+		CM.swing_pose(char_id, q, cring.t)
+	CM.mix(cq, q, CM.ease01(cring.t / CK.RING["in"]))
+	cq[38] = wrapf(ang - yaw, -PI, PI)
+	for i in CM.N:
+		cv[i] = 0.0
+
+
+# 지금 돌리는 각 (판 좌표) — 뽑아 든 물건을 그리는 world/held_view.gd 가 읽음
+func ring_angle() -> float:
+	return cring.a
+
+
+# 모자·콧수염·안대·뚫어뻥 컵·볼
+var cpart := {}
+
+
+func _cast_parts(dt: float) -> void:
+	if cpart.is_empty():
+		return
+	var P_ := CK.PART
+	var hurt := cface_now == "hit" or cface_now == "fly"
+	var goal := {"cap": (P_.cap[1] if cface_now == "fly" else P_.cap[0]) if hurt else 0.0, "stache": P_.stache if hurt else 0.0, "patch": P_.patch if hurt else 0.0, "cup": P_.cup - 1.0 if loaded else 0.0, "headm": P_.cheek if loaded and cup_on() else 0.0}
+	var n := maxi(1, ceili(dt / 0.01))
+	for k in cpart:
+		var s: Dictionary = cpart[k]
+		if not goal.has(k):
+			continue
+		for j in n if dt > 0.0 else 0:
+			var h := dt / n
+			s.v += (P_.spring[0] * (float(goal[k]) - s.x) - P_.spring[1] * s.v) * h
+			s.x += s.v * h
+		var r: Transform3D = s.rest
+		var nd: Node3D = cn[k]
+		match k:
+			"cap": nd.transform = Transform3D(CM.rot(0.9 * s.x * sin(ct * 21.0), -1.4 * s.x, 0.0) * r.basis, r.origin + Vector3(-0.2 * s.x, 0, s.x))
+			"stache": # 걸을 땐 반 박자 늦게 출렁
+				nd.transform = Transform3D(CM.rot(0.0, s.x + P_.bob * cwob_s, 0.0) * r.basis.scaled(Vector3(1, 1, 1.0 + 0.35 * maxf(0.0, s.x))), r.origin)
+			"patch": nd.transform = Transform3D(CM.rot(0.0, 0.0, s.x), Vector3.ZERO) * r
+			"cup": nd.transform = Transform3D(r.basis.scaled(Vector3.ONE * (1.0 + s.x * (1.0 + 0.12 * sin(ct * 6.0)))), r.origin)
+			"headm": nd.transform = Transform3D(r.basis.scaled(Vector3(1.0, 1.0 + s.x, 1.0)), r.origin)
+	# 통통 튀는 높이를 반 박자 늦게 따라감
+	if dt > 0.0:
+		cwob_v += (260.0 * ((cq[2] - CM.base(char_id)[2]) * 6.0 - cwob_s) - 9.0 * cwob_v) * minf(dt, 0.03)
+		cwob_s = clampf(cwob_s + cwob_v * minf(dt, 0.03), -1.0, 1.0)
+
+
+var cweapon := 1.0 # 무기 크기 배율 (1인칭 팔)
+var cwob_s := 0.0
+var cwob_v := 0.0
+
+
+func cup_on() -> bool:
+	return cn.get("cup") != null
 
 
 # 풍선이 달려 뜬 동안: 허리가 매달린 채 앞으로 엎어져 두 팔은 헤엄치듯 휘젓고 다리는 헛발질
@@ -3031,6 +3299,12 @@ func _cast_danger(p: Dictionary) -> bool:
 	var store = _store()
 	if store == null:
 		return false
+	for f in store.state.get("fac", []): # 집 앞면이 내 쪽으로 넘어옴
+		var dx: float = float(p.get("x", 0.0)) - float(f.x) - 0.5
+		var dy: float = float(p.get("y", 0.0)) - float(f.y) - 0.5
+		var fw: float = dx * float(f.ax) + dy * float(f.ay)
+		if fw > 0.0 and fw < CK.SCARED_FAC[0] and absf(dx * float(f.ay) - dy * float(f.ax)) < CK.SCARED_FAC[1]:
+			return true
 	for pc in store.state.get("pieces", []):
 		if float(pc.get("eta", 9e9)) < CK.SCARED_ETA_MS:
 			for c in pc.get("shadow", []):
@@ -3043,6 +3317,8 @@ func _cast_hit(p: Dictionary, st: Dictionary, dt: float, air: bool, stunned: boo
 	var h = st.hit
 	cstun_t = cstun_t + dt if stunned else 0.0
 	# launch 이벤트를 못 받았어도 (중간에 들어옴) 경직 중 빨리 날면 날아가기로
+	if cring.k == "held":
+		return
 	if cfly == null and stunned and air and hs > CK.FLY_MIN_SPEED and cstun_t > 0.05:
 		_cast_launch(Vector2(vxs, vys), float(p.get("damage", 0.0)))
 		chold = 0.0
@@ -3171,11 +3447,16 @@ func _cast_apply(_dt: float) -> void:
 	waist.basis = Bp.transposed() * Bc
 	neck.basis = (Bc.transposed() * Bh).scaled(Vector3.ONE * cshape.head)
 	var cc := wp + Bc * Vector3(0, 0, d.shoulderZ)
+	var grip = null # 왼손이 쥘 자루 자리
 	for i in 2:
 		var s := 1.0 if i else -1.0
 		var o := 15 if i else 12
 		var e := 21 if i else 18
-		var r := CM.ik(cc + Bc * Vector3(0, s * d.shoulderY, 0), cc + Vector3(q[o], q[o + 1], q[o + 2]), d.upper, d.lower, Vector3(q[e], q[e + 1], q[e + 2]), maxf(1.0, q[46 + i]))
+		var sho := cc + Bc * Vector3(0, s * d.shoulderY, 0)
+		var goal := cc + Vector3(q[o], q[o + 1], q[o + 2])
+		if i == 1 and grip != null:
+			goal = goal.lerp((grip as Vector3) - ((grip as Vector3) - sho).normalized() * absf(cpart.weapon.rest.origin.z), clampf(q[49], 0.0, 1.0))
+		var r := CM.ik(sho, goal, d.upper, d.lower, Vector3(q[e], q[e + 1], q[e + 2]), maxf(1.0, q[46 + i]))
 		var st: float = r[2]
 		var U: Basis = r[0]
 		shoulders[i].basis = Bc.transposed() * U
@@ -3185,6 +3466,13 @@ func _cast_apply(_dt: float) -> void:
 		(cn.upm[i] as Node3D).scale = Vector3(1, 1, st)
 		(cn.form[i] as Node3D).scale = Vector3(1, 1, st)
 		(cn.handm[i] as Node3D).scale = Vector3.ONE * q[42 + i] * chand[i]
+		if i == 0 and cn.weapon != null:
+			var gl := Bc * shoulders[0].basis * elbows[0].basis
+			var Wb := CM.rot(q[41], q[40], q[39])
+			var at: Vector3 = cpart.weapon.rest.origin * q[42] * chand[0]
+			(cn.weapon as Node3D).transform = Transform3D((gl.transposed() * Wb).scaled(Vector3.ONE * cweapon * (1.0 + (q[42] - 1.0) * float(CK.WEAPON[char_id].smear))), at)
+			if q[49] > 0.01:
+				grip = sho + U * Vector3(0, 0, -d.upper * st) + gl * (Vector3(0, 0, -d.lower * st) + at) + Wb.x * float(CK.WEAPON[char_id].grip)
 		if i == 1 and cn.shield != null:
 			var gl := Bc * shoulders[1].basis * elbows[1].basis
 			(cn.shield as Node3D).basis = (gl.transposed() * CM.rot(q[41], q[40], q[39])).scaled(Vector3.ONE * cshield)

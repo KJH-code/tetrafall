@@ -8,6 +8,7 @@ const VM := preload("res://chars/viewmodel.gd")
 
 const GRID := Vector2i(96, 54)
 const COVER_MAX := 0.35 # 화면의 이만큼까지
+const MOVE_MAX := 0.4 # 휘두르는 순간
 
 var errors: Array = []
 
@@ -79,7 +80,7 @@ static func hurt_poses(ch: String) -> Array:
 
 func test_hurt_arms_stay_small() -> void:
 	var root: Node = (Engine.get_main_loop() as SceneTree).root
-	for ch in ["ninja", "tank"]:
+	for ch in CM.BASE:
 		var body = load("res://chars/chars.gd").make_body(ch, Color(0.9, 0.3, 0.3))
 		root.add_child(body)
 		var vm = VM.new()
@@ -108,5 +109,40 @@ func test_hurt_arms_stay_small() -> void:
 				worst = [e[0], k]
 			check(k <= COVER_MAX, "%s %s: 팔이 화면의 %.0f%%" % [ch, e[0], k * 100.0])
 		print("   [1인칭] %s 가만히 %.0f%% · 맞는 동안 평균 %.0f%% · 가장 큰 것 %.0f%% (%s)" % [ch, rest * 100.0, sum / list.size() * 100.0, worst[1] * 100.0, worst[0]])
+		vm.free()
+		body.free()
+
+
+# 휘두르는 동안에도 화면을 안 덮고 (준비·타격·따라감), 때리는 순간엔 손이나 무기가 보임
+func test_moves_stay_small() -> void:
+	var root: Node = (Engine.get_main_loop() as SceneTree).root
+	for ch in CM.BASE:
+		var body = load("res://chars/chars.gd").make_body(ch, Color(0.9, 0.3, 0.3))
+		root.add_child(body)
+		var vm = VM.new()
+		root.add_child(vm)
+		if vm.cam == null:
+			vm._ready()
+		var worst := ["", 0.0]
+		for nm in CM.MOVES[ch]:
+			var m := CM.move(ch, nm)
+			for ph in ["W", "S", "F"]:
+				if m[ph] == null:
+					continue
+				var q := CM.base(ch).duplicate()
+				if ph == "F":
+					CM.mix(q, m.S, 1.0)
+				CM.mix(q, m[ph], 1.0)
+				body.cq = q
+				body.cur_act = {"move": nm, "phase": "strike"}
+				body.cground = not nm in ["내려 차기", "망치 내려찍기"]
+				vm._sync(body)
+				vm._follow(1.0)
+				var k := cover(vm)
+				if k > worst[1]:
+					worst = [nm + " " + ph, k]
+				check(k <= MOVE_MAX, "%s %s %s: 화면의 %.0f%%" % [ch, nm, ph, k * 100.0])
+				check(ph != "S" or k > 0.03, "%s %s 때리는 손·무기가 보임 %.0f%%" % [ch, nm, k * 100.0])
+		print("   [1인칭] %s 동작 중 가장 큰 것 %.0f%% (%s)" % [ch, worst[1] * 100.0, worst[0]])
 		vm.free()
 		body.free()

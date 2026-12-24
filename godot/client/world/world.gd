@@ -838,6 +838,7 @@ func pick_map_view(st: Dictionary) -> void:
 		map_view.visible = false
 	map_view = v
 	rig.map_view = v
+	bodies.map_view = v # 전철 앞유리에 붙은 몸
 	grid_view.floor_mesh.visible = true
 	if field.x > 0:
 		grid_view.set_field(field.x, field.y)
