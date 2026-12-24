@@ -9,9 +9,9 @@ using Tetrafall.Trace;
 //   dotnet run --project src/Tetrafall.Trace -- logs <폴더>                                  → 34판 로그를 방 로그 파일 모양으로 (tools/scenario-logs.mjs 와 같은 파일, npm run stats 비교)
 //   dotnet run --project src/Tetrafall.Trace -- hash [--verbose]                             → node tools/game-hash.js 와 같은 해시면 34판 동등
 //   dotnet run --project src/Tetrafall.Trace -- cshash [--verbose] [--write <경로>]          → 고도 판 전용 CS 판 해시 (C# 자체 기준선, fixtures/cs-hash.json)
-//   dotnet run --project src/Tetrafall.Trace -- comichash [--verbose] [--write <경로>]       → 만화 판 (매치 + 카드 + 옥상) 해시 (C# 자체 기준선, fixtures/comic-hash.json)
+//   dotnet run --project src/Tetrafall.Trace -- comichash [--verbose] [--write <경로>] [--map roof] [--chars ninja,tank] → 만화 판 (매치 + 카드 + 맵) 해시 (C# 자체 기준선, fixtures/comic-hash.json).
+//                                                                                              --map·--chars 를 주면 그 맵·캐릭터로만 → 새 맵·캐릭터가 더해져도 옥상 + 닌자·탱크가 그대로인지 봄
 //   dotnet run --project src/Tetrafall.Trace -- cards [--gd <경로>] [--check]                → 카드 12장 이름·설명 (Cards.cs) 을 클라 표 godot/client/core/cards.gd 로. --check 는 다르면 종료 코드 1
-//   dotnet run --project src/Tetrafall.Trace -- predict [--write <경로>] [--check]           → 이동 예측 정답 자료 godot/client/tests/fixtures/predict.json (C# 이동 규칙 9장면, 틱마다)
 //   dotnet run --project src/Tetrafall.Trace -- predict [--write <경로>] [--check]           → 이동 예측 정답 자료 godot/client/tests/fixtures/predict.json (C# 이동 규칙 9장면, 틱마다)
 var a = args.ToList();
 if (a.Count == 0 || a[0] == "--list")
@@ -120,6 +120,14 @@ if (a[0] is "cshash" or "comichash")
         Console.Error.WriteLine($"{a[0]} --write <경로>");
         return 1;
     }
+    string? Opt(string name) => a.IndexOf(name) is >= 0 and var i ? i + 1 < a.Count && !a[i + 1].StartsWith("--") ? a[i + 1] : "" : null; // 값이 빠졌으면 "" → 아래에서 '없음' 오류
+    string? map = Opt("--map");
+    string[]? chars = Opt("--chars")?.Split(',', StringSplitOptions.RemoveEmptyEntries);
+    if (!comic && (map != null || chars != null))
+    {
+        Console.Error.WriteLine("--map·--chars 는 comichash 만");
+        return 1;
+    }
     using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
     var sw = Stopwatch.StartNew();
     var rows = new List<string>();
@@ -128,7 +136,17 @@ if (a[0] is "cshash" or "comichash")
     for (int i = 0; i < count; i++)
     {
         string name = comic ? Scenarios.COMIC[i].name : Scenarios.CS[i].name;
-        string hx = comic ? Scenarios.HashComic(Scenarios.COMIC[i], out int ticks, out string phase) : Scenarios.Hash(Scenarios.CS[i], out ticks, out phase);
+        string hx, phase;
+        int ticks;
+        try
+        {
+            hx = comic ? Scenarios.HashComic(Scenarios.COMIC[i], out ticks, out phase, null, map, chars) : Scenarios.Hash(Scenarios.CS[i], out ticks, out phase);
+        }
+        catch (ArgumentException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
         all.AppendData(Encoding.UTF8.GetBytes(hx));
         tickSum += ticks;
         rows.Add(new Tetrafall.Core.Js.JsonOut().Arr().Str(name).Str(hx).Num(ticks).Str(phase).EndArr().ToString());
@@ -173,7 +191,7 @@ if (a[0] == "predict")
     Console.WriteLine($"예측 장면 {PredictScenes.ALL.Length}개 ({new FileInfo(path).Length / 1024}KB) → {path}");
     return 0;
 }
-Console.Error.WriteLine("명령: --list | trace <번호|c번호> <출력> [--ticks N] | hash [--verbose] | cshash [--verbose] [--write <경로>] | cards [--gd <경로>] [--check] | predict [--write <경로>] [--check]");
+Console.Error.WriteLine("명령: --list | trace <번호|c번호> <출력> [--ticks N] | hash [--verbose] | cshash [--verbose] [--write <경로>] | comichash [--verbose] [--write <경로>] [--map <맵>] [--chars <캐릭터,…>] | cards [--gd <경로>] [--check] | predict [--write <경로>] [--check]");
 return 1;
 
 static string CardsGd()

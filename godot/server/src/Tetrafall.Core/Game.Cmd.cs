@@ -86,7 +86,9 @@ public sealed partial class Game
         (time < p.slowUntil ? 1 - C.BARD_SLOW : 1) *
         (p.dive != null ? C.BARD_DIVE_MOVE_MULT : 1) *
         (p.mods != null ? p.mods.walk : 1) *
-        BalloonSteer(p);
+        BalloonSteer(p) *
+        MudWalk(p) *
+        CrewWalk(p);
 
     // 스냅샷 players[].pr: 받은 번호 + 클라가 그 뒤 입력을 다시 돌리는 데 필요한 값 (번호를 보낸 사람만)
     public void WritePr(JsonOut o, Player p)
@@ -98,7 +100,9 @@ public sealed partial class Game
         o.P("st", Math.Max(0, p.stunUntil - time)).P("fz", Math.Max(0, p.freezeUntil - time)).P("aj", p.airJumps).P("ad", p.airDashes).P("dc", Math.Max(0, p.dashReadyAt - time));
         o.P("hb", p.kbHit).P("wb", p.wallBounced).P("ch", charge ? p.chargeUntil - time : 0).P("cx", charge ? p.chargeDir!.x : 0).P("cy", charge ? p.chargeDir!.y : 0);
         o.P("sp", WalkMult(p)).P("jv", (time < p.jumpUntil ? C.JUMP_BOOST_SPEED : C.JUMP_SPEED) * jump).P("av", C.AIR_JUMP_SPEED * jump);
-        o.P("gr", grav / C.GRAVITY).P("ka", airDamp / C.KB_DAMPING_AIR).P("ds", DashSpeed(p)).P("dm", DashCdMs(p)).P("am", AirJumpsMax(p)).P("xm", AirDashesMax(p)).P("em", IsEmoting(p)).EndObj();
+        o.P("gr", grav / C.GRAVITY).P("ka", airDamp / C.KB_DAMPING_AIR).P("ds", DashSpeed(p)).P("dm", DashCdMs(p)).P("am", AirJumpsMax(p)).P("xm", AirDashesMax(p)).P("em", IsEmoting(p));
+        WriteCrewPr(o, p);
+        o.EndObj();
     }
 
     // ---------- 되감기: 때린 사람이 보던 상대 자리 ----------

@@ -18,7 +18,7 @@ public sealed class RoofProp
     public int x, y, w, d, h;
 }
 
-// 옥상 (만화 판): 난간·구멍·소품·볼링·붕괴. 지형은 평지로 시작하고 판이 열릴 때 격자에 놓음
+// 옥상 (만화 판): 난간·구멍·소품·볼링·붕괴. 지형은 평지로 시작하고 판이 열릴 때 격자에 놓음. 볼링·붕괴는 다른 맵도 같이 씀 (맵마다 켜고 끄기는 Rule)
 public sealed partial class Game
 {
     public const byte RAIL_NONE = 0, RAIL_OK = 1, RAIL_CRACKED = 2;
@@ -67,9 +67,9 @@ public sealed partial class Game
         crumbleWarned = -1;
         sinkVersion = -1;
         lateSinkAt = 0;
-        rails = new byte[2 * (W - 1) + 2 * (D - 1)];
-        foreach (var (x, y) in RimCells()) if (!IsGap(x, y)) SetRail(x, y);
-        props = PropsFor(W, D);
+        rails = Rule.rails ? new byte[2 * (W - 1) + 2 * (D - 1)] : Array.Empty<byte>();
+        if (Rule.rails) foreach (var (x, y) in RimCells()) if (!IsGap(x, y)) SetRail(x, y);
+        props = Rule.id == C.COMIC_MAP ? PropsFor(W, D) : new List<RoofProp>(); // 다른 맵의 소품은 MapBuild 가
         foreach (var q in props) for (int z = 0; z < q.h; z++) foreach (var (x, y) in PropCells(q)) grid[Idx(x, y, z)] = Pieces.CELL.TERRAIN;
         propsVersion = -1;
     }
@@ -145,17 +145,28 @@ public sealed partial class Game
         }
         double len = JsMath.Hypot(p.kbx, p.kby);
         double dx = p.kbx / len, dy = p.kby / len;
-        foreach (var (x, y) in cells)
-        {
-            rails[RailIndex(x, y)] = RAIL_NONE;
-            for (int z = 0; z < H; z++) grid[Idx(x, y, z)] = 0; // 위에 얹힌 블록도 같이 떨어짐 → 그 판 내내 구멍
-            Emit(o => o.P("type", "railBreak").P("x", x).P("y", y).P("who", p.id).P("dx", dx).P("dy", dy));
-        }
+        foreach (var (x, y) in cells) BreakRail(x, y, p.id, dx, dy);
         GridChanged();
         if (axis == 0) p.kbx *= C.RAIL_KEEP;
         else p.kby *= C.RAIL_KEEP;
         Log($"  [난간] {p.name} ({cells[0].x},{cells[0].y}) 뚫고 나감 (속도 {JsNumber.ToFixed(speed, 1)})");
         pass = true;
+    }
+
+    // 난간 한 칸을 부숨: 그 판 내내 구멍. 부쉈으면 true, 난간이 없는 칸이면 false. who = 뚫고 나간 (부순) 사람.
+    // (dx, dy) = 조각이 튀는 쪽 (단위 벡터), 안 주면 판 바깥쪽. 여러 칸을 부순 뒤 GridChanged() 는 부르는 쪽이 한 번
+    public bool BreakRail(int x, int y, int who, double? dx = null, double? dy = null)
+    {
+        if (RailAt(x, y) == RAIL_NONE) return false;
+        rails[RailIndex(x, y)] = RAIL_NONE;
+        for (int z = 0; z < H; z++) // 위에 얹힌 블록도 같이 떨어짐
+        {
+            grid[Idx(x, y, z)] = 0;
+            bblocks.Remove(CellKey(x, y, z));
+        }
+        double ox = x == 0 ? -1 : x == W - 1 ? 1 : 0, oy = y == 0 ? -1 : y == D - 1 ? 1 : 0, len = JsMath.Hypot(ox, oy);
+        Emit(o => o.P("type", "railBreak").P("x", x).P("y", y).P("who", who).P("dx", dx ?? ox / len).P("dy", dy ?? oy / len));
+        return true;
     }
 
     // ---------- 붕괴 ----------
@@ -172,8 +183,8 @@ public sealed partial class Game
         return ByCount(C.CRUMBLE_START_BY_COUNT, roundPlayerCount) + (ring - late) * C.CRUMBLE_EVERY_MS + late * C.CRUMBLE_LATE_EVERY_MS;
     }
 
-    // 다음 줄이 무너지기까지 ms (더 안 무너지거나 매치 판이 아니면 null)
-    double? CrumbleLeft() => mode == "practice" || phase != "playing" || edge >= CrumbleMax() ? null : roundStartTime + CrumbleAt(edge) - time;
+    // 다음 줄이 무너지기까지 ms (안 무너지는 맵·다 무너짐·매치 판이 아니면 null)
+    double? CrumbleLeft() => !Rule.crumble || mode == "practice" || phase != "playing" || edge >= CrumbleMax() ? null : roundStartTime + CrumbleAt(edge) - time;
 
     // 곧 무너질 줄까지의 ms (CRUMBLE_WARN_MS 안일 때만)
     public double? CrumbleWarn() => CrumbleLeft() is { } left && left <= C.CRUMBLE_WARN_MS ? Math.Max(0, left) : null;

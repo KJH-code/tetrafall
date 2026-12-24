@@ -278,6 +278,7 @@ public sealed partial class BotBrain
             if (!ClimbFromLava(g, p, avoid)) MoveTo(g, p, SafeSpot(g, p, hover.Concat(avoid).ToList()), avoid);
             return;
         }
+        if (g.comic && CrewStep(g, p, enemies, avoid)) return; // 0.4) 건축가·갈고리 (Bot.Crew.cs)
         if (CharRecover(g, p)) return; // 0.5) 캐릭터 F 복귀
         if (Recover(g, p)) return; // 0.6) 공용 복귀
         if (DodgeTelegraph(g, p, enemies, avoid)) return; // 0.8) 상대 예고 피하기
@@ -298,6 +299,7 @@ public sealed partial class BotBrain
         if (SkyHop(g, p)) return;
         if (ClimbFromLava(g, p, avoid)) return;
         if (BrickStep(g, p)) return;
+        if (g.comic && MapStep(g, p, enemies, avoid)) return; // 1.7) 맵이 시키는 것 (Bot.Comic.cs)
 
         // 2) 가장자리에 너무 붙었으면 안쪽으로
         if (EdgeDist(p.x, p.y) < 0.75)

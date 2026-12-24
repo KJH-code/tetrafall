@@ -75,6 +75,7 @@ public sealed partial class Game
                     (p.dive != null ? C.BARD_DIVE_MOVE_MULT : 1); // 기타 꽂기 낙하 중
                 if (p.mods != null) speed *= p.mods.walk;
                 if (p.balloons > 0) speed *= BalloonSteer(p);
+                if (comic) speed *= MudWalk(p) * CrewWalk(p); // 더하는 배율은 WalkMult (Game.Cmd.cs) 에도 똑같이
                 ix = mv.x * speed;
                 iy = mv.y * speed;
             }
