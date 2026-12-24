@@ -445,6 +445,14 @@ func test_c8_fix_closeup_uncut() -> void:
 	p6["emote"] = -1
 	rig.victory_camera(0.016, shown, {"x": 0.0, "y": 0.0, "z": 0.0}, solid)
 	check(rig.close_id() == null and not made[0].near_cut_off() and not made[1].near_cut_off(), "끝나면 다 되돌림")
+	# 승자가 블록에 끼어 앞·옆·위가 다 막힘: 카메라가 블록 속에 남지 않고 판 전체를 봄
+	View.victory_stage = "closeup"
+	var look := {"x": 0.0, "y": 0.0, "z": 0.0}
+	rig.eye = {"x": 3.0, "y": 3.0, "z": 1.6}
+	rig.victory_camera(0.016, shown, look, func(_x, _y, z): return z < 4)
+	check(rig.eye.z > 4.0 and look.x == 5.0 and look.y == 5.0, "끼인 승자: 판 전체 %s %s" % [rig.eye, look])
+	View.victory_stage = "results"
+	rig.victory_camera(0.016, shown, {"x": 0.0, "y": 0.0, "z": 0.0}, solid)
 	# 몸을 새로 만든 경우 (같은 id, 다른 노드): 새 몸을 끔. 몸 묶음이 없으면 (테스트·상자 몸) 아무것도 안 함
 	p6["emote"] = 2
 	rig.victory_camera(0.016, shown, {"x": 0.0, "y": 0.0, "z": 0.0}, solid)

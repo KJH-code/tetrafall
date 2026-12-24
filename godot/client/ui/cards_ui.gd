@@ -4,6 +4,7 @@ extends "res://ui/comic_ink.gd"
 
 const Ink := preload("res://ui/comic_ink.gd") # 안쪽 클래스는 바깥 함수를 못 불러서 이름으로
 const S := preload("res://ui/ui_style.gd")
+const Hats := preload("res://chars/hats.gd")
 
 
 # ---------- 카드를 단 살아 있는 몸 ----------
@@ -189,7 +190,7 @@ class Card extends Control:
 			for x in who.get("cards", []):
 				if str(x[0]) != id:
 					own.append(x)
-			live = LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), own + [[id, lv, -1]], str(c.act), float(c.every), c.cam)
+			live = LiveBody.new().setup(Hats.look(str(who.get("char", P.CHAR_FALLBACK)), who.get("hat")), Ink.color_of(who), own + [[id, lv, -1]], str(c.act), float(c.every), c.cam)
 			var a := art()
 			live.place(Vector2(a.position.x + a.size.x * 0.44, a.end.y + 4.0 * k), a.size.x * 1.02) # 나무에는 fly_in 이 넣음 (몸 세 개를 한 프레임에 안 만들게)
 		over.mouse_filter = Control.MOUSE_FILTER_IGNORE

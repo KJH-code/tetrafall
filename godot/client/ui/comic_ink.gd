@@ -9,6 +9,7 @@ const P := preload("res://ui/paper_config.gd")
 const Box := preload("res://ui/paper_box.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const M := preload("res://ui/match_config.gd")
+const Calc := preload("res://ui/ui_calc.gd")
 const FONT := preload("res://assets/fonts/ui_font.tres")
 const BODY := preload("res://assets/fonts/body_font.tres")
 
@@ -334,12 +335,9 @@ static func name_of(p: Dictionary) -> String:
 	return str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", "?"))
 
 
-# 이름 뒤 조사: 받침이 있으면 a, 없으면 b (한글이 아니면 b)
+# 이름 뒤 조사 (P1 → 이): ui_calc.gd josa
 static func josa(word: String, a: String, b: String) -> String:
-	if word == "":
-		return b
-	var o := word.unicode_at(word.length() - 1)
-	return a if o >= 0xAC00 and o <= 0xD7A3 and (o - 0xAC00) % 28 != 0 else b
+	return Calc.josa(word, a, b)
 
 
 # 폭 w 안에 들어가게 뒤를 잘라 …
@@ -524,7 +522,7 @@ static func pick_stamp(ci: CanvasItem, at: Vector2, px: float, grow: float, pen:
 	n.disc(Vector2.ZERO, px * 0.5, P.PAPER)
 	n.ring(Vector2.ZERO, px * 0.46, P.RED, px * 0.075)
 	n.ring(Vector2.ZERO, px * 0.375, P.RED, px * 0.022)
-	var fs := roundi(px * 0.33)
+	var fs := maxi(1, roundi(px * 0.33)) # 칸이 아직 폭 0 인 첫 프레임
 	n.say(FONT, "이거!", Vector2(-FONT.get_string_size("이거!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.36), fs, P.RED, 0, 1)
 	n.at = was
 	if pen == null:

@@ -112,6 +112,7 @@ func _ready() -> void:
 	Net.virt = float(lines[0][0])
 	Prof.on = args.has("prof")
 	preload("res://chars/ext_motion.gd").clock = func(): return Net.virt / 1000.0 # W44 몸 동작 층도 가상 시계 (느린 기계에서도 같은 시뮬 시간)
+	preload("res://fx/effects.gd").time_src = Net.now_ms # 효과·늦춘 글자도 (실제 시계면 느린 기계의 재연에서 한 프레임 만에 지나감)
 	if args.has("motion-qa"): # W44 모션 QA (core/motion_qa.gd): 재연 끝에 json·csv
 		_qa = load("res://core/motion_qa.gd").new()
 		_qa.args = args
@@ -398,4 +399,5 @@ func _report() -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(str(args.shot))
 		print("[재연] 화면 저장 %s" % args.shot)
+	preload("res://fx/effects.gd").time_src = null
 	get_tree().quit(0)

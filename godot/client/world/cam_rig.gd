@@ -568,7 +568,12 @@ func victory_camera(dt: float, shown: Dictionary, look: Dictionary, solid: Calla
 	var front := Vector2(C.VICTORY_DIST, s.z + C.VICTORY_UP - at.z)
 	var block := Cam.blocker(solid, SpecCam.cells_of(Store.state.get("pieces", [])), {}) # 철망도 막는 것으로 (카메라가 철망 속에 안 들어가게)
 	var e = star_eye(at, float(p.yaw), front.angle(), front.length(), s.z + float(Cam.STAR.floor), block, dt)
-	if e == null: # 사방이 막힘: 있던 카메라 그대로
+	if e == null: # 사방이 막힘: 있던 카메라 그대로. 그 자리도 블록 속이면 (승자가 떨어진 블록에 끼임) 판 전체를 봄
+		if not Cam.is_free(Vector3(eye.x, eye.y, eye.z), block):
+			var f: Dictionary = Store.state.get("field", {})
+			var all := Vic.pick_shot(0.0, float(f.get("w", C.GRID_W)), float(f.get("d", C.GRID_D)))
+			eye = {"x": all.eye.x, "y": all.eye.y, "z": all.eye.z}
+			look.merge({"x": all.look.x, "y": all.look.y, "z": all.look.z}, true)
 		return
 	var lava: Dictionary = Store.state.get("lava", {})
 	if lava.get("active", false): # 위험이 차오른 판: 카메라가 표면 아래로 들어가지 않게 (표면 판 밑이면 화면이 한 색)

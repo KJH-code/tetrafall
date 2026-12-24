@@ -140,5 +140,5 @@ static func people_of(players: Array) -> Array:
 	for p in players:
 		if p.get("spectator", false) or p.get("dummy", false):
 			continue
-		out.append({"id": int(p.id), "char": str(p.get("char", P.CHAR_FALLBACK)), "color": Coords.color(C.PLAYER_PALETTE[int(p.get("color", p.get("slot", 0))) % C.PLAYER_PALETTE.size()])})
+		out.append({"id": int(p.id), "char": preload("res://chars/hats.gd").look(str(p.get("char", P.CHAR_FALLBACK)), p.get("hat")), "color": Coords.color(C.PLAYER_PALETTE[int(p.get("color", p.get("slot", 0))) % C.PLAYER_PALETTE.size()])})
 	return out

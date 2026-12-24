@@ -10,6 +10,7 @@ const Box := preload("res://ui/paper_box.gd")
 const Ink := preload("res://ui/comic_ink.gd")
 const Cards := preload("res://ui/cards_ui.gd")
 const Portrait := preload("res://ui/portrait.gd")
+const Hats := preload("res://chars/hats.gd")
 const U := preload("res://ui/ui_calc.gd")
 
 signal picked(i: int) # 내가 고른 순간 (서버로 보낸 뒤)
@@ -363,7 +364,7 @@ func _build_watch(vp: Vector2) -> void:
 		page.move_child(root, front.get_index())
 		var cell := {"id": o.id, "root": root, "who": who, "cards": o.cards, "lv": o.lv, "hover": -1, "pick": -1, "pick_t": 9.0, "body": null, "seed": i, "k": k}
 		if offers.size() <= 3 and not who.is_empty():
-			var b := Cards.LiveBody.new().setup(str(who.get("char", P.CHAR_FALLBACK)), Ink.color_of(who), who.get("cards", []), "idle", 1.8, [0.5, 1.0, 30.0 + 14.0 * i])
+			var b := Cards.LiveBody.new().setup(Hats.look(str(who.get("char", P.CHAR_FALLBACK)), who.get("hat")), Ink.color_of(who), who.get("cards", []), "idle", 1.8, [0.5, 1.0, 30.0 + 14.0 * i])
 			b.place(Vector2(r.size.x * 0.2, r.size.y + 6.0 * k), minf(r.size.y * 0.88, r.size.x * 0.6))
 			cell.body = b # 나무에는 _process 가 한 프레임에 하나씩 넣음 (몸 만들기가 몰리지 않게)
 		var h := Cards.Hand.new()
@@ -420,7 +421,7 @@ func _put_cell(pen: Ink.Pen, c: Dictionary) -> void:
 	var z: Vector2 = c.root.size
 	var home := pen.at
 	if c.body == null and not c.who.is_empty(): # 칸이 많으면 멈춘 얼굴
-		var t := Portrait.tex(c.who.get("char"), Ink.color_of(c.who), int(M.PLATE.face_px))
+		var t := Portrait.tex(Hats.look(str(c.who.get("char", "")), c.who.get("hat")), Ink.color_of(c.who), int(M.PLATE.face_px))
 		if t != null:
 			var s := minf(z.y * 1.0, z.x * 0.44)
 			pen.picture(t, Rect2(z.x * 0.19 - s * 0.5, z.y - s, s, s))
@@ -475,7 +476,7 @@ func _put_cell(pen: Ink.Pen, c: Dictionary) -> void:
 func _front_key() -> Array:
 	var out := []
 	for c in cells:
-		out.append([c.hover, c.pick, minf(c.pick_t, 0.7), c.body == null and not c.who.is_empty() and Portrait.tex(c.who.get("char"), Ink.color_of(c.who), int(M.PLATE.face_px)) != null, c.cards.map(func(id): return Portrait.prop_tex(str(id)) != null)])
+		out.append([c.hover, c.pick, minf(c.pick_t, 0.7), c.body == null and not c.who.is_empty() and Portrait.tex(Hats.look(str(c.who.get("char", "")), c.who.get("hat")), Ink.color_of(c.who), int(M.PLATE.face_px)) != null, c.cards.map(func(id): return Portrait.prop_tex(str(id)) != null)])
 	return out
 
 

@@ -92,6 +92,8 @@ godot --headless --audio-driver Dummy --path godot/client -- --server ws://local
 xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path godot/client --resolution 640x360 --fixed-fps 20 -- --replay /tmp/a.rec --replay-render --replay-fps 20 --replay-warm 0 --replay-secs 46 --set third=true --frame-log /tmp/a.tsv
 ```
 
+**꾸미기** (모자 10·승리 자세 4 가운데 셋은 받는 것·종이왕관, 규칙은 `docs/remake/design-2.md` '꾸미기', 메시지 `setLook` 은 `interfaces-2.md`): 표와 모양은 `chars/hats.gd` (`HATS`·`POSES`·받는 차례 `gift`), 모자는 캐릭터 id 에 붙여 몸에 구워 넣어서 (`Hats.look(캐릭터, 모자)` — `cast.gd` 가 품) 그리는 메시 수가 그대로고 왕관만 하나 더함. 화면은 `ui/look_page.gd` (대기실 '꾸미기'), 받기는 `ui/cover_page.gd` (매치마다 하나, 표지까지 남은 사람만), 기억은 `user://ui.json` 의 `hats`·`poses`·`hat`·`pose`·`lookFrom`·`lookNew`. 모자를 그림에 더하는 곳은 초상·카드·아래 사람 칸까지 모두 `Hats.look` 하나를 지나감. 8명이 모두 쓴 판과 안 쓴 판: 그리기 가운데 값 96 → 97, 99% 123 그대로 (지하철 46초). 테스트 `tests/comic/test_looks.gd`, 서버 `LookTests.cs`.
+
 **새 맵에 처음 들어가는 프레임** (`world/site_view.gd` · `subway_view.gd`): 동네·역 메시를 한 프레임에 `BUILD_MS` 5ms 씩 나눠 짓고, 다음 판이 그 맵이면 (`match.next`) 판 사이에 미리 지어 둠. 공사장 첫 update 35~65 → 14~21ms (헤드리스, CPU 시간). 재는 것은 `tests/comic/test_site.gd` `test_first_update_is_short` 가 '공사장 첫 update' 로 찍고 25ms 를 넘으면 떨어짐.
 
 ### 옛 기록: 만화 판 기준선 (2026-12-23, 첫 조각)

@@ -97,7 +97,7 @@ func _pos(d: Dictionary, dz := 0.0) -> Vector3:
 
 
 func _mine(e: Dictionary, key := "who") -> bool:
-	return e.has(key) and Store.my_id != null and int(e[key]) == Store.my_id
+	return e.get(key) != null and Store.my_id != null and int(e[key]) == Store.my_id # 사람을 안 건 갈고리 이벤트는 target 이 null
 
 
 func _pl(id) -> Dictionary:

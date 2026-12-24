@@ -10,6 +10,7 @@ const M := preload("res://ui/match_config.gd")
 const Box := preload("res://ui/paper_box.gd")
 const Cards := preload("res://ui/cards_ui.gd")
 const Portrait := preload("res://ui/portrait.gd")
+const Hats := preload("res://chars/hats.gd")
 const U := preload("res://ui/ui_calc.gd")
 const Coords := preload("res://core/coords.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
@@ -661,7 +662,7 @@ func _live(st: Dictionary) -> Array:
 
 
 func _plates_key(live: Array, vp: Vector2) -> String:
-	return JSON.stringify([vp, live.map(func(p): return [p.id, p.get("char"), p.get("color"), p.get("team"), _name(p)])])
+	return JSON.stringify([vp, live.map(func(p): return [p.id, p.get("char"), p.get("hat"), p.get("color"), p.get("team"), _name(p)])])
 
 
 # 아래 사람 칸
@@ -688,7 +689,7 @@ func _cards(st: Dictionary, vp: Vector2) -> void:
 		if c.is_empty():
 			continue
 		if c.face == null:
-			c.face = Portrait.tex(p.get("char"), c.col, int(M.PLATE.face_px))
+			c.face = Portrait.tex(Hats.look(str(p.get("char", "")), p.get("hat")), c.col, int(M.PLATE.face_px))
 		var dead: bool = not p.alive and not p.get("master", false)
 		var hv = U.hp_view(p, st)
 		var watch: bool = r != null and r.spectating() and not bool(r.spec.get("overview", false)) and View.spectate_target != null and int(View.spectate_target) == int(p.id)
@@ -753,7 +754,7 @@ func warm_faces(st: Dictionary) -> void:
 		Portrait.prop_tex(id)
 	for p in _live(st):
 		if p.get("char") != null:
-			Portrait.tex(p.get("char"), _player_color(p), int(M.PLATE.face_px))
+			Portrait.tex(Hats.look(str(p.char), p.get("hat")), _player_color(p), int(M.PLATE.face_px))
 
 
 func _skills(me: Dictionary, vp: Vector2) -> void:
