@@ -36,6 +36,7 @@ var zips := {} # 갈고리 id → {until, line}
 var fx_node = null # fx/fx.gd (비면 묶음 fx 에서 찾음 — 테스트가 직접 넣음)
 var _pink: Material # 줄넘기 줄
 var _cup_mesh: ArrayMesh
+var _stick_mesh: ArrayMesh # 빙글빙글: 얼굴에 붙은 뚫어뻥 (자루까지)
 var _arrow_mesh: ArrayMesh
 var _arcs_mesh: ArrayMesh
 var _spin_mesh: ArrayMesh
@@ -48,6 +49,8 @@ func _ready() -> void:
 	_pink = Toon.toon_material(Co.color(R.color), {"ink": PR.INK_PX.stack})
 	_cup_mesh = cup_parts().mesh()
 	_cup_mesh.surface_set_material(0, Toon.toon_material(Color.WHITE, {"vertex_color": true, "ink": PR.INK_PX.stack}))
+	_stick_mesh = cup_parts(R.whirl.stick).mesh()
+	_stick_mesh.surface_set_material(0, _cup_mesh.surface_get_material(0))
 	_arrow_mesh = arrow_mesh()
 	_arcs_mesh = arcs_mesh()
 	_spin_mesh = arcs_mesh(R.spin)
@@ -62,13 +65,22 @@ static func is_comic() -> bool:
 	return bool(Store.state.get("comic", false))
 
 
-# 이 사람의 컵이 줄 끝에 나가 있는가 (손의 컵을 숨기고 싶을 때 몸이 물어봄)
+# 이 사람의 뚫어뻥이 줄 끝에 나가 있는가 (그동안 손에는 줄만 쥠 — 하나가 둘로 보이지 않게)
 func cup_out(id: int) -> bool:
 	return turns.has(id) or ropes.any(func(r): return r.who != null and int(r.who) == id)
 
 
-# 줄 끝의 컵 (게임 좌표, z = 날아가는 쪽, 원점 = 컵 입구): 빨간 고무 컵 + 줄을 묶은 꼭지
-static func cup_parts() -> City.Parts:
+func _step_cups() -> void:
+	if bodies == null:
+		return
+	for id in bodies.nodes:
+		var b = bodies.nodes[id].body
+		if b != null and "cweapon" in b and b.char_id == "hook":
+			b.cweapon = 0.001 if cup_out(int(id)) else 1.0
+
+
+# 줄 끝의 컵 (게임 좌표, z = 날아가는 쪽, 원점 = 컵 입구): 빨간 고무 컵 + 줄을 묶은 꼭지 (long 만큼 더 긴 자루)
+static func cup_parts(long := 0.0) -> City.Parts:
 	var R: Dictionary = FXC.ROPE
 	var p := City.Parts.new()
 	var cup := Co.color(R.cup)
@@ -76,7 +88,7 @@ static func cup_parts() -> City.Parts:
 	p.tube(Vector3(0, 0, -0.07), Vector3.ZERO, 0.2, 0.22, 10, cup2)
 	p.tube(Vector3(0, 0, -0.2), Vector3(0, 0, -0.07), 0.13, 0.19, 10, cup)
 	p.tube(Vector3(0, 0, -0.27), Vector3(0, 0, -0.2), 0.06, 0.13, 10, cup)
-	p.tube(Vector3(0, 0, -0.38), Vector3(0, 0, -0.25), 0.05, 0.06, 6, Co.color(R.stick))
+	p.tube(Vector3(0, 0, -0.38 - long), Vector3(0, 0, -0.25), 0.05, 0.06, 6, Co.color(R.stick))
 	return p
 
 
@@ -446,6 +458,7 @@ func _turn(e: Dictionary) -> void:
 	drop_rope(who)
 	_turn_drop(int(who))
 	turns[int(who)] = {"t0": now_ms(), "ms": float(e.get("ms", FXC.ROPE.swing_ms)), "target": e.get("target"), "line": 0.0, "arrow": _arrow(), "arcs": _arrow(_arcs_mesh), "chain": make_chain()}
+	turns[int(who)].chain.head.mesh = _stick_mesh
 	var fx = _fx()
 	var a = _at(who, 2.6)
 	if fx != null and a != null:
@@ -493,6 +506,40 @@ func swung_at(who: int, target):
 	return SlabView.swing_at(c, float(s.a), 0.0) + Vector3(0, 0, 0.6)
 
 
+# 붙들린 얼굴 (게임 좌표): 입 자리. 몸이 아직 없으면 스냅샷 자리
+func face_at(id):
+	var n: Dictionary = bodies.nodes.get(int(id), {}) if bodies != null and id != null else {}
+	if not n.is_empty() and n.root.visible and n.body.visible and n.body.get("cn") is Dictionary and n.body.cn.get("mouth") is Node3D:
+		return Co.game((n.body.cn.mouth as Node3D).global_position)
+	return _at(id, 0.9)
+
+
+# 빙글빙글 줄: 주먹 h → 얼굴에 붙은 뚫어뻥 자루 끝. 도는 쪽 뒤로 휘고 (끌려감) 아래로 처지며, 주먹 밑으로 남은 줄이 달랑임
+func _turn_rope(c: Dictionary, h: Vector3, face: Vector3, now: float, u: float, mine := false) -> void:
+	var W: Dictionary = FXC.ROPE.whirl
+	c.head.visible = not mine # 내 얼굴에 붙은 컵은 눈앞을 다 가림: 줄만 내 턱 밑으로
+	var dir := (face - h).normalized()
+	face -= dir * float(W.gap)
+	var stick := face - dir * (0.36 + float(W.stick)) * float(W.cup)
+	var back := Vector3(dir.y, -dir.x, 0) # 반시계로 도니 뒤 = 시계 쪽
+	var len := h.distance_to(stick)
+	var pts := []
+	for i in int(W.tail_n): # 주먹 밑 남은 줄
+		var v := 1.0 - float(i) / int(W.tail_n)
+		pts.append(Co.gpos(h + Vector3(0, 0, -float(W.tail) * v) - dir * float(W.tail) * 0.7 * v * v + back * 0.1 * v * sin(now / 50.0)))
+	var n := 18
+	for i in n + 1:
+		var k := float(i) / n
+		var bow := 4.0 * k * (1.0 - k)
+		var p := h.lerp(stick, k) + back * bow * len * float(W.bow) * minf(1.0, u * 4.0)
+		p.z -= bow * len * float(W.sag)
+		p += (back * 0.6 + Vector3(0, 0, 0.8)) * sin(PI * k) * sin(k * 9.0 - now / 38.0) * float(W.wave)
+		pts.append(Co.gpos(p))
+	_line(c.mesh, pts, float(W.r))
+	var f := Co.gpos(dir).normalized()
+	c.head.transform = Transform3D(Basis(Quaternion(Vector3.UP, f) if f.dot(Vector3.UP) > -0.999 else Quaternion(Vector3.RIGHT, PI)).scaled(Vector3.ONE * float(W.cup)), Co.gpos(face))
+
+
 func _step_turns(now: float) -> void:
 	var T: Array = FXC.ROPE.trail
 	for who in turns.keys():
@@ -509,12 +556,11 @@ func _step_turns(now: float) -> void:
 			q.arcs.visible = false
 			continue
 		q.chain.mesh.visible = true
-		q.chain.head.visible = true
 		var out: Vector3 = (b - c) * Vector3(1, 1, 0)
-		_eyes(q.chain, who)
-		set_chain(q.chain, h, b - out.normalized() * 0.25, now, 0.0, 0.03)
 		var u := clampf((now - float(q.t0)) / float(q.ms), 0.0, 1.0)
-		q.arcs.visible = u > 0.12 and not _my_eyes(who)
+		var me := _my_eyes(q.target)
+		_turn_rope(q.chain, h, face_at(q.target) if q.target != null else b - out.normalized() * 0.25, now, u, me)
+		q.arcs.visible = u > 0.12 and not _my_eyes(who) and not me
 		q.arcs.transform = SlabView.to_godot(Transform3D(Basis(Vector3(0, 0, 1), atan2(out.y, out.x)).scaled_local(Vector3.ONE * lerpf(0.85, 1.0, u)), c))
 		var p := Store.player(who)
 		if not p.is_empty(): # 놓으면 날아갈 쪽
@@ -743,6 +789,7 @@ func _step_spins(now: float) -> void:
 
 func step() -> void:
 	var now := now_ms()
+	_step_cups()
 	_step_spins(now)
 	_step_turns(now)
 	for id in slides.keys():

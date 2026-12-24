@@ -102,8 +102,19 @@ func _links(players: Array) -> void:
 					n.body.clink = atan2(d.y, d.x)
 
 
+# 빙글빙글에 붙들린 몸은 화면에서만 조금 더 바깥으로 — 뚫어뻥과 줄이 보일 자리 (판정 자리는 서버 그대로, 줄은 world/hook_fx.gd)
+func _held_out(n: Dictionary, p: Dictionary, ms: float) -> Vector3:
+	var W: Dictionary = FXC.ROPE.whirl
+	var on: bool = p.get("heldBy") != null and int(p.heldBy) != 0 and n.body.get("clink") != null
+	if on:
+		n["out_dir"] = Vector3(-cos(float(n.body.clink)), -sin(float(n.body.clink)), 0)
+	n["out"] = move_toward(float(n.get("out", 0.0)), 1.0 if on else 0.0, ms / 1000.0 / float(W["in"] if on else W.back))
+	return n.get("out_dir", Vector3.ZERO) * float(W.out) * smoothstep(0.0, 1.0, n.out)
+
+
 # 굳은 사람은 그 자리에 동상으로 반쯤 묻혀 남고, 전철에 치인 사람은 앞유리에 납작 붙어 실려 감 (다시 살아나거나 맵이 바뀌면 끝)
 const CK := preload("res://chars/cast_config.gd")
+const FXC := preload("res://fx/fx_config.gd")
 var map_view = null # World 가 줌: 지금 맵 뷰 (전철 앞머리 train_front(선로))
 
 
@@ -121,6 +132,28 @@ func _keep_dead(e: Dictionary) -> void:
 	n.body.still(cause)
 
 
+# 동상이 떠오를 수 있는 높이: 몸통이 걸치는 칸들 위의 가장 낮은 블록 밑면 − 키. 막는 것이 없으면 INF
+func still_roof(at: Vector3, st: Dictionary) -> float:
+	var fn = map_view.get("grid_fn") if map_view != null else null
+	var g: PackedByteArray = fn.call() if fn is Callable and fn.is_valid() else PackedByteArray()
+	var f: Dictionary = st.get("field", {})
+	var w := int(f.get("w", 0))
+	var d := int(f.get("d", 0))
+	if w * d <= 0 or g.is_empty():
+		return INF
+	var low := INF
+	for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var x := floori(at.x + q.x * C.PLAYER_HALF)
+		var y := floori(at.y + q.y * C.PLAYER_HALF)
+		if x < 0 or y < 0 or x >= w or y >= d:
+			continue
+		for z in range(maxi(0, floori(at.z + C.PLAYER_HEIGHT * 0.5)), g.size() / (w * d)):
+			if g[(z * d + y) * w + x] != 0:
+				low = minf(low, z - C.PLAYER_HEIGHT)
+				break
+	return low
+
+
 func _show_still(n: Dictionary, p: Dictionary, st: Dictionary, now_ms: float) -> void:
 	var s: Dictionary = n.still
 	var root: Node3D = n.root
@@ -134,8 +167,9 @@ func _show_still(n: Dictionary, p: Dictionary, st: Dictionary, now_ms: float) ->
 	var S := CK.STONE
 	if s.kind == "mud":
 		var site = st.get("site")
-		if site is Dictionary: # 시멘트가 더 차오르면 같이 떠올라 늘 반쯤 묻힘
-			s.at.z = maxf(s.at.z, float(site.get("z", 0.0)) - S.sunk)
+		if site is Dictionary: # 시멘트가 더 차오르면 같이 떠올라 늘 반쯤 묻힘. 위에 블록이 있으면 그 밑까지만 (상자를 뚫고 나오지 않게)
+			var up := minf(float(site.get("z", 0.0)) - S.sunk, still_roof(s.at, st))
+			s.at.z = maxf(s.at.z, up)
 		root.visible = true
 		root.position = Co.gpos(s.at)
 		root.rotation = Vector3(0, Co.rot_y(s.yaw), 0)
@@ -389,7 +423,7 @@ func update(st: Dictionary, my_id, hide_me: bool, sky: bool, now_ms: float) -> v
 				_lift_label(n)
 			pend = n.body.ext_pending()
 		root.visible = p.alive and not p.get("master", false)
-		root.position = Co.gpos(pos)
+		root.position = Co.gpos(pos + _held_out(n, p, frame_ms))
 		root.rotation = Vector3(0, Co.rot_y(p.yaw), 0)
 		if n.has("still"):
 			_show_still(n, p, st, now_ms)

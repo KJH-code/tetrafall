@@ -14,6 +14,7 @@ const PR := preload("res://core/print_config.gd")
 const G3 := preload("res://shaders/g3.gd")
 const RV := preload("res://world/roof_view.gd")
 const PROP_VIEWS := {"subway": "res://world/subway_view.gd", "site": "res://world/site_view.gd"}
+const PROP_ANY := {"roof": {"k": "ac", "w": 2, "d": 1, "h": 1}, "subway": {"k": "bench", "w": 2, "d": 1, "h": 1}, "site": {"k": "drum", "w": 1, "d": 1, "h": 1}} # 무엇을 뽑았는지 못 찾았을 때 (스냅샷을 건너뜀·중간에 들어옴) 그 맵에 있는 것
 const GRAB_R := 4.0 # 뽑힌 블록 칸을 찾는 범위 (칸, 갈고리에서)
 
 var bblocks = null # 건축가 블록 (world/bblocks.gd) — 벽은 그 판자 부품을 다시 씀. 없으면 null
@@ -183,9 +184,13 @@ func _thing(id: int, s: Dictionary) -> Node3D:
 			held.erase(s.by)
 			things[id] = h
 		else:
-			things[id] = {"k": s.k, "node": _make(str(s.k), {"w": int(s.w), "h": int(s.h)})}
+			things[id] = {"k": s.k, "node": _make(str(s.k), {"w": int(s.w), "h": int(s.h), "map": _map_id()})}
 	things[id].node.visible = true
 	return things[id].node
+
+
+static func _map_id() -> String:
+	return str(Store.state.map.get("id", "roof")) if Store.state.get("map") is Dictionary else "roof"
 
 
 func _make(k: String, o: Dictionary) -> MeshInstance3D:
@@ -194,8 +199,8 @@ func _make(k: String, o: Dictionary) -> MeshInstance3D:
 		"rail":
 			m = BL.rail_parts(int(o.get("w", 1))).mesh()
 		"prop":
-			var q: Dictionary = o.get("prop", {"k": "drum", "w": 1, "d": 1, "h": 1})
-			m = prop_mesh(q, o.get("map", "roof"))
+			var map := str(o.get("map", "roof"))
+			m = prop_mesh(o.get("prop", PROP_ANY.get(map, PROP_ANY.roof)), map)
 		_:
 			m = BL.block_parts(o.get("cells", [[0, 0, 0, FXC.COL.orange]])).mesh()
 	m.surface_set_material(0, _mat)
@@ -469,7 +474,7 @@ func _pull(e: Dictionary) -> void:
 		"prop":
 			var roof = st.get("roof")
 			var q := gone_prop(_props, roof.get("props", []) if roof is Dictionary else [], at)
-			o.node = _make(k, {"map": st.map.get("id") if st.get("map") is Dictionary else "roof"}.merged({"prop": q} if not q.is_empty() else {}))
+			o.node = _make(k, {"map": _map_id()}.merged({"prop": q} if not q.is_empty() else {}))
 		"block":
 			var cells := gone_cells(_grid, grid_fn.call() if grid_fn.is_valid() else PackedByteArray(), _dim, at)
 			o.node = _make(k, {"cells": cells} if not cells.is_empty() else {})

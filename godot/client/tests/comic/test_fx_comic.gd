@@ -495,6 +495,7 @@ const NEW_EVENTS := {
 const SOUND_ONLY := ["nextMap"] # 맵 소개는 화면 (ui/) 이 하고 여기선 소리만
 const SlabView := preload("res://world/slab_view.gd")
 const HookFx := preload("res://world/hook_fx.gd")
+const Co := preload("res://core/coords.gd")
 const BL := preload("res://world/bblock_look.gd")
 
 
@@ -541,12 +542,34 @@ func _shown_by(e: Dictionary) -> int:
 	fx.on_event(e)
 	sv.on_event(e)
 	hk.on_event(e)
+	if e.type == "lastStand": # 마지막 킬 글자가 지나간 뒤에 뜸
+		_step(FXC.LAST.after)
 	_step(120.0)
 	var n: int = _words().size() + int(fx.effects.stats().get("stamps", 0)) + int(fx.effects.stats().get("chunks", 0))
 	root.remove_child(fx)
 	root.free()
 	_close()
 	return n
+
+
+# '버텼다!' 는 늘 마지막 킬과 같은 틱에 옴: 느린 그림에서도 그 킬 글자가 지나간 뒤에 뜸 (순위가 낮아 살아 있으면 버려짐)
+func test_last_stand_waits_for_kill_word() -> void:
+	check(float(FXC.LAST.after) >= float(FXC.OTHERS_MS) + float(FXC.TEXT.ko.ms), "킬 글자보다 뒤")
+	_open(1)
+	Store.state.comic = true
+	var heard := []
+	var on := func(kind: String, i: Dictionary): if kind == "lastStand": heard.append(i.who)
+	View.sound_cue.connect(on)
+	fx.on_event({"type": "death", "who": 3, "by": 2, "cause": "crush", "x": 6.0, "y": 5.0, "z": 0.0})
+	fx.on_event({"type": "lastStand", "who": 2})
+	for k in 100: # 네 배 느린 그림으로 1초
+		t.ms += 10.0
+		fx.step(0.0025)
+	check(not FXC.WORDS.last in _words() and heard.is_empty(), "킬 글자 동안엔 안 뜸 %s" % [_words()])
+	_step(600.0)
+	check(_words() == [FXC.WORDS.last] and heard == [2], "뒤에 글자와 소리 %s" % [_words()])
+	View.sound_cue.disconnect(on)
+	_close()
 
 
 # 맞힌 뚫어뻥이 부풂 (글자·소리가 같은 때) · 갈고리 공중 평타 = 초승달 하나가 돌다 사라짐
@@ -671,3 +694,35 @@ func test_eight_skills_at_once_keep_words_few() -> void:
 		most = maxi(most, _words().size())
 	check(most > 0 and most <= 6, "동시에 뜬 글자 %d" % most)
 	_close()
+
+
+# 빙글빙글 그림: 뚫어뻥은 줄 끝에서 얼굴에 붙고 손에는 줄만 (하나가 둘로 안 보임), 줄이 몸 사이로 길게 보임. 1인칭으로 붙들리면 컵이 눈앞을 안 가림
+func test_swing_rope_shows() -> void:
+	var W: Dictionary = FXC.ROPE.whirl
+	var hk = load("res://world/hook_fx.gd").new()
+	var c: Dictionary = hk.make_chain(true)
+	var h := Vector3(0.45, 0, 1.2)
+	var face := Vector3(1.9, 0, 1.4) # 서버 반지름 1.5 + whirl.out 에서 고개가 안쪽으로 기운 만큼
+	hk._turn_rope(c, h, face, 1000.0, 0.5)
+	check(c.head.visible and Co.game(c.head.transform.origin).distance_to(face) < 0.15, "컵은 얼굴에")
+	var box: AABB = c.mesh.mesh.get_aabb()
+	check(box.size.x > 0.45 and box.size.z > 0.1, "줄이 보이고 뒤로 휨 %s" % box.size)
+	hk._turn_rope(c, h, face, 1000.0, 0.5, true)
+	check(not c.head.visible, "내 얼굴에 붙은 컵은 안 그림")
+	check(float(W.out) > 0.4 and float(W.out) < 1.0, "화면에서만 바깥으로")
+	hk.turns[3] = {}
+	check(hk.cup_out(3) and not hk.cup_out(4), "컵이 나가 있음")
+	hk.free()
+
+
+# 무엇을 뽑았는지 못 찾아도 (스냅샷을 건너뜀) 맵마다 그 맵 물건으로 — 옥상·지하철에서 드럼통을 찾다 멈추던 것
+func test_unknown_prop_in_every_map() -> void:
+	var was: Dictionary = Store.state
+	for map in ["roof", "subway", "site"]:
+		Store.state = {"map": {"id": map}}
+		var v = SlabView.new()
+		v._mat = StandardMaterial3D.new()
+		var n = v._make("prop", {"w": 1, "h": 1, "map": v._map_id()})
+		check(n.mesh != null and n.mesh.get_surface_count() > 0, map)
+		v.free()
+	Store.state = was

@@ -83,10 +83,21 @@ func test_win_rows() -> void:
 
 
 func test_feed_words() -> void:
-	var said := func(w: Array) -> String: return " ".join(w.map(func(x): return str(x[0])))
-	check(said.call(Hud.feed_words("범준", "재혁", "fall")) == "재혁 이 범준 날려 버림", "낙사 킬")
-	check(said.call(Hud.feed_words("범준", "봇 만두", "crush")) == "봇 만두 가 범준 깔아뭉갬", "압사 킬 (받침 없는 이름)")
+	var said := func(w: Array) -> String: return " ".join(w.map(func(x): return str(x[0]) + str(x[2])))
+	check(said.call(Hud.feed_words("범준", "재혁", "fall")) == "재혁이 범준 날려 버림", "낙사 킬")
+	check(said.call(Hud.feed_words("P1", "봇 호떡", "fall")) == "봇 호떡이 P1 날려 버림", "조사는 이름에 붙음")
+	check(said.call(Hud.feed_words("범준", "봇 만두", "crush")) == "봇 만두가 범준 깔아뭉갬", "압사 킬 (받침 없는 이름)")
+	for q in [["P1", "이"], ["P2", "가"], ["P4", "가"], ["P8", "이"], ["Kim", "이"], ["Jay", "가"], ["", "가"]]:
+		check(U.josa(q[0], "이", "가") == q[1], "%s → %s" % q)
 	check(said.call(Hud.feed_words("범준", "", "fall")) == "범준 혼자 떨어짐", "혼자 떨어짐")
+
+
+# 하얀 사람의 색 칸도 종이 위에서 보임 (먹 테)
+func test_feed_swatch() -> void:
+	var sw: Panel = Hud.swatch(Color.WHITE)
+	var b: StyleBoxFlat = sw.get_theme_stylebox("panel")
+	check(b.bg_color == Color.WHITE and b.border_width_left >= 2 and b.border_color.get_luminance() < 0.1, "먹 테")
+	sw.free()
 
 
 # 새 맵의 죽음 (전철·굳음): 킬 알림 (민 사람 있음·없음)·죽은 화면·결과 표와 원인 글·표지의 상, 어디에도 빈칸이나 영어가 없음. 새 무기 이름도

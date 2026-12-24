@@ -668,14 +668,16 @@ static func act_pose(ch: String, a: Dictionary, from: PackedFloat32Array, q: Pac
 				q[i] = lerpf(q[i], tgt, w)
 
 
-# ---------- 빙글빙글: 뒤로 버티며 두 손으로 자루를 잡고 제자리에서 발을 구름 (앞 = 붙든 쪽). t = 돌기 시작한 뒤 초 ----------
+# ---------- 빙글빙글: 해머던지기처럼 뒤로 드러누워 두 손으로 줄을 잡고 제자리에서 발을 구름 (앞 = 붙든 쪽). t = 돌기 시작한 뒤 초 ----------
 static func swing_pose(ch: String, q: PackedFloat32Array, t: float) -> void:
 	mix(q, base(ch), 1.0)
 	mix(q, move(ch, "hookSwing").S, 1.0)
 	var k := ease01(t / 0.5) # 돌수록 더 눕고 더 빨리
-	q[4] -= 0.16 * k
-	q[7] -= 0.24 * k
-	q[10] += 0.2 * k
+	q[0] -= 0.12 * k
+	q[4] -= 0.22 * k
+	q[7] -= 0.34 * k
+	q[10] += 0.36 * k
+	q[14] += 0.16 # 두 주먹은 가슴 높이로 (줄이 몸에 안 가리게)
 	for i in 2:
 		var u := sin(TAU * K.RING.step * t + i * PI)
 		var o := 27 if i else 24

@@ -31,6 +31,7 @@ var last_scale := 1.0
 var events := 0 # 효과를 낸 이벤트 수 (헤드리스 확인용)
 var demo_next := -1.0 # 확인용 (명령줄 --fx-demo): 판 중 1.2초마다 가짜 맞음·낙사
 var queue: Array = [] # 늦춰 낼 것 {at (ms), f}
+var last := {} # 마지막 한 명 알림을 기다림 {e, left (ms, 느린 그림이면 글자처럼 느리게 줆)}
 var pend := {} # 같은 묶음의 launch (맞은 사람 → 이벤트) — 뒤따르는 hit 이 가져감
 var counters := {} # 맞은 사람 → 카운터 시각
 var _shown := false
@@ -111,6 +112,7 @@ func clear() -> void:
 	effects.clear()
 	text.clear()
 	queue.clear()
+	last = {}
 	pend.clear()
 	cards.pots.clear()
 
@@ -123,6 +125,11 @@ func step(dt: float) -> void:
 	_train_wind()
 	effects.update(dt, cam)
 	text.step(dt)
+	if not last.is_empty():
+		last.left -= dt * 1000.0
+		if last.left <= 0.0:
+			_last_stand(last.e)
+			last = {}
 	event_fx.update(dt, cam, Store.state, bool(View.settings.get("lowGfx", false)))
 
 
@@ -511,14 +518,10 @@ func _stage(e: Dictionary, t: String) -> bool:
 			var O: Array = FXC.MUD.out
 			_splash(_at(a, 0.4), FXC.count(O[0], fx.lv), O[1], O[2], float(FXC.MUD.ring) * 0.6)
 			word("mud_out", _at(a, 2.8), "small", _mine(e))
-		"lastStand": # 혼자 남음
-			var a := _pl(e.get("who"))
-			if a.is_empty():
+		"lastStand": # 혼자 남음. 늘 마지막 킬과 같은 틱이라 그 글자 ('콰직!' 등) 가 지나간 뒤에
+			if _pl(e.get("who")).is_empty():
 				return false
-			var L: Dictionary = FXC.LAST
-			fx.star(_at(a, 1.0), L.star[0], L.star[1], FXC.COL.yellow)
-			fx.lines(_at(a, 1.0), Vector3.ZERO, FXC.count(L.lines[0], fx.lv), L.lines[1], L.lines[2], 1.0, 0.8)
-			word("last", _at(a, 2.4), "big", _mine(e), {"ms": 900.0})
+			last = {"e": e, "left": float(FXC.LAST.after)}
 		"crown": # 왕관이 넘어감: 빼앗긴 머리에서 튀어 새 머리로
 			var to := _pl(e.get("to"))
 			if to.is_empty():
@@ -526,10 +529,20 @@ func _stage(e: Dictionary, t: String) -> bool:
 			fx.star(_at(to, 2.1), 1.0, 160.0, FXC.COL.yellow)
 			fx.bits("chip", _at(to, 2.1), null, FXC.count(FXC.CROWN.bits[0], fx.lv), FXC.CROWN.bits[1], FXC.CROWN.bits[2], FXC.COL.yellow)
 			if e.get("from") != null:
-				word("crown", _at(to, 2.7), "big", _mine(e, "to") or _mine(e, "from"), {"ms": 900.0})
+				word("crown", _at(to, FXC.CROWN.z), "big", _mine(e, "to") or _mine(e, "from"), {"ms": 900.0})
 		_:
 			return false
 	return true
+
+
+func _last_stand(e: Dictionary) -> void:
+	var a := _pl(e.get("who"))
+	if a.is_empty():
+		return
+	var L: Dictionary = FXC.LAST
+	effects.lines(_at(a, 1.0), Vector3.ZERO, FXC.count(L.lines[0], effects.lv), L.lines[1], L.lines[2], 1.0, 0.8)
+	View.sound_cue.emit("lastStand", {"who": e.who})
+	text.pop(FXC.WORDS.last, _at(a, L.z), "big", {"mine": _mine(e), "ms": L.ms})
 
 
 # 전철이 들어오는 굴 앞들 [{at (선로 가운데), dir (1 | -1)}], 내게 가까운 것부터

@@ -413,25 +413,34 @@ func _on_event(e: Dictionary) -> void:
 				_feed(e)
 
 
-# 킬 말칸 한 줄의 글 조각 (순수 계산): [[글, 이름인가], …]. 이름이 아닌 것은 작은 말
+# 킬 말칸 한 줄의 글 조각 (순수 계산): [[글, 이름인가, 이름에 붙는 조사], …]. 이름이 아닌 것은 작은 말
 static func feed_words(victim: String, killer: String, cause: String) -> Array:
 	if killer != "":
-		match cause:
-			"crush":
-				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["깔아뭉갬", false]]
-			"fall":
-				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["날려 버림", false]]
-			"train":
-				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["전철에 태움", false]]
-			"mud":
-				return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["시멘트에 빠뜨림", false]]
-		return [[killer, true], [Cards.josa(killer, "이", "가"), false], [victim, true], ["쓰러뜨림", false]]
+		var did: String = {"crush": "깔아뭉갬", "fall": "날려 버림", "train": "전철에 태움", "mud": "시멘트에 빠뜨림"}.get(cause, "쓰러뜨림")
+		return [[killer, true, U.josa(killer, "이", "가")], [victim, true, ""], [did, false, ""]]
 	match cause:
 		"crush":
-			return [[victim, true], ["블록에 깔림", false]]
+			return [[victim, true, ""], ["블록에 깔림", false, ""]]
 		"fall":
-			return [[victim, true], ["혼자 떨어짐", false]]
-	return [[victim, true], [str(CAUSE_KO.get(cause, "쓰러짐")), false]]
+			return [[victim, true, ""], ["혼자 떨어짐", false, ""]]
+	return [[victim, true, ""], [str(CAUSE_KO.get(cause, "쓰러짐")), false, ""]]
+
+
+const FEED_SWATCH_INK := 2 # 색 칸 먹 테 (px)
+
+
+# 이름 앞 색 칸: 먹 테를 둘러 하얀 사람도 종이 위에서 보임
+static func swatch(col: Color) -> Panel:
+	var sw := Panel.new()
+	var b := StyleBoxFlat.new()
+	b.bg_color = col
+	b.border_color = P.INK
+	b.set_border_width_all(FEED_SWATCH_INK)
+	sw.add_theme_stylebox_override("panel", b)
+	sw.custom_minimum_size = Vector2.ONE * (float(M.FEED.swatch) + 2.0 * FEED_SWATCH_INK)
+	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return sw
 
 
 func _feed(e: Dictionary) -> void:
@@ -450,13 +459,13 @@ func _feed(e: Dictionary) -> void:
 	for w in feed_words(_name(victim), kn, str(e.get("cause", ""))):
 		if w[1]:
 			var who := victim if h.get_child_count() > 0 or kn == "" else killer
-			var sw := ColorRect.new()
-			sw.color = _player_color(who) if not who.is_empty() else P.GREY
-			sw.custom_minimum_size = Vector2.ONE * float(M.FEED.swatch)
-			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			h.add_child(sw)
-			h.add_child(S.title(str(w[0]), int(M.FEED.fs)))
+			h.add_child(swatch(_player_color(who) if not who.is_empty() else P.GREY))
+			var nm := HBoxContainer.new() # 이름 + 조사는 붙여 씀
+			nm.add_theme_constant_override("separation", 0)
+			nm.add_child(S.title(str(w[0]), int(M.FEED.fs)))
+			if str(w[2]) != "":
+				nm.add_child(S.title(str(w[2]), int(M.FEED.fs), P.INK_SOFT))
+			h.add_child(nm)
 		else:
 			h.add_child(S.title(str(w[0]), P.FS_BODY, P.RED if h.get_child_count() > 2 or kn == "" else P.INK_SOFT))
 	feed.add_child(row)

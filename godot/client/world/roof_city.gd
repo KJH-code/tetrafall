@@ -9,6 +9,43 @@ const WC := preload("res://world/world_config.gd")
 const TO_GODOT := Transform3D(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3.ZERO) # Co.gpos 와 같은 돌림
 
 
+# ---- 큰 만들기를 여러 프레임에 나눠 하기: 할 일을 순서대로 쌓고 프레임마다 정한 시간만큼 (적어도 하나). 순서가 같으니 한 번에 지은 것과 같은 메시
+class Steps:
+	var key := "" # 무엇을 짓는 중인지 (맵 뷰가 판 크기·화질로 정함)
+	var jobs: Array = []
+
+	func start(k: String, list: Array) -> void:
+		key = k
+		jobs = list
+
+	# ms 만큼 하고, 남은 일이 없으면 참
+	func run(ms: float) -> bool:
+		var t0 := Time.get_ticks_usec()
+		while not jobs.is_empty():
+			(jobs.pop_front() as Callable).call()
+			if Time.get_ticks_usec() - t0 >= ms * 1000.0:
+				break
+		return jobs.is_empty()
+
+
+# 다음 판이 이 맵이면 그 판 크기 (칸), 아니면 0: 판과 판 사이에 미리 지어 두려고 봄
+static func next_size(st: Dictionary, map: String) -> Vector2i:
+	if not (st.get("match") is Dictionary and str(st.match.get("next", "")) == map and st.get("field") is Dictionary):
+		return Vector2i.ZERO
+	return Vector2i(int(st.field.get("w", 0)), int(st.field.get("d", 0)))
+
+
+# 자동 로드 (Store·View). 견본 도구가 맵 뷰 파일을 먼저 읽으니 이름을 바로 안 씀. 없으면 null
+static func auto(name: String) -> Node:
+	return (Engine.get_main_loop() as SceneTree).root.get_node_or_null(name)
+
+
+# 지금 '그래픽 낮춤' 인가 (설정이 없는 견본 도구면 was 그대로)
+static func low_now(was: bool) -> bool:
+	var view := auto("View")
+	return bool(view.settings.get("lowGfx", false)) if view != null else was
+
+
 # ---- 모양 묶음: 꼭짓점 색 삼각형. 법선 = 조각 가운데에서 바깥 (먹선 껍질이 모서리에서 안 벌어지게 — 면 그늘은 셰이더가 화면 미분으로)
 class Parts:
 	var pos := PackedVector3Array()

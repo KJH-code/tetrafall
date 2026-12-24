@@ -63,7 +63,38 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 캐릭터 사진은 마지막 자리에 세운 뒤 가상 시계로 `CHAR_SETTLE_STEPS` 걸음 (4.8초) 더 돌려 외부 모델 천을 가라앉힘 (c6 리뷰 F7: 자세 돌리기 직후 사냥꾼 망토가 옆으로 뻗은 순간이 찍히던 것).
 비교: `compare -metric RMSE 앞/char-tank.png 뒤/char-tank.png diff.png` (ImageMagick).
 
-### 만화 판 기준선 (2026-12-23, 첫 조각 — 지금 값)
+### 만화 판 기준선 (2026-12-24, 둘째 조각 — 맵 셋·캐릭터 넷, 지금 값)
+
+| 명령 (레포 뿌리) | 결과 |
+| --- | --- |
+| `cd godot/server && dotnet test` | 657개 (S4 때 셈. 밸런스 S3 를 합치기 전이라 `ComicHashTests` 하나는 아직 옛 해시와 다름) |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `863 통과, 0 실패`. 셋으로 나눠 동시에 돌리려면 `TF_SHARD=1/3` · 일부만은 `TF_TESTS=<파일 이름 일부>` |
+| `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 첫 조각과 같음) |
+| `… Tetrafall.Trace -- comichash` | 값은 `comic-hash.json`, 다시 고정한 내력은 `../server/README.md` |
+| 실제 서버 + 화면 없는 클라 `--auto host --rec` (맵 섞기) | 4명 5승 9판 (6분 27초) · 8명 3승 10판 (9분 9초) · 6명 9판 뒤 '한 매치 더' 까지 표지 → 다음, 서버 예외 0, 스크립트 오류 0 |
+
+**8명 판 그리기** (녹화한 판을 되돌려 셈, 옥상·지하철·공사장, 46초, 기준 = 프레임 99% 값 160 이하)
+
+| 맵 | 꼭대기 | 99% | 가운데 | 160 넘은 프레임 |
+| --- | --- | --- | --- | --- |
+| 옥상 | 134 | 131 | 104 | 0 |
+| 지하철 | 131 | 126 | 99 | 0 |
+| 공사장 | 123 | 115 | 90 | 0 |
+
+(네 캐릭터 둘씩 8명, 초당 10프레임으로 460장. 카드 고르기와 카드가 붙은 둘째 판까지 들어 있음.)
+
+녹화와 재연 (서버 없이 같은 판을 가상 시계로 — 느린 기계에서도 한 프레임이 정해진 시간):
+
+```
+# 녹화: 받은 글자를 '시각\t글자' 줄로 (서버를 먼저 켬, 화면 없이)
+godot --headless --audio-driver Dummy --path godot/client -- --server ws://localhost:3000 --auto host --bots 7 --char hook --view third --rec /tmp/a.rec --quit-after 600 --quit-after-rounds 99
+# 재연: 프레임마다 그리기 수 (tsv 의 draws 칸). 사진은 --write-movie /tmp/f/f.png 를 더하면 프레임마다 png
+xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path godot/client --resolution 640x360 --fixed-fps 20 -- --replay /tmp/a.rec --replay-render --replay-fps 20 --replay-warm 0 --replay-secs 46 --set third=true --frame-log /tmp/a.tsv
+```
+
+**새 맵에 처음 들어가는 프레임** (`world/site_view.gd` · `subway_view.gd`): 동네·역 메시를 한 프레임에 `BUILD_MS` 5ms 씩 나눠 짓고, 다음 판이 그 맵이면 (`match.next`) 판 사이에 미리 지어 둠. 공사장 첫 update 35~65 → 14~21ms (헤드리스, CPU 시간). 재는 것은 `tests/comic/test_site.gd` `test_first_update_is_short` 가 '공사장 첫 update' 로 찍고 25ms 를 넘으면 떨어짐.
+
+### 옛 기록: 만화 판 기준선 (2026-12-23, 첫 조각)
 
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |

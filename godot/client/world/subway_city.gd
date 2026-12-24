@@ -293,8 +293,15 @@ static func _ceiling(p: City.Parts, w: int, d: int, low: bool) -> void:
 
 
 static func build(w: int, d: int, lanes: Array, low := false) -> City.Parts:
-	var K: Dictionary = SC.CITY
 	var p := City.Parts.new()
+	for f: Callable in steps(p, w, d, lanes, low):
+		f.call()
+	return p
+
+
+# 나눠 짓기 (City.Steps): 차례로 다 부르면 p 가 역. 난수를 이어 쓰니 순서를 바꾸지 않음
+static func steps(p: City.Parts, w: int, d: int, lanes: Array, low := false) -> Array:
+	var K: Dictionary = SC.CITY
 	var r := RandomNumberGenerator.new()
 	r.seed = int(K.seed)
 	var mid := Vector3(w / 2.0, d / 2.0, 0)
@@ -309,9 +316,5 @@ static func build(w: int, d: int, lanes: Array, low := false) -> City.Parts:
 			v[(a + 2) % 3] = dk
 			p.plate(mid - n * dk, u, v, n, _c("sky"))
 	p.plate(mid + UP * float(K.pit), Vector3(w / 2.0 + float(K.side), 0, 0), Vector3(0, d / 2.0 + float(K.end), 0), UP, _c("pit_col"))
-	_end(p, r, w, lanes, -float(K.end), 1.0, low)
-	_end(p, r, w, lanes, d + float(K.end), -1.0, low)
-	_side(p, r, w, d, 1.0, low)
-	_side(p, r, w, d, -1.0, low)
-	_ceiling(p, w, d, low)
-	return p
+	return [func(): _end(p, r, w, lanes, -float(K.end), 1.0, low), func(): _end(p, r, w, lanes, d + float(K.end), -1.0, low),
+		func(): _side(p, r, w, d, 1.0, low), func(): _side(p, r, w, d, -1.0, low), func(): _ceiling(p, w, d, low)]

@@ -407,7 +407,7 @@ func _on_event(e: Dictionary) -> void:
 		"crumbleWarn", "crumble", "matchStart", "matchEnd":
 			sfx.play(SM.comic_event(table, e))
 		# 둘째 조각: 그 사람 자리에서 나는 소리 (내가 끼면 바로 곁)
-		"slabCatch", "facade", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "trainSave", "mudIn", "mudOut", "mudSave", "lastStand":
+		"slabCatch", "facade", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "trainSave", "mudIn", "mudOut", "mudSave":
 			var a := _pl(e.get("who"))
 			if a.is_empty():
 				return
@@ -530,5 +530,9 @@ func _on_cue(kind: String, i: Dictionary) -> void:
 		"final":
 			sfx.play("final", null, pos, 1.0, 0.0, true)
 			music.duck(C.KO_FINAL_MS / 1000.0)
+		"lastStand": # 혼자 남음: 글자 ('버텼다!') 가 뜰 때 (fx/fx.gd)
+			var a := _pl(i.get("who"))
+			if not a.is_empty():
+				sfx.play(SM.comic_event(table, {"type": kind}), 0.0 if _mine(i) else _dist_p(a), _pos(a, 1.0))
 		"slowmo":
 			sfx.slowmo(float(i.get("scale", 1.0)))
