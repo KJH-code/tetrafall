@@ -307,7 +307,7 @@ func test_words_follow_the_text_rules() -> void:
 	for t in [Hats.NEXT_HOW, Hats.LATER_HOW]:
 		all["차례 " + t] = t
 	check(full.size() >= 24 + 11 + 3 and all.size() >= full.size() + 15 + 10, "표를 다 봄 %d·%d" % [full.size(), all.size()])
-	var bad := RegEx.create_from_string("먼저 (\\d|%d|N)+승|구경|평타|쿨|판마다|이번 판|다음 판|[\\d%dN한두세](번|개|명|핀)부터|사용 불가|장착|달성|변경 가능|호스트|접속")
+	var bad := RegEx.create_from_string("먼저 (\\d|%d|N)+승|구경|평타|스킬|쿨|판마다|이번 판|다음 판|새 판|비겼|이겼|주변 사람|[\\d%dN한두세](번|개|명|핀)부터|사용 불가|장착|달성|변경 가능|호스트|접속")
 	for k in all:
 		var hit := bad.search(all[k])
 		check(hit == null, "%s: 안 쓸 말 '%s' — %s" % [k, hit.get_string() if hit != null else "", all[k]])
