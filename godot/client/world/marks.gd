@@ -29,7 +29,7 @@ var effects = null # G5 fx/effects.gd (burst·ring), 없으면 null
 var solid: Callable # World.solid_at (blockNeighbors)
 var bodies = null # world/bodies.gd (crushFlat 이 몸을 복제)
 var marks := [] # {node, until, ms, pulse, grow, mats}
-var pulses := [] # {node, mat, t0, ms, jolt, base, opacity}
+var pulses := [] # {node (칸 여럿 = MultiMesh 하나), mat, t0, ms, jolt, at: 칸 가운데들, opacity}
 var quakes := [] # {id, cells, t0, ms, sink_at, node}
 var flats := [] # {node, t0}
 var _pulse_mesh: BoxMesh
@@ -221,13 +221,31 @@ func block_pulse(cells: Array, color := 0xffffff, ms: float = C.BLOCK_PULSE_MS, 
 		return
 	var mat := flat_mat(color, opacity)
 	mat.render_priority = 5
+	var at := PackedVector3Array()
 	for c in cells:
-		if c == null or c.size() < 3:
-			continue
-		var m := _mi(_pulse_mesh, mat)
-		m.position = Co.gxyz(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5)
-		add_child(m)
-		pulses.append({"node": m, "mat": mat, "t0": now_ms(), "ms": ms, "jolt": jolt, "base": c[2] + 0.5, "opacity": opacity, "xy": Vector2(c[0] + 0.5, c[1] + 0.5)})
+		if c != null and c.size() >= 3:
+			at.append(Vector3(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5))
+	if at.is_empty():
+		return
+	var node := MultiMeshInstance3D.new() # 칸 여럿 = 그리기 한 번 (칸마다 노드면 탱크 R 한 번에 그리기가 34번 늘었음)
+	node.multimesh = MultiMesh.new()
+	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.mesh = _pulse_mesh
+	node.multimesh.instance_count = at.size()
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	var p := {"node": node, "mat": mat, "t0": now_ms(), "ms": ms, "jolt": jolt, "at": at, "opacity": opacity}
+	_pulse_pose(p, 0.0)
+	pulses.append(p)
+
+
+func _pulse_pose(p: Dictionary, u: float) -> void:
+	var b := Basis.from_scale(Vector3.ONE * (1 + 0.25 * u))
+	var up: float = p.jolt * sin(PI * minf(1.0, u * 2))
+	for i in p.at.size():
+		var c: Vector3 = p.at[i]
+		p.node.multimesh.set_instance_transform(i, Transform3D(b, Co.gxyz(c.x, c.y, c.z + up)))
 
 
 # cells 바로 옆 (6방향) 에 붙은 격자 블록
@@ -347,8 +365,7 @@ func step() -> void:
 			p.node.queue_free()
 			pulses.remove_at(i)
 			continue
-		p.node.scale = Vector3.ONE * (1 + 0.25 * u)
-		p.node.position = Co.gxyz(p.xy.x, p.xy.y, p.base + p.jolt * sin(PI * minf(1.0, u * 2)))
+		_pulse_pose(p, u)
 		p.mat.albedo_color.a = p.opacity * (1 - u) * (1 - u)
 	for i in range(quakes.size() - 1, -1, -1):
 		var q: Dictionary = quakes[i]

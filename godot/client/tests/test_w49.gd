@@ -46,12 +46,20 @@ static func _walk(f: float, s: float, run := false) -> Dictionary:
 	return _st({"walking": true, "hs": v, "walk": 1.1, "mvF": v * f, "mvS": v * s, "vw": Vector2(v * f, v * s)})
 
 
+# 시험 시계로 정확히 1/60초씩 (진짜 시계면 컴퓨터가 바빠 한 프레임이 20ms 늦기만 해도 그 프레임 뼈 회전이 커져 흔들림)
+static var step_at := 100.0
+
+
 func _step(X, st: Dictionary) -> void:
-	var now := Time.get_ticks_msec() * 0.001
+	step_at += 1.0 / 60.0
+	var now := step_at
 	X.cloth_t = now - 1.0 / 60.0
 	X.extra_t = now - 1.0 / 60.0
 	X.last_t = now - 1.0 / 60.0
+	var was := M.clock
+	M.clock = func(): return now
 	X.sync(st)
+	M.clock = was
 
 
 static func _gq(sk: Skeleton3D, nm: String) -> Quaternion:

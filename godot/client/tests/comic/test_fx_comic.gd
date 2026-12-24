@@ -10,6 +10,7 @@ const Text := preload("res://fx/comic_text.gd")
 const Motion := preload("res://chars/ext_motion.gd")
 const BodyFx := preload("res://world/body_fx.gd")
 const Sheet := preload("res://tools/fx_sheet.gd")
+const Marks := preload("res://world/marks.gd")
 
 var errors: Array = []
 var t := {"ms": 50000.0}
@@ -464,3 +465,19 @@ func test_press_rejected_and_queue() -> void:
 	b.free()
 	Motion.clock = Callable()
 	_close()
+
+
+# 블록 출렁: 칸이 몇이든 그리기 하나 (탱크 R 34칸이 34번 그려져 8명 판이 160번을 넘었음)
+func test_pulse_one_draw() -> void:
+	var m := Marks.new()
+	m._pulse_mesh = BoxMesh.new()
+	var cells := []
+	for i in 34:
+		cells.append([i % 6, i / 6, 1])
+	m.block_pulse(cells, 0xffffff, 300.0, 0.2)
+	check(m.get_child_count() == 1 and m.pulses.size() == 1, "34칸 출렁 = 노드 %d" % m.get_child_count())
+	check(m.pulses[0].node.multimesh.instance_count == 34, "칸 수")
+	m.block_pulse([null, [1, 2]], 0xffffff)
+	check(m.get_child_count() == 1, "칸이 없으면 안 만듦")
+	m.step()
+	m.free()

@@ -36,7 +36,7 @@
 - [ ] comichash --map roof --chars ninja,tank 가 인자 없는 값과 같음
 - [ ] dotnet test 와 godot --headless --path godot/client -s tests/run_tests.gd 실패 0
 - [ ] 없는 맵 뷰를 만나도 화면이 안 멈춤을 보는 테스트(맵 id 가 subway 인 스냅샷 + 뷰 파일 없음 → 바닥·블록만 그림)
-- [ ] 약속 문서 8절에 이 설계 interfaces 의 A~I 가 글자 그대로 있음
+- [ ] 약속 문서 `interfaces-2.md` 에 이 설계 interfaces 의 A~I 가 글자 그대로 있음
 
 ## B1 · 건축가·갈고리 새 몸 (L)
 - 기댐: 없음

@@ -240,7 +240,17 @@ func test_grid_cells_shadow_proxy() -> void:
 
 
 # 몸 만들기 분산: 한 프레임에 WC.BODY_BUILDS_PER_FRAME 개까지 (내 몸은 따로 바로), 나머지는 다음 프레임에 — 방 입장·봇 8명이 한 프레임에 몰리지 않게
+# 문 (entry_gate) 에 시험 프레임 번호를 꽂음: 테스트는 진짜 프레임 하나 안에서 도니, 바쁜 컴퓨터에서 몸 하나가 4ms 를 넘으면 그 뒤 '프레임' 이 다 막힘
+var _fake_frame := 0
+
+
+func _frame() -> int:
+	return _fake_frame
+
+
 func test_body_builds_spread_over_frames() -> void:
+	Gate.reset()
+	Gate._clock = Callable(self, "_frame")
 	var Bodies = load("res://world/bodies.gd")
 	var bd = Bodies.new()
 	bd._ready()
@@ -256,6 +266,7 @@ func test_body_builds_spread_over_frames() -> void:
 	var frames := 1
 	var last: int = bd.nodes.size()
 	while bd.nodes.size() < 8 and frames < 10:
+		_fake_frame += 1
 		bd.update(st, 5, false, false, frames * 16.0)
 		frames += 1
 		check(bd.nodes.size() - last <= cap, "프레임마다 최대 %d 개씩 (%d → %d)" % [cap, last, bd.nodes.size()])
@@ -275,18 +286,21 @@ func test_body_builds_spread_over_frames() -> void:
 	var st2 := st.duplicate(true)
 	for p in st2.players:
 		p["char"] = "ninja"
+	_fake_frame += 1
 	bd.update(st2, 5, false, false, 1000.0)
 	var rebuilt := 0
 	for id in ids:
 		rebuilt += 1 if bd.nodes[id].char == "ninja" else 0
 	check(rebuilt <= cap + 1, "캐릭터 일괄 변경도 한 프레임에 최대 %d + 내 몸 (얻음 %d)" % [cap, rebuilt])
 	for i in 6:
+		_fake_frame += 1
 		bd.update(st2, 5, false, false, 1010.0 + i)
 	var all_new := true
 	for id in ids:
 		all_new = all_new and bd.nodes[id].char == "ninja"
 	check(all_new, "몇 프레임 뒤엔 다 바뀜")
 	bd.free()
+	Gate.reset()
 
 
 # ---- C7 (겉모습 2 — 바닥 읽힘): 블록 면 색 (world/piece_tune.gd) · 착지 예고 테 (world/landing_rim.gd)

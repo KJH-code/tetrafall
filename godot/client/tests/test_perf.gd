@@ -104,12 +104,14 @@ func test_script_time_probe() -> void:
 		while Time.get_ticks_usec() - t < 1000:
 			pass
 		b._physics_process(0.0)
+	var out0 := Time.get_ticks_usec()
 	a._process(0.0)
 	var t2 := Time.get_ticks_usec()
 	while Time.get_ticks_usec() - t2 < 3000:
 		pass
 	b._process(0.0)
-	check(got.size() == 1 and got[0][0] >= 3000 and got[0][0] < 50000, "스크립트 ≥3ms: %s" % str(got))
+	var wall := Time.get_ticks_usec() - out0 # 위쪽 한계는 바깥에서 잰 시간 (컴퓨터가 바쁘면 둘 다 같이 길어짐)
+	check(got.size() == 1 and got[0][0] >= 3000 and got[0][0] <= wall, "스크립트 3ms ~ 바깥에서 잰 %d: %s" % [wall, str(got)])
 	check(got.size() == 1 and got[0][1] >= 2000, "물리 두 틱 합 ≥2ms: %s" % str(got))
 	check(b.phys_us == 0, "프레임마다 물리 합 비움")
 	a.free()

@@ -77,12 +77,14 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 
 **자동 조종의 매치 인자** (`core/autopilot.gd` 머리 주석): `--shot-at card|show|between|cover` (고르기 · 승자 도장 · 공개 · 표지가 되고 `--shot-after` 초 뒤 찍음) · `--card-as lose|win` (내가 진·이긴 판만) · `--pick 0~2` `--pick-after 초` · 연습 방 `--cards fist,duck:2` · `--bots N` = 봇을 딱 N 명으로 · `--at-stage "pick:1=drop,pick:2=return,cover=start"` (그 단계에 연결 끊기 `drop` · 나가기 `leave` · 나갔다 다시 `return` · 시작 `start` · 표지에서 대기실로 `lobby`). 재기: `--mat-first` (판에서 처음 그려진 재질 — 목록은 `world/warm_comic.gd`) · `--lobby-frames` (대기실 프레임 간격) · `--enter-shots <폴더>` (대기실 → 판을 프레임마다 저장).
 
-**8명 판 그리기** (`--perf-log`, 640×360, 화면 없는 환경의 소프트웨어 렌더, 옥상 18칸): 판 중 가장 많을 때 262 → 145~153번, 평균 237 → 130번. 삼각형은 가장 많을 때 12.1만~13.7만 (목표 12만에 조금 넘음).
+**8명 판 그리기** (`--perf-log`, 640×360, 화면 없는 환경의 소프트웨어 렌더, 옥상 18칸): 판 중 가장 많을 때 262 → 145~153번, 평균 237 → 130번. (2026-12-24 다시 재니 꼭대기는 판마다 크게 달라 145~153 은 운이 좋은 판이었음: 같은 녹화 판을 되돌려 재면 닌자·탱크 164 · 네 캐릭터 173, 프레임 99% 는 154 · 160 아래. 앞으로는 99% 값으로 160 을 지킴.) 삼각형은 가장 많을 때 12.1만~13.7만 (목표 12만에 조금 넘음).
 - 줄인 것: 말칸 하나를 삼각형 한 벌로 (`ui/paper_box.gd` Batch — 고도의 부드러운 polyline 은 하나가 그리기 세 번) · 탱크 R 솟는 땅을 MultiMesh 하나로 · 도시 창·난간 벽돌 무늬에서 안 보이는 먹선 빼기 (`roof_city.gd` Parts.flats).
 - 남은 몫: 몸 8개 = 2432 × (몸 + 먹선 + 종이색 테 + 그림자) ≈ 7.8만. 더 줄이려면 종이색 테 (`world.gd` paper_rim, 1.9만) 나 그림자용 가벼운 몸.
 - 재는 법: `--perf-log` 의 '성능 꼭대기' 줄, `--ui-census` 가 3D 무리별 표도 냄.
 
 **웹 묶음** (2026-12-23): `index.pck` 10.7MB (v0.1.21) → 6.0 → **4.0MB**, 첫 화면까지 받는 양 (br) 10.0MB, 뒤에서 받는 소리 묶음 2.1MB + 곡 셋 0.7MB.
+- E1 (2026-12-24): `index.pck` **2.9MB**, 첫 화면 (br) **7.74MB** (직접 빌드 엔진 5.40 + pck 2.23 + 나머지 0.11, 공식 엔진이면 9.25MB). 만화판 소리·옛 위험 지속음은 `sfx.pck` (br 2.85MB) 로 뒤에서 — 첫 화면 소리 셋 (`audio/sfx_pack.gd` KEEP) 만 남김. 크기 표 `node tools/web_first.cjs <웹 빌드 폴더> --size`, 로딩 화면 모양 `… web_first.cjs --shell <찍을 폴더>`.
+- 옛 외부 모델 스크립트 (`chars/external.gd`) 는 웹에서만 빈 껍데기로 바꿔 넣음 (`addons/web_music/export.gd` EXT_STUB). 웹에서 외부 모델을 다시 켜려면 여기도 풀 것.
 - 내보내기에서 뺀 것 (`export_presets.cfg`): `assets/models/*` (외부 모델·구운 몸 — `chars_config.gd` GLB·EXT 가 꺼져 있음, 숨긴 캐릭터는 `bodies.bin` 으로 만듦) · `title/title_*` (옛 타이틀 장면) · `audio/baked/title.*`·`ambient*`. 다시 켜면 여기서도 풀 것.
 - 웹 먹선은 기본 켬 (예전엔 끔 — 친구가 웹으로 보면 사람에 먹선이 없었음). 예전 설정 파일은 한 번만 켬 (`view.gd` migrate_outline).
 

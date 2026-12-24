@@ -349,7 +349,9 @@ public sealed partial class Game
                 o.EndArr().P("hover", f.hover).P("pick", f.pick).EndObj();
             }
         }
-        o.EndArr().EndObj();
+        o.EndArr();
+        WriteMapMatch(o); // next · crown (Game.MapRules.cs)
+        o.EndObj();
     }
 
     // players[] 의 만화 판 칸

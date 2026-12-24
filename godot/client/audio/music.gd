@@ -228,6 +228,8 @@ func _hazard(state: Dictionary, dt: float, ear_z) -> void:
 		return
 	if not hz.playing:
 		hz.stream = _loop_stream(rec.loop.file)
+		if hz.stream == null: # 웹: 위험 지속음도 효과음 묶음 (sfx.pck) 안 — 아직 안 왔으면 조용히
+			return
 		hz.play(randf() * hz.stream.get_length())
 	var hz_db := linear_to_db(maxf(0.00001, float(rec.loop.gain) * hz_level))
 	if absf(hz.volume_db - hz_db) > 0.05: # 바뀔 때만 (웹 오디오 서버 부르기 줄임)

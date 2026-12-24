@@ -100,6 +100,8 @@ func make_chain() -> Dictionary:
 	t.ring_segments = 4
 	head.mesh = t
 	head.material_override = _head_mat
+	for m in [mesh, head]: # 가는 줄 그림자는 안 보이는데 먹선 껍질까지 두 벌씩 그림자 패스에 들어갔음
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 	add_child(head)
 	return {"mesh": mesh, "head": head}

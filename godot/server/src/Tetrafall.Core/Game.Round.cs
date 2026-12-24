@@ -26,7 +26,7 @@ public sealed partial class Game
         killsTarget = ByCount((teamMode ? C.KILLS_TARGET_TEAM_BY_COUNT : C.KILLS_TARGET_BY_COUNT)[hpKey], Participants().Count); // 킬 점수전 목표
         masterDropStep = ByCount(C.MASTER_DROP_STEP_BY_COUNT, Participants().Count); // 블록 마스터 하드드롭 빠르기
         masterStallUntil = 0;
-        mapId = mapChoice == "random" ? Maps.MAP_IDS[(int)Math.Floor(rng() * Maps.MAP_IDS.Length)] : mapChoice;
+        mapId = comic ? PickMap() : mapChoice == "random" ? Maps.MAP_IDS[(int)Math.Floor(rng() * Maps.MAP_IDS.Length)] : mapChoice;
         foreach (var (x, y, h) in Maps.MapColumns(mapId, W, D))
         {
             for (int z = 0; z < h && z < H; z++) grid[Idx(x, y, z)] = Pieces.CELL.TERRAIN;
@@ -223,6 +223,7 @@ public sealed partial class Game
     {
         foreach (var p in Players()) if (p.comboHits >= 2) EndCombo(p); // 판이 끝날 때 이어지던 콤보도 로그에
         phase = "over";
+        if (comic) CrewReset(); // 붙들린 사람·날아가는 물건을 결과 화면까지 끌고 가지 않음 (Game.Slab.cs)
         // 바드는 판이 끝나면 음유시인 폼으로 (대기실·결과에서 늘 류트 모습). 다음 판 시작 때도 되돌림
         foreach (var p in Players()) p.form = "bard";
         // 판을 끝낸 죽음 (화면: 마지막 킬 슬로모션). FINAL_KILL_WINDOW_MS 안의 죽음만
@@ -466,6 +467,11 @@ public sealed partial class Game
     public void Kill(Player p, string cause, LastHit? src = null)
     {
         if (!p.alive) return;
+        if (comic && LastSide(p)) // 남은 쪽이 이 사람뿐: 안 죽음 (Game.MapRules.cs)
+        {
+            Emit(o => o.P("type", "lastStand").P("who", p.id));
+            return;
+        }
         if (mode == "practice" && (p.dummy || PracticeNoDeath()))
         {
             PracticeReset(p, cause); // 연습: 허수아비·안 죽음은 바로 제자리

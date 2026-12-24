@@ -57,9 +57,9 @@ func _init() -> void:
 	_pool("wood", mk.call({"albedo_tex": wood_tex, "use_tex": true, "crack_tex": crack, "use_crack": true}))
 	_pool("woodPad", mk.call({"albedo_tex": Tex.planks(int(L.woodPad), true, false, 11), "use_tex": true, "crack_tex": crack, "use_crack": true}))
 	_pool("woodBig", mk.call({"albedo_tex": Tex.planks(int(L.woodBig), false, true, 13), "use_tex": true, "crack_tex": crack, "use_crack": true}))
-	_pool("corner", mk.call({"albedo": Co.color(L.steel)}))
+	_pool("corner", mk.call({"albedo": Co.color(L.steel)}), false) # 모서리 쇠·띠는 상자에 붙어 있어 그림자는 상자 것으로 충분
 	var st: Array = L.stripeRepeat
-	_pool("band", mk.call({"albedo_tex": Tex.stripes(), "use_tex": true, "uv_scale": Vector2(3.0 * st[0], 2.0 * st[1]), "use_vertex_color": true}))
+	_pool("band", mk.call({"albedo_tex": Tex.stripes(), "use_tex": true, "uv_scale": Vector2(3.0 * st[0], 2.0 * st[1]), "use_vertex_color": true}), false)
 	_pool("plate", mk.call({"unlit": true, "use_vertex_color": true}), false)
 	_pool("strap", mk.call({"albedo": Co.color(0x3a3a44)}), false) # 외곽선 있음 (bblocks.js strap = toon, noOutline 아님)
 	for k in BL.KINDS:
