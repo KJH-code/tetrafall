@@ -6,7 +6,7 @@
 # 재는 것 (칸 이름):
 #   in    막힌 것 속: "cell" 격자 칸·떨어지는 칸 (난간 윗칸처럼 비치는 칸은 뺌 — 그 안의 기둥은 back 이 봄) · "back" 가까운 뒷면이 화면의 BACK_MIN 넘게 (닫힌 덩어리 안 → 먹선 껍질의 까만 뒷면만 보임) · "mud" 시멘트 면 아래
 #   cover 남의 몸이 화면을 덮은 비율 (0~1). 화면 RAYS 칸에 선을 쏘아 몸 조각에 맞은 칸 × 그 화소에 남는 비율 (가까운 몸 깎기 near_cut · 옅게 near_keep). raw = 옅게 하지 않았을 때
-#   see   내 몸 (머리·가슴·골반) 가운데 단단한 칸에 안 가린 수 (0~3, 비치는 칸은 안 막음)
+#   see   내 몸 (머리·가슴·골반) 가운데 단단한 칸에 안 가린 수 (0~3, 비치는 칸과 둥근 구멍 (Cam.HOLE) 이 뚫는 칸은 안 막음)
 # 끝에 한 줄 요약. --base 면 앞 표와 같은 프레임끼리 카메라 자리 차이 (둘 다 raw < CALM 이고 막힌 것 속이 아닌 프레임 = 평소)
 extends SceneTree
 
@@ -178,7 +178,7 @@ func _measure() -> void:
 	if mine != null and view.mode != "spectate":
 		for h: float in PARTS:
 			var v: Vector3 = mine + Vector3(0, 0, h) - g
-			if Cam.ray(g, v.normalized(), v.length(), block) >= v.length():
+			if Cam.ray(g, v.normalized(), v.length(), Cam.unholed(block, rig.hole, g) if rig.get("hole") != null and rig.hole != null else block) >= v.length():
 				see += 1
 	var thin := []
 	for id in rig.thin:

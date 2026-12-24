@@ -18,6 +18,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (g3_hole.w > 0.0 && hole_cut(hole_front(v_wp, v_wp.y, CAMERA_POSITION_WORLD), 1.0, FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX)) discard; // 내가 선로로 내려가 있으면 승강장 윗면이 가림. 발밑 바닥은 안 뚫림 (hole_front)
 	vec3 n = pr_facet(dFdx(VERTEX), dFdy(VERTEX), VIEW);
 	NORMAL = n;
 	vec2 g = vec2(v_wp.x, -v_wp.z); // 게임 x, y

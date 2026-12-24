@@ -53,36 +53,19 @@ const TP := {
 	"lens": 0.09, # 칸 면에서 적어도 이만큼 (가까운 자름 면의 모서리까지 거리): 낮은 천장·지나가는 블록 옆에 바짝 붙으면 화면 한쪽이 그 칸 속 (까만 먹선 껍질) 이었음
 	"min": 0.02, # 가장 가까운 거리 (벽에 등을 붙임)
 	"hide": 0.9, # 이보다 가까우면 내 몸을 숨김 (머리 속)
-	"side_margin": [0.2, 0.06], # 옆 벽에서 피벗까지 여백 [원하는, 적어도]
-	"side_diag": [0.4, 0.8], # 오른쪽에서 뒤로 이만큼 (라디안) 돌린 쪽도 봄 — 모퉁이가 바로 뒤에 있으면 덜 비킴
-	"side_far": 1.4, # 그 길이 (칸)
-	"side_in": 5.0, # 옆 벽에 미리 비키는 빠르기 (칸/초)
-	# 가림이 닥치기 전에 미리 다가감 → 모퉁이를 돌거나 뛰어내릴 때 뚝 끊기지 않음. 지금 빠르기로 몇 초 뒤의 카메라 길 (ahead) 과, 서 있다 갑자기 돌 때를 위한 양옆 (feel, 라디안)
-	"ahead": [0.06, 0.11, 0.16, 0.21, 0.27, 0.33, 0.4], # 초
-	"ahead_r": 0.25, # 미리 보는 길의 굵기 (스치는 모서리도 먼저 알아채게 r 보다 굵게)
-	"lead": 0.1, # 그보다 이만큼 (초) 일찍 다 와 있게 (카메라 굵기 몫)
-	"feel": [0.14, 0.32, 0.6, 1.0],
-	"feel_span": 1.3, # 이 각이면 영향 0
-	"feel_near": [1.0, 1.5], # 아주 가까운 (near_at) 모퉁이는 더 넓게 살핌 — 걷기 시작하면 순식간에 가리므로
-	"near_at": 0.75, # 칸
-	"near_span": 2.0,
-	"in": 16.0, # 미리 다가가기를 이 빠르기 (칸/초) 로 셈함
-	"in_max": 29.0, # 늦게 알아챘을 때 따라잡는 빠르기. 카메라 길이 정말 막히면 이것과 상관없이 바로
+	"side_in": 5.0, # 옆으로 옮기는 빠르기 (칸/초)
+	"in_max": 29.0, # 설 자리가 막혀 다가가는 빠르기 (칸/초). 카메라가 칸 속이면 이것과 상관없이 바로
 	"slip": 33.0, # 길이 갑자기 막혀도 카메라는 이 빠르기 (칸/초) 까지만 — 그 자리가 칸 속이 아닐 때만 (모서리 너머에서 한두 프레임 미끄러져 옴)
 	"slip_lift": [0.0, 0.5, 1.2], # 그 길이 칸에 막히면 이만큼 위로 비스듬히
-	"rate_ms": 25.0, # 몸·시점 빠르기를 고르게 재는 시간 상수
-	# 등 뒤가 막히면 (2칸 높이 벽 등) 피벗을 머리 위로 올려 넘겨다봄 — 머리 속으로 들어가지 않게
-	"raise": [0.85, 1.9], # 올리는 높이 (칸): 낮은 단으로 안 트이면 다음 단 (3칸 높이 벽)
+	# 가리는 칸은 셰이더가 몸 둘레만 둥글게 뚫음 (HOLE) → 카메라는 물러난 채. 카메라가 설 자리가 칸 속이거나, 화면 한가운데까지 벽이 덮을 때만 옮김
+	"spots": [[1.0, 0.0], [1.0, 0.85], [0.0, 0.0], [0.0, 0.85], [1.0, 1.9], [0.0, 1.9]], # 차례로 보는 자리 [옆으로 민 정도, 피벗을 올리는 높이 (칸)] — 처음으로 쓸 만한 것
+	"near_ok": 3.6, # 그 자리에서 적어도 이만큼 (칸) 물러날 수 있어야 쓸 만함
+	"near_step": 0.1, # 칸에 안 걸리는 거리를 찾는 걸음
+	"ahead_eye": 0.9, # 화면 가운데가 트였는지: 피벗까지 거리의 이만큼 (비율) 안에 벽이 없어야 함
+	"back_s": 0.35, # 앞 자리가 이만큼 (초) 이어서 쓸 만해야 돌아감 (들락거리지 않게)
 	"raise_look": 0.2, # 한 칸 오를 때마다 화면이 이만큼 (라디안) 더 아래를 봄 — 내 몸이 화면 밑 (HUD 뒤) 으로 안 빠지게
 	"waist": [0.75, 0.8], # 내 허리 (발에서 칸) 는 화면 위에서 이 비율보다 위 — 아래 사람 칸·카드 딱지 (ui/match_config.gd PLATE) 에 안 가리게 화면을 더 숙임
 	"waist_max": 0.75, # 그러려고 더 숙이는 각의 한도 (라디안)
-	"raise_at": 0.62, # 원하는 거리가 dist × 이것보다 짧아지면
-	"raise_gain": 0.8, # 올려서 이만큼 (칸) 은 멀어질 때만
-	"raise_keep": 0.4, # 이미 올라가 있으면 이만큼 덜 멀어져도 그대로 (오르락내리락 막기)
-	"chest": 1.0, # 올라간 카메라에서 늘 보여야 하는 내 몸 자리 (발에서 칸)
-	"head_gap": 0.2, # 머리 위가 낮으면 피벗을 천장에서 이만큼 아래로 — 뛰어서 머리를 박으면 피벗이 그 칸 속이 됨
-	"free_step": 0.25, # 몸이 블록 속에 끼였으면 (이긴 뒤 떨어진 블록 등) 위로 이 걸음씩 올라가며 트인 자리를 찾음
-	"free_max": 9.0, # 그 한도 (칸)
 	"raise_in": 5.0, # 올리는 빠르기 (칸/초)
 	"raise_out": 1.6, # 내리는 빠르기
 	"out": 4.0, # 멀어지는 빠르기 (1/초)
@@ -173,47 +156,6 @@ static func near_of(hit: float, cfg: Dictionary = TP) -> float:
 	return maxf(hit - float(cfg.margin), minf(hit * 0.5, float(cfg.margin)))
 
 
-# 원하는 거리: x = 미리 다가가기까지 넣은 것, y = 지금 길이 막힌 곳 (x ≤ y). vel 피벗 빠르기 (칸/초), turn 시점 도는 빠르기 (라디안/초), drop 떨어지는 중이면 발밑 바닥까지 (칸, 아니면 0)
-static func want_dist(pivot: Vector3, yaw: float, pitch: float, floor_z: float, solid: Callable, vel := Vector3.ZERO, turn := 0.0, drop := 0.0, cfg: Dictionary = TP) -> Vector2:
-	var dist: float = cfg.dist
-	var hard := reach(pivot, orbit_dir(yaw, pitch), dist, floor_z, solid, cfg)
-	var soft := hard
-	for a in cfg.feel:
-		soft = minf(soft, _feel(pivot, yaw, pitch, float(a), float(cfg.feel_span), dist, solid, cfg))
-	for a in cfg.feel_near:
-		soft = minf(soft, _feel(pivot, yaw, pitch, float(a), float(cfg.near_span), float(cfg.near_at), solid, cfg))
-	if vel.length_squared() > 0.01 or absf(turn) > 0.05:
-		for t in cfg.ahead:
-			var at := pivot + vel * float(t)
-			if drop > 0.0:
-				at.z = maxf(at.z - 0.5 * C.GRAVITY * float(t) * float(t), pivot.z - drop) # 떨어지는 중: 바닥까지
-			if solid.call(at.x, at.y, at.z):
-				break # 벽에 막혀 거기까지 안 감
-			var dir := orbit_dir(yaw + turn * float(t), pitch)
-			var right := Vector3(-sin(yaw + turn * float(t)), cos(yaw + turn * float(t)), 0.0)
-			var low := right.cross(dir)
-			low = low if low.z < 0.0 else -low
-			for o in [low + right, low - right]: # 막는 것은 바닥에서 솟으니 아래 두 모서리만
-				var v: Vector3 = dir * dist + o * float(cfg.ahead_r)
-				var l := v.length()
-				var hit := ray(at, v / l, l, solid)
-				if hit < l:
-					soft = minf(soft, near_of(hit, cfg) + float(cfg["in"]) * maxf(0.0, float(t) - float(cfg.lead)))
-	return Vector2(soft, hard)
-
-
-# pivot 에서 dir 로 물러난 카메라가 at (내 가슴) 을 볼 수 있는 가장 먼 거리 (dist 까지). 바로 뒤 벽 너머로 물러나면 벽이 내 몸을 덮음
-static func see_dist(pivot: Vector3, dir: Vector3, dist: float, at: Vector3, solid: Callable) -> float:
-	var d := dist
-	while d > 0.2:
-		var v := pivot + dir * d - at
-		var l := v.length()
-		if ray(at, v / l, l, solid) >= l:
-			return d
-		d -= 0.2
-	return minf(d, dist)
-
-
 # 고개만 돌려 at (고도 좌표) 이 화면 가운데에서 세로 시야 절반의 k 배 안에 들게
 static func keep_in(cam: Camera3D, at: Vector3, k: float) -> void:
 	var to := (at - cam.position).normalized()
@@ -224,30 +166,6 @@ static func keep_in(cam: Camera3D, at: Vector3, k: float) -> void:
 		return
 	d = d.slerp(to, 1.0 - most / a)
 	cam.look_at_from_position(cam.position, cam.position + d, Vector3.UP)
-
-
-# 카메라 길에서 양옆으로 a (라디안) 벌어진 선이 far 안에서 막히면: 가까운 각일수록 그 거리에, span 이면 dist 그대로
-static func _feel(pivot: Vector3, yaw: float, pitch: float, a: float, span: float, far: float, solid: Callable, cfg: Dictionary) -> float:
-	var dist: float = cfg.dist
-	var out := dist
-	var k := smoothstep(0.0, 1.0, a / span)
-	for s in [-a, a]:
-		var hit := ray(pivot, orbit_dir(yaw + s, pitch), far, solid)
-		if hit < far:
-			out = minf(out, lerpf(near_of(hit, cfg), dist, k))
-	return out
-
-
-# 거리 한 프레임: 미리 다가갈 땐 in_max (칸/초) 까지, 길이 막혔으면 바로, 멀어질 땐 천천히. cur 이 null 이면 원하는 거리
-static func step_dist(cur, want: Vector2, dt: float, cfg: Dictionary = TP) -> float:
-	if cur == null:
-		return want.x
-	var c: float = cur
-	if want.x < c:
-		c = maxf(want.x, c - float(cfg.in_max) * dt)
-	else:
-		c += (want.x - c) * (1.0 - exp(-float(cfg.out) * dt))
-	return minf(c, want.y)
 
 
 # ---------- 승자를 보는 카메라 (판 끝 클로즈업·표지·내 이모트 셀카) ----------
@@ -384,6 +302,95 @@ static func veil_step(prev: Dictionary, want: Dictionary, dt: float, cfg: Dictio
 	return out
 
 
+# ---------- 둥근 구멍 (Y2): 카메라와 몸 사이의 칸·벽·소품을 몸 둘레만 망점으로 비치게 (shaders/hole.gdshaderinc, 자리는 cam_rig.gd hole_to) ----------
+# 셰이더 전역 값 (project.godot g3_hole_*) 은 hole_globals() 와 같아야 함 — 테스트 tests/comic/test_hole.gd
+const HOLE := {
+	"r": [1.7, 1.55], # 반지름 (칸, 몸 있는 데서) [가로, 세로]. 바로 옆에서 붙어 싸우는 상대까지만 — 크면 벽 뒤에 숨은 상대가 다 보임
+	"mid": 0.9, # 구멍 가운데 = 발에서 이만큼 위
+	"edge": 0.62, # 여기 (반지름의 비율) 부터 점이 자라기 시작해 끝에서 다 메워짐
+	"keep": 0.07, # 한가운데에도 남기는 점의 넓이: 벽이 거기 있다는 것은 보임
+	"px": 8.0, # 점 간격 (px, 720 기준)
+	"near": [1.2, 2.3], # 렌즈에서 [다 지움, 다 그림] (칸). 코앞의 칸 하나가 화면을 덮지 않게
+	"front": [-0.5, -0.2], # 몸 가운데보다 시선 쪽으로 이만큼 앞 [다 뚫음, 안 뚫음] (칸)
+	"over": [0.05, 0.5], # 발보다 윗면이 이만큼 높은 것부터 [안 뚫음, 다 뚫음] (칸) — 바닥과 딛고 선 칸은 그대로
+	"in_s": 0.12, # 켜지고 꺼지는 데 걸리는 시간 (초)
+}
+
+
+static func hole_globals(cfg: Dictionary = HOLE) -> Dictionary:
+	return {
+		"g3_hole_a": Vector4(cfg.r[0], cfg.r[1], cfg.edge, cfg.keep),
+		"g3_hole_b": Vector4(cfg.mid, cfg.px, cfg.near[0], cfg.near[1]),
+		"g3_hole_c": Vector4(cfg.front[0], cfg.front[1], cfg.over[0], cfg.over[1]),
+	}
+
+
+# 구멍이 그 칸을 뚫는 정도 0~1 (hole.gdshaderinc hole_front 와 같은 식, 게임 좌표). cell 칸, foot 구멍이 있는 몸의 발, eye 카메라
+static func hole_front(cell: Vector3i, foot: Vector3, eye: Vector3, cfg: Dictionary = HOLE) -> float:
+	var mid := Vector3(foot.x, foot.y, maxf(0.0, foot.z) + float(cfg.mid))
+	var at := Vector3(cell) + Vector3.ONE * 0.5
+	at.z = maxf(at.z, mid.z)
+	var s := (at - mid).dot((mid - eye).normalized())
+	return (1.0 - smoothstep(float(cfg.front[0]), float(cfg.front[1]), s)) * smoothstep(float(cfg.over[0]), float(cfg.over[1]), cell.z + 1.0 - mid.z + float(cfg.mid))
+
+
+# 막힌 칸 가운데 구멍이 반 넘게 뚫는 것은 뺀 것 (재는 도구·테스트가 '내 몸이 보이는가' 를 볼 때)
+static func unholed(solid: Callable, foot: Vector3, eye: Vector3) -> Callable:
+	return func(x: float, y: float, z: float) -> bool: return solid.call(x, y, z) and hole_front(Vector3i(floori(x), floori(y), floori(z)), foot, eye) < 0.5
+
+
+# ---------- 후반에 다가가기 (Y2): 남은 땅이 작아지면 카메라도 가까이 ----------
+const SHRINK := {
+	"side": [8.0, 5.0], # 남은 땅 폭 (칸): 앞 값부터 다가가 뒤 값에서 다 옴
+	"mine": 4.2 / 5.09, # 다 왔을 때 내 카메라 거리 (평소의 비율)
+	"watch": 3.8 / 4.7, # 구경 카메라
+	"rate": 0.5, # 다가가는 빠르기 (1/초)
+	"over_min": 0.55, # 전체 보기 거리는 이 배율까지 줄어듦
+	"over_pad": 2.0, # 전체 보기: 남은 땅 둘레로 이만큼 (칸) 더 보임
+}
+
+
+# 남은 땅의 폭 (칸): 무너진 줄을 뺀 폭. 공사장은 시멘트 위로 나온 칸 넓이의 제곱근 (바깥 벽 줄은 뺌). 땅 모양을 모르면 판 폭
+static func land_side(st: Dictionary, w: float, d: float, solid: Callable) -> float:
+	var side := minf(w, d)
+	if st.get("roof") is Dictionary:
+		side -= 2.0 * float((st.roof as Dictionary).get("edge", 0))
+	if st.get("site") is Dictionary and float((st.site as Dictionary).get("z", -1.0)) >= 0.0:
+		var z := floorf(float(st.site.z)) + 0.5
+		var n := 0
+		for y in range(1, int(d) - 1):
+			for x in range(1, int(w) - 1):
+				n += int(solid.call(x + 0.5, y + 0.5, z))
+		side = minf(side, sqrt(n))
+	return side
+
+
+# 다가간 정도 0~1
+static func shrink_of(side: float, cfg: Dictionary = SHRINK) -> float:
+	return clampf((float(cfg.side[0]) - side) / (float(cfg.side[0]) - float(cfg.side[1])), 0.0, 1.0)
+
+
+# pivot 에서 dir 로 hi ~ lo 가운데 칸에 안 걸리는 가장 먼 거리 (없으면 -1)
+static func open_spot(pivot: Vector3, dir: Vector3, lo: float, hi: float, solid: Callable, cfg: Dictionary = TP) -> float:
+	var d := hi
+	while d >= lo:
+		if is_free(pivot + dir * d, solid, cfg):
+			return d
+		d -= float(cfg.near_step)
+	return -1.0
+
+
+# at 에서 가장 가까운 그런 거리 (lo ~ hi, 없으면 at 그대로)
+static func near_spot(pivot: Vector3, dir: Vector3, at: float, lo: float, hi: float, solid: Callable, cfg: Dictionary = TP) -> float:
+	var step := float(cfg.near_step)
+	for i in ceili((hi - lo) / step) + 1:
+		for s: float in [-1.0, 1.0]:
+			var d := at + s * step * i
+			if d >= lo and d <= hi and is_free(pivot + dir * d, solid, cfg):
+				return d
+	return at
+
+
 # 카메라 상자 (굵기 r) 가 단단한 칸에 안 걸리는가
 static func is_free(at: Vector3, solid: Callable, cfg: Dictionary = TP) -> bool:
 	var r: float = float(cfg.r) * 0.5
@@ -431,26 +438,6 @@ static func shaken(from: Vector3, to: Vector3, solid: Callable, cfg: Dictionary 
 	var open := far + float(cfg.lens)
 	var t := ray(from, dir, open, solid)
 	return off_walls(to if t >= open else from + dir * maxf(0.0, t - float(cfg.lens)), solid, cfg)
-
-
-# 피벗 (머리 위) 높이, 발에서 칸: 보통 up. 천장이 낮으면 그 아래로, 몸이 칸 속에 끼였으면 그 위 트인 데까지 올림
-static func pivot_up(s: Vector3, block: Callable, cfg: Dictionary = TP) -> float:
-	var up := float(cfg.up)
-	var chest := float(cfg.chest)
-	var gap := float(cfg.head_gap)
-	if not block.call(s.x, s.y, s.z + chest):
-		var need := up - chest + gap
-		var open := ray(s + Vector3(0, 0, chest), Vector3(0, 0, 1), need, block)
-		if open >= need:
-			return up
-		if open >= gap:
-			return chest + open - gap
-	var h := up
-	while h < float(cfg.free_max):
-		if is_free(s + Vector3(0, 0, h), block, cfg) and is_free(s + Vector3(0, 0, h - gap), block, cfg):
-			return h
-		h += float(cfg.free_step)
-	return up
 
 
 # 카메라가 따라가는 몸 자리: 짧게 부드럽게, 멀리 옮겨졌으면 바로

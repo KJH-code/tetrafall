@@ -229,6 +229,7 @@ func _ready() -> void:
 				return G3.toon_material(Color.WHITE, opts)
 		pieces_view.mats = [G3.toon_material(Color.WHITE, {"vertex_color": true}), G3.toon_material(Color.WHITE, {"vertex_color": true, "opacity": WC.PIECE_SKY_ALPHA})]
 		paper_rim(G3, not bool(View.settings.get("lowGfx", false)))
+		_hole_mats()
 	apply_theme("")
 	# 확인용 명령줄 (-- 뒤): --world-view over|third|first · --map <맵 id> · --mode <모드> · --hp (체력전) (방장이면 대기실에서 바꿈)
 	var args := {}
@@ -289,6 +290,15 @@ func _ready() -> void:
 	set_shadows(shadows_wanted())
 	if G3 != null and G3.outline_on != (View.settings.get("outline", true) != false):
 		G3.set_outline_on(View.settings.get("outline", true) != false)
+
+
+# 둥근 구멍 (shaders/hole.gdshaderinc): 판에 박힌 것 (dot_world) 과 블록은 저절로 뚫림. 건축가 벽·상자와 날아가는 물건의 재질은 여기서 켬
+func _hole_mats() -> void:
+	G3.set_holed(slab_view._mat)
+	if bblocks != null:
+		for k in bblocks.comic:
+			var m: Mesh = bblocks.comic[k].mm.mesh
+			G3.set_holed(m.surface_get_material(0))
 
 
 # 해 그림자: 설정 '그림자' 켬이고 그래픽 낮춤 (화질 낮음) 이 아닐 때

@@ -26,8 +26,10 @@ uniform float emissive_energy = 1.0;
 uniform vec3 toon_steps = vec3(0.43137, 0.68627, 1.0); // g3_config.TOON_STEPS
 #include "res://shaders/hz_light.gdshaderinc"
 #include "res://shaders/print_dots.gdshaderinc"
+#include "res://shaders/hole.gdshaderinc"
 uniform float dots = 1.0; // 망점 세기 (0 = 그늘이 평평)
 uniform bool dot_world = false; // 점을 면에 붙임 (판에 박힌 것). 기본은 물체 원점의 화면 자리
+uniform bool holed = false; // 몸을 가리면 둥글게 뚫림 (hole.gdshaderinc). 맵·날아가는 벽만 — 사람은 near_keep 으로 옅어짐
 uniform vec2 flat_two = vec2(0.0); // 점 없는 2단 색 (도시·먼 배경): 빛 받는 면·그늘 면에 곱하는 밝기. x = 0 이면 끔 (망점)
 uniform bool use_vertex_color = false;
 uniform bool vertex_color_linear = false; // COLOR 가 이미 선형 (world/scenery.gd 꼭짓점 색)
@@ -129,6 +131,7 @@ void fragment() {
 	}
 	// c10-fix F1 몸 옅게 (near_keep): 같은 화소 난수 — 위 깎기와 합치면 남는 화소 = 난수 < min(nk, near_keep). 같은 조건 (원근 투영 · 제 빛 가진 몸 아님)
 	if (near_keep < 1.0 && !local_light && PROJECTION_MATRIX[3][3] < 0.5 && near_ign(FRAGCOORD.xy) >= near_keep) discard;
+	if (holed && g3_hole.w > 0.0 && hole_cut(hole_front(v_wp, v_wp.y, CAMERA_POSITION_WORLD), hole_near(length(VERTEX), v_wp.y), FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX)) discard;
 	vec4 c = albedo;
 	if (use_tex) {
 		vec2 uv = UV * uv_scale;

@@ -57,6 +57,7 @@ static func toon_material(color = Color.WHITE, opts := {}) -> ShaderMaterial:
 	m.set_shader_parameter("color_glow", opts.get("color_glow", 0.0))
 	m.set_shader_parameter("dots", float(opts.get("dots", 1.0)))
 	m.set_shader_parameter("dot_world", bool(opts.get("dot_world", false)))
+	m.set_shader_parameter("holed", bool(opts.get("holed", opts.get("dot_world", false)))) # 판에 박힌 것은 카메라와 몸 사이에서 둥글게 뚫림
 	m.set_shader_parameter("hz_tint", opts.get("hz_tint", false)) # 위험에 잠기면 물들임 (블록·바닥 재질만)
 	if a < 1.0:
 		m.render_priority = 1
@@ -135,10 +136,41 @@ static func set_outline_far(from: float, gone: float, min_k: float) -> void:
 
 # 재질에 외곽선을 붙임 (설정 '외곽선' 이 꺼져 있으면 붙일 것만 기억) — set_outline_on 이 나중에 켜고 끔
 static func attach_outline(m: Material, o: Material) -> void:
+	o = hole_ink(m, o)
 	m.next_pass = o if outline_on else null
 	_outlined.append([weakref(m), o])
 	if _outlined.size() > _outlined_limit:
 		_outlined_limit = _prune(_outlined) # W37: 사라진 재질 기록 정리 (_track 과 같은 까닭)
+
+
+# 뚫리는 재질 (블록·맵) 의 먹선: 면과 같은 자리에서 같이 빠지는 사본 (shaders/hole.gdshaderinc). 원본·종류마다 하나. 다른 재질이면 그대로
+static var _hole_inks := {}
+
+
+static func hole_ink(m: Material, o: Material) -> Material:
+	var sm := m as ShaderMaterial
+	if sm == null or not o is ShaderMaterial or (o as ShaderMaterial).shader != OUTLINE:
+		return o
+	var kind := 1 if sm.shader == PIECE else 2 if sm.get_shader_parameter("holed") == true else 0
+	if kind == 0 or int(o.get_shader_parameter("hole") if o.get_shader_parameter("hole") != null else 0) == kind:
+		return o
+	var key := [o.get_instance_id(), kind]
+	if not _hole_inks.has(key):
+		var d := o.duplicate() as ShaderMaterial
+		d.set_shader_parameter("hole", kind)
+		_hole_inks[key] = d
+	return _hole_inks[key]
+
+
+# 이미 만든 재질을 뚫리게 (날아가는 벽·건축가 상자처럼 판에 안 박힌 툰 재질)
+static func set_holed(m: Material) -> void:
+	if not m is ShaderMaterial or (m as ShaderMaterial).shader != TOON:
+		return
+	(m as ShaderMaterial).set_shader_parameter("holed", true)
+	for e in _outlined:
+		if e[0].get_ref() == m:
+			e[1] = hole_ink(m, e[1])
+			m.next_pass = e[1] if outline_on else null
 
 
 # 설정 '외곽선' (View.settings.outline, World 가 부름): 만든 재질 전부에 곧바로
@@ -669,6 +701,7 @@ static var _sprouts: Array = [] # WeakRef 조각 노드
 
 # W50: 끝낼 때 정적 목록·캐시를 비움. _mats 의 Callable (람다) 이 이 스크립트를 쥐고 있어 종료 때 'g3.gd 가 아직 쓰임 · 누수 객체' 로 남던 것 (world._exit_tree 가 부름)
 static func clear_static() -> void:
+	_hole_inks = {}
 	_mats = []
 	_outlined = []
 	_sprouts = []
