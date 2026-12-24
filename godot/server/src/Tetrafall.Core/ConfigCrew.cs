@@ -74,5 +74,6 @@ public static partial class C
     public const double BOT_ZIP_FROM = 2.2, BOT_ZIP_CHANCE = 0.04; // 뛰어올라 날아가 차기
     public const double BOT_SWING_GAP = 0.2; // 잡기 거리에서 이만큼 안쪽일 때만
     public const double BOT_THROW_FROM = 2.8, BOT_THROW_TO = 6.5, BOT_THROW_CHANCE = 0.12; // 잡을 사람이 멀면 물건을 뽑아 던질 상대 거리·확률
+    public const double BOT_LEAD_SEE_MS = 130; // 움직이는 상대 앞을 겨눌 때 보는 지난 시간
     public const double BOT_CREW_ROLL_MS = 600; // 위 확률을 다시 굴리는 간격
 }

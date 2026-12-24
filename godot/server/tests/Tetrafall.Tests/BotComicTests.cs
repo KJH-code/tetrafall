@@ -24,6 +24,63 @@ public class BotComicTests
         for (int i = 0; i < lv; i++) g.GiveCard(p, id, false);
     }
 
+    // 건축가·갈고리 봇이 새 기술을 다 쓰고 맞힘
+    [Fact]
+    public void Crew_bots_use_every_skill()
+    {
+        var n = new Dictionary<string, int>();
+        for (uint seed = 1; seed <= 12; seed++)
+        {
+            var g = Bots(seed * 31, "builder", "hook", "hook", "builder");
+            Assert.True(g.StartRound());
+            for (int k = 0; k < 4500 && g.phase == "playing"; k++)
+            {
+                g.Tick(TICK);
+                foreach (var e in Events(g))
+                {
+                    string t = e.Str("type")!;
+                    if (t is "wallRise" or "slab" or "facade" or "facadeTurn" or "hookOver" or "hookZip" or "hookSwing") n[t] = n.GetValueOrDefault(t) + 1;
+                    else if (t == "hit" && e.Str("kind") is "slab" or "swing" or "zip" && e.GetProperty("ok").GetBoolean()) n["hit " + e.Str("kind")] = n.GetValueOrDefault("hit " + e.Str("kind")) + 1;
+                }
+            }
+        }
+        foreach (var k in new[] { "wallRise", "slab", "facade", "facadeTurn", "hookOver", "hookZip", "hookSwing", "hit slab", "hit swing" })
+            Assert.True(n.GetValueOrDefault(k) >= 5, $"{k} {n.GetValueOrDefault(k)}번 ({string.Join(", ", n.Select(q => $"{q.Key} {q.Value}"))})");
+    }
+
+    // 쓰러질 집 앞면 밑에 선 봇은 비켜 섬 (창문 칸이나 자리 밖)
+    [Fact]
+    public void Bots_walk_out_from_under_a_facade()
+    {
+        int safe = 0;
+        const int TRIES = 20;
+        for (int i = 0; i < TRIES; i++)
+        {
+            var r = new Mulberry32((uint)(500 + i));
+            var g = new Game(null, characters: true, comic: true) { rng = r.AsFunc() };
+            g.AddPlayer(1);
+            g.AddPlayer(2);
+            var bot = g.AddBot()!;
+            Assert.True(g.StartRound());
+            g.nextSpawnAt = double.PositiveInfinity;
+            g.SetFieldSize(19);
+            g.rails = new byte[2 * (g.W - 1) + 2 * (g.D - 1)];
+            g.props.Clear();
+            var a = g.players[1];
+            (a.@char, bot.@char) = ("builder", "ninja");
+            Place(a, 4.5, 9.5);
+            Place(g.players[2], 16.5, 2.5);
+            Place(bot, 8.5, 8.5 + i % 3);
+            bot.iframeUntil = bot.shieldUntil = 0;
+            a.ult = g.UltMax(a);
+            Act(g, 1, "ult");
+            Assert.Single(g.facades);
+            Run(g, C.FAC_MAX_MS + 200);
+            if (bot.alive) safe++;
+        }
+        Assert.True(safe >= TRIES * 0.8, $"산 봇 {safe}/{TRIES}");
+    }
+
     // 4명 매치 20번이 모두 우승 표지까지. 진 봇은 판마다 카드를 받음
     [Fact]
     public void Twenty_matches_reach_the_cover()

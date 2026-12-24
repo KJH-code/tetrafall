@@ -96,6 +96,15 @@ public sealed partial class BotBrain
         return along >= from && along <= to && side <= half;
     }
 
+    // ms 뒤 t 가 있을 자리: 눈에 보인 지난 BOT_LEAD_SEE_MS 의 움직임이 이어진다고 봄. 묶여 있으면 지금 자리
+    static XY Lead(Game g, Player t, double ms)
+    {
+        if (g.time < t.stunUntil) return new XY(t.x, t.y);
+        var (x, y, _) = t.track.At(g.time - C.BOT_LEAD_SEE_MS, g.time, t);
+        double k = ms / C.BOT_LEAD_SEE_MS;
+        return new XY(t.x + (t.x - x) * k, t.y + (t.y - y) * k);
+    }
+
     bool CrewUse(Game g, Player p, string name)
     {
         Send(g, p);
@@ -168,7 +177,11 @@ public sealed partial class BotBrain
                     return CrewUse(g, p, "ult");
                 }
         }
-        if (g.time < p.skillReadyAt || !p.grounded || !open || dist < 1 || dist > C.HOOK_RANGE * 0.9 || Math.Abs(t.z - p.z) >= 1.5) return false;
+        if (g.time < p.skillReadyAt || !p.grounded || !open || dist < 1 || Math.Abs(t.z - p.z) >= 1.5) return false;
+        var at = Lead(g, t, C.OVER_WIND_MS + C.HOOK_FLY_MS); // 뚫어뻥이 닿을 때 있을 자리
+        (dx, dy) = (at.x - p.x, at.y - p.y);
+        (dist, yaw) = (JsMath.Hypot(dx, dy), JsMath.Atan2(dy, dx));
+        if (dist < 1 || dist > C.HOOK_RANGE * 0.9) return false;
         if (g.HookRayBlock(p, yaw, 0) is { } wall && wall.d < dist) return false; // 벽에 먼저 붙음
         double over = (C.OVER_BACK + t.damage * C.OVER_PCT) * (Game.HasCard(p, "magnet") ? -1 : 1);
         double lx = p.x - dx / dist * over, ly = p.y - dy / dist * over;
