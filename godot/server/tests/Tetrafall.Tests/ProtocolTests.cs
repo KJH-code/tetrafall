@@ -55,7 +55,7 @@ public class ProtocolTests
         rooms.BroadcastList();
 
         var want = Fixtures.Load("protocol-lobby.json");
-        var wantSent = want.GetProperty("sent").EnumerateArray().Select(e => (e[0].GetInt32(), e[1].GetString()!)).ToList();
+        var wantSent = want.GetProperty("sent").EnumerateArray().Select(e => (e[0].GetInt32(), RoomScenarioTests.Say(e[1].GetString()!))).ToList(); // 이유 글만 고도 판 말투
         var wantLogs = want.GetProperty("logs").EnumerateArray().Select(e => e.GetString()!).ToList();
         Assert.Equal(wantLogs, logs);
         Assert.Equal(wantSent.Count, sent.Count);

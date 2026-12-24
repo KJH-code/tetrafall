@@ -304,7 +304,7 @@ func test_report_ui_toast_and_box() -> void:
 	R.clipboard_set = func(_t): pass
 	R.clipboard_get = func(): return "화면 시험"
 	rep.copy_now()
-	check(ui.toast.visible and ui.toast_label.text.contains("복사됨") and not ui.box.visible, "복사 확인되면 토스트만")
+	check(ui.toast.visible and ui.toast_label.text.contains("복사했습니다") and not ui.box.visible, "복사 확인되면 토스트만")
 	R.clipboard_get = func(): return ""
 	rep.copy_now()
 	check(ui.box.visible and ui.edit.text == "화면 시험", "확인 안 되면 글 칸")

@@ -494,7 +494,8 @@ func test_lobby_sheets() -> void:
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
 	l.skill_btn.pressed.emit()
-	check(l.skill_card.visible and l.skill_text.text.contains(C.SKILL_DESC.ninja) and l.skill_text.text.contains(C.ULT_DESC.ninja), "기술 설명 종이")
+	var said: String = l.skill_text.text.replace("\n", " ") # (낱말 사이 줄바꿈)
+	check(l.skill_card.visible and l.skills_of("ninja").all(func(r): return said.contains(r[2]) and said.contains(r[3])), "기술 설명 종이")
 	l.skill_card.gui_input.emit(press)
 	check(not l.skill_card.visible, "종이를 누르면 닫힘")
 	var keep_binds: Dictionary = PlayerInput.binds

@@ -260,7 +260,8 @@ static func match_add(t: Dictionary, e: Dictionary) -> void:
 			bump.call(e.get("who"), "stomp")
 
 
-# 표지 문구 최대 3줄: 되도록 서로 다른 사람으로, 모자라면 (둘이 붙은 매치) 같은 사람의 다른 일도. names = id → 이름 (나간 사람은 빠짐)
+# 표지 문구 최대 3줄. 칭호는 모든 사람 가운데 진짜 1등에게만 ('난간 파괴왕' 이 2등에게 가면 거짓말). names = id → 이름 (나간 사람은 빠짐)
+# 첫 바퀴: 1등 (같으면 그중 아직 안 받은 사람) 이 다 이미 받았으면 그 상은 건너뜀 → 되도록 서로 다른 사람. 줄이 모자라면 둘째 바퀴에서 같은 1등의 다른 일도
 static func match_lines(t: Dictionary, names: Dictionary, _winner = null) -> Array:
 	var out := []
 	var used := {}
@@ -269,17 +270,20 @@ static func match_lines(t: Dictionary, names: Dictionary, _winner = null) -> Arr
 		for a in MATCH_AWARDS:
 			if out.size() >= MAX_LINES or keys.has(a[0]):
 				continue
-			var best = null
+			var top := 0
 			for id in names:
-				var v := int(t.get(id, {}).get(a[0], 0))
-				if v >= int(a[1]) and (again or not used.has(id)) and (best == null or v > int(t[best].get(a[0], 0))):
-					best = id
-			if best == null:
+				top = maxi(top, int(t.get(id, {}).get(a[0], 0)))
+			if top < int(a[1]):
 				continue
-			used[best] = true
+			var firsts: Array = names.keys().filter(func(id): return int(t.get(id, {}).get(a[0], 0)) == top)
+			var fresh: Array = firsts.filter(func(id): return not used.has(id))
+			if fresh.is_empty() and not again:
+				continue
+			var who = (firsts if fresh.is_empty() else fresh)[0]
+			used[who] = true
 			keys[a[0]] = true
 			var text := str(a[2])
-			out.append(text % ([names[best], int(t[best][a[0]])] if text.contains("%d") else [names[best]]))
+			out.append(text % ([names[who], top] if text.contains("%d") else [names[who]]))
 	return out
 
 

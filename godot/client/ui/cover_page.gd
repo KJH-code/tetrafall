@@ -16,7 +16,7 @@ const Prefs := preload("res://ui/ui_prefs.gd")
 const Portrait := preload("res://ui/portrait.gd")
 
 # 꾸미기 하나 받음 (1280×720 자리): 권수 딱지 아래 종이 한 장에 먹 실루엣 → 도장 '받음' 쾅과 함께 색
-const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
+const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "word": 26.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
 
 # 우승자 몸: 판에서처럼 큰 주먹·뚜껑이 얼굴과 모자를 덮으므로 표지에서만 덜 키움
 class Star extends Look.Model:
@@ -275,7 +275,7 @@ func _draw_gift(n: Control, k: float) -> void:
 		var fs := P.fs(it[2], k)
 		pen.say(Ink.FONT, it[0], Vector2((z.x - Ink.FONT.get_string_size(it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) * 0.5, it[1] * k), fs, it[3])
 	if done >= 0.0:
-		Look.word_stamp(pen, "내 거!", Vector2(z.x - 14.0 * k, 24.0 * k), 72.0 * k, lerpf(GIFT.slam[0], 1.0, clampf(done / GIFT.slam[1], 0.0, 1.0)))
+		Ink.word_stamp(pen, "내 거!", Vector2(z.x - 14.0 * k, 24.0 * k), roundi(GIFT.word * k), lerpf(GIFT.slam[0], 1.0, clampf(done / GIFT.slam[1], 0.0, 1.0)))
 	pen.done()
 
 

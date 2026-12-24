@@ -414,16 +414,11 @@ func _on_event(e: Dictionary) -> void:
 				_feed(e)
 
 
-# 킬 말칸 한 줄의 글 조각 (순수 계산): [[글, 이름인가, 이름에 붙는 조사], …]. 이름이 아닌 것은 작은 말
+# 킬 말칸 한 줄의 글 조각 (순수 계산): [[글, 이름인가], …]. 죽인 사람 ▸ 죽은 사람 + 한 낱말
 static func feed_words(victim: String, killer: String, cause: String) -> Array:
 	if killer != "":
-		return [[killer, true, " ▸"], [victim, true, ""], ["%s!" % CAUSE_KO.get(cause, "기절"), false, ""]]
-	match cause:
-		"crush":
-			return [[victim, true, ""], ["블록에 납작!", false, ""]]
-		"fall":
-			return [[victim, true, ""], ["혼자 추락!", false, ""]]
-	return [[victim, true, ""], ["%s!" % CAUSE_KO.get(cause, "기절"), false, ""]]
+		return [[killer, true], ["▸", false], [victim, true], ["%s!" % CAUSE_KO.get(cause, "기절"), false]]
+	return [[victim, true], [{"crush": "블록에 납작!", "fall": "혼자 추락!"}.get(cause, "%s!" % CAUSE_KO.get(cause, "기절")), false]]
 
 
 const FEED_SWATCH_INK := 2 # 색 칸 먹 테 (px)
@@ -460,14 +455,11 @@ func _feed(e: Dictionary) -> void:
 		if w[1]:
 			var who := victim if h.get_child_count() > 0 or kn == "" else killer
 			h.add_child(swatch(_player_color(who) if not who.is_empty() else P.GREY))
-			var nm := HBoxContainer.new() # 이름 + 조사는 붙여 씀
-			nm.add_theme_constant_override("separation", 0)
-			nm.add_child(S.title(str(w[0]), int(M.FEED.fs)))
-			if str(w[2]) != "":
-				nm.add_child(S.title(str(w[2]), int(M.FEED.fs), P.INK_SOFT))
-			h.add_child(nm)
+			h.add_child(S.title(str(w[0]), int(M.FEED.fs)))
+		elif w[0] == "▸":
+			h.add_child(S.title("▸", int(M.FEED.fs), P.INK_SOFT))
 		else:
-			h.add_child(S.title(str(w[0]), P.FS_BODY, P.RED if h.get_child_count() > 2 or kn == "" else P.INK_SOFT))
+			h.add_child(S.title(str(w[0]), P.FS_BODY, P.RED))
 	feed.add_child(row)
 	while feed.get_child_count() > int(M.FEED.max):
 		feed.get_child(0).free()
@@ -878,7 +870,7 @@ func _spectate(st: Dictionary, me: Dictionary, vp: Vector2) -> void:
 	spec_box.position = Vector2((vp.x - spec_box.size.x) / 2.0, above_cards(vp) - spec_box.size.y)
 
 
-# 관전 안내 띠 글 (순수 계산). full: 첫 줄 사망 원인, 둘째 줄 보는 대상 · 조작 안내 (예전 그대로). 접으면 (full 거짓) 조작 안내를 빼고 한 줄로. 셋째 줄 '살아 있음' 은 그대로
+# 관전 안내 띠 글 (순수 계산). full: 첫 줄 사망 원인, 둘째 줄 보는 대상 · 조작 안내 (예전 그대로). 접으면 (full 거짓) 조작 안내를 빼고 한 줄로. 셋째 줄 '남은 사람' 은 그대로
 static func spec_text(head: String, who: String, keys: String, alive_txt: String, full: bool) -> String:
 	var alive := "\n남은 사람: %s" % alive_txt if alive_txt != "" else ""
 	return "%s\n%s · %s%s" % [head, who, keys, alive] if full else "%s · %s%s" % [head, who, alive]

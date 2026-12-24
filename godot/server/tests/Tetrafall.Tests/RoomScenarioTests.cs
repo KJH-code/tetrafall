@@ -7,7 +7,8 @@ using Tetrafall.Server;
 namespace Tetrafall.Tests;
 
 // 방 각본 (S6): tools/room-scenarios.mjs 의 각본을 C# Rooms 로 그대로 돌려, JS rooms.js 가 보낸 메시지·로그 (fixtures/protocol-rooms.json) 와
-// 글자 하나까지 같은지. 각본 단계의 뜻은 room-scenarios.mjs 머리 주석
+// 글자 하나까지 같은지. 각본 단계의 뜻은 room-scenarios.mjs 머리 주석.
+// 이유 글만 고도 판 말투가 따로임 (docs/remake/text.md) → JS 정답의 옛 글을 Say 로 바꿔 견줌
 public class RoomScenarioTests
 {
     const double TICK = 1000.0 / 30;
@@ -39,12 +40,24 @@ public class RoomScenarioTests
         var (sent, logs) = Run(sc);
         var name = sc.GetProperty("name").GetString();
         var wantLogs = sc.GetProperty("logs").EnumerateArray().Select(e => e.GetString()!).ToList();
-        var wantSent = sc.GetProperty("sent").EnumerateArray().Select(e => (e[0].GetInt32(), e[1].GetString()!)).ToList();
+        var wantSent = sc.GetProperty("sent").EnumerateArray().Select(e => (e[0].GetInt32(), Say(e[1].GetString()!))).ToList();
         Assert.True(wantLogs.SequenceEqual(logs), $"{name}\n로그 다름: 처음 다른 줄 {FirstDiff(wantLogs, logs)}");
         for (int i = 0; i < Math.Min(sent.Count, wantSent.Count); i++)
             Assert.True(wantSent[i] == sent[i], $"{name}\n보낸 메시지 {i}번째 다름\nJS: {wantSent[i]}\nC#: {sent[i]}");
         Assert.Equal(wantSent.Count, sent.Count);
     }
+
+    // JS 가 보내는 이유 글 → 고도 판 글
+    static readonly (string js, string cs)[] words =
+    {
+        ("그런 방이 없습니다 (코드 확인, 사람이 다 나가면 방이 없어짐)", "없는 방입니다. 코드를 확인하세요. 모두 나간 방은 사라집니다."),
+        ("호스트가 방에서 내보냈습니다", "방장이 방에서 내보냈습니다"),
+        ("방에 오류가 나서 방을 닫았습니다 (서버는 그대로)", "오류가 나서 방을 닫았습니다. 방을 새로 만드세요."),
+        ("자리가 없습니다 (시간이 지났거나 방이 없어짐)", "자리가 없어졌습니다. 시간이 지났거나 방이 닫혔습니다."),
+        ("개라 더 못 만듭니다", "개라 더 만들 수 없습니다"),
+    };
+
+    public static string Say(string js) => words.Aggregate(js, (t, w) => t.Replace(w.js, w.cs));
 
     static string FirstDiff(List<string> a, List<string> b)
     {

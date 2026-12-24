@@ -508,7 +508,7 @@ static func next_map(m: Dictionary) -> String:
 	return str(m.next) if m.get("next") is String and M.MAPS.has(m.next) else ""
 
 
-# '다음 판: 지하철' 말칸: 제목 오른쪽
+# '다음 맵: 지하철' 말칸: 제목 오른쪽
 func _draw_next(k: float) -> void:
 	if next == "":
 		return

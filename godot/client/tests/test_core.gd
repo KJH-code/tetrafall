@@ -320,7 +320,7 @@ func test_net_lost_reason() -> void:
 	var why := NetScript.SHUTDOWN_CLOSE_REASON
 	check(why == "server shutdown", "까닭 글: %s" % why)
 	check(NetScript.is_shutdown(1001, why) and NetScript.lost_reason(1001, why) == NetScript.LOST_SHUTDOWN, "1001 + 끄기 → %s" % NetScript.lost_reason(1001, why))
-	check(NetScript.LOST_SHUTDOWN == "서버가 꺼짐", "글: %s" % NetScript.LOST_SHUTDOWN)
+	check(NetScript.LOST_SHUTDOWN == "서버 꺼짐", "글: %s" % NetScript.LOST_SHUTDOWN)
 	for r in ["", "going away", "Server Shutdown", "server shutdown "]:
 		check(not NetScript.is_shutdown(1001, r) and NetScript.lost_reason(1001, r) == NetScript.LOST_CLOSED, "1001 + '%s' → %s" % [r, NetScript.lost_reason(1001, r)])
 	for code in [1000, 1006, -1, 1011]:
@@ -383,14 +383,14 @@ func test_net_server_shutdown_close() -> void:
 			break
 	check(closes.size() == 1 and not n.is_open(), "끊김 (끊김 %d, 상태 %d)" % [closes.size(), n.ws.get_ready_state()])
 	check(n.reconnecting and n.lost == NetScript.LOST_SHUTDOWN, "다시 붙기 시작, 까닭 %s" % n.lost)
-	check(not texts.is_empty() and str(texts.back()).begins_with("서버가 꺼짐 — "), "상태 글: %s" % str(texts))
+	check(not texts.is_empty() and str(texts.back()).begins_with("서버 꺼짐 — "), "상태 글: %s" % str(texts))
 	check(n.ping_text().begins_with("연결 끊김"), "핑 자리 글: %s" % n.ping_text())
 	check(n.ping_text() == "연결 끊김 · 다시 연결 중", "아직 다시 붙어 보기 전엔 숫자 없음 (상태 글과 같게, ' 0' 아님): %s" % n.ping_text())
 	check(n.ping_value() == NetScript.PING_LOST, "성능 판 핑 값: %s" % n.ping_value())
 	# 다시 붙어 보기 (서버가 다시 켜진 셈 — 같은 리스너): 시도 글도 같은 까닭, 횟수가 핑 자리에
 	n.retry_at = 0.0
 	step.call()
-	check(n.tries == 1 and texts.back() == "서버가 꺼짐 — 다시 연결 중 (1/%d)" % int(C.NET_RECONNECT_TRIES), "시도 글: %s" % texts.back())
+	check(n.tries == 1 and texts.back() == "서버 꺼짐 — 다시 연결 중 (1/%d)" % int(C.NET_RECONNECT_TRIES), "시도 글: %s" % texts.back())
 	check(n.ping_text() == "연결 끊김 · 다시 연결 중 1", "핑 자리 시도 횟수: %s" % n.ping_text())
 	for i in 400:
 		step.call()
@@ -447,21 +447,21 @@ func test_store_dead_room_exit() -> void:
 	s.left_room.connect(func(r): left.append(r))
 	s.join_error.connect(func(r): errs.append(r))
 	s.pending_code = "ZZZZ" # 다시 붙은 뒤 rejoin → rejoinError → join 을 보낸 상태
-	s._on_message({"type": "joinError", "reason": "ZZZZ: 그런 방이 없습니다"})
+	s._on_message({"type": "joinError", "reason": "ZZZZ: 없는 방입니다."})
 	check(_store_cleared(s), "방 안 + joinError → 방 정리 (id %s, 방 %s)" % [str(s.my_id), str(s.room)])
 	check(s.pending_code == "", "들어가려던 방도 지움")
-	check(left == ["방으로 돌아가지 못했습니다 — ZZZZ: 그런 방이 없습니다"], "left_room 이유: %s" % str(left))
+	check(left == ["방으로 돌아가지 못했습니다. ZZZZ: 없는 방입니다."], "left_room 이유: %s" % str(left))
 	check(errs.is_empty(), "방 안이면 join_error 는 안 냄: %s" % str(errs))
 	# 방 밖 (메뉴에서 없는 코드): join_error 만
-	s._on_message({"type": "joinError", "reason": "QQQQ: 그런 방이 없습니다"})
-	check(errs == ["QQQQ: 그런 방이 없습니다"] and left.size() == 1, "방 밖 + joinError → join_error 만: %s / %s" % [str(errs), str(left)])
+	s._on_message({"type": "joinError", "reason": "QQQQ: 없는 방입니다."})
+	check(errs == ["QQQQ: 없는 방입니다."] and left.size() == 1, "방 밖 + joinError → join_error 만: %s / %s" % [str(errs), str(left)])
 	s.free()
 	# 자리 유지 (60초) 가 지난 뒤 다시 붙었는데 그 방이 꽉 참 (rejoinError → join → joinError): 앞머리가 '방이 없어졌습니다' 처럼 이유와 어긋나지 않음
 	s = _store_in_room()
 	left.clear()
 	s.left_room.connect(func(r): left.append(r))
 	s._on_message({"type": "joinError", "reason": "방이 꽉 찼습니다 (최대 8명)"})
-	check(_store_cleared(s) and left == ["방으로 돌아가지 못했습니다 — 방이 꽉 찼습니다 (최대 8명)"], "꽉 찬 방 → 방 정리 + 이유: %s" % str(left))
+	check(_store_cleared(s) and left == ["방으로 돌아가지 못했습니다. 방이 꽉 찼습니다 (최대 8명)"], "꽉 찬 방 → 방 정리 + 이유: %s" % str(left))
 	check(not str(left).contains("없어졌"), "꽉 찬 방에 '없어졌습니다' 를 붙이지 않음")
 	# 서버의 left 는 예전 그대로 (같은 정리 함수): 이유 그대로, 방 정리
 	s.free()

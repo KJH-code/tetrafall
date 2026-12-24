@@ -118,7 +118,7 @@ func test_shell_parts() -> void:
 	var h := _shell()
 	for k in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_HEAD_INCLUDE", "$GODOT_THREADS_ENABLED", 'id="status"', 'id="canvas"', "prefers-reduced-motion"]:
 		check(h.contains(k), "로딩 화면에 없음: " + k)
-	for t in ["난간을 부수고 밖으로 날려라!", "종이 울리면 상대를 선로로 밀어라!", "꼭대기를 차지하고 아래로 밀어라!", "먹 마르는 중", "다시 받기"]:
+	for t in ["난간을 부수고 상대를 밖으로 날리세요!", "종소리가 나면 상대를 선로로 밀어내세요!", "꼭대기에서 상대를 아래로 밀어내세요!", "먹 마르는 중", "다시 받기", "불러오지 못했습니다", "게임을 열 수 없습니다"]:
 		check(h.contains(t), "글이 없음: " + t)
 	var art := 0
 	for m in RegEx.create_from_string("(?s)<svg.*?</svg>").search_all(h):

@@ -974,12 +974,12 @@ func test_c11_spec_hint_collapse() -> void:
 	t_last = 9000.0 # 조작 (대상 바뀜·전체 보기 토글·휠 거리) → 그때부터 다시
 	check(SpecCam.hint_full(9000.0, t_last) and SpecCam.hint_full(16999.0, t_last) and not SpecCam.hint_full(17000.0, t_last), "t_last 가 바뀌면 다시 8초")
 	check(Hud.spec_text(head, who, keys, "", SpecCam.hint_full(9000.0, t_last)).split("\n").size() == 2, "다시 두 줄")
-	# 셋째 줄 '살아 있음' (아래 판이 없을 때) 은 접혀도 그대로
+	# 셋째 줄 '남은 사람' (아래 판이 없을 때) 은 접혀도 그대로
 	var alive := "▶ P2(봇) 61%   P3(봇) 46%"
 	var full3: String = Hud.spec_text(head, "전체 보기", keys, alive, true)
 	var fold3: String = Hud.spec_text(head, "전체 보기", keys, alive, false)
-	check(full3.split("\n").size() == 3 and full3.ends_with("\n살아 있음: %s" % alive), "펼침 + 살아 있음 = 세 줄")
-	check(fold3.split("\n").size() == 2 and fold3 == "%s · 전체 보기\n살아 있음: %s" % [head, alive], "접힘 + 살아 있음 = 두 줄: %s" % fold3)
+	check(full3.split("\n").size() == 3 and full3.ends_with("\n남은 사람: %s" % alive), "펼침 + 남은 사람 = 세 줄")
+	check(fold3.split("\n").size() == 2 and fold3 == "%s · 전체 보기\n남은 사람: %s" % [head, alive], "접힘 + 남은 사람 = 두 줄: %s" % fold3)
 	check(not SpecCam.hint_full(8000.0, 0.0, {"hint_ms": 8000.0}) and SpecCam.hint_full(7999.0, 0.0, {"hint_ms": 8000.0}) and SpecCam.hint_full(0.0, 0.0, {"hint_ms": 8000.0}), "0·7999 → 펼침, 8000 → 접힘")
 	var src := FileAccess.get_file_as_string("res://ui/hud.gd")
 	check(src.contains("SpecCam.hint_full(now_ms, spec_hint_at)") and src.contains("if key != spec_hint_key:"), "hud.gd _spectate 가 hint_full·값 비교를 씀")

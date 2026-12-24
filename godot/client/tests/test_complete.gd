@@ -153,12 +153,8 @@ func test_master_stall_text_and_counter_name() -> void:
 
 # 대기실 판 상태 한 줄 (lobby 가 아닌 단계): 끝난 판만 '종료'
 func test_lobby_status_by_phase() -> void:
-	check(Lobby.phase_status("over", 3) == "라운드 3 종료", "over: '%s'" % Lobby.phase_status("over", 3))
-	check(Lobby.phase_status("countdown", 3) == "곧 시작", "countdown: '%s'" % Lobby.phase_status("countdown", 3))
-	check(Lobby.phase_status("playing", 3) == "라운드 3 진행 중", "playing: '%s'" % Lobby.phase_status("playing", 3))
-	for ph in ["countdown", "playing"]:
-		check(not Lobby.phase_status(ph, 7).contains("종료"), "%s 글에 '종료' 가 있음" % ph)
-	check(Lobby.phase_status("playing", 12).contains("12"), "판 번호")
+	for row in [["over", "라운드 종료"], ["countdown", "곧 시작"], ["playing", "라운드 진행 중"]]:
+		check(Lobby.phase_status(row[0]) == row[1], "%s: '%s'" % [row[0], Lobby.phase_status(row[0])])
 
 
 # ---------- 이벤트 연결 줄 (사이클 2 리뷰 F8: 줄을 지우거나 바꿔도 테스트가 그대로 통과하던 것) ----------

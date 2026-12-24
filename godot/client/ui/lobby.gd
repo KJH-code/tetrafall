@@ -15,6 +15,7 @@ const Coords := preload("res://core/coords.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 const R := preload("res://core/report.gd")
 const Hats := preload("res://chars/hats.gd")
+const Ink := preload("res://ui/comic_ink.gd")
 
 signal open_settings
 
@@ -68,6 +69,7 @@ var people_box: PanelContainer # 방장이 아닌 사람: 온 사람 이름
 var people: Label
 var note_box: PanelContainer
 var status: Label
+var status_key := ""
 var start_btn: Button
 var k := 1.0
 var view_was := Vector2.ZERO
@@ -161,8 +163,7 @@ func _ready() -> void:
 
 	note_box = _panel("note", 21, P.SMALL, 12, 6)
 	status = S.title("", P.FS_M)
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.clip_text = true # 줄바꿈 글의 최소 높이가 칸을 화면 밖까지 늘리지 않게 (작은 창에서 '곧 바꿀 수 있음')
+	status.clip_text = true # 줄은 _say_status 가 칸에 맞춰 나눔
 	status.size_flags_vertical = Control.SIZE_FILL
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note_box.add_child(status)
@@ -301,7 +302,7 @@ func layout(view: Vector2) -> void:
 	r = P.at(P.LOBBY_NOTE, k)
 	note_box.position = r.position
 	note_box.size = r.size
-	status.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
+	status_key = ""
 	r = P.at(P.LOBBY_START, k)
 	start_btn.position = r.position
 	start_btn.size = r.size
@@ -311,7 +312,8 @@ func layout(view: Vector2) -> void:
 		r = P.at(it[1], k)
 		it[0].position = r.position
 		it[0].size = r.size
-	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k))
+	(skill_card.get_theme_stylebox("panel") as Object).call("pad", 20 * k, 10 * k) # 작은 창에서도 글 폭의 몫이 같게
+	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k)) # skill_bb 와 같은 크기
 	look_page.layout(position, k)
 
 
@@ -442,11 +444,14 @@ static func skills_of(ch: String) -> Array:
 	return M.SKILLS.get(ch, [["skill", "", C.SKILL_NAMES[ch], C.SKILL_DESC.get(ch, "")], ["ult", "", C.ULT_NAMES[ch], C.ULT_DESC.get(ch, "")]])
 
 
+# 설명은 낱말 사이에서만 줄을 바꿈 (글 칸에 맡기면 '친 쪽으|로' 처럼 낱말 가운데서 갈라짐)
 func skill_bb(ch: String, kk: float) -> String:
+	var fs := P.fs(P.FS_S + 2, kk)
+	var w: float = P.LOBBY_SKILL.size.x * kk - skill_card.get_theme_stylebox("panel").get_minimum_size().x
 	var out := "[font=%s][font_size=%d]%s[/font_size][/font]\n" % [S.FONT_PATH, P.fs(P.FS_XL, kk), C.CHAR_NAMES[ch]]
 	var gap := "[font_size=%d]\n[/font_size]" % P.fs(P.LOBBY_SKILL_GAP, kk)
-	for w in skills_of(ch):
-		out += gap + "[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]%s\n%s\n" % [S.FONT_PATH, P.fs(P.FS_L, kk), P.RED.to_html(false), _key(w[0]), w[2], "  " + w[1] if w[1] != "" else "", w[3]]
+	for row in skills_of(ch):
+		out += gap + "[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]%s\n%s\n" % [S.FONT_PATH, P.fs(P.FS_L, kk), P.RED.to_html(false), _key(row[0]), row[2], "  " + row[1] if row[1] != "" else "", "\n".join(Ink.wrap(S.BODY, row[3], fs, w))]
 	return out
 
 
@@ -514,7 +519,7 @@ func _copy_link() -> void:
 
 
 # 대기실 밖 단계의 상태 한 줄 (판 중에 들어온 사람도 이 쪽을 봄): 끝났으면 '종료', 카운트다운·진행 중은 그대로 말함
-static func phase_status(phase: String, n: int) -> String:
+static func phase_status(phase: String) -> String:
 	match phase:
 		"countdown":
 			return "곧 시작"
@@ -536,10 +541,26 @@ static func status_text(st: Dictionary, host: bool) -> String:
 	if cover_left(st) >= 0:
 		return "%d초 뒤에 바꿀 수 있습니다" % cover_left(st)
 	if str(st.get("phase", "")) != "lobby":
-		return phase_status(str(st.get("phase", "")), int(st.get("round", {}).get("n", 0)))
+		return phase_status(str(st.get("phase", "")))
 	if not st.get("canStart", false):
 		return "상대가 없어 시작할 수 없습니다" if host else "다른 사람을 기다리는 중"
 	return "%d명 · 시작 가능" % st.get("players", []).size() if host else "방장이 시작하기를 기다리는 중"
+
+
+# 해설 칸 (폭 w) 에 다 들어가는 가장 큰 글자로, 낱말 사이에서만 줄을 바꿈 — 작은 창에서 긴 글 끝이 잘리지 않게
+func _say_status(text: String, w: float) -> void:
+	var key := str([text, w])
+	if key == status_key:
+		return
+	status_key = key
+	var room := Vector2(w, P.LOBBY_NOTE.size.y * k) - note_box.get_theme_stylebox("panel").get_minimum_size()
+	var fs := P.fs(P.FS_M, k)
+	var rows := Ink.wrap(S.FONT, text, fs, room.x)
+	while fs > P.FS_MIN and (rows.any(func(t): return S.FONT.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room.x) or rows.size() * (S.FONT.get_height(fs) + status.get_theme_constant("line_spacing")) > room.y):
+		fs -= 1
+		rows = Ink.wrap(S.FONT, text, fs, room.x)
+	status.add_theme_font_size_override("font_size", fs)
+	status.text = "\n".join(rows)
 
 
 # 스냅샷을 보고 내용 맞춤 (ui.gd 가 부름)
@@ -557,12 +578,12 @@ func refresh(st: Dictionary) -> void:
 	locked = cover_left(st) >= 0
 	public_btn.disabled = not host or locked
 	public_btn.text = "비공개로" if Store.room.get("public", false) else "공개로"
-	status.text = status_text(st, host)
 	var can: bool = host and st.get("canStart", false)
 	start_btn.visible = host
 	start_btn.disabled = not can
 	start_btn.text = "한 번 더!" if str(st.get("phase", "")) == "over" else "시작!"
 	note_box.size.x = (P.LOBBY_NOTE.size.x if host else P.LOBBY_W) * k
+	_say_status(status_text(st, host), note_box.size.x)
 	# 방장 줄 / 온 사람
 	room_row.visible = host
 	people_box.visible = not host
