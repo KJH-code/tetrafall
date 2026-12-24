@@ -15,8 +15,8 @@ const Hats := preload("res://chars/hats.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 const Portrait := preload("res://ui/portrait.gd")
 
-# 꾸미기 하나 받음 (1280×720 자리): 권수 딱지 아래 종이 한 장에 먹 실루엣 → 도장 '받음' 쾅과 함께 색
-const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "word": 26.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
+# 꾸미기 하나 받음 (1280×720 자리): 권수 딱지 아래 종이 한 장에 먹 실루엣 → 도장 '내 거!' 쾅과 함께 색
+const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "tag": 16.0, "word": 26.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
 
 # 우승자 몸: 판에서처럼 큰 주먹·뚜껑이 얼굴과 모자를 덮으므로 표지에서만 덜 키움
 class Star extends Look.Model:
@@ -271,9 +271,10 @@ func _draw_gift(n: Control, k: float) -> void:
 	var tex: Texture2D = Portrait.hat_tex(gift[1], int(GIFT.pic)) if gift[0] == "hat" else Portrait.pose_tex(gift[1], str(Store.me().get("char", P.CHAR_FALLBACK)), Ink.color_of(Store.me()), int(GIFT.pic))
 	if tex != null:
 		pen.picture(tex, Rect2((z.x - px) * 0.5, 40.0 * k, px, px), Color.WHITE if done >= 0.0 else P.INK)
-	for it in [["새로 얻음", 30.0, P.FS_S, P.RED], [Hats.name_of(gift[0], gift[1]) if done >= 0.0 else "?", 182.0, P.FS_M, P.INK]]:
-		var fs := P.fs(it[2], k)
-		pen.say(Ink.FONT, it[0], Vector2((z.x - Ink.FONT.get_string_size(it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) * 0.5, it[1] * k), fs, it[3])
+	pen.say(Ink.FONT, "새로 얻음", Vector2(GIFT.tag * k, 30.0 * k), P.fs(P.FS_S, k), P.RED) # 왼쪽: 오른쪽 위는 도장 자리
+	var title: String = Hats.name_of(gift[0], gift[1]) if done >= 0.0 else "?"
+	var fs := P.fs(P.FS_M, k)
+	pen.say(Ink.FONT, title, Vector2((z.x - Ink.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) * 0.5, 182.0 * k), fs, P.INK)
 	if done >= 0.0:
 		Ink.word_stamp(pen, "내 거!", Vector2(z.x - 14.0 * k, 24.0 * k), roundi(GIFT.word * k), lerpf(GIFT.slam[0], 1.0, clampf(done / GIFT.slam[1], 0.0, 1.0)))
 	pen.done()
