@@ -41,7 +41,7 @@ address() {
   fi
   if [ -z "$url" ]; then bad "https 주소를 아직 못 받음 — 오라클 화면에서 80·443 을 연 뒤: sudo bash install.sh"; return; fi
   host=${url#https://}
-  if curl -fsS -m 8 --noproxy '*' --connect-to "$host:443:127.0.0.1:443" "$url/health" > /dev/null 2>&1; then
+  if curl -sS -m 8 --noproxy '*' --connect-to "$host:443:127.0.0.1:443" "$url/health" > /dev/null 2>&1; then # 게임 서버만 꺼져 있어도 (502) 인증서는 좋음
     end=$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$host" 2> /dev/null | openssl x509 -noout -enddate 2> /dev/null | cut -d= -f2)
     days=$((($(date -d "${end:-now}" +%s) - $(date +%s)) / 86400))
     ok "https 인증서: $url (앞으로 ${days}일, 저절로 갱신됨)"

@@ -8,7 +8,13 @@ LOG=/var/log/tetrafall-install.log
 WAIT=90
 
 die() { printf '안 됨: %s\n' "$*" >&2; exit 1; }
-apt_get() { DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 "$@" < /dev/null >> "$LOG" 2>&1; }
+apt_get() { # 우분투가 스스로 업데이트하는 중이면 끝날 때까지 (install.sh 와 같음)
+  local end=$((SECONDS + 300))
+  until DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 "$@" < /dev/null >> "$LOG" 2>&1; do
+    if [ $SECONDS -ge $end ] || ! grep -q 'lock /var/lib/apt/lists' <<< "$(tail -3 "$LOG")"; then return 1; fi
+    sleep 3
+  done
+}
 env_set() {
   sed -i "/^$1=/d" "$ENV_FILE"
   [ -z "$2" ] || echo "$1=$2" >> "$ENV_FILE"

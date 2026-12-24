@@ -26,11 +26,19 @@ say() { printf '  %s\n' "$*"; }
 die() { printf '\n안 됨: %s\n' "$*" >&2; exit 1; }
 no_systemd() { [ "${TF_NO_SYSTEMD:-}" = 1 ]; }
 get() { curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 -o "$2" "$1"; }
-# 까는 동안의 영어 말은 기록 파일로 (실패하면 끝 몇 줄을 보여 줌)
+# 까는 동안의 영어 말은 기록 파일로 (실패하면 끝 몇 줄을 보여 줌).
+# 갓 켠 우분투는 스스로 업데이트하느라 목록을 잠가 둘 때가 있음 → 풀릴 때까지 5분 (DPkg::Lock::Timeout 은 그 잠금은 안 기다림)
 apt_get() {
-  DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 "$@" < /dev/null >> "$LOG" 2>&1 && return 0
-  tail -4 "$LOG" | sed 's/^/  | /'
-  return 1
+  local end=$((SECONDS + 300)) told=0
+  until DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 "$@" < /dev/null >> "$LOG" 2>&1; do
+    if [ $SECONDS -ge $end ] || ! grep -q 'lock /var/lib/apt/lists' <<< "$(tail -3 "$LOG")"; then
+      tail -4 "$LOG" | sed 's/^/  | /'
+      return 1
+    fi
+    [ $told = 1 ] || say "우분투가 스스로 업데이트하는 중이라 기다려요 (길면 5분)"
+    told=1
+    sleep 3
+  done
 }
 
 # /etc/tetrafall.env 한 줄: env_set 은 바꾸고, env_default 는 없을 때만 (손으로 고친 값은 둠)
@@ -162,9 +170,9 @@ public_ip() {
   return 1
 }
 
-# 그 주소로 Caddy 를 켜고 인증서가 나올 때까지 기다림. 인증서는 밖에서 80 으로 들어와 확인한 뒤에만 나오므로, 나왔으면 밖에서도 열린 것
-https_try() {
-  local host=$1 ip=$2 text global='' tls='' end
+# caddy_text <주소> <공용 IP>: 그 주소로 켤 Caddy 설정 글
+caddy_text() {
+  local host=$1 ip=$2 text global='' tls=''
   text=$(cat "$BASE/current/deploy/Caddyfile")
   if [ "$host" = "$ip" ]; then # IP 주소로 온 손님은 이름을 안 알려 줌 → 기본 인증서를 정해 둠. IP 인증서는 'shortlived' (약 6일, Caddy 가 알아서 갱신) 만 됨
     global="default_sni $ip"
@@ -174,8 +182,14 @@ https_try() {
   text=${text//__SITE__/$host}
   text=${text//__GLOBAL__/$global}
   text=${text//__TLS__/$tls}
+  printf '%s\n' "$text"
+}
+
+# 그 주소로 Caddy 를 켜고 인증서가 나올 때까지 기다림. 인증서는 밖에서 80 으로 들어와 확인한 뒤에만 나오므로, 나왔으면 밖에서도 열린 것
+https_try() {
+  local host=$1 ip=$2 end
   if [ -f /etc/caddy/Caddyfile ] && ! grep -q tetrafall /etc/caddy/Caddyfile; then cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak; fi
-  printf '%s\n' "$text" > /etc/caddy/Caddyfile
+  caddy_text "$host" "$ip" > /etc/caddy/Caddyfile
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null 2>&1 || { say "Caddy 설정이 안 맞음 ($host)"; return 1; }
   systemctl enable --quiet caddy
   systemctl reload-or-restart caddy || systemctl restart caddy || return 1
@@ -185,6 +199,16 @@ https_try() {
     sleep 2
   done
   return 1
+}
+
+# 설정을 바꾼 뒤 다시 켜고, 답할 때까지 기다림 (안 기다리면 '끝' 이 나온 바로 뒤의 점검·접속이 꺼진 줄 앎)
+restart_game() {
+  local end=$((SECONDS + 20))
+  systemctl restart tetrafall
+  until curl -fsS --noproxy '*' -m 3 "http://127.0.0.1:$(env_get PORT)/health" > /dev/null 2>&1; do
+    [ $SECONDS -lt $end ] || return 1
+    sleep 0.5
+  done
 }
 
 https() {
@@ -205,7 +229,7 @@ https() {
     if [ "$(env_get TF_PUBLIC_URL)" != "$URL" ] || [ -n "$(env_get TF_ONLINE)" ]; then
       env_set TF_PUBLIC_URL "$URL"
       env_set TF_ONLINE ''
-      systemctl restart tetrafall
+      restart_game || die "게임 서버가 다시 안 켜졌어요. 까닭 보기: sudo journalctl -u tetrafall -n 30"
     fi
     say "됨: $URL"
     return 0

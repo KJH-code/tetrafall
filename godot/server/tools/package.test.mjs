@@ -368,6 +368,7 @@ test('linux-arm64: 서버 + 웹만 (PC 클라·고도 내보내기 없음), 리�
   assert.ok(!TARGETS.win.deploy);
   assert.match(readme(t), /install\.sh/);
   assert.deepEqual(parseArgs(['--targets', 'linux-arm64', '--no-godot']).targets, ['linux-arm64']);
+  assert.deepEqual(parseArgs(['--targets', 'win-x64,linux-x64', '--no-godot']).targets, ['win', 'linux'], '묶음 이름으로 적어도 됨');
   assert.throws(() => parseArgs(['--targets', 'mac', '--no-godot']), /win, linux, linux-arm64/);
 });
 
@@ -415,6 +416,26 @@ test('설치 스크립트: bash -n, 서버는 이 컴퓨터 안에서만 염, �
   for (const l of ['Restart=always', 'RestartSec=2', 'KillSignal=SIGTERM', 'User=tetrafall', 'EnvironmentFile=/etc/tetrafall.env']) assert.ok(unit.split('\n').includes(l), l);
   const caddy = fs.readFileSync(path.join(deploy, 'Caddyfile'), 'utf8');
   assert.match(caddy, /reverse_proxy 127\.0\.0\.1:3000 \{\s+stream_close_delay 5m/);
+});
+
+// 상자에서 끝까지 돌리는 것은 deploy-check.sh (도커 필요). 여기서는 그것이 읽는 안내 글과 스크립트의 모양만
+test('deploy-check.sh: 안내 글 (server.md) 에서 명령·화면을 찾을 수 있음, 이 컴퓨터의 프록시·IP 가 안 적힘', () => {
+  const file = path.join(here, 'deploy-check.sh');
+  const s = fs.readFileSync(file, 'utf8');
+  assert.match(s, /\nmain "\$@"\n$/);
+  if (process.platform !== 'win32') {
+    assert.equal(spawnSync('bash', ['-n', file]).status, 0);
+    assert.ok(fs.statSync(file).mode & 0o100, '실행 권한');
+  }
+  const ips = (s.match(/\b\d{1,3}(\.\d{1,3}){3}\b/g) || []).filter((ip) => ip !== '127.0.0.1');
+  assert.deepEqual(ips, []);
+  assert.deepEqual([...s.matchAll(/127\.0\.0\.1:(\d+)/g)].map((m) => m[1]).filter((p) => p !== '3000'), [], '프록시 포트');
+  const doc = fs.readFileSync(path.join(here, '../../../docs/remake/server.md'), 'utf8');
+  const blocks = (h) => [...(doc.split(/^## /m).find((x) => x.startsWith(h)) ?? '').matchAll(/^```\w*\n([\s\S]*?)^```/gm)].map((m) => m[1]);
+  const used = [...s.matchAll(/doc_block '([^']+)' (\d)/g)];
+  assert.ok(used.length >= 6);
+  for (const [, h, n] of used) assert.ok(blocks(h)[n - 1]?.trim(), `server.md '${h}' 의 ${n} 번째 토막`);
+  assert.ok(!/curl[^|\n]*\| *grep -\w*m/.test(doc), 'curl | grep -m: 목록이 길면 curl 이 (23) 오류를 띄움');
 });
 
 // tetrafall-update 를 진짜로 돌림: /opt·/etc 대신 임시 폴더 (TF_PREFIX), systemctl 은 current 의 서버를 켜고 끄는 가짜, 서버는 /health 만 답하는 작은 node 스크립트
