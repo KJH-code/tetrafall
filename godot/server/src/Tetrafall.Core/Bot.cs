@@ -616,7 +616,7 @@ public sealed partial class BotBrain
             }
             case "builder":
             {
-                if (g.comic) return BuilderSkills(g, p, t);
+                if (g.comic) return BuilderSkills(g, p, t, enemies);
                 foreach (var b in g.bblocks.Values.ToList())
                 {
                     if (b.owner != p.id || b.kind == "pad" || g.time < p.pushReadyAt || p.atk != null) continue;
@@ -764,6 +764,7 @@ public sealed partial class BotBrain
                 int near = 0;
                 foreach (var b in bad) if (Math.Abs(b[0] - x) <= 1 && Math.Abs(b[1] - y) <= 1) near++;
                 double score = JsMath.Hypot(cx - p.x, cy - p.y) + (EdgeDist(cx, cy) < 1 ? 0.8 : 0) + near * 0.15;
+                if (top < wadeZ) score += C.BOT_MUD_WADE; // 만화 판 공사장 (Bot.Comic.cs)
                 if (score < bs)
                 {
                     bs = score;
