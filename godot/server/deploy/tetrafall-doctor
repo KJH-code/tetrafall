@@ -60,12 +60,22 @@ address() {
 }
 
 machine() {
-  local total avail used disk
+  local total avail used disk inodes logs files size max
   read -r total avail < <(awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 } END { print t, a }' /proc/meminfo)
   used=$(((total - avail) * 100 / total))
   if [ $used -lt 90 ]; then ok "메모리: $(((total - avail) / 1024))MB / $((total / 1024))MB 씀 (${used}%)"; else warn "메모리가 거의 참 (${used}%) — sudo systemctl restart tetrafall"; fi
+  # 디스크는 크기가 남아도 파일 개수가 다 차면 못 씀 → 둘 다. 게임 기록은 서버가 상한 (TF_LOG_MAX_FILES·TF_LOG_MAX_MB) 을 넘으면 오래된 것부터 지움
   disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
-  if [ "$disk" -lt 85 ]; then ok "디스크: ${disk}% 씀"; else warn "디스크: ${disk}% 참 — 오래된 게임 기록이 쌓였으면 /var/lib/tetrafall/logs 를 비우기"; fi
+  inodes=$(df --output=ipcent / | tail -1 | tr -dc 0-9)
+  if [ "$disk" -lt 85 ] && [ "${inodes:-0}" -lt 85 ]; then ok "디스크: ${disk}% 씀 (파일 개수는 ${inodes:-0}%)"
+  else warn "디스크: ${disk}% 참 (파일 개수는 ${inodes:-0}%) — 무엇이 큰지 보기: sudo du -xh / --max-depth=3 | sort -h | tail"; fi
+  logs=$(env_get TF_LOG_DIR)
+  logs=${logs:-/var/lib/tetrafall/logs}
+  files=$(find -P "$logs" -type f 2> /dev/null | wc -l)
+  size=$(du -smx "$logs" 2> /dev/null | cut -f1)
+  max=$(env_get TF_LOG_MAX_FILES)
+  if [ "$files" -le $((${max:-2000} * 11 / 10)) ]; then ok "게임 기록: 파일 ${files}개, ${size:-0}MB (넘치면 오래된 것부터 저절로 지움)"
+  else warn "게임 기록: 파일 ${files}개, ${size:-0}MB — 저절로 안 지워지고 있음. 다시 켜기: sudo systemctl restart tetrafall"; fi
   # 오라클 무료 서버 회수: 7일 동안 CPU (95퍼센타일)·네트워크·메모리가 '모두' 20% 아래일 때만 → 메모리 하나만 넘어도 괜찮음
   if [ $used -ge 25 ]; then ok "무료 서버 회수: 메모리가 20% 를 넘어서 대상이 아닐 것 (지금 ${used}%)"
   else warn "무료 서버 회수: 메모리 ${used}% — 20% 아래로 7일 이어지고 노는 사람도 없으면 오라클이 서버를 멈출 수 있음 (server.md '안 될 때')"; fi

@@ -82,10 +82,11 @@ test('start-lan-compat·forward·mobile .bat: 렌더러만 다름', () => {
 });
 
 // Z1: 받은 사람이 처음 보는 글이 지금 게임과 맞는지
-test('README: 지금 게임 (매치·카드·조작) 을 알려 주고 옛 탱크 모델 시험 파일은 없음', () => {
+test('README: 지금 게임 (매치·카드·네 캐릭터·세 맵·꾸미기·조작) 을 알려 주고 옛 탱크 모델 시험 파일은 없음', () => {
   for (const t of [TARGETS.win, TARGETS.linux]) {
     const txt = readme(t);
-    for (const w of ['먼저 5승', '카드 12장', '닌자·탱크', 'Shift 대시']) assert.ok(txt.includes(w), w);
+    for (const w of ['먼저 5승', '카드 12장', '닌자·탱크·건축가·갈고리', '옥상·지하철·공사장', '꾸미기 (모자·승리 자세)', 'Shift 대시']) assert.ok(txt.includes(w), w);
+    assert.ok(!txt.includes('준비 중'), '다 된 캐릭터를 준비 중이라고 안 함');
     assert.ok(!txt.includes('start-lan-ext') && !Object.keys(t.scripts).some((f) => f.includes('-ext')));
   }
 });

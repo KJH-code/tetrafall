@@ -19,6 +19,7 @@ public sealed class WsSocket : ISocket
     volatile bool closed;
     volatile bool bye; // 서버 끄기 (Bye): 줄을 다 보낸 뒤 닫기 1001
     volatile string? dropReason;
+    volatile Tuple<WebSocketCloseStatus, string>? kick; // 규칙을 어긴 접속을 끊는 닫기 코드와 까닭 (Kick)
 
     // 누른 결과는 글자 객체마다 하나: 방은 스냅샷 string 하나를 모든 연결에 Send 하니 8명이어도 한 번만 누름.
     // 열쇠는 참조 (내용 아님) 라 string 이 버려지면 같이 사라짐. 두 보내기 루프가 동시에 처음 보면 팩토리가 두 번 돌 수 있는데 결과가 같아 괜찮음
@@ -93,11 +94,27 @@ public sealed class WsSocket : ISocket
         Closed();
     }
 
+    // 규칙을 어긴 접속 끊기 (도배 1008 · 너무 큰 메시지 1009): 남은 줄은 버리고 보내기 루프가 닫기 코드와 까닭을 보냄. 그 뒤 KickEnd 를 기다림
+    public void Kick(WebSocketCloseStatus code, string why)
+    {
+        kick = Tuple.Create(code, why);
+        Closed();
+    }
+
+    // 닫기를 보낼 시간 (받는 쪽이 안 읽으면 KICK_SEND_MS 까지만) + 그 글이 닿을 틈을 준 뒤 바로 끊음.
+    // CloseAsync 는 안 씀: 상대의 닫기를 기다리며 도배를 계속 읽고 풂
+    public async Task KickEnd(Task sendLoop)
+    {
+        await Task.WhenAny(sendLoop, Task.Delay(TimeSpan.FromMilliseconds(Guard.KICK_SEND_MS)));
+        await Task.Delay(TimeSpan.FromMilliseconds(Guard.KICK_GAP_MS));
+        ws.Abort();
+    }
+
     // 새 접속을 방들에 붙임 (게임 루프 스레드, Program.cs Serve): Rooms.Connect (방 목록 보냄). 끄기 시작 뒤 (Rooms.Closing) 붙은 접속은
     // 그 자리에서 Bye → 방 목록 다음 닫기 1001 (Kestrel 은 ApplicationStopping 콜백이 끝난 뒤에야 듣기를 멈춰 이 길이 실제로 열림)
-    public Conn Join(Rooms rooms)
+    public Conn Join(Rooms rooms, string? ip = null)
     {
-        var c = rooms.Connect(this);
+        var c = rooms.Connect(this, ip);
         if (rooms.Closing) Bye();
         return c;
     }
@@ -108,7 +125,7 @@ public sealed class WsSocket : ISocket
         {
             await foreach (var text in queue.Reader.ReadAllAsync())
             {
-                if (ws.State != WebSocketState.Open) break;
+                if (ws.State != WebSocketState.Open || kick != null) break;
                 // 큰 메시지 = UTF-8 바이트 수가 NET_DEFLATE_MIN_BYTES 이상 (예전과 같은 가름). 바이트 수는 글자 수 이상이라 긴 글자는 세지 않고 큼
                 bool big = text.Length >= C.NET_DEFLATE_MIN_BYTES || Encoding.UTF8.GetByteCount(text) >= C.NET_DEFLATE_MIN_BYTES;
                 if (packed && big)
@@ -125,6 +142,7 @@ public sealed class WsSocket : ISocket
                 }
                 Interlocked.Decrement(ref queued); // 다 보낸 뒤에 뺌: 보내는 중에 멈춘 것도 밀린 것으로 셈
             }
+            if (kick is { } k && ws.State == WebSocketState.Open) await ws.CloseOutputAsync(k.Item1, k.Item2, CancellationToken.None);
             // Bye 로 닫힌 줄을 다 보냄 → 틈 (C.NET_SHUTDOWN_CLOSE_GAP_MS: 고도 클라가 left 를 따로 읽게) 뒤 닫기 1001. 중간에 끊겨 (State 가 Open 아님) 나왔으면 건너뜀
             if (bye && ws.State == WebSocketState.Open)
             {

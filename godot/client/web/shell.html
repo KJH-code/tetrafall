@@ -302,6 +302,12 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		fail('missing: ' + missing.join(', '), '크롬이나 엣지 새 버전으로 열어 주세요');
 		return;
 	}
+	// 받다가 끊긴 것 (wasm·pck) 은 startGame 의 약속으로 안 오고 잡히지 않은 거절로만 옴 → 켜지기 전 것만 실패로
+	window.addEventListener('unhandledrejection', (e) => {
+		if (!over) {
+			fail(e.reason);
+		}
+	});
 	progress(0, 0);
 	new Engine(GODOT_CONFIG).startGame({ onProgress: progress }).then(done, fail);
 }());

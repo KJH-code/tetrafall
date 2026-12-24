@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text;
@@ -12,11 +11,13 @@ using Tetrafall.Server;
 // 멈춘·밀린 접속 끊기: Ping 에 Pong 이 안 오거나 (C.NET_KEEPALIVE_MS + C.NET_KEEPALIVE_TIMEOUT_MS, 약 20~25초) 보내기 줄이 C.NET_SEND_QUEUE_MAX 를 넘으면
 //   그 접속만 끊고 콘솔에 "접속 N 끊음: …" 한 줄 (서버를 끄는 중에 끊긴 접속은 안 찍음) → 예전 끊김 흐름 (자리 유지 + 봇 대리 + 토큰 복귀). 테스트용 환경 변수 TF_KEEPALIVE_MS·TF_KEEPALIVE_TIMEOUT_MS (양의 정수 ms)
 // 스레드: WebSocket 받기·보내기는 비동기, 게임(Rooms·Game)은 루프 스레드 하나에서만 (받은 메시지는 inbox 로 넘김) → JS 처럼 잠금 없음
+// 도배 막기 (ServerGuard.cs): 받는 순간 접속마다 개수·푼 크기를 세고 넘으면 그 접속만 끊음 (닫기 1008 "too many messages", 그 주소는 잠깐 새 접속도 503). 줄은 접속마다 하나, 한 바퀴에 처리하는 양에 상한
 // 끄기 (SIGTERM·Ctrl+C): ApplicationStopping 이 inbox 로 Rooms.Shutdown (방 로그 '[서버 종료]' + 방 안 접속에 left '서버를 껐습니다 — …', 그 뒤 들어가기는 joinError)
 //   + 접속마다 WsSocket.Bye (줄을 다 보내고 C.NET_SHUTDOWN_CLOSE_GAP_MS 뒤 닫기 1001 → 고도 클라 '서버가 꺼짐') 를 넘기고 최대 C.NET_SHUTDOWN_WAIT_MS 기다려 콘솔 '서버 끄는 중: …' 한 줄.
 //   닫기에 답 없는 접속은 종료 대기 C.NET_SHUTDOWN_MS (Kestrel 기본 30초 대신 3초) 뒤 Abort → 약 3초 안에 꺼짐.
 // 늘 켜진 서버 (deploy/, docs/remake/server.md) 환경 변수: TF_BIND (듣는 주소, 기본 0.0.0.0 — 설치판은 127.0.0.1 이고 앞의 Caddy 가 https),
 //   TF_TRUST_PROXY=1 (이 PC 에서 온 X-Forwarded-For 만 믿음, --online 이면 저절로), TF_MAX_CONN=64·TF_MAX_CONN_IP=12 (넘으면 503 {"error":"full"}),
+//   TF_MAX_ROOMS_IP=3 (주소 하나가 연 방 수), TF_LOG_MAX_FILES=2000·TF_LOG_MAX_MB=200 (방 기록, 넘으면 오래된 것부터 지움 — RoomLog.cs),
 //   TF_PUBLIC_URL (방 링크 앞머리 https://…), TF_VOICE_DIR (친구 목소리 폴더, VoiceDir.cs). GET /health = 살아 있나 + 켜진 판 (exe 옆 version.json)
 //   --online 이면 터널 (cloudflared) 은 그 뒤 ApplicationStopped 에서 끔 — 터널로 붙은 사람도 left + 1001 을 받게 (StartTunnel). 끄기 시작 때는 다시 켜지 않음 표시만
 
@@ -26,18 +27,22 @@ bool jsClient = StaticFiles.HasJsClient(root);
 bool online = args.Contains("--online") || Environment.GetEnvironmentVariable("TF_ONLINE") == "1";
 var envPort = Environment.GetEnvironmentVariable("PORT");
 int port = int.TryParse(envPort, out var ep) && ep >= 0 ? ep : (int)C.PORT;
-var runDir = Path.Combine(Environment.GetEnvironmentVariable("TF_LOG_DIR") is { Length: > 0 } ld ? ld : Path.Combine(root, "logs"), FileRoomLog.FileStamp(DateTime.Now)); // TF_LOG_DIR: 테스트
+var logDir = Environment.GetEnvironmentVariable("TF_LOG_DIR") is { Length: > 0 } ld ? ld : Path.Combine(root, "logs");
+var runDir = Path.Combine(logDir, FileRoomLog.FileStamp(DateTime.Now));
 static string Stamp() => FileRoomLog.Stamp(DateTime.Now);
 
-var inbox = new ConcurrentQueue<Action>();
+var inbox = new Inbox();
+var logs = new LogKeeper(logDir, ServerEnv.Int("TF_LOG_MAX_FILES", Guard.LOG_MAX_FILES), ServerEnv.Int("TF_LOG_MAX_MB", Guard.LOG_MAX_MB) * 1024L * 1024, m => Console.WriteLine($"[{Stamp()}] {m}"));
+logs.Kick();
 bool comic = Environment.GetEnvironmentVariable("TF_CLASSIC") != "1"; // 만화 판 (매치 + 카드 + 날아가기). TF_CLASSIC=1 이면 예전 방
 Console.WriteLine(comic ? "만화 판: 매치 + 카드 (TF_CLASSIC=1 이면 예전 판)" : "예전 판 (TF_CLASSIC=1)");
 var rooms = new Rooms(
-    openLog: code => new FileRoomLog(runDir, code),
+    openLog: code => { logs.Kick(); return new FileRoomLog(runDir, code); },
     serverLog: m => Console.WriteLine($"[{Stamp()}] {m}"),
     countdownMs: C.ROUND_COUNTDOWN_MS,
     tune: ServerBalance.FromEnv(Environment.GetEnvironmentVariable("TF_BALANCE"), m => Console.WriteLine(comic ? $"{m} — 튜토리얼 방만 (만화 판 대전·연습은 안 씀)" : m)),
-    comic: comic);
+    comic: comic,
+    maxRoomsIp: ServerEnv.Int("TF_MAX_ROOMS_IP", Guard.MAX_ROOMS_IP));
 
 if (Environment.GetEnvironmentVariable("TF_PUBLIC_URL") is { Length: > 0 } pub && !rooms.SetPublicUrl(pub)) Console.WriteLine($"TF_PUBLIC_URL 이 https 주소가 아니라 안 씀: {pub}");
 bool trustProxy = online || Environment.GetEnvironmentVariable("TF_TRUST_PROXY") == "1"; // --online 의 cloudflared 도 이 PC 에서 붙음
@@ -53,6 +58,11 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromMilliseconds(C.NET_SHUTDOWN_MS)); // 끄기 대기 (머리 주석)
 var app = builder.Build();
 var keepAlive = WsSocket.KeepAlive();
+app.Use(next => ctx =>
+{
+    if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpUpgradeFeature>() is { IsUpgradableRequest: true } u) ctx.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpUpgradeFeature>(new TapUpgrade(u, () => up.Elapsed.TotalMilliseconds));
+    return next(ctx);
+});
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = keepAlive.interval, KeepAliveTimeout = keepAlive.timeout });
 
 app.Run(async ctx =>
@@ -65,14 +75,14 @@ app.Run(async ctx =>
         var ip = ConnGate.ClientIp(ctx.Connection.RemoteIpAddress, ctx.Request.Headers["X-Forwarded-For"], trustProxy);
         if (!gate.Enter(ip))
         {
-            Console.WriteLine($"[{Stamp()}] 접속 한도를 넘어 거절 (지금 {gate.Total}개)"); // 주소는 안 남김
+            if (!gate.Banned(ip)) Console.WriteLine($"[{Stamp()}] 접속 한도를 넘어 거절 (지금 {gate.Total}개)"); // 주소는 안 남김. 도배로 끊은 주소가 자꾸 두드리는 것은 안 적음
             await Json(ctx, 503, "{\"error\":\"full\"}");
             return;
         }
         try
         {
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { DangerousEnableCompression = true, DisableServerContextTakeover = true });
-            await Serve(ws, packed);
+            await Serve(ws, packed, ip, ((TapUpgrade)ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpUpgradeFeature>()!).tap!);
         }
         finally { gate.Leave(ip); }
         return;
@@ -135,48 +145,66 @@ static async Task SendTagged(HttpContext ctx, string file)
 async Task<string?> AskLoop(Func<string> f)
 {
     var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-    inbox.Enqueue(() => { try { done.SetResult(f()); } catch (Exception e) { done.SetResult(null); Console.Error.WriteLine($"[{Stamp()}] /health 오류: {e.Message}"); } });
+    inbox.Post(() => { try { done.SetResult(f()); } catch (Exception e) { done.SetResult(null); Console.Error.WriteLine($"[{Stamp()}] /health 오류: {e.Message}"); } });
     return await Task.WhenAny(done.Task, Task.Delay(ServerEnv.LOOP_ANSWER_MS)) == done.Task ? await done.Task : null;
 }
 
-async Task Serve(WebSocket ws, bool packed)
+async Task Serve(WebSocket ws, bool packed, string? ip, FrameTap tap)
 {
     var sock = new WsSocket(ws, packed);
-    var ready = new TaskCompletionSource<Conn>();
-    inbox.Enqueue(() => ready.SetResult(sock.Join(rooms))); // 끄기 시작 뒤 붙은 접속은 방 목록만 보내고 닫기 1001 (WsSocket.Join)
+    var lane = new Inbox.Lane();
+    var ready = new TaskCompletionSource<Conn>(TaskCreationOptions.RunContinuationsAsynchronously); // 이어지는 받기 루프가 게임 루프 스레드에서 돌지 않게
+    inbox.Post(lane, () => ready.SetResult(sock.Join(rooms, ip))); // 끄기 시작 뒤 붙은 접속은 방 목록만 보내고 닫기 1001 (WsSocket.Join)
     var conn = await ready.Task;
     var sendLoop = sock.RunSendLoop();
     var buf = new byte[8192];
     var msg = new MemoryStream();
     string? dropped = null; // 서버가 먼저 끊은 이유 (있을 때만 콘솔 한 줄)
+    Task? kick = null;
+    void Kick(WebSocketCloseStatus code, string why)
+    {
+        sock.Kick(code, why);
+        kick ??= sock.KickEnd(sendLoop);
+    }
+    void Flood()
+    {
+        dropped = "너무 많이 보냄";
+        gate.Ban(ip);
+        Kick(WebSocketCloseStatus.PolicyViolation, "too many messages");
+    }
+    tap.Over = Flood; // 프레임 수 (핑·빈 조각까지)
     try
     {
         while (ws.State == WebSocketState.Open)
         {
             var r = await ws.ReceiveAsync(buf, CancellationToken.None);
             if (r.MessageType == WebSocketMessageType.Close) break;
+            if (!tap.Meter.Bytes(r.Count)) { Flood(); break; } // 줄에 넣기 전, 압축을 푼 크기로
             msg.Write(buf, 0, r.Count);
             if (msg.Length > C.NET_MAX_PAYLOAD_BYTES)
             {
                 Console.WriteLine($"[{Stamp()}] 접속 {conn.id} 소켓 오류: 메시지가 너무 큼");
-                await ws.CloseAsync(WebSocketCloseStatus.MessageTooBig, "too big", CancellationToken.None);
+                Kick(WebSocketCloseStatus.MessageTooBig, "too big");
                 break;
             }
             if (!r.EndOfMessage) continue;
-            var text = Encoding.UTF8.GetString(msg.GetBuffer(), 0, (int)msg.Length);
+            int size = (int)msg.Length;
+            var text = r.MessageType == WebSocketMessageType.Text ? Encoding.UTF8.GetString(msg.GetBuffer(), 0, size) : null;
             msg.SetLength(0);
-            if (r.MessageType == WebSocketMessageType.Text) inbox.Enqueue(() => rooms.MessageText(conn, text));
+            if (text != null && !inbox.Post(lane, size, () => rooms.MessageText(conn, text))) { Flood(); break; }
         }
     }
     catch (WebSocketException) { } // 보통 닫힘 (상대가 끊음): 조용히
-    catch (OperationCanceledException) { dropped = WsSocket.CanceledReason(app.Lifetime.ApplicationStopping.IsCancellationRequested); } // keepalive 시간 초과로 Abort 된 소켓 (ConnectionAbortedException 도 이 계열). 서버를 끄는 중이면 안 찍음
+    catch (OperationCanceledException) { dropped ??= WsSocket.CanceledReason(app.Lifetime.ApplicationStopping.IsCancellationRequested); } // keepalive 시간 초과로 Abort 된 소켓 (ConnectionAbortedException 도 이 계열). 서버를 끄는 중이면 안 찍음
     catch (IOException) { }
     finally
     {
         sock.Closed();
         dropped = sock.DropReason ?? dropped; // 보내기 줄 상한으로 끊은 것이면 그 이유
         if (dropped != null) Console.WriteLine($"[{Stamp()}] 접속 {conn.id} 끊음: {dropped}");
-        inbox.Enqueue(() => rooms.Disconnect(conn));
+        if (kick != null) inbox.Clear(lane);
+        inbox.Post(lane, () => rooms.Disconnect(conn));
+        if (kick != null) await kick;
         await sendLoop;
     }
 }
@@ -196,7 +224,7 @@ if (Environment.GetEnvironmentVariable("TF_STDIN_CONTROL") == "1")
                 if (m.ValueKind == System.Text.Json.JsonValueKind.Object && Tetrafall.Core.Js.JsValue.AsString(Tetrafall.Core.Js.JsValue.Field(m, "type")) == "publicUrl")
                 {
                     var url = Tetrafall.Core.Js.JsValue.AsString(Tetrafall.Core.Js.JsValue.Field(m, "url"));
-                    inbox.Enqueue(() => { if (rooms.SetPublicUrl(url)) Console.WriteLine($"친구용 주소: {url}"); });
+                    inbox.Post(() => { if (rooms.SetPublicUrl(url)) Console.WriteLine($"친구용 주소: {url}"); });
                 }
             }
             catch (System.Text.Json.JsonException) { }
@@ -209,7 +237,7 @@ app.Lifetime.ApplicationStopping.Register(() =>
 {
     var done = new ManualResetEventSlim();
     (int rooms, int conns) shut = (0, 0);
-    inbox.Enqueue(() =>
+    inbox.Post(() =>
     {
         try
         {
@@ -233,7 +261,7 @@ var loop = new Thread(() =>
     {
         try
         {
-            while (inbox.TryDequeue(out var a)) a();
+            inbox.Drain();
             double now = sw.Elapsed.TotalMilliseconds;
             acc += now - last;
             last = now;
@@ -303,7 +331,7 @@ void StartTunnel()
         },
         OnReady = url =>
         {
-            inbox.Enqueue(() => rooms.SetPublicUrl(url));
+            inbox.Post(() => rooms.SetPublicUrl(url));
             Console.WriteLine(TunnelProbe.Banner(url, TunnelProbe.Copy(url)));
         },
     };
@@ -364,6 +392,7 @@ namespace Tetrafall.Server
     {
         public const int MAX = 64, MAX_IP = 12;
         readonly Dictionary<string, int> byIp = new();
+        readonly Dictionary<string, long> banned = new(); // 도배로 끊은 주소 → 다시 받는 때 (ms)
         int total;
 
         public int Total { get { lock (byIp) return total; } }
@@ -374,7 +403,7 @@ namespace Tetrafall.Server
             lock (byIp)
             {
                 int n = ip == null ? 0 : byIp.GetValueOrDefault(ip);
-                if (total >= max || n >= maxIp) return false;
+                if (total >= max || n >= maxIp || Banned(ip)) return false;
                 total++;
                 if (ip != null) byIp[ip] = n + 1;
                 return true;
@@ -387,6 +416,22 @@ namespace Tetrafall.Server
             {
                 total--;
                 if (ip != null && --byIp[ip] <= 0) byIp.Remove(ip);
+            }
+        }
+
+        // 도배로 끊은 주소는 KICK_BAN_MS 동안 새 접속을 안 받음 (끊고 붙기를 되풀이해 또 도배하는 것 막기. 이미 붙어 있는 같은 집 사람은 그대로)
+        public void Ban(string? ip)
+        {
+            if (ip != null) lock (byIp) banned[ip] = Environment.TickCount64 + (long)Guard.KICK_BAN_MS;
+        }
+
+        public bool Banned(string? ip)
+        {
+            lock (byIp)
+            {
+                long now = Environment.TickCount64;
+                foreach (var old in banned.Where(b => b.Value <= now).Select(b => b.Key).ToList()) banned.Remove(old);
+                return ip != null && banned.ContainsKey(ip);
             }
         }
 

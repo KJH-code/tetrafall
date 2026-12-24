@@ -4,7 +4,7 @@
 #     --bundle : 이미 만든 tetrafall-linux-x64.zip (ARM 이면 linux-arm64). 없으면 package.mjs 로 만듦 (dotnet 필요)
 #     --keep   : 끝나도 상자를 안 지움 (들여다볼 때)
 # 필요한 것: 리눅스 (도커 데스크톱은 상자 주소로 바로 못 들어감), 도커 (--privileged 상자), node 22, unzip, curl. 4분쯤 걸림.
-# 상자 둘을 바깥과 끊긴 도커 네트워크에 켬: ① 서버 (오라클 우분투처럼 22 말고 다 막힌 1GB 컴퓨터) ② 가짜 인터넷 (GitHub 릴리스·인증 기관·IP 알려 주는 곳 흉내).
+# 상자 둘을 바깥과 끊긴 도커 네트워크에 켬: ① 서버 (오라클 우분투처럼 22 말고 다 막힌 1GB 컴퓨터) ② 가짜 인터넷 (GitHub 릴리스·인증 기관·IP 알려 주는 곳·Caddy 저장소 흉내).
 # 밖에서 받는 것은 상자 그림을 만들 때 한 번뿐. 회사·클라우드 프록시 뒤면 HTTPS_PROXY 와 CURL_CA_BUNDLE 을 그대로 씀 (상자 그림에는 안 남김).
 set -Eeuo pipefail
 
@@ -128,6 +128,25 @@ if [ -s /run/secrets/ca ]; then
 fi
 export APT_CONFIG=/tmp/apt.conf DEBIAN_FRONTEND=noninteractive
 EOF
+  cat > "$ctx/mirror.sh" << 'EOF'
+# Caddy 저장소 가운데 apt 가 이 컴퓨터에서 읽는 것만 /srv/repo 에 (주소 모양 그대로)
+arch=$(dpkg --print-architecture) dist=deb/debian/dists/any-version to=/srv/repo/public/caddy/stable
+fetch() { mkdir -p "$(dirname "$to/$1")"; get "$CADDY_REPO/$1" "$to/$1"; }
+fetch gpg.key
+fetch debian.deb.txt
+fetch $dist/InRelease
+awk -v a="main/binary-$arch/" '/^[A-Z0-9a-z]+:$/ { sec = substr($1, 1, length($1) - 1); next } index($3, a) == 1 { print sec, $1, $3 }' "$to/$dist/InRelease" > /tmp/files
+for f in $(awk '{ print $3 }' /tmp/files | sort -u); do fetch "$dist/$f"; done
+while read -r sec sum f; do # Acquire-By-Hash
+  mkdir -p "$to/$dist/$(dirname "$f")/by-hash/$sec"
+  cp "$to/$dist/$f" "$to/$dist/$(dirname "$f")/by-hash/$sec/$sum"
+done < /tmp/files
+fetch "deb/debian/$(apt-cache show --no-all-versions caddy | sed -n 's/^Filename: //p')"
+mkdir -p /srv/bin
+cp /usr/bin/caddy /srv/bin/caddy
+apt-get purge -y -qq caddy > /dev/null
+rm -rf /etc/caddy /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+EOF
   cat > "$ctx/Dockerfile" << 'EOF'
 FROM ubuntu:24.04
 # 오라클 우분투에 처음부터 있는 것
@@ -135,15 +154,16 @@ RUN --mount=type=bind,source=net.sh,target=/mnt/net.sh --mount=type=secret,id=ca
   set -e; . /mnt/net.sh; apt-get update -qq; \
   apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus sudo curl ca-certificates openssl gnupg iproute2 iptables iptables-persistent procps > /dev/null; \
   rm -f /usr/sbin/policy-rc.d
-# install.sh 가 apt 로 까는 것 (jq·unzip·ffmpeg) 은 받아만 둠 → 상자가 바깥 없이도 진짜 apt 로 깔게
+# install.sh 가 apt 로 까는 것 (jq·unzip·ffmpeg) 은 받아만 둠 → 상자가 바깥 없이도 진짜 apt 로 깔게. 우분투에 든 옛 caddy 도 (진짜 서버에서 apt 가 고를 수 있는 것)
 RUN --mount=type=bind,source=net.sh,target=/mnt/net.sh --mount=type=secret,id=ca,mode=0444 --mount=type=tmpfs,target=/tmp \
   set -e; . /mnt/net.sh; mkdir -p /srv/apt/partial; \
-  apt-get install -y -qq --no-install-recommends --download-only -o Dir::Cache::archives=/srv/apt jq unzip ffmpeg > /dev/null; \
+  apt-get install -y -qq --no-install-recommends --download-only -o Dir::Cache::archives=/srv/apt jq unzip ffmpeg caddy > /dev/null; \
   cd /srv/apt; rm -rf partial lock; \
   for f in *.deb; do dpkg-deb -f "$f"; echo "Filename: ./$f"; echo "Size: $(stat -c %s "$f")"; echo "SHA256: $(sha256sum "$f" | cut -d' ' -f1)"; echo; done > Packages
-# Caddy 는 install.sh 의 caddy_install 을 그대로 돌려서 (공식 저장소). 상자는 바깥이 없으니 여기서 미리
-RUN --mount=type=bind,source=net.sh,target=/mnt/net.sh --mount=type=bind,source=install.sh,target=/mnt/install.sh --mount=type=secret,id=ca,mode=0444 --mount=type=tmpfs,target=/tmp \
-  bash -c '. /mnt/net.sh; . <(grep -vx "main \"\$@\"" /mnt/install.sh); caddy_install || { cat "$LOG"; exit 1; }; rm -f "$LOG"; caddy version'
+# Caddy 공식 저장소: install.sh 의 caddy_install 을 진짜 저장소에 대고 한 번 돌려 보고, 그 저장소를 그대로 베껴 둠 (서명까지 — 가짜 인터넷이 내줌).
+# 그 실행 파일은 가짜 인터넷이 쓰고, 서버 상자에서는 지움 (install.sh 가 처음부터 깔게)
+RUN --mount=type=bind,source=net.sh,target=/mnt/net.sh --mount=type=bind,source=mirror.sh,target=/mnt/mirror.sh --mount=type=bind,source=install.sh,target=/mnt/install.sh --mount=type=secret,id=ca,mode=0444 --mount=type=tmpfs,target=/tmp \
+  bash -c 'set -e; . /mnt/net.sh; . <(grep -vx "main \"\$@\"" /mnt/install.sh); caddy_install || { cat "$LOG"; exit 1; }; rm -f "$LOG"; caddy version; . /mnt/mirror.sh'
 # 이 뒤로 apt 는 받아 둔 것만
 RUN cd /etc/apt/sources.list.d && rm -f ubuntu.sources caddy-stable.list && rm -rf /var/lib/apt/lists/* \
   && printf 'Types: deb\nURIs: file:/srv/apt\nSuites: ./\nTrusted: yes\n' > check.sources \
@@ -242,6 +262,24 @@ api.ipify.org {
 	rewrite * /ip.txt
 	file_server
 }
+dl.cloudsmith.io {
+	tls internal
+	@off file {
+		root /srv/net
+		try_files /caddy-off
+	}
+	respond @off 503
+	@index {
+		path */dists/*
+		file {
+			root /srv/net
+			try_files /caddy-index-off
+		}
+	}
+	respond @index 503
+	root * /srv/repo
+	file_server
+}
 acme-v02.api.letsencrypt.org {
 	tls internal
 	rewrite /directory /acme/local/directory
@@ -249,11 +287,11 @@ acme-v02.api.letsencrypt.org {
 }
 EOF
   docker run -d --name "$NET" --network "$NAME" --cap-add NET_ADMIN --add-host "$HOST:$PUBLIC_IP" --add-host "$NEW_HOST:$NEW_IP" -v "$WORK/net:/srv/net:ro" "$IMAGE" \
-    caddy run --config /srv/net/Caddyfile > /dev/null
+    /srv/bin/caddy run --config /srv/net/Caddyfile > /dev/null
   ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NET")
   docker run -d --name "$BOX" --hostname tetrafall --network "$NAME" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run \
     -m "$MEM" --cpus "$CPUS" \
-    --add-host "api.github.com:$ip" --add-host "github.com:$ip" --add-host "api.ipify.org:$ip" --add-host "acme-v02.api.letsencrypt.org:$ip" "$IMAGE" > /dev/null
+    --add-host "api.github.com:$ip" --add-host "github.com:$ip" --add-host "api.ipify.org:$ip" --add-host "dl.cloudsmith.io:$ip" --add-host "acme-v02.api.letsencrypt.org:$ip" "$IMAGE" > /dev/null
   booted # 다 뜨기 전에 넣으면 켜질 때 /tmp 를 치우는 것과 겹쳐 가끔 실패함
   # 가짜 인증 기관을 서버 상자만 믿게
   wait_for 30 docker exec "$NET" test -s /root/.local/share/caddy/pki/authorities/local/root.crt || { docker logs --tail 20 "$NET"; die "가짜 인터넷이 안 켜짐"; }
@@ -273,6 +311,7 @@ is_up() { case $(root systemctl is-system-running 2> /dev/null) in running | deg
 # 오라클 화면의 80·443 (가짜 인터넷 → 서버 길). 닫힘 = 답 없이 버려짐, 열림 = 공용 IP 가 상자 주소로 바뀌어 들어감 (오라클의 1:1 주소 바꾸기처럼)
 close_cloud_ports() { docker exec "$NET" sh -c "ip route add $PUBLIC_NET.0/24 dev eth0 && iptables -A OUTPUT -d $PUBLIC_NET.0/24 -j DROP"; }
 open_cloud_ports() { docker exec "$NET" sh -c "iptables -D OUTPUT -d $PUBLIC_NET.0/24 -j DROP && iptables -t nat -A OUTPUT -d $PUBLIC_NET.0/24 -j DNAT --to-destination $BOX_IP"; }
+shut_cloud_ports() { docker exec "$NET" sh -c "iptables -t nat -D OUTPUT -d $PUBLIC_NET.0/24 -j DNAT --to-destination $BOX_IP && iptables -A OUTPUT -d $PUBLIC_NET.0/24 -j DROP"; }
 
 # ---------- 바깥 손님 ----------
 
@@ -313,10 +352,45 @@ port_shut() { ! port_open "$1"; }
 
 # ---------- 차례 ----------
 
-t_install() {
-  title "오라클에서 80·443 을 아직 안 열고 설치 (server.md 4단계를 빠뜨림)"
+t_caddy_retry() {
+  title "Caddy 받는 곳이 안 되는 날의 설치 → 다시 돌리면 고쳐짐 (server.md 7단계 글자 그대로)"
   publish "$V1"
   close_cloud_ports
+  touch "$WORK/net/caddy-off" # 저장소 전체가 안 됨
+  screen install-no-caddy "$(doc_block '7단계' 1)"
+  check "바로 멈춤 (0 이 아님)" rc_bad
+  check "까닭과 다시 할 명령을 알려 줌" said install-no-caddy "몇 분 뒤 다시: sudo bash install.sh"
+  check "80·443 탓을 안 함" bash -c "! grep -q '80·443 을 아직 안 연' '$LOG_DIR/install-no-caddy.txt'"
+  check "그래도 게임 서버는 켜짐 ($V1)" alive_as "$V1"
+  check "우분투의 옛 Caddy 를 안 깖" no_caddy
+  rm "$WORK/net/caddy-off"
+  touch "$WORK/net/caddy-index-off" # 열쇠·주소는 받아지고 목록만 안 됨 (apt 는 이걸 넘어가고 우분투의 옛 판을 고름)
+  screen install-no-index "sudo bash install.sh"
+  check "목록만 안 될 때도 멈춤" rc_bad
+  # apt 가 목록을 못 받고도 됐다고 하는 경우 (전에 한 번 받아 둔 저장소): 깔기 전에 판을 보고 멈춤
+  docker exec "$BOX" bash -c "source <(grep -vx 'main \"\$@\"' /home/ubuntu/install.sh); get() { : > \"\$2\"; }; gpg() { :; }; install() { :; }; apt_get() { [ \$1 = update ] || echo 깔아 버림; }; if caddy_install; then echo 종료 0; else echo 종료 1; fi" > "$LOG_DIR/caddy-candidate.txt" 2>&1 || true
+  check "우분투의 옛 판뿐이면 깔기 전에 멈춤" bash -c "grep -q '새 판을 못 받음 (지금 받을 수 있는 것: 2\.6' '$LOG_DIR/caddy-candidate.txt' && grep -qx '종료 1' '$LOG_DIR/caddy-candidate.txt' && ! grep -q 깔아 '$LOG_DIR/caddy-candidate.txt'"
+  check "이때도 옛 Caddy 를 안 깖" no_caddy
+  rm "$WORK/net/caddy-index-off"
+  # 예전 install.sh 가 남긴 서버: 옛 판 + 우리가 쓴 설정
+  root bash -c 'mv /etc/apt/sources.list.d/caddy-stable.list /root/ && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy && mv /root/caddy-stable.list /etc/apt/sources.list.d/ && echo "# tetrafall" > /etc/caddy/Caddyfile' > "$WORK/check.out" 2>&1 || { tail -5 "$WORK/check.out"; die "옛 Caddy 를 못 깖"; }
+  root caddy version | sed 's/^/    옛 판: /'
+  check "옛 판이 깔린 서버가 됨" bash -c "docker exec $BOX caddy version | grep -q '2\.6\.'"
+  open_cloud_ports
+  screen install-caddy-fixed "sudo bash install.sh"
+  check "다시 돌리니 성공" rc_is 0
+  check "옛 판을 새 판으로 올림" said install-caddy-fixed "옛 Caddy (2.6"
+  root caddy version | sed 's/^/    지금: /'
+  check "Caddy 2.10 이상" root bash -c 'dpkg --compare-versions "$(dpkg-query -W -f "\${Version}" caddy)" ge 2.10'
+  check "https 주소가 나옴" said install-caddy-fixed "https://$HOST"
+  # 다음 차례 (80·443 을 안 연 첫 설치) 를 위해 https 만 처음으로
+  root bash -c 'systemctl disable --now --quiet caddy; apt-get purge -y -qq caddy; rm -rf /etc/caddy /var/lib/caddy; sed -i "/^TF_PUBLIC_URL=/d" /etc/tetrafall.env; systemctl restart tetrafall' > /dev/null 2>&1
+  shut_cloud_ports
+}
+no_caddy() { ! root bash -c 'command -v caddy'; }
+
+t_install() {
+  title "오라클에서 80·443 을 아직 안 열고 설치 (server.md 4단계를 빠뜨림)"
   # 갓 켠 우분투처럼 apt 목록을 20초 동안 잠가 둠
   docker exec -d "$BOX" perl -e 'use Fcntl; open(F, ">", "/var/lib/apt/lists/lock"); my $l = pack("s s l! l! i", F_WRLCK, 0, 0, 0, 0); fcntl(F, F_SETLK, $l) or die; sleep 20'
   sleep 1
@@ -569,6 +643,7 @@ main() {
   build_image
   make_releases
   start_boxes
+  t_caddy_retry
   t_install
   t_doctor
   t_update
