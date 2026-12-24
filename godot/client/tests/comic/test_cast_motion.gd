@@ -561,3 +561,54 @@ static func _local(b, n: Node3D, g: Vector3) -> Vector3:
 	var o := at(b, n)
 	var ax := [at(b, n, Vector3(1, 0, 0)) - o, at(b, n, Vector3(0, 1, 0)) - o, at(b, n, Vector3(0, 0, 1)) - o]
 	return Vector3((g - o).dot(ax[0]) / ax[0].length_squared(), (g - o).dot(ax[1]) / ax[1].length_squared(), (g - o).dot(ax[2]) / ax[2].length_squared())
+
+
+# 전철 앞머리를 따라가고, 시멘트가 오르면 떠오르고, 다시 살아나면 원래대로 (world/bodies.gd)
+class FakeMap extends Node3D:
+	var front = Vector3(7.0, 3.0, 0.0)
+	func train_front(_i: int):
+		return front
+
+
+func test_dead_bodies_ride_and_stand() -> void:
+	var Bodies := load("res://world/bodies.gd")
+	var w = Bodies.new()
+	var map := FakeMap.new()
+	w.map_view = map
+	var ids := [[21, "tank", {"cause": "train", "dir": -1, "lane": 0}], [22, "hook", {"cause": "mud"}], [23, "ninja", {"cause": "fall"}]]
+	for it in ids:
+		var root := Node3D.new()
+		var b = Body.new()
+		b.build(it[1], Color(0.9, 0.3, 0.2))
+		root.add_child(b)
+		w.add_child(root)
+		w.nodes[it[0]] = {"root": root, "body": b}
+		w.shown[it[0]] = Vector3(4.0, 5.0, 0.2)
+		var e: Dictionary = {"type": "death", "who": it[0]}
+		e.merge(it[2])
+		w.on_event(e)
+	check(not w.nodes[23].has("still"), "떨어진 사람은 안 남음")
+	var dead := {"alive": false}
+	var st := {"site": {"z": 0.4}}
+	for ms in [1000.0, 1200.0]:
+		w._show_still(w.nodes[21], dead, st, ms)
+		w._show_still(w.nodes[22], dead, st, ms)
+	var tr: Node3D = w.nodes[21].root
+	check(tr.visible and absf(tr.scale.x - CK.STONE.flat) < 1e-4 and absf(-tr.position.z - (3.0 - CK.STONE.glass)) < 0.6, "앞유리에 납작 %s %s" % [tr.position, tr.scale])
+	var was := tr.position
+	map.front = Vector3(7.0, 1.0, 0.0)
+	w._show_still(w.nodes[21], dead, st, 1300.0)
+	check(absf((tr.position - was).length() - 2.0) < 1e-4, "전철과 같이 감")
+	map.front = null
+	w._show_still(w.nodes[21], dead, st, 1400.0)
+	check(not tr.visible, "전철이 굴로 들어가면 안 보임")
+	var mud: Node3D = w.nodes[22].root
+	check(mud.visible and absf(mud.position.y - 0.2) < 1e-4, "동상은 굳은 자리")
+	st.site.z = 2.0
+	w._show_still(w.nodes[22], dead, st, 1500.0)
+	check(absf(mud.position.y - (2.0 - CK.STONE.sunk)) < 1e-4, "시멘트가 차오르면 반쯤 묻힌 채 떠오름 %.2f" % mud.position.y)
+	for id in [21, 22]:
+		w._show_still(w.nodes[id], {"alive": true}, st, 2000.0)
+		check(not w.nodes[id].has("still") and w.nodes[id].root.scale == Vector3.ONE and w.nodes[id].body.cstill == "", "다음 판엔 원래대로")
+	w.free()
+	map.free()
