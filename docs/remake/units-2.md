@@ -288,6 +288,11 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - [ ] 발이 미끄러지는 양이 닌자·탱크 기준 안(tools/foot_slide.gd 숫자)
 - [ ] run_tests.gd 실패 0, 8명 그리기 160번 이하(프레임 99% 값)
 
+앞 묶음에서 넘어온 것:
+- 새 몸의 무기 잡는 각도·물건 (안전모 쪽 뿅망치, 갈고리 쪽 뚫어뻥·종이 모자) 과 표정 부품이 동작 중에 몸을 뚫거나 뜨지 않는지. 생김새·색은 재혁이 확정해서 안 바꿈
+- 1인칭 건축가: 찌르기 때 무기가 화면의 약 30% 를 덮음, 올려 차기 때 팔이 안 보임
+- 서버 이벤트 이름은 interfaces-2 의 것 (hookSwing·hookSwingEnd, players[].heldBy). 예측은 붙들림이 풀리면 0.2초에 제자리로 옮겨 감 (S2)
+
 ## F1 · 효과·만화 글자·소리 (L)
 - 기댐: S1, S2, W1, W2
 
@@ -323,6 +328,12 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - [ ] 8명이 한꺼번에 기술을 쓰는 장면에서 만화 글자가 동시에 6개를 넘지 않고 내 캐릭터가 보임(사진)
 - [ ] 첫 사용 때 셰이더 때문에 멈추는 일 없음(warm_comic 목록 테스트), 그리기 160번 이하(프레임 99% 값), run_tests.gd 실패 0
 
+앞 묶음에서 넘어온 것:
+- 벽이 차여 날아갈 때 서버는 bblockGone 을 안 보내고 slab 만 보냄. 집 앞면 칸은 bblocks 의 kind "fac"
+- 전철 앞머리 자리는 화면 쪽 subway_view.gd train_front(i)
+- 지금 두 새 맵에서 옛 곡 (volcano) 이 나옴 → 맵마다 만화 판 곡
+- 시멘트가 차오를 때 튀는 것, 사람이 빠지고 나올 때 효과·글자가 아직 없음
+
 ## U1 · 대기실 네 칸·맵 알림·화면 글 (M)
 - 기댐: B1, S1, S2
 
@@ -334,6 +345,8 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - godot/client/ui/match_config.gd
 - godot/client/ui/round_page.gd
 - godot/client/ui/cards_ui.gd
+- godot/client/ui/comic_ink.gd
+- godot/client/ui/char_stage.gd
 - godot/client/ui/hud.gd
 - godot/client/ui/hud_extra.gd
 - godot/client/ui/results.gd
@@ -348,12 +361,36 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - godot/client/tests/comic/test_cards_ui.gd
 
 완료 기준:
+- [ ] 8명 판을 카드 고르기와 둘째 판까지 다시 그려 그리기 160번 이하 (프레임 99% 값), 앞뒤 사진이 같음
 - [ ] 대기실에 네 칸, '준비 중' 도장 없음, 고르면 서버로 맞는 id 가 감. 기술 설명 여섯 줄이 이 설계의 규칙과 같음
 - [ ] 맵 셋 모두 다음 판 말칸 → 카운트다운 한 줄이 나옴. 맵을 정해 둔 방에서는 말칸이 안 나옴
 - [ ] 전철·굳음 죽음이 킬 알림·부활 자리 글·결과·상 계산에서 빈칸이나 영어 없이 나옴(네 자리 테스트)
 - [ ] 팀전 2:2 에서 이긴 팀·카드·표지로 가는 길이 개인전과 같이 돌아감(테스트 + 사진)
 - [ ] 메뉴·대기실·카드 쪽·카운트다운 네 장을 docs/remake/look-menu.jpg 와 나란히 놓은 스크린샷, 1280×720 과 960×540 에서 글자가 안 넘침
 - [ ] run_tests.gd 실패 0
+
+앞 묶음에서 넘어온 것:
+- 그리기: 8명 판을 다시 그려 재면 판 도중은 두 새 맵 다 119번 아래인데, 카드 고르는 화면이 221번, 카드가 붙은 둘째 판이 151~177번. ui/comic_ink.gd 의 스티커와 카드 쪽 그림을 한꺼번에 그려 160번 아래로 (프레임 99% 값, 모습은 그대로)
+- 대기실 큰 캐릭터에서 새 두 캐릭터의 무기 끝이 칸 밖으로 잘림 (ui/char_stage.gd SIDE_K)
+- 맵 섞기가 방 기본값 (map.choice "mix"). 다음 맵은 match.next·nextMap
+
+## C2 · 구경 카메라 (S)
+- 기댐: 없음 (묶음 3 과 같이)
+
+죽은 뒤 남을 구경할 때, 대상 뒤가 벽·쌓인 블록이면 카메라가 대상 머리 속까지 당겨져 화면이 모자 하나로 덮임. 공사장 8명 판 재연에서 실제로 나옴. 카메라가 가까이 붙는 대신 옆이나 위로 돌아 대상과 둘레가 보이게 한다.
+
+파일:
+- godot/client/world/cam_rig.gd
+- godot/client/world/spec_cam.gd
+- godot/client/world/cam_math.gd (구경 부분만. 내 3인칭 수치 TP 는 안 바꿈)
+- godot/client/tests/comic/test_cam.gd
+- godot/client/tests/test_feel.gd (test_c10_spec_* 만)
+
+완료 기준:
+- [ ] 녹화 두 개 (공사장·지하철 8명) 를 다시 그려, 구경하는 동안 대상 머리까지 1.6칸보다 가까운 프레임 0 (지금 몇 프레임인지도 적음)
+- [ ] 대상이 지형·블록에 가려진 프레임 비율이 지금보다 안 늘어남, 카메라가 한 프레임에 튀는 거리도 지금보다 안 커짐 (전체 보기로 바꾸는 순간 빼고)
+- [ ] 벽 앞·모퉁이·쌓인 블록 사이에 대상을 세운 테스트
+- [ ] 같은 순간의 앞뒤 사진, 내 3인칭 카메라 테스트 그대로, run_tests.gd 실패 0
 
 ## S3 · 밸런스·기준선·중간 시험판 (L)
 - 기댐: M0, B1, D1, E1, S1, S2, W1, W2, B2, F1, U1
@@ -378,6 +415,16 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - [ ] e2e: 실제 서버 + 클라로 섞기 매치를 표지까지 끝내고 세 맵 사진을 look-fight.jpg 와 나란히
 - [ ] 8명 방 서버 CPU·접속당 전송량이 지금(코어 8~11%, 45~80KB/s)의 1.3배 안
 - [ ] [release <태그>-preview] push 뒤 win·linux·linux-arm64·웹이 릴리스에 있고 내려받은 묶음이 켜짐
+
+앞 묶음에서 넘어온 것:
+- 지금 만화 해시: 인자 없이 1e39d14e…, --map roof --chars ninja,tank 는 87525591… (4706b271… 에서 바뀐 까닭은 '한 블록에 여럿이 깔리면 피해 큰 사람부터' 순서 하나. 매치 8인 3624틱, 죽은 사람·원인·시각은 같음)
+- 봇끼리 잰 값: 8인 건축가 ×기대 0.62 로 약함, 갈고리 1.18 (12매치라 표본 작음). 2인 공사장 굳음 약 41%. 봇이 전철 종을 놓치는 비율 25%
+- 봇의 '머리 위로' 는 절반쯤 빗나감. 매달려 차기·물건 던지기는 드물게 씀
+- 화분 배달 카드가 갈고리 기술에는 안 터짐 (ConfigRoof.cs CARD_PLANT_SKILLS 에 "hook" 이 없음) → 넣을지 정함
+- 맵에 처음 들어가는 프레임: 공사장 첫 update 가 헤드리스에서 50~65ms → 재 보고 크면 동네 메시를 미리 만듦
+- 화면 SITE 예고 시간 (site_config.gd MARK.warn_ms) 이 서버 SITE_WARN_MS 와 같은지 보는 테스트
+- 진짜 ARM 상자 확인: release.yml 의 ubuntu-24.04-arm 작업에서 deploy-check.sh 를 부르면 설치까지 볼 수 있음
+- godot/server/README.md 에 새 환경 변수 (TF_BIND·TF_PUBLIC_URL·TF_TRUST_PROXY·TF_MAX_CONN·TF_MAX_CONN_IP·TF_VOICE_DIR), 시뮬 --map, 테스트 수
 
 ## K1 · 꾸미기 (L)
 - 기댐: S3
