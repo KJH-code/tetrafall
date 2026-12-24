@@ -268,7 +268,14 @@ func test_town() -> void:
 	check(Town.build(7.0, true).tris() < Town.build(7.0).tris(), "그래픽 낮춤이면 가볍게")
 
 
-# 처음 들어가는 프레임: 첫 update 가 25ms 아래 (동네를 한 번에 지으면 헤드리스에서 35~65ms). 바쁜 기계에서 안 흔들리게 여러 번 가운데 가장 빠른 값
+# 이 스레드가 CPU 를 쓴 시간 (ms). 다른 일이 많은 기계에서 줄 서 있던 시간은 안 셈 (리눅스 schedstat, 없으면 벽시계)
+static func _cpu_ms() -> float:
+	var f := FileAccess.open("/proc/self/schedstat", FileAccess.READ)
+	var v := f.get_line().get_slice(" ", 0).to_int() if f != null else 0
+	return v / 1e6 if v > 0 else Time.get_ticks_usec() / 1000.0
+
+
+# 처음 들어가는 프레임: 첫 update 가 25ms 아래 (동네를 한 번에 지으면 헤드리스에서 35~65ms). 바쁜 기계에서 안 흔들리게 CPU 시간으로, 여러 번 가운데 가장 빠른 값
 func test_first_update_is_short() -> void:
 	var best := INF
 	for i in 5:
@@ -276,9 +283,9 @@ func test_first_update_is_short() -> void:
 		var st := MapShot.snap("site", [14, 18][i % 2], "calm")
 		var g := PackedByteArray(st.grid)
 		v.grid_fn = func(): return g
-		var t := Time.get_ticks_usec()
+		var t := _cpu_ms()
 		v.update(st, 0.016)
-		best = minf(best, (Time.get_ticks_usec() - t) / 1000.0)
+		best = minf(best, _cpu_ms() - t)
 		check(v.stale(st), "동네는 아직 짓는 중 (여러 프레임에)")
 		for k in 60:
 			v.update(st, 0.016)
