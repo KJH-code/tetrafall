@@ -1,7 +1,7 @@
 # 카메라가 막힌 것 속에 있거나 남의 몸에 덮이는 프레임 세기 (X3): 녹화한 판 (core/replay.gd --rec) 을 가상 시계로 다시 돌리며 프레임마다 재고 표로 남김.
 #   xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 20 --path godot/client -s res://tools/cam_probe.gd -- --replay <파일.rec> --replay-fps 20 --replay-warm 0 --replay-secs 85 --set third=true --probe <표.tsv> [--look rec] [--as 3] [--base <앞 표.tsv>]
 # 그리기는 끔 (삼각형에 선을 쏘아 잼). 그래도 진짜 렌더러가 있어야 함: --headless 의 가짜 렌더러는 MultiMesh 조각의 자리를 안 돌려줘 벽·난간이 빠짐
-# --look rec: 화면 방향을 녹화한 사람이 보던 쪽으로 (기본은 판 시작 방향 그대로 — replay.sh 의 영상과 같음) · --as: 다른 사람 (id) 눈으로 — 녹화 하나로 여러 시점
+# --look rec: 화면 방향을 녹화한 사람이 보던 쪽으로 (기본은 판 시작 방향 그대로 — replay.sh 의 영상과 같음) · --overview 1: 구경 중이면 우클릭 전체 보기로 · --as: 다른 사람 (id) 눈으로 — 녹화 하나로 여러 시점
 # --snap 12.25,30.4 --snap-to <폴더>: 그 시각 (표의 t) 의 화면을 사진으로 (그 앞 SNAP_WARM 프레임부터만 그려서 빠름)
 # 재는 것 (칸 이름):
 #   in    막힌 것 속: "cell" 격자 칸·떨어지는 칸 (난간 윗칸처럼 비치는 칸은 뺌 — 그 안의 기둥은 back 이 봄) · "back" 가까운 뒷면이 화면의 BACK_MIN 넘게 (닫힌 덩어리 안 → 먹선 껍질의 까만 뒷면만 보임) · "mud" 시멘트 면 아래
@@ -28,7 +28,7 @@ const PARTS := [1.45, 1.0, 0.6] # 내 몸에서 보는 높이 (칸)
 const EPS := 1e-4
 const SNAP_WARM := 4 # 프레임. 사진 앞에 미리 그리는 수 (구운 UI·그림자가 자리 잡게)
 
-var opt := {"probe": "", "look": "still", "as": "", "base": "", "snap": "", "snap-to": ""}
+var opt := {"overview": "", "probe": "", "look": "still", "as": "", "base": "", "snap": "", "snap-to": ""}
 var store: Node
 var view: Node
 var input: Node
@@ -105,6 +105,8 @@ func _initialize() -> void:
 func _aim() -> void:
 	if str(opt["as"]) != "" and store.my_id != null and not store.player(int(opt["as"])).is_empty():
 		store.my_id = int(opt["as"])
+	if str(opt.overview) == "1" and world != null and world.rig != null:
+		world.rig.spec.overview = true
 	if str(opt.look) != "rec":
 		return
 	var me: Dictionary = store.me()
