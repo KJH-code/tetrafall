@@ -24,7 +24,14 @@ public sealed class MatchState
     public string? winnerTeam;
     public List<Offer> offers = new();
     public bool fast; // 고를 사람이 다 골라 남은 봇을 서두르게 했는지
+    public string? next; // 섞기: 다음 판의 맵 (판이 끝난 뒤 다음 판을 열 때까지)
+    public readonly List<string> maps = new(); // 섞기: 맵 주머니에 남은 것
     public bool Won => winner != null || winnerTeam != null;
+}
+
+public sealed partial class Player
+{
+    public int matchKills; // 이번 매치에서 낸 킬 (팀 우승 때 왕관을 누가 쓸지)
 }
 
 // 만화 판 (comic) 매치 + 카드: 먼저 goal 승이면 우승, 판이 끝날 때마다 진 사람이 카드 3장 중 1장.
@@ -35,6 +42,7 @@ public sealed partial class Game
     public Func<double> matchRng = Random.Shared.NextDouble; // 카드 뽑기·봇 고르기 전용 — 판 난수 (rng) 를 안 건드림
     public bool autoBots; // 봇 자동 채우기 (방이 켬, 방장이 봇을 직접 만지면 끔)
     bool matchStep; // 매치가 다음 판을 여는 중 (StartRound 가 봄)
+    public int? crown; // 종이왕관을 쓴 사람: 지난 매치 우승자. 떨어뜨린 사람이 뺏음 (능력 없음)
 
     // 카운트다운·판 중 (매치의 판 사이는 아님)
     public bool RoundLive() => phase == "playing" || phase == "countdown";
@@ -43,12 +51,13 @@ public sealed partial class Game
     public bool StartMatch()
     {
         if (!comic || mode == "practice" || !CanStart()) return false;
+        var crowned = CrownWinner();
         match = null;
         if (phase != "lobby") phase = "lobby"; // 표지에서 바로 새 매치
         SyncAutoBots();
         foreach (var p in Players())
         {
-            p.wins = 0;
+            p.wins = p.matchKills = 0;
             p.teamPicked = false; // 매치를 시작했으니 다음부터는 다시 자동으로 맞춤
             ClearCards(p);
         }
@@ -59,6 +68,7 @@ public sealed partial class Game
         OpenRound();
         if (match == null) return false;
         Emit(o => o.P("type", "matchStart")); // StartRound 가 events 를 비우니 그 뒤에
+        if (crowned is { } c) EmitCrown(c.from, c.to);
         return true;
     }
 
@@ -87,6 +97,7 @@ public sealed partial class Game
             if (winnerTeam != null && teamWins[winnerTeam] >= m.goal) m.winnerTeam = winnerTeam;
         }
         else if (GetPlayer(winnerId) is { } w && w.wins >= m.goal) m.winner = w.id;
+        if (!m.Won) NextMap();
         SetStage("show", C.MATCH_SHOW_MS);
     }
 
@@ -274,6 +285,7 @@ public sealed partial class Game
 
     void MatchToLobby()
     {
+        if (CrownWinner() is { } c) EmitCrown(c.from, c.to);
         match = null;
         phase = "lobby";
         pieces = new List<Piece>();
@@ -285,6 +297,32 @@ public sealed partial class Game
             p.deathCause = null;
         }
         SyncAutoBots();
+    }
+
+    // ---------- 종이왕관 ----------
+    // 표지가 끝날 때 (다음 매치 앞): 우승자에게. 팀이 이겼으면 그 팀에서 판을 가장 많이 이긴 사람 (같으면 킬이 많은 사람). 우승자가 나갔으면 없어짐
+    (int? from, int to)? CrownWinner()
+    {
+        if (match is not { stage: "cover" } m) return null;
+        var from = crown;
+        crown = m.winnerTeam != null ? Participants().Where(p => p.team == m.winnerTeam).OrderByDescending(p => p.wins).ThenByDescending(p => p.matchKills).FirstOrDefault()?.id : GetPlayer(m.winner)?.id;
+        return crown is { } to && to != from ? (from, to) : null;
+    }
+
+    void EmitCrown(int? from, int to)
+    {
+        Emit(o => o.P("type", "crown").P("from", from).P("to", to));
+        Log($"  [왕관] {GetPlayer(from)?.name ?? "(없음)"} → {GetPlayer(to)?.name}");
+    }
+
+    // 왕관 쓴 사람을 떨어뜨리면 (전철·시멘트 속으로 민 것도) 뺏어 씀. 킬이 없으면 그대로
+    void CrownKill(Player p, Player? killer, string cause)
+    {
+        if (killer == null) return;
+        killer.matchKills++;
+        if (crown != p.id || !C.CROWN_CAUSES.Contains(cause)) return;
+        crown = killer.id;
+        EmitCrown(p.id, killer.id);
     }
 
     // ---------- 봇 자동 채우기 ----------

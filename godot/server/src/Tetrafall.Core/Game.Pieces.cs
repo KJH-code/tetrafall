@@ -363,7 +363,7 @@ public sealed partial class Game
     public void CrushCheck(Piece piece)
     {
         var cells = PieceWorldCells(piece);
-        foreach (var p in Players().ToList())
+        foreach (var p in comic ? Players().OrderByDescending(q => q.damage).ToList() : Players().ToList()) // 만화 판: 여럿이 깔리면 피해 % 가 높은 사람부터 (마지막 한 명은 남음)
         {
             if (!OnField(p) || IsGhost(p) || time < p.shieldUntil) continue; // 유령·부활 무적은 블록이 통과
             foreach (var c in cells)
@@ -495,12 +495,12 @@ public sealed partial class Game
         Log($"  [층 클리어] z={string.Join(",", full)} 제거 → 위 블록·플레이어 {full.Count}칸 내려앉음");
     }
 
-    // 만화 판: 난간 줄·무너진 줄을 뺀 안쪽 (InPlay) 만 한 층으로 봄. 안쪽 기둥만 내려앉고 난간은 그대로
+    // 만화 판: 난간 줄·무너진 줄을 뺀 안쪽 (InPlay) 만 한 층으로 봄. 안쪽 기둥만 내려앉고 난간은 그대로. 지하철은 승강장 층 (z 0) 을 뺌 — 지우면 선로와 높이가 같아짐
     void ClearPlayLayers()
     {
         int m = PlayMargin();
         var full = new List<int>();
-        for (int z = 0; z < H; z++)
+        for (int z = Rule.keepFloorLayer ? 1 : 0; z < H; z++)
         {
             bool ok = true;
             for (int y = m; y < D - m && ok; y++) for (int x = m; x < W - m && ok; x++) if (grid[Idx(x, y, z)] == 0) ok = false;

@@ -23,11 +23,11 @@ public sealed partial class BotBrain
         return 1.05 * k + (Game.AirJumpsMax(p) > 0 ? k : 0);
     }
 
-    // 서 있을 자리로 고를 칸: 난간 줄·무너진 (무너질) 줄은 빼고
+    // 서 있을 자리로 고를 칸: 난간 줄·무너진 (무너질) 줄은 빼고. 지하철 선로도 뺌 (마지막 한 줄 전부터는 남은 자리가 거의 선로라 됨)
     static bool Standable(Game g, int x, int y)
     {
         int m = Math.Max(g.PlayMargin(), e_);
-        return x >= m && y >= m && x < W - m && y < D - m;
+        return x >= m && y >= m && x < W - m && y < D - m && (!g.OnTrack(x) || g.edge >= g.CrumbleMax() - 1);
     }
 
     void ComicDangers(Game g, Player p, List<Danger> dangers)
@@ -44,11 +44,65 @@ public sealed partial class BotBrain
         dangers.Add(new Danger(Ring(g.edge), left, $"crumble:{g.edge}"));
     }
 
-    // 맵의 위험 (전철이 올 선로·차오를 시멘트) 을 피할 칸에 더함
-    void MapDangers(Game g, Player p, List<Danger> dangers) { }
+    ((double round, int n) at, bool dodge) heard; // 마지막 전철 종을 들었는지
 
-    // 피할 것을 다 피한 뒤, 싸우기 전: 맵이 시키는 움직임 (높은 곳으로 오르기·선로 건너기). 할 일을 정했으면 true
-    bool MapStep(Game g, Player p, List<Player> enemies, List<int[]> avoid) => false;
+    // 맵의 위험 (전철이 올 선로·차오를 시멘트) 을 피할 칸에 더함. 알아채는 시간은 떨어지는 블록과 같음 (난이도)
+    void MapDangers(Game g, Player p, List<Danger> dangers)
+    {
+        if (g.TrainLeft() is { } left && left <= C.BOT_TRAIN_DODGE_MS)
+        {
+            var bell = (g.roundNumber, g.trainN);
+            if (heard.at != bell) heard = (bell, rng() >= C.BOT_TRAIN_MISS); // 싸우느라 종을 못 들을 때가 있음
+            if (heard.dodge) dangers.Add(new Danger(Cells((x, _) => g.OnTrack(x)), left, $"train:{g.trainN}"));
+        }
+        if (g.Rule.id != "site") return;
+        var next = g.SiteNext() is { } n && n.left <= C.BOT_MUD_SEE_MS ? n : (left: 0, z: g.SiteTop());
+        if (next.z < 0) return;
+        var low = Cells((x, y) => g.ColumnTop(x, y) < next.z);
+        if (low.Count < W * D) dangers.Add(new Danger(low, next.left, $"mud:{JsNumber.ToJs(next.z)}"));
+    }
+
+    static List<int[]> Cells(Func<int, int, bool> pick)
+    {
+        var out_ = new List<int[]>();
+        for (int x = 0; x < W; x++) for (int y = 0; y < D; y++) if (pick(x, y)) out_.Add(new[] { x, y });
+        return out_;
+    }
+
+    // 피할 것을 다 피한 뒤, 싸우기 전: 맵이 시키는 움직임. 할 일을 정했으면 true.
+    // 공사장: 시멘트가 BOT_MUD_CLIMB 안이면 더 높은 곳으로 (꼭대기면 그대로 싸움 — 잠길 칸은 avoid 라 안 내려감)
+    bool MapStep(Game g, Player p, List<Player> enemies, List<int[]> avoid) => g.siteZ >= 0 && g.Rule.id == "site" && p.z - g.siteZ <= C.BOT_MUD_CLIMB && ClimbUp(g, p, avoid);
+
+    // 걸어서 (점프로) 이어진 칸 중 가장 높은 곳으로 한 걸음. 바깥 벽은 빼고 — 자랄 때 안으로 밀림. 더 높은 곳이 없으면 false
+    bool ClimbUp(Game g, Player p, List<int[]> avoid)
+    {
+        double reach = JumpReach(g, p), h0 = StandHeight(g, p);
+        var bad = new HashSet<(int, int)>(avoid.Select(c => (c[0], c[1])));
+        var start = (x: Math.Clamp((int)Math.Floor(p.x), 0, W - 1), y: Math.Clamp((int)Math.Floor(p.y), 0, D - 1));
+        var seen = new Dictionary<(int x, int y), (double h, int steps, (int x, int y) first)> { [start] = (h0, 0, start) };
+        var queue = new Queue<(int x, int y)>();
+        queue.Enqueue(start);
+        var (best, bh, bn) = (start, h0, 0);
+        while (queue.Count > 0)
+        {
+            var c = queue.Dequeue();
+            var (h, steps, first) = seen[c];
+            if (h > bh || (h == bh && steps < bn)) (best, bh, bn) = (c, h, steps);
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            {
+                var q = (x: c.x + dx, y: c.y + dy);
+                if (seen.ContainsKey(q) || bad.Contains(q) || !Standable(g, q.x, q.y)) continue;
+                int top = g.ColumnTop(q.x, q.y);
+                if (top > h + reach || top <= g.siteZ) continue;
+                seen[q] = (top, steps + 1, steps == 0 ? q : first);
+                queue.Enqueue(q);
+            }
+        }
+        if (bh <= h0 + 0.5) return false;
+        var to = seen[best].first;
+        MoveTo(g, p, new XY(to.x + 0.5, to.y + 0.5), avoid);
+        return true;
+    }
 
     static List<int[]> Ring(int k)
     {
@@ -67,9 +121,42 @@ public sealed partial class BotBrain
         return out_;
     }
 
-    // 상대를 몰아갈 쪽: 가까운 구멍 (BOT_HOLE_RANGE 안, BOT_HOLE_BONUS 만큼 가까운 셈) 과 가까운 변 중에서
+    // 지하철: 상대를 가까운 선로로. 전철이 멀고 무너진 변이 선로보다 가까우면 null → 변으로
+    static XY? TrackDir(Game g, Player t)
+    {
+        double Gap(int[] l) => Math.Max(0, Math.Max(l[0] - t.x, t.x - l[1] - 1));
+        var lane = g.lanes.MinBy(Gap)!;
+        bool soon = g.TrainLeft() is { } left && left <= C.BOT_TRAIN_PUSH_MS;
+        if (g.edge > 0 && !soon && EdgeDist(t.x, t.y) < Gap(lane)) return null;
+        if (Gap(lane) == 0) return new XY(0, t.y < D / 2.0 == (soon || g.edge > 0) ? 1 : -1); // 선로에 남게 안쪽으로. 벽이 서 있고 전철이 멀면 가까운 터널 밖으로
+        return new XY(lane[0] > t.x ? 1 : -1, 0);
+    }
+
+    // 공사장: 둘레 여덟 쪽 중 가장 낮은 쪽 (벽은 막힌 셈)
+    static XY LowDir(Game g, Player t)
+    {
+        XY dir = new(1, 0);
+        double low = double.PositiveInfinity;
+        for (int k = 0; k < 8; k++)
+        {
+            double a = k * Math.PI / 4, ux = JsMath.Cos(a), uy = JsMath.Sin(a), sum = 0;
+            for (double r = C.BOT_MUD_NEAR; r < C.BOT_MUD_FAR; r++)
+            {
+                int x = (int)Math.Floor(t.x + ux * r), y = (int)Math.Floor(t.y + uy * r);
+                sum += Standable(g, x, y) ? g.ColumnTop(x, y) : g.H;
+            }
+            if (sum >= low) continue;
+            low = sum;
+            dir = new XY(ux, uy);
+        }
+        return dir;
+    }
+
+    // 상대를 몰아갈 쪽: 가까운 구멍 (BOT_HOLE_RANGE 안, BOT_HOLE_BONUS 만큼 가까운 셈) 과 가까운 변 중에서. 지하철·공사장은 위 둘
     static XY ExitDir(Game g, Player t)
     {
+        if (g.Rule.id == "site") return LowDir(g, t);
+        if (g.lanes.Count > 0 && TrackDir(g, t) is { } track) return track;
         int e = g.edge;
         XY dir = new(-1, 0);
         double best = double.PositiveInfinity;

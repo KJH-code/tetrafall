@@ -102,7 +102,8 @@ public sealed partial class Game
         if (comic)
         {
             this.skyStairs = this.hpMode = false; // 만화 판은 하늘 계단·체력전 없음
-            mapChoice = mapId = C.COMIC_MAP;
+            mapChoice = C.COMIC_MAP_DEFAULT; // 판마다 바뀜 (Game.MapRules.cs PickMap)
+            mapId = C.COMIC_MAP;
         }
         tuneBase = tune;
         this.tune = tune?.For(mode); // 처음 모드 (MODE_DEFAULT) 의 표
@@ -191,7 +192,7 @@ public sealed partial class Game
         if (comic) CxTick(dtMs);
         prof?.Lap("combat");
         if (hpMode) HpKnockouts();
-        foreach (var p in Players().ToList())
+        foreach (var p in comic ? Players().OrderBy(q => q.z).ToList() : Players().ToList()) // 만화 판: 같은 틱에 떨어지면 더 낮은 사람부터 (마지막 한 명은 남음)
         {
             if (comic && OnField(p) && p.z < C.COMIC_VOID_Z)
             {

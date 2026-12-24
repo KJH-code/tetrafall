@@ -130,6 +130,7 @@ public sealed partial class Game
         players.Remove(id);
         bots.Remove(id);
         proxies.Remove(id);
+        if (crown == id) crown = null; // 종이왕관도 같이 사라짐
         Log($"{p.name} {(p.isBot ? "빠짐" : "접속 종료")}");
         if (hostId == id)
         {
@@ -162,10 +163,20 @@ public sealed partial class Game
 
     public bool SetMap(string choice)
     {
-        if (comic) return choice == C.COMIC_MAP; // 만화 판은 늘 옥상
+        if (comic) return SetComicMap(choice);
         if (choice != "random" && !Maps.MAP_IDS.Contains(choice)) return false;
         if (mode == "practice" && InRound()) return PracticeMap(choice); // 연습은 판 중에도 바로
         if (InRound()) return false;
+        mapChoice = choice;
+        return true;
+    }
+
+    // 만화 판: 섞기 ("mix") 또는 맵 하나. 연습은 판 중에도 바로 바꾸고 섞기는 없음
+    bool SetComicMap(string choice)
+    {
+        bool one = C.COMIC_MAPS.Contains(choice);
+        if (mode == "practice" && InRound()) return one && PracticeMap(choice);
+        if (InRound() || !(one || choice == C.COMIC_MAP_DEFAULT)) return false;
         mapChoice = choice;
         return true;
     }
@@ -199,6 +210,24 @@ public sealed partial class Game
         items = new List<Item>();
         bombs = new List<Bomb>();
         lava = new Lava();
+        if (comic)
+        {
+            CrewReset();
+            edge = 0;
+            rails = Array.Empty<byte>();
+            props = new List<RoofProp>();
+            if (MAP_RULES.ContainsKey(mapId)) // 표에 없는 맵 (튜토리얼 평지) 은 cells 그대로
+            {
+                RoofBuild();
+                MapBuild();
+                foreach (var p in Players().Where(p => !p.dummy)) // 제자리도 이 맵의 시작 자리로 (허수아비는 놓은 자리)
+                {
+                    var sp = spawnPoints[p.slot % spawnPoints.Length];
+                    p.home = new XY(sp.x, sp.y);
+                }
+            }
+            baseAvgHeight = AvgHeight();
+        }
         gridVersion++;
         gridDirty = true;
         foreach (var p in Participants()) if (p.alive || p.dummy) PracticeReset(p, null);
