@@ -190,7 +190,7 @@ func got(path: String, body: PackedByteArray) -> void:
 	var st := read_bytes(path.uri_decode().get_extension(), body) if not body.is_empty() else null
 	remote[path] = st if st != null and st.get_length() > 0 else null
 	if sfx.log_on:
-		print("[목소리] %s %s" % [path, "받음" if remote[path] != null else "못 읽음"])
+		print("[목소리] %s %s" % [path, "받음" if remote[path] != null else "실패"])
 
 
 # 방 사람이 바뀌었으면 받을 것을 다시 정함
