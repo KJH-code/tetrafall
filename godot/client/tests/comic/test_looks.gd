@@ -128,11 +128,13 @@ func test_hats_wobble() -> void:
 	b.free()
 	b = make("tank+selfie")
 	step(b, 0)
-	var flap: Node3D = b.chat.parts[0].n
-	check(flap.scale.z > 0.9, "늘어진 껍질")
+	var peels: Array = b.chat.parts.filter(func(e): return e.tag == "flap")
+	var up := func(e) -> float: return (e.n.basis * Vector3(e.p.x, e.p.y, 0).normalized()).z # 껍질 끝이 위를 보는 만큼
+	check(peels.size() == 4 and peels.all(func(e): return absf(up.call(e)) < 0.2), "늘어진 껍질 넷")
 	for i in 40:
 		step(b, 1 + i, {"z": 20.0 - i * 0.18})
-	check(flap.scale.z < -0.3, "떨어지면 뒤집힘 %.2f" % flap.scale.z)
+	check(peels.all(func(e): return up.call(e) > 0.5), "떨어지면 뒤집힘")
+	check(peels.all(func(e): return e.n.basis.determinant() > 0.9), "거울처럼 뒤집지 않음 (안팎이 바뀌면 먹선 껍질만 보여 까매짐)")
 	b.free()
 
 

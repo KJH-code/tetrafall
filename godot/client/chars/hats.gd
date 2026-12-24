@@ -39,8 +39,8 @@ const SEAT := {
 	"builder": {"z": -0.06, "r": 0.285, "rise": 0.145},
 	"hook": {"z": -0.19, "r": 0.255, "rise": 0.25},
 }
-# 움직임 (body.gd _hat_motion): spring [빠르기 제곱, 감쇠] · sway 달릴 때 뒤로 눕는 각 · roll 걸음마다 흔들 · coil 떨어질 때 늘고 뛸 때 줄어드는 몫 (m/s 마다) · bob 걸음 출렁 · flap 떨어지는 빠르기 (m/s) 가 이만큼이면 다 뒤집힘 · puff 부푸는 몫·빠르기 · hop 맞으면 떠오르는 높이
-const MOVE := {"spring": [170.0, 5.5], "sway": 0.3, "roll": 0.1, "coil": 0.11, "bob": 0.35, "flap": 7.0, "puff": [0.16, 5.0], "hop": 0.12}
+# 움직임 (body.gd _hat_motion): spring [빠르기 제곱, 감쇠] · sway 달릴 때 뒤로 눕는 각 · roll 걸음마다 흔들 · coil 떨어질 때 늘고 뛸 때 줄어드는 몫 (m/s 마다) · bob 걸음 출렁 · flap 떨어지는 빠르기 (m/s) 가 이만큼이면 다 뒤집힘 · puff 부푸는 몫·빠르기 · hop 맞으면 떠오르는 높이 · peel [껍질이 뒤집히는 각, 출렁이면 벌어지는 각, 바람에 떠는 각, 떠는 빠르기]
+const MOVE := {"spring": [170.0, 5.5], "sway": 0.3, "roll": 0.1, "coil": 0.11, "bob": 0.35, "flap": 7.0, "puff": [0.16, 5.0], "hop": 0.12, "peel": [1.25, 0.35, 0.16, 21.0]}
 const POT_LIFT := 0.24 # 냄비 카드를 쓴 사람의 왕관은 냄비 위로 (모자는 냄비 속이라 안 보임)
 const LABEL_UP := 0.55 # 모자·왕관을 쓰면 이름표를 이만큼 올림 (m)
 const STEEL := "c3cfd6" # 철망
@@ -48,6 +48,7 @@ const PLASTIC := "f4b6c6" # 방석 옅은 면
 const CUSHION := "ea5f86"
 const PEEL := "ffd91a"
 const PEEL_IN := "fff2b8"
+const PEEL_HINGE := 0.5 # 껍질이 접히는 자리 (머리 반지름의 몫)
 const SPOT := "8a5a1e"
 const FELT := "7a4b34"
 const FELT2 := "5c3526"
@@ -323,11 +324,12 @@ static func _squash(o: Array, S: Dictionary) -> void:
 static func _selfie(o: Array, S: Dictionary) -> void:
 	var top: float = S.rise + 0.035
 	var r: float = S.r
-	var f = _kit()
-	for i in 4:
+	var hinge := r * PEEL_HINGE
+	for i in 4: # 껍질 넷은 저마다 정수리 옆을 축으로 뒤집힘
 		var a: float = 45.0 + 90.0 * i + [6.0, -8.0, 4.0, 0.0][i]
 		var L: float = [1.0, 1.12, 0.96, 1.08][i]
-		var path := [Vector3(0.0, 0, 0.0), Vector3(r * 0.62, 0, 0.005), Vector3(r + 0.07, 0, -top * 0.75), Vector3(r + 0.16 * L, 0, -top - 0.13 * L), Vector3(r + 0.29 * L, 0, -top - 0.16 * L), Vector3(r + 0.37 * L, 0, -top - 0.09 * L)]
+		var path := [Vector3(0.0, 0, 0.0), Vector3(r * 0.62, 0, 0.005), Vector3(r + 0.07, 0, -top * 0.75), Vector3(r + 0.16 * L, 0, -top - 0.13 * L), Vector3(r + 0.29 * L, 0, -top - 0.16 * L), Vector3(r + 0.37 * L, 0, -top - 0.09 * L)].map(func(q): return q - Vector3(hinge, 0, 0))
+		var f = _kit()
 		f.at(Vector3.ZERO, Vector3(0, 0, a))
 		f.tube(path, [[0.05, 0.1], [0.042, 0.19], [0.038, 0.2], [0.034, 0.165], [0.028, 0.09], [0.016, 0.022]], PEEL, 6, 3, 0.0)
 		f.at(Vector3(0, 0, -0.022), Vector3(0, 0, a)) # 안쪽 (허연 면)
@@ -335,7 +337,7 @@ static func _selfie(o: Array, S: Dictionary) -> void:
 		f.at(Vector3.ZERO, Vector3(0, 0, a))
 		f.ball(path[5], Vector3(0.035, 0.035, 0.03), SPOT, 5, 1)
 		f.ball(path[2] + Vector3(0.03, 0.06 - 0.04 * i, 0.035), Vector3(0.02, 0.035, 0.03), SPOT, 5, 1) # 갈색 점
-	_put(o, f, "flap", Vector3(0, 0, top))
+		_put(o, f, "flap", Vector3(cos(deg_to_rad(a)) * hinge, sin(deg_to_rad(a)) * hinge, top))
 	var k = _kit()
 	k.tube([Vector3(0, 0, -0.03), Vector3(0.0, 0, 0.07), Vector3(-0.03, 0.01, 0.17), Vector3(-0.1, 0.03, 0.28)], [0.17, 0.1, 0.05, 0.045], PEEL, 7, 0)
 	k.tube([Vector3(-0.09, 0.028, 0.265), Vector3(-0.115, 0.035, 0.3)], [0.055, 0.052], SPOT, 7)

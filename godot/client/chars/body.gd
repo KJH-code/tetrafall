@@ -3626,5 +3626,7 @@ func _hat_motion(dt: float) -> void:
 				var base: float = chat.parts[1].p.z
 				nd.position = Vector3(0, 0, base + (e.p.z - base) * (1.0 + chat.x))
 				nd.rotation = Vector3(M.roll * 1.6 * sin(cph * TAU) * walk_k, clampf(-M.sway * 1.3 * chat.s, -0.7, 0.7), 0)
-			"flap": nd.scale.z = lerpf(1.0, -1.1, chat.f) * (1.0 + 0.25 * chat.x)
+			"flap": # 바깥으로 뻗은 껍질을 위로 젖힘 (뒤집힌 채로는 바람에 파르르)
+				var up: float = M.peel[0] * chat.f + M.peel[1] * chat.x + M.peel[2] * chat.f * sin(ct * M.peel[3] + e.p.x * 40.0)
+				nd.basis = Basis(Vector3(-e.p.y, e.p.x, 0).normalized(), -up)
 			"puff": nd.scale = Vector3.ONE * (1.0 + M.puff[0] * sin(ct * M.puff[1]) + 0.4 * absf(chat.x))

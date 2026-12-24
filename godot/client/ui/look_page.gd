@@ -259,24 +259,26 @@ func _draw_cell(pen: Ink.Pen, i: int, hats: Array, poses: Array) -> void:
 	if own and i == hover and not on:
 		b.fill = P.HOVER.pane
 	b.put(RID(), r, pen)
+	var w := r.size.x - 12.0 * k
 	var px: float = PIC[c.kind] * k * (PIC_OWN if own and c.kind == "hat" else 1.0)
+	var how := "" if own else Hats.how_of(c.kind, c.id, hats, poses)
+	var fb := P.fs(P.FS_MIN, k)
+	var rows := [] if own else Ink.wrap(S.BODY, how, fb, w)
+	var text_y := r.end.y - 9.0 * k - (rows.size() - 1) * fb * 1.22 # 받는 법 첫 줄 바닥
+	if not own: # 작은 창은 글이 세 줄까지 → 그림이 글 위에서 끝나게 줄임
+		px = minf(px, text_y - fb - r.position.y - 5.0 * k)
 	var pr := Rect2(r.position.x + (r.size.x - px) * 0.5, r.position.y + 5.0 * k, px, px)
 	var tex: Texture2D = Portrait.hat_tex(c.id, int(PIC.hat)) if c.kind == "hat" else Portrait.pose_tex(c.id, ch, col, int(PIC.pose))
 	if tex != null:
 		pen.picture(tex, pr, Color.WHITE if own else P.INK)
 	var fs := P.fs(FS_NAME, k)
-	var w := r.size.x - 12.0 * k
 	if own:
 		var nm := Hats.name_of(c.kind, c.id)
 		pen.say(Ink.FONT, nm, Vector2(r.get_center().x - Ink.FONT.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, r.end.y - 14.0 * k), fs, P.INK)
 	else:
-		var how := Hats.how_of(c.kind, c.id, hats, poses)
-		var fb := P.fs(P.FS_MIN, k)
-		var rows := Ink.wrap(S.BODY, how, fb, w)
-		var y := r.end.y - 9.0 * k - (rows.size() - 1) * fb * 1.22
 		for t in rows:
-			pen.say(S.BODY, t, Vector2(r.get_center().x - S.BODY.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fb).x * 0.5, y), fb, P.RED if how == Hats.NEXT_HOW else P.INK)
-			y += fb * 1.22
+			pen.say(S.BODY, t, Vector2(r.get_center().x - S.BODY.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fb).x * 0.5, text_y), fb, P.RED if how == Hats.NEXT_HOW else P.INK)
+			text_y += fb * 1.22
 	if on:
 		var grow := 1.0
 		if slam >= 0.0 and slam_at == [c.kind, c.id]:
