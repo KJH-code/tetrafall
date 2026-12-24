@@ -15,6 +15,9 @@ using Tetrafall.Server;
 // 끄기 (SIGTERM·Ctrl+C): ApplicationStopping 이 inbox 로 Rooms.Shutdown (방 로그 '[서버 종료]' + 방 안 접속에 left '서버를 껐습니다 — …', 그 뒤 들어가기는 joinError)
 //   + 접속마다 WsSocket.Bye (줄을 다 보내고 C.NET_SHUTDOWN_CLOSE_GAP_MS 뒤 닫기 1001 → 고도 클라 '서버가 꺼짐') 를 넘기고 최대 C.NET_SHUTDOWN_WAIT_MS 기다려 콘솔 '서버 끄는 중: …' 한 줄.
 //   닫기에 답 없는 접속은 종료 대기 C.NET_SHUTDOWN_MS (Kestrel 기본 30초 대신 3초) 뒤 Abort → 약 3초 안에 꺼짐.
+// 늘 켜진 서버 (deploy/, docs/remake/server.md) 환경 변수: TF_BIND (듣는 주소, 기본 0.0.0.0 — 설치판은 127.0.0.1 이고 앞의 Caddy 가 https),
+//   TF_TRUST_PROXY=1 (이 PC 에서 온 X-Forwarded-For 만 믿음, --online 이면 저절로), TF_MAX_CONN=64·TF_MAX_CONN_IP=12 (넘으면 503 {"error":"full"}),
+//   TF_PUBLIC_URL (방 링크 앞머리 https://…), TF_VOICE_DIR (친구 목소리 폴더, VoiceDir.cs). GET /health = 살아 있나 + 켜진 판 (exe 옆 version.json)
 //   --online 이면 터널 (cloudflared) 은 그 뒤 ApplicationStopped 에서 끔 — 터널로 붙은 사람도 left + 1001 을 받게 (StartTunnel). 끄기 시작 때는 다시 켜지 않음 표시만
 
 if (args.Length > 0 && args[0] == "load") Environment.Exit(LoadBench.Run(args)); // 서버 부하 재기 (tools/load.mjs 와 나란히)
@@ -36,8 +39,16 @@ var rooms = new Rooms(
     tune: ServerBalance.FromEnv(Environment.GetEnvironmentVariable("TF_BALANCE"), m => Console.WriteLine(comic ? $"{m} — 튜토리얼 방만 (만화 판 대전·연습은 안 씀)" : m)),
     comic: comic);
 
+if (Environment.GetEnvironmentVariable("TF_PUBLIC_URL") is { Length: > 0 } pub && !rooms.SetPublicUrl(pub)) Console.WriteLine($"TF_PUBLIC_URL 이 https 주소가 아니라 안 씀: {pub}");
+bool trustProxy = online || Environment.GetEnvironmentVariable("TF_TRUST_PROXY") == "1"; // --online 의 cloudflared 도 이 PC 에서 붙음
+var gate = new ConnGate(ServerEnv.Int("TF_MAX_CONN", ConnGate.MAX), ServerEnv.Int("TF_MAX_CONN_IP", ConnGate.MAX_IP));
+var voices = new VoiceDir(Environment.GetEnvironmentVariable("TF_VOICE_DIR") is { Length: > 0 } vd ? vd : Path.Combine(root, "voice"), m => Console.WriteLine($"[{Stamp()}] {m}"));
+var (tag, commit) = ServerEnv.Version(AppContext.BaseDirectory);
+var up = Stopwatch.StartNew();
+
 var builder = WebApplication.CreateSlimBuilder(args);
-builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+var bind = ServerEnv.Bind(Environment.GetEnvironmentVariable("TF_BIND"));
+builder.WebHost.UseUrls($"http://{(bind.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? $"[{bind}]" : bind)}:{port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromMilliseconds(C.NET_SHUTDOWN_MS)); // 끄기 대기 (머리 주석)
 var app = builder.Build();
@@ -51,25 +62,82 @@ app.Run(async ctx =>
         // 스냅샷 압축 (permessage-deflate, 문맥 안 들고 있음 — index.js 와 같음). 작은 메시지는 안 누름 (WsSocket)
         // ?pack=gzip (고도 PC 클라): 고도 WebSocketPeer 는 permessage-deflate 를 못 써서 큰 메시지를 gzip 바이너리로 (WsSocket). 브라우저는 쿼리 없이 예전 그대로
         bool packed = ctx.Request.Query["pack"] == "gzip";
-        using var ws = await ctx.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { DangerousEnableCompression = true, DisableServerContextTakeover = true });
-        await Serve(ws, packed);
+        var ip = ConnGate.ClientIp(ctx.Connection.RemoteIpAddress, ctx.Request.Headers["X-Forwarded-For"], trustProxy);
+        if (!gate.Enter(ip))
+        {
+            Console.WriteLine($"[{Stamp()}] 접속 한도를 넘어 거절 (지금 {gate.Total}개)"); // 주소는 안 남김
+            await Json(ctx, 503, "{\"error\":\"full\"}");
+            return;
+        }
+        try
+        {
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { DangerousEnableCompression = true, DisableServerContextTakeover = true });
+            await Serve(ws, packed);
+        }
+        finally { gate.Leave(ip); }
         return;
     }
     // 잘못된 % 인코딩 주소는 400 (JS decodeURIComponent 처럼 엄격하게, Kestrel 이 풀기 전 주소로)
     var raw = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget ?? ctx.Request.Path.Value ?? "/";
     var path = StaticFiles.StrictDecode(raw.Split('?', 2)[0]);
     if (path == null) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsync("bad request"); return; }
+    if (path == "/health")
+    {
+        var health = await AskLoop(() => rooms.Health(tag, commit, up.Elapsed.TotalSeconds));
+        await Json(ctx, health != null ? 200 : 503, health ?? "{\"ok\":false}"); // 게임 루프가 답해야 ok (멈춘 서버를 알아챔)
+        return;
+    }
+    if (path == VoiceDir.PREFIX + "list.json") { await Json(ctx, 200, voices.ListJson()); return; }
+    if (path.StartsWith(VoiceDir.PREFIX))
+    {
+        if (voices.Find(path) is not { } vf) { ctx.Response.StatusCode = 404; await ctx.Response.WriteAsync("not found"); return; }
+        ctx.Response.ContentType = VoiceDir.Mime(vf);
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        await SendTagged(ctx, vf);
+        return;
+    }
     if (StaticFiles.Redirect(path, raw, jsClient) is string to) { ctx.Response.StatusCode = path == "/play" ? 301 : 302; ctx.Response.Headers.Location = to; return; } // / → /play/ (배포 폴더) 는 302: 브라우저가 기억하지 않게
     var file = StaticFiles.Resolve(root, path);
     if (file == null) { ctx.Response.StatusCode = 403; await ctx.Response.WriteAsync("forbidden"); return; }
     if (!File.Exists(file)) { ctx.Response.StatusCode = 404; await ctx.Response.WriteAsync("not found"); return; }
     ctx.Response.ContentType = StaticFiles.Mime(file); // 형식은 날것 파일 이름으로 (.wasm.br 이어도 application/wasm)
-    ctx.Response.Headers.CacheControl = "no-cache";
     var (send, encoding) = StaticFiles.Precompressed(file, ctx.Request.Headers.AcceptEncoding);
     if (encoding != null || File.Exists(file + ".br") || File.Exists(file + ".gz")) ctx.Response.Headers.Vary = "Accept-Encoding";
     if (encoding != null) ctx.Response.Headers.ContentEncoding = encoding;
-    await ctx.Response.SendFileAsync(send);
+    await SendTagged(ctx, send);
 });
+
+static async Task Json(HttpContext ctx, int status, string body)
+{
+    ctx.Response.StatusCode = status;
+    ctx.Response.ContentType = "application/json; charset=utf-8";
+    ctx.Response.Headers.CacheControl = "no-store";
+    await ctx.Response.WriteAsync(body);
+}
+
+// 파일 하나: ETag 를 붙이고, 브라우저가 가진 것과 같으면 304 (본문 없음). no-cache = 가지고 있되 쓸 때마다 물어봄
+static async Task SendTagged(HttpContext ctx, string file)
+{
+    var etag = StaticFiles.ETag(file);
+    ctx.Response.Headers.ETag = etag;
+    ctx.Response.Headers.CacheControl = "no-cache";
+    if (StaticFiles.Matches(ctx.Request.Headers.IfNoneMatch, etag))
+    {
+        ctx.Response.StatusCode = 304;
+        ctx.Response.ContentType = null;
+        ctx.Response.Headers.ContentEncoding = default;
+        return;
+    }
+    await ctx.Response.SendFileAsync(file);
+}
+
+// 게임 루프 스레드에서 f 를 돌린 답. ServerEnv.LOOP_ANSWER_MS 안에 답이 없으면 null
+async Task<string?> AskLoop(Func<string> f)
+{
+    var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+    inbox.Enqueue(() => { try { done.SetResult(f()); } catch (Exception e) { done.SetResult(null); Console.Error.WriteLine($"[{Stamp()}] /health 오류: {e.Message}"); } });
+    return await Task.WhenAny(done.Task, Task.Delay(ServerEnv.LOOP_ANSWER_MS)) == done.Task ? await done.Task : null;
+}
 
 async Task Serve(WebSocket ws, bool packed)
 {
@@ -199,7 +267,8 @@ app.Start(); // 포트 0 이면 운영체제가 빈 포트를 고름 (테스트)
 port = new Uri(app.Urls.First()).Port;
 Console.WriteLine($"Tetrafall C# 서버 실행 중 (포트 {port}, 틱 {C.TICK_RATE}Hz, 방 최대 {C.ROOM_MAX}개)");
 Console.WriteLine($"이 PC에서:        http://localhost:{port}");
-foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+if (System.Net.IPAddress.IsLoopback(bind)) Console.WriteLine($"듣는 주소: {bind} (이 PC 안에서만 — 밖에서는 앞의 https 를 거쳐서)");
+else foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
 {
     if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
     foreach (var a in ni.GetIPProperties().UnicastAddresses)
@@ -262,4 +331,76 @@ static string FindRepoRoot()
     }
     // 배포 폴더: 서버 exe 옆 (web/ 고도 웹 빌드). 없어도 웹소켓 서버는 뜸 (PC 클라용)
     return exeDir;
+}
+
+namespace Tetrafall.Server
+{
+    // 환경 변수 읽기 (늘 켜진 서버 설정은 /etc/tetrafall.env)
+    public static class ServerEnv
+    {
+        public const int LOOP_ANSWER_MS = 2000; // /health 가 게임 루프의 답을 기다리는 시간
+
+        // 양의 정수가 아니면 기본값
+        public static int Int(string name, int fallback) => int.TryParse(Environment.GetEnvironmentVariable(name), out var n) && n > 0 ? n : fallback;
+
+        // 듣는 주소. 안 적으면 어디서나 (0.0.0.0, 같은 Wi-Fi 친구), 잘못 적었으면 좁은 쪽 (이 PC 만)
+        public static System.Net.IPAddress Bind(string? v) =>
+            string.IsNullOrWhiteSpace(v) ? System.Net.IPAddress.Any : System.Net.IPAddress.TryParse(v.Trim(), out var ip) ? ip : System.Net.IPAddress.Loopback;
+
+        // 묶을 때 (tools/package.mjs) exe 옆에 둔 version.json {"tag","commit"}. 없으면 소스에서 돌린 것 ('dev')
+        public static (string tag, string commit) Version(string exeDir)
+        {
+            try
+            {
+                using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(exeDir, "version.json")));
+                return (d.RootElement.GetProperty("tag").GetString() ?? "dev", d.RootElement.GetProperty("commit").GetString() ?? "");
+            }
+            catch (Exception) { return ("dev", ""); }
+        }
+    }
+
+    // 웹소켓 접속 수 상한: 모두 max, 한 주소 (IP) maxIp. 받기 전에 Enter, 끊기면 Leave
+    public sealed class ConnGate(int max, int maxIp)
+    {
+        public const int MAX = 64, MAX_IP = 12;
+        readonly Dictionary<string, int> byIp = new();
+        int total;
+
+        public int Total { get { lock (byIp) return total; } }
+
+        // ip 가 null 이면 (이 PC 에서 직접) 전체 수만 셈
+        public bool Enter(string? ip)
+        {
+            lock (byIp)
+            {
+                int n = ip == null ? 0 : byIp.GetValueOrDefault(ip);
+                if (total >= max || n >= maxIp) return false;
+                total++;
+                if (ip != null) byIp[ip] = n + 1;
+                return true;
+            }
+        }
+
+        public void Leave(string? ip)
+        {
+            lock (byIp)
+            {
+                total--;
+                if (ip != null && --byIp[ip] <= 0) byIp.Remove(ip);
+            }
+        }
+
+        // 접속한 사람의 주소. X-Forwarded-For 는 이 PC (127.0.0.1 — Caddy·cloudflared) 에서 왔고 trustProxy 일 때만 믿고, 맨 뒤 것 (바로 앞 프록시가 붙인 것) 을 씀.
+        // 이 PC 에서 직접 붙은 것은 null (주소별로 안 셈). IPv6 는 한 집이 /64 를 통째로 써서 앞 64비트만
+        public static string? ClientIp(System.Net.IPAddress? remote, string? forwardedFor, bool trustProxy)
+        {
+            var ip = Plain(remote);
+            if (ip != null && !System.Net.IPAddress.IsLoopback(ip)) return Key(ip);
+            var last = (forwardedFor ?? "").Split(',')[^1].Trim();
+            return trustProxy && System.Net.IPAddress.TryParse(last, out var f) && Plain(f) is { } real && !System.Net.IPAddress.IsLoopback(real) ? Key(real) : null;
+        }
+
+        static System.Net.IPAddress? Plain(System.Net.IPAddress? ip) => ip is { IsIPv4MappedToIPv6: true } ? ip.MapToIPv4() : ip;
+        static string Key(System.Net.IPAddress ip) => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? Convert.ToHexString(ip.GetAddressBytes()[..8]) + "/64" : ip.ToString();
+    }
 }

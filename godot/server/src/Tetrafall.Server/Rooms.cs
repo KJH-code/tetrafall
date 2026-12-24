@@ -298,7 +298,7 @@ public sealed class Rooms
         room.game.ResetCmds(id); // 다른 창이 이어받아도 번호가 1부터
         if (old == null) room.game.Log($"  (복귀까지 {JsNumber.ToFixed(awayMs / 1000, 1)}초)"); // npm run stats 가 셈
         var player = room.game.players[id];
-        Send(conn.ws, o => o.P("type", "welcome").P("id", id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", seat.token).P("rejoined", true));
+        Send(conn.ws, o => Proto(o.P("type", "welcome").P("id", id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", seat.token).P("rejoined", true), room));
         Send(conn.ws, room.game.Snapshot(true, o => o.Key("room").Raw(RoomInfo(room))));
         return true;
     }
@@ -447,7 +447,7 @@ public sealed class Rooms
             game.AddDummy(conn.id);
         }
         var token = NewSeat(room, conn);
-        Send(conn.ws, o => o.P("type", "welcome").P("id", conn.id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", token));
+        Send(conn.ws, o => Proto(o.P("type", "welcome").P("id", conn.id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", token), room));
         Send(conn.ws, game.Snapshot(true, o => o.Key("room").Raw(RoomInfo(room))));
         return room;
     }
@@ -479,7 +479,7 @@ public sealed class Rooms
         room.conns.Set(conn.id, conn);
         if (room.practice) room.game.PracticeJoin(conn.id); // 연습 방은 관전 말고 바로
         var token = NewSeat(room, conn);
-        Send(conn.ws, o => o.P("type", "welcome").P("id", conn.id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", token));
+        Send(conn.ws, o => Proto(o.P("type", "welcome").P("id", conn.id).P("slot", player.slot).P("name", player.name).Key("room").Raw(RoomInfo(room)).P("token", token), room));
         Send(conn.ws, room.game.Snapshot(true, o => o.Key("room").Raw(RoomInfo(room))));
         return true;
     }
@@ -754,6 +754,15 @@ public sealed class Rooms
             foreach (var c in list[i].conns.Values()) if (c.ws.Open) c.ws.Send(payloads[i]!);
         }
     }
+
+    // 약속 번호 (interfaces-2.md B, 고도 클라 core/net.gd PROTO 와 같은 값): 다르면 클라가 접속을 멈추고 '새 판이 나왔어요'. 만화 판 방에만 실음 (예전 방 메시지는 그대로)
+    public const int PROTO = 2;
+
+    static JsonOut Proto(JsonOut o, Room room) => room.game.comic ? o.P("proto", PROTO) : o;
+
+    // GET /health (Program.cs, 게임 루프 스레드에서): 켜진 판·방 수·방 안 사람 수 (봇 빼고)·켜진 지 (초)
+    public string Health(string tag, string commit, double upSec) =>
+        new JsonOut().Obj().P("ok", true).P("proto", PROTO).P("tag", tag).P("commit", commit).P("rooms", rooms.Count).P("players", rooms.Values().Sum(r => r.conns.Count)).P("upSec", Math.Floor(upSec)).EndObj().ToString();
 
     string RoomInfo(Room room)
     {

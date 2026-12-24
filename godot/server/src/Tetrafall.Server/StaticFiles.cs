@@ -49,6 +49,23 @@ public static class StaticFiles
 
     public static string Mime(string file) => MIME.GetValueOrDefault(Path.GetExtension(file), "application/octet-stream");
 
+    // ETag: 보낼 파일 (.br·.gz 면 그 파일) 내용의 해시 앞 16글자 → 새 판을 올려도 안 바뀐 파일은 304 (다시 안 받음).
+    // 해시는 파일마다 한 번, 크기·시각이 바뀌면 다시
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long size, DateTime at, string tag)> etags = new();
+    public static string ETag(string file)
+    {
+        var fi = new FileInfo(file);
+        if (etags.TryGetValue(file, out var c) && c.size == fi.Length && c.at == fi.LastWriteTimeUtc) return c.tag;
+        using var f = File.OpenRead(file);
+        var tag = $"\"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f))[..16].ToLowerInvariant()}\"";
+        etags[file] = (fi.Length, fi.LastWriteTimeUtc, tag);
+        return tag;
+    }
+
+    // If-None-Match 에 이 ETag 가 있나 (여럿이면 쉼표, 중간 프록시가 약한 표시 W/ 를 붙여도 같은 것으로)
+    public static bool Matches(string? ifNoneMatch, string etag) =>
+        (ifNoneMatch ?? "").Split(',').Select(t => t.Trim()).Any(t => t == "*" || (t.StartsWith("W/") ? t[2..] : t) == etag);
+
     static readonly System.Text.UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
 
     // decodeURIComponent 처럼: %XX 가 아니거나 UTF-8 이 깨졌으면 null (→ 400)

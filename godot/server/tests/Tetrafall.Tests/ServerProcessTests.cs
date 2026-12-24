@@ -68,6 +68,13 @@ public class ServerProcessTests
             lock (lines) return lines.Any(l => l.Contains(part));
         }
 
+        // 콘솔 줄은 조금 늦게 옴 → 잠깐 기다려 봄
+        public async Task<bool> Sees(string part)
+        {
+            for (int i = 0; i < 100 && !Saw(part); i++) await Task.Delay(50);
+            return Saw(part);
+        }
+
         // part 가 든 콘솔 줄 수 (한 번만 찍혀야 하는 줄 — NetGuardTests '끊음')
         public int Count(string part)
         {
@@ -96,6 +103,9 @@ public class ServerProcessTests
             try { Directory.Delete(logDir, true); } catch { }
         }
     }
+
+    // 만화 판 서버 (기본값). 그 밖의 환경 변수는 env
+    static Server Comic(params (string k, string v)[] env) => new(env.Append(("TF_CLASSIC", "0")).ToDictionary(e => e.Item1, e => e.Item2));
 
     // HttpClient 는 주소를 고쳐 보내서 (%A → %25A) 날 요청을 소켓으로
     static async Task<int> RawGet(int port, string target) => int.Parse((await RawHead(port, target)).Split(' ')[1]);
@@ -283,5 +293,193 @@ public class ServerProcessTests
         Assert.All(plainAll, m => Assert.Equal(WebSocketMessageType.Text, m.kind));
         Assert.All(plainStates, s => Assert.True(s.wire.Length >= C.NET_DEFLATE_MIN_BYTES, $"스냅샷 {s.wire.Length}B"));
         Assert.False(srv.proc.HasExited, "서버 프로세스 살아 있음");
+    }
+
+    // ---------- 늘 켜진 서버 (D1) ----------
+    [Fact]
+    public async Task Health_answers_from_the_game_loop()
+    {
+        using var srv = Comic();
+        using var http = new HttpClient();
+        var res = await http.GetAsync($"http://127.0.0.1:{srv.port}/health");
+        Assert.Equal("application/json", res.Content.Headers.ContentType!.MediaType);
+        Assert.True(res.Headers.CacheControl!.NoStore);
+        var text = await res.Content.ReadAsStringAsync();
+        Assert.Matches("^\\{\"ok\":true,\"proto\":2,\"tag\":\"dev\",\"commit\":\"\",\"rooms\":0,\"players\":0,\"upSec\":\\d+\\}$", text);
+        var ws = await Open(srv.port);
+        await SendText(ws, "{\"type\":\"create\",\"nick\":\"재혁\"}");
+        Assert.NotNull(await Wait(ws, "welcome"));
+        var h = JsonDocument.Parse(await http.GetStringAsync($"http://127.0.0.1:{srv.port}/health")).RootElement;
+        Assert.Equal((1, 1), (h.GetProperty("rooms").GetInt32(), h.GetProperty("players").GetInt32())); // 봇 3명은 안 셈
+    }
+
+    [Fact]
+    public async Task Welcome_carries_proto_only_in_comic_rooms()
+    {
+        foreach (var (classic, want) in new[] { ("0", true), ("1", false) })
+        {
+            using var srv = new Server(new Dictionary<string, string> { ["TF_CLASSIC"] = classic });
+            foreach (var enter in new[] { "create", "practice" })
+            {
+                var ws = await Open(srv.port);
+                await SendText(ws, $"{{\"type\":\"{enter}\",\"nick\":\"재혁\"}}");
+                var w = (await Wait(ws, "welcome"))!.Value;
+                Assert.Equal(want, w.TryGetProperty("proto", out var p));
+                if (want) Assert.Equal(Tetrafall.Server.Rooms.PROTO, p.GetInt32());
+                if (enter != "create") continue;
+                // 끊겼다 같은 자리로 돌아올 때도 같은 모양
+                var (code, token) = (w.GetProperty("room").GetProperty("code").GetString(), w.GetProperty("token").GetString());
+                ws.Abort();
+                var back = await Open(srv.port);
+                await SendText(back, $"{{\"type\":\"rejoin\",\"code\":\"{code}\",\"token\":\"{token}\"}}");
+                Assert.Equal(want, (await Wait(back, "welcome"))!.Value.TryGetProperty("proto", out _));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Same_etag_is_304_without_body()
+    {
+        using var srv = new Server();
+        using var http = new HttpClient();
+        var url = $"http://127.0.0.1:{srv.port}/index.html";
+        var first = await http.GetAsync(url);
+        var tag = first.Headers.ETag!;
+        Assert.False(tag.IsWeak);
+        async Task<HttpResponseMessage> Ask(string inm)
+        {
+            var q = new HttpRequestMessage(HttpMethod.Get, url);
+            q.Headers.TryAddWithoutValidation("If-None-Match", inm);
+            return await http.SendAsync(q);
+        }
+        foreach (var same in new[] { tag.Tag, $"W/{tag.Tag}", $"\"x\", {tag.Tag}" })
+        {
+            var again = await Ask(same);
+            Assert.Equal(304, (int)again.StatusCode);
+            Assert.Equal(tag.Tag, again.Headers.ETag!.Tag);
+            Assert.Empty(await again.Content.ReadAsByteArrayAsync());
+        }
+        var other = await Ask("\"0000000000000000\"");
+        Assert.Equal(200, (int)other.StatusCode);
+        Assert.Equal(await first.Content.ReadAsByteArrayAsync(), await other.Content.ReadAsByteArrayAsync());
+    }
+
+    // 웹소켓으로 붙어 봄: 붙었으면 null, 거절이면 HTTP 상태 번호. ip 는 앞의 프록시가 붙이는 X-Forwarded-For
+    static async Task<(ClientWebSocket ws, int? refused)> Knock(string host, int port, string? ip)
+    {
+        var ws = new ClientWebSocket();
+        ws.Options.CollectHttpResponseDetails = true;
+        if (ip != null) ws.Options.SetRequestHeader("X-Forwarded-For", ip);
+        try
+        {
+            await ws.ConnectAsync(new Uri($"ws://{host}:{port}"), CancellationToken.None);
+            return (ws, null);
+        }
+        catch (WebSocketException) { return (ws, (int)ws.HttpStatusCode); }
+    }
+
+    [Fact]
+    public async Task Connection_65_is_503_and_a_free_seat_opens_again()
+    {
+        using var srv = Comic(("TF_TRUST_PROXY", "1"));
+        var open = new List<ClientWebSocket>();
+        for (int i = 0; i < Tetrafall.Server.ConnGate.MAX; i++)
+        {
+            var (ws, no) = await Knock("127.0.0.1", srv.port, $"203.0.113.{i / 8}");
+            Assert.Null(no);
+            open.Add(ws);
+        }
+        Assert.Equal(64, open.Count);
+        Assert.Equal(503, (await Knock("127.0.0.1", srv.port, "198.51.100.1")).refused);
+        using var http = new HttpClient();
+        Assert.Equal(200, (int)(await http.GetAsync($"http://127.0.0.1:{srv.port}/health")).StatusCode); // 화면 파일·상태는 그대로 줌
+        open[0].Abort();
+        int? again = 503;
+        for (int i = 0; i < 100 && again != null; i++)
+        {
+            await Task.Delay(50);
+            again = (await Knock("127.0.0.1", srv.port, "198.51.100.1")).refused;
+        }
+        Assert.Null(again);
+    }
+
+    [Fact]
+    public async Task Connection_13_from_one_address_is_503()
+    {
+        using var srv = Comic(("TF_TRUST_PROXY", "1"));
+        for (int i = 0; i < Tetrafall.Server.ConnGate.MAX_IP; i++) Assert.Null((await Knock("127.0.0.1", srv.port, "203.0.113.7")).refused);
+        Assert.Equal(503, (await Knock("127.0.0.1", srv.port, "203.0.113.7")).refused);
+        Assert.Equal(503, (await Knock("127.0.0.1", srv.port, "1.2.3.4, 203.0.113.7")).refused); // 손님이 앞에 지어 붙인 주소는 안 봄 (맨 뒤 = Caddy 가 붙인 것)
+        Assert.Null((await Knock("127.0.0.1", srv.port, "203.0.113.8")).refused); // 다른 사람은 됨
+        Assert.True(await srv.Sees("접속 한도를 넘어 거절"));
+        Assert.False(srv.Saw("203.0.113.7"), "콘솔에 주소를 안 남김");
+        // 503 의 본문
+        using var http = new HttpClient();
+        var q = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{srv.port}/");
+        foreach (var (k, v) in new[] { ("Connection", "Upgrade"), ("Upgrade", "websocket"), ("Sec-WebSocket-Version", "13"), ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="), ("X-Forwarded-For", "203.0.113.7") }) q.Headers.TryAddWithoutValidation(k, v);
+        var res = await http.SendAsync(q);
+        Assert.Equal((503, "{\"error\":\"full\"}"), ((int)res.StatusCode, await res.Content.ReadAsStringAsync()));
+    }
+
+    // X-Forwarded-For 는 이 PC 의 프록시가 붙인 것만: 밖에서 바로 온 접속이 지어 보내도 진짜 주소로 셈
+    [Fact]
+    public void Forwarded_header_only_trusted_from_this_machine()
+    {
+        static string? Ip(string remote, string? xff, bool trust) => Tetrafall.Server.ConnGate.ClientIp(System.Net.IPAddress.Parse(remote), xff, trust);
+        Assert.Equal("203.0.113.5", Ip("203.0.113.5", "10.0.0.1", true));
+        Assert.Equal("203.0.113.5", Ip("::ffff:203.0.113.5", "10.0.0.1", true));
+        Assert.Equal("10.0.0.1", Ip("127.0.0.1", "10.0.0.1", true));
+        Assert.Equal("10.0.0.1", Ip("::1", "8.8.8.8, 10.0.0.1", true));
+        Assert.Null(Ip("127.0.0.1", "10.0.0.1", false)); // 안 믿기로 했으면 이 PC 에서 온 것 = 주소별로 안 셈
+        Assert.Null(Ip("127.0.0.1", "이상한 글", true));
+        Assert.Null(Ip("127.0.0.1", null, true));
+        Assert.Equal(Ip("2001:db8:1:2::5", null, true), Ip("2001:db8:1:2:9:9:9:9", null, true)); // 한 집 (/64)
+        Assert.NotEqual(Ip("2001:db8:1:2::5", null, true), Ip("2001:db8:1:3::5", null, true));
+    }
+
+    // 진짜로 이 PC 의 바깥쪽 주소로 붙어서도 (프록시를 믿는 설정이어도) 헤더가 안 먹음
+    [Fact]
+    public async Task Outside_connection_cannot_dodge_the_limit_with_a_header()
+    {
+        var nic = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a));
+        if (nic == null) return; // 바깥쪽 주소가 없는 환경
+        using var srv = Comic(("TF_TRUST_PROXY", "1"), ("TF_MAX_CONN_IP", "2"));
+        for (int i = 0; i < 2; i++) Assert.Null((await Knock(nic.ToString(), srv.port, $"203.0.113.{i}")).refused);
+        Assert.Equal(503, (await Knock(nic.ToString(), srv.port, "203.0.113.9")).refused);
+    }
+
+    [Fact]
+    public async Task Bind_public_url_and_voice_folder_from_env()
+    {
+        var voice = Path.Combine(Path.GetTempPath(), "tf-voice-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(voice, "재혁", "hit"));
+        File.Copy(Path.Combine(RepoRoot(), "godot", "client", "audio", "comic", "voice_fall_0.ogg"), Path.Combine(voice, "재혁", "hit", "으악.ogg"));
+        try
+        {
+            using var srv = Comic(("TF_BIND", "127.0.0.1"), ("TF_PUBLIC_URL", "https://64-176-22-9.sslip.io"), ("TF_VOICE_DIR", voice));
+            Assert.True(await srv.Sees("듣는 주소: 127.0.0.1"));
+            Assert.False(srv.Saw("다른 PC에서"));
+            using var http = new HttpClient();
+            var list = JsonDocument.Parse(await http.GetStringAsync($"http://127.0.0.1:{srv.port}/voice/list.json")).RootElement.GetProperty("voices");
+            Assert.Equal("재혁", list[0].GetProperty("who").GetString());
+            var res = await http.GetAsync($"http://127.0.0.1:{srv.port}{list[0].GetProperty("file").GetString()}");
+            Assert.Equal((200, "audio/ogg"), ((int)res.StatusCode, res.Content.Headers.ContentType!.ToString()));
+            Assert.NotNull(res.Headers.ETag);
+            foreach (var bad in new[] { "/voice/../CLAUDE.md", "/voice/..%2f..%2fCLAUDE.md", "/voice/%EC%9E%AC%ED%98%81/hit/../../../x", "/voice/hit/none.wav" }) Assert.Equal(404, await RawGet(srv.port, bad));
+            var ws = await Open(srv.port);
+            await SendText(ws, "{\"type\":\"create\",\"nick\":\"재혁\"}");
+            Assert.StartsWith("https://64-176-22-9.sslip.io/?room=", (await Wait(ws, "welcome"))!.Value.GetProperty("room").GetProperty("link").GetString());
+        }
+        finally { Directory.Delete(voice, true); }
+    }
+
+    [Fact]
+    public void Bind_and_number_env_fall_back_safely()
+    {
+        Assert.Equal(System.Net.IPAddress.Any, Tetrafall.Server.ServerEnv.Bind(null));
+        Assert.Equal(System.Net.IPAddress.Any, Tetrafall.Server.ServerEnv.Bind(""));
+        Assert.Equal(System.Net.IPAddress.Loopback, Tetrafall.Server.ServerEnv.Bind("127.0.0.1"));
+        Assert.Equal(System.Net.IPAddress.Loopback, Tetrafall.Server.ServerEnv.Bind("이상함")); // 잘못 적었으면 밖으로 안 염
     }
 }
