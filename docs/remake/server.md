@@ -243,7 +243,7 @@ sudo tetrafall-voice voice
 | `Connection timed out` (ssh 가 안 됨) | 서버IP 숫자를 다시 본다. 오라클 화면에서 서버가 `Running` 인지, 보안 목록에 `22` 줄이 있는지 본다 |
 | `Permission denied (publickey)` | `ubuntu@` 를 빠뜨리지 않았는지 먼저 본다. 맞게 쳤으면 다른 열쇠다. 다운로드 폴더에 남은 `ssh-key-….key` 가운데 **서버가 만들어진 때 받은 것** 하나만 두고 나머지를 지운 뒤 3단계를 다시 한다. 그 열쇠가 없으면 서버를 지우고 2단계부터 |
 | 설치가 `(Caddy) 을 못 받았어요` 로 멈춤 | https 를 맡는 프로그램을 주는 곳이 잠깐 안 되는 것이다. 내 잘못이 아니고 4단계와도 상관없다. 몇 분 뒤 `sudo bash install.sh` 를 다시 |
-| 방을 만들 때 '같은 와이파이에서 연 방이 이미 3개예요' | 한 사람이 방 8개를 다 차지하지 못하게 막아 둔 것이다. 다 나간 방은 10초쯤 뒤 저절로 닫힌다. 더 필요하면 서버에서 `sudo nano /etc/tetrafall.env` 로 `TF_MAX_ROOMS_IP=3` 의 숫자를 바꾸고 `sudo systemctl restart tetrafall` |
+| 방을 만들 때 '같은 와이파이에서 연 방이 이미 3개예요' | 한 사람이 방 8개를 다 차지하지 못하게 막아 둔 것이다. 안 쓰는 방은 메뉴로 나가면 닫힌다. 창을 그냥 껐으면 늦어도 1분쯤 뒤 저절로 닫힌다. 더 필요하면 서버에서 `sudo nano /etc/tetrafall.env` 로 `TF_MAX_ROOMS_IP=3` 의 숫자를 바꾸고 `sudo systemctl restart tetrafall` |
 | `UNPROTECTED PRIVATE KEY FILE` | PowerShell 에서 `icacls $HOME\.ssh\tetrafall.key /inheritance:r /grant:r "${env:USERNAME}:R"` 을 치고 다시 |
 | 게임 메뉴에 '서버가 꺼져 있어요' | `설정` 의 서버 주소를 다시 본다. 급하면 `내 PC에서 열기` 를 누른다. 그때는 내 PC 서버라 친구에게는 안 보인다 |
 | 어제까지 되다가 서버가 멈춤 | 오라클은 7일 동안 CPU·네트워크·메모리를 모두 20%보다 적게 쓴 무료 서버를 멈출 수 있다. `Compute` → `Instances` 에서 `Start` 를 누르면 게임은 저절로 켜진다. 메모리를 1GB 로 잡은 까닭이 이것이다 |
