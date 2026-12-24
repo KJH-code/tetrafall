@@ -113,10 +113,12 @@ const WIN := {"x": 58.0, "y": 420.0, "fs": 76.0, "slot": 58.0, "slot_gap": 12.0,
 
 # ---------- 우승 표지 (cover_page.gd) ----------
 #   body 몸 자리 (제호의 끝 글자와 치켜든 팔이 안 겹치게 오른쪽으로) · spin 천천히 좌우로 (라디안) · hand·shield 왕주먹·뚜껑이 표지에서 커지는 위끝 (얼굴·모자를 안 가리게) · props 보이는 카드 물건 수 · turn 자세마다 카메라가 도는 각 (+ 면 몸의 오른쪽 앞에서)
-#   order 물건이 많으면 남기는 차례: 등·허리·발처럼 얼굴을 안 가리는 것 먼저, 가슴·얼굴 앞의 것은 나중. 몸 모양을 바꾸는 카드 (콩알탄·왕주먹) 는 안 셈
+#   order 물건이 많으면 남기는 차례: 등·허리·발처럼 얼굴을 안 가리는 것 먼저, 가슴 앞의 것은 나중. 몸 모양을 바꾸는 카드 (콩알탄·왕주먹) 는 안 셈
 const COVER_TURN := {"ninja": {"": -10.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}, "tank": {"": 8.0, "shake": 24.0, "dance": 10.0, "kiss": 8.0},
-	"builder": {"": -45.0, "shake": -20.0, "dance": -45.0, "kiss": 35.0}, "hook": {"": -45.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}}
-const COVER_ORDER := ["pot", "duck", "spring", "plant", "weight", "balloon", "magnet", "fart", "swap", "echo"]
+	"builder": {"": -45.0, "shake": -20.0, "dance": -45.0, "kiss": 35.0}, "hook": {"": -20.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}}
+const COVER_ORDER := ["pot", "duck", "spring", "plant", "weight", "balloon", "magnet", "fart", "echo"]
+const COVER_HAT := {"": 0.8, "bowl": 0.74, "cone": 0.74, "stomp": 0.72, "throw": 0.72, "pot": 0.84} # 모자 쓴 우승자는 이만큼 작게 (모자가 화면 밖으로 안 나가게, 긴 모자는 더)
+const COVER_HIDE := ["swap"] # 얼굴을 통째로 가리는 종이 탈은 표지에서 벗음
 const COVER := {"spin": 0.08, "hand": 1.5, "shield": 0.95, "props": 4, "in_ms": 320.0, "body": Rect2(470, 60, 640, 660), "title": 92.0, "head": 0.4, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # head: 키에서 머리가 차지하는 몫, lock_ms: 뜬 직후 잘못 누르기 막기
 
 

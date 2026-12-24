@@ -16,7 +16,6 @@ const Prefs := preload("res://ui/ui_prefs.gd")
 const Portrait := preload("res://ui/portrait.gd")
 
 # 꾸미기 하나 받음 (1280×720 자리): 권수 딱지 아래 종이 한 장에 먹 실루엣 → 도장 '받음' 쾅과 함께 색
-const HAT_FIT := 0.8 # 모자 쓴 우승자는 이만큼 작게 (모자가 화면 밖으로 안 나가게)
 const GIFT := {"r": Rect2(1070, 152, 178, 196), "tilt": 0.05, "pic": 116.0, "at": 1.15, "slam": [2.6, 0.12], "shake": [7.0, 0.22]}
 
 # 우승자 몸: 판에서처럼 큰 주먹·뚜껑이 얼굴과 모자를 덮으므로 표지에서만 덜 키움
@@ -142,7 +141,7 @@ func _build(vp: Vector2, host: bool) -> void:
 		body.win = INF
 		body.hot = true
 		body.spin = M.COVER.spin
-		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * (HAT_FIT if Hats.has(str(who.get("hat", ""))) else 1.0))
+		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * hat_fit(str(who.get("hat", "")), who.get("cards", [])))
 		sheet.add_child(body)
 	var front := Control.new()
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -184,10 +183,16 @@ static func body_cam(cards: Array, ch := "", pose := "") -> Array:
 	return [0.52 * s, s, float(turn.get(pose, turn.get("", 24.0)))]
 
 
+# 머리 위에 얹은 것 (모자·냄비) 이 화면 밖으로 안 나가게 몸을 줄이는 배율
+static func hat_fit(hat: String, cards: Array) -> float:
+	if Hats.has(hat):
+		return M.COVER_HAT.get(hat, M.COVER_HAT[""])
+	return M.COVER_HAT.pot if cards.any(func(c): return str(c[0]) == "pot") else 1.0
+
+
 # 표지에서 몸에 다는 카드: 물건이 너무 많으면 한 덩어리로 뭉쳐서 얼굴·모자·팔이 안 읽힘 → COVER_ORDER 앞의 것 COVER.props 개만
 static func cards_of(cards: Array, hat := "") -> Array:
-	if Hats.has(hat): # 고른 모자를 자랑하는 자리: 냄비로 안 덮음
-		cards = cards.filter(func(c): return str(c[0]) != "pot")
+	cards = cards.filter(func(c): return not M.COVER_HIDE.has(str(c[0])) and not (str(c[0]) == "pot" and Hats.has(hat))) # 고른 모자를 자랑하는 자리: 냄비로 안 덮음
 	var things := cards.filter(func(c): return M.COVER_ORDER.has(str(c[0])))
 	things.sort_custom(func(a, b): return M.COVER_ORDER.find(str(a[0])) < M.COVER_ORDER.find(str(b[0])))
 	return cards.filter(func(c): return not things.has(c)) + things.slice(0, M.COVER.props)

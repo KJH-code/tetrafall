@@ -354,12 +354,13 @@ func test_cover_star_reads() -> void:
 	var Hats := preload("res://chars/hats.gd")
 	var all: Array = M.CARD.keys().map(func(id): return [id, 2, -1])
 	var ids: Array = Cover.cards_of(all, "").map(func(c): return c[0])
-	check(ids.size() <= 2 + M.COVER.props and ids.has("fist"), "물건 %d개 (+ 몸 모양 카드) %s" % [M.COVER.props, ids])
+	check(ids.size() <= 2 + M.COVER.props and ids.has("fist") and not ids.has("swap"), "물건 %d개 (+ 몸 모양 카드) %s" % [M.COVER.props, ids])
 	check(not Cover.cards_of([["pot", 1, 0]], "cone").any(func(c): return c[0] == "pot") and Cover.cards_of([["pot", 1, 0]], "").size() == 1, "고른 모자가 있으면 냄비는 뺌")
 	for id in M.CARD:
-		check(M.COVER_ORDER.has(id) or id in ["fist", "bean"], "%s: 차례표에 있음" % id)
+		check(M.COVER_ORDER.has(id) or M.COVER_HIDE.has(id) or id in ["fist", "bean"], "%s: 차례표에 있음" % id)
 	for ch in P.PLAYABLE:
 		for pose in [""] + Hats.POSES.keys():
 			check(M.COVER_TURN[ch].has(pose), "%s '%s' 카메라 각" % [ch, pose])
 			check(Cover.body_cam([], ch, pose)[2] == M.COVER_TURN[ch][pose], "%s '%s' 각을 씀" % [ch, pose])
+	check(Cover.hat_fit("", []) == 1.0 and Cover.hat_fit("", [["pot", 1, 0]]) < 1.0 and Cover.hat_fit("cone", []) < Cover.hat_fit("rail", []), "머리에 얹은 만큼 작게")
 	check(Cover.body_cam([], "ninja", "모르는 자세")[2] == M.COVER_TURN.ninja[""], "모르는 자세는 기본")
