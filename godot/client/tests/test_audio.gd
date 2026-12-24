@@ -354,8 +354,8 @@ func test_server_voice_list() -> void:
 func test_server_voice_order() -> void:
 	const Prefs := preload("res://ui/ui_prefs.gd")
 	var keep := [Store.state, Store._players_by_id, Prefs._load().duplicate()]
-	var a := {"id": 1, "name": "재혁"}
-	var b := {"id": 2, "name": "철수"}
+	var a := {"id": 1, "name": "P1", "nick": ""} # 이름은 방에 들어온 뒤 적음 (스냅샷 name 은 'P1' 그대로, nick 이 바뀜)
+	var b := {"id": 2, "name": "봇 두부", "nick": ""}
 	Store.state = {"players": [a, b]}
 	Store._players_by_id = {1: a, 2: b}
 	Prefs._load().erase("voiceOff")
@@ -377,7 +377,11 @@ func test_server_voice_order() -> void:
 	var shared := "/voice/hit/s.wav"
 	var broken := "/voice/hit/broken.mp3"
 	v.got(VoiceNode.LIST_PATH, JSON.stringify({"voices": [{"kind": "hit", "who": "재혁", "file": named}, {"kind": "hit", "who": "", "file": shared}, {"kind": "hit", "who": "", "file": broken}, {"kind": "hit", "who": "없는이", "file": "/voice/없는이/hit/a.wav"}]}).to_utf8_buffer())
-	check(v.queue == [named, shared, broken], "받을 줄 %s" % str(v.queue))
+	check(v.queue == [shared, broken], "이름을 적기 전엔 누구나의 것만 %s" % str(v.queue))
+	a.nick = "재혁"
+	v.names_at = 0
+	v._plan(1000)
+	check(v.queue == [named, shared, broken], "이름을 적으면 그 사람 것이 맨 앞 %s" % str(v.queue))
 	# 아직 못 받음 → 내 폴더
 	check(_first_voice(v, 1) == dir + "hit/mine.wav", "받기 전엔 내 폴더")
 	v.got(shared, wav)

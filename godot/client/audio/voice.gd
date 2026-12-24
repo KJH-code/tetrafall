@@ -92,6 +92,12 @@ static func off() -> bool:
 	return bool(Prefs.get_value("voiceOff", false))
 
 
+# 그 사람 이름표에 뜨는 이름: 적은 닉네임 (nick), 안 적었거나 봇이면 name ('P2'·'봇 두부')
+static func nick_of(p: Dictionary) -> String:
+	var nick := str(p.get("nick", "")).strip_edges()
+	return nick if nick != "" else str(p.get("name", "")).strip_edges()
+
+
 # 순수 계산: 서버 접속 주소 (ws·wss) → 파일 받는 앞머리 (http·https, 길·쿼리는 뗌)
 static func http_base(ws_url: String) -> String:
 	var at := ws_url.find("://")
@@ -196,7 +202,7 @@ func _plan(now_ms: int) -> void:
 		if not off() and Store.in_room():
 			fetch_list()
 		return
-	var now_names: Array = Store.state.get("players", []).map(func(p): return str(p.get("name", "")).strip_edges())
+	var now_names: Array = Store.state.get("players", []).map(nick_of)
 	if now_names == names and not names.is_empty():
 		return
 	names = now_names
@@ -259,7 +265,7 @@ func step(now: float) -> Array:
 		var i := free_slot(int(w.who), w.mine, now)
 		if i < 0:
 			continue # 자리가 없으면 안 지름
-		var rec := pick(w.kind, str(Store.player(int(w.who)).get("name", "")).strip_edges())
+		var rec := pick(w.kind, nick_of(Store.player(int(w.who))))
 		if rec.is_empty():
 			continue
 		var pitch: float = w.pitch * (1.0 + randf_range(-1.0, 1.0) * float(table.detune))

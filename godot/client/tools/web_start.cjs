@@ -70,7 +70,8 @@ function voiceList(dir) {
   const logs = [];
   const marks = {};
   const bad = []; // 콘솔 오류 (브라우저 것 + 고도 것)
-  page.on('pageerror', (e) => bad.push('화면 오류 ' + e.message));
+  let lock = 0; // 자동 조종은 사람 클릭 없이 마우스를 가두려 해서 브라우저가 거절함 — 진짜 결함이 아니라 따로 셈
+  page.on('pageerror', (e) => { if (/Pointer Lock/.test(e.message)) lock++; else bad.push('화면 오류 ' + e.message); });
   page.on('console', (m) => {
     const t = m.text();
     logs.push(t);
@@ -95,7 +96,7 @@ function voiceList(dir) {
   const heard = logs.filter((l) => l.startsWith('[소리]')).map((l) => l.slice(5));
   if (heard.length) console.log(`처음 튼 소리 ${heard.length}개: 타격 ${heard.filter((f) => /\/hit_/.test(f)).join(' ') || '없음'} · 비명 ${heard.filter((f) => /voice_|^\/voice\//.test(f)).join(' ') || '없음'}`);
   for (const l of logs.filter((l) => /효과음 묶음|\[목소리\]/.test(l))) console.log(l);
-  console.log(`콘솔 오류 ${bad.length}${bad.length ? ': ' + bad.slice(0, 5).join(' | ') : ''}`);
+  console.log(`콘솔 오류 ${bad.length}${bad.length ? ': ' + bad.slice(0, 5).join(' | ') : ''}${lock ? ` (따로: 클릭 없이 마우스 가두기 거절 ${lock})` : ''}`);
   if (process.env.WEB_LOGS) fs.writeFileSync(process.env.WEB_LOGS, logs.join('\n'));
   await browser.close();
   srv.close();
