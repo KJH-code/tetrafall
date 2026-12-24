@@ -6,11 +6,13 @@ using Tetrafall.Core.Js;
 namespace Tetrafall.Sim;
 
 // 만화 판 매치 시뮬 (--match on): 봇끼리 매치 (판 → 카드 → 다음 판 … 우승) 를 끝까지 돌려
-// 매치당 판 수·매치 길이·판 길이·사망 원인·난간 파손·역전률·캐릭터와 카드의 ×기대를 표로. --rounds 는 매치 수 (인원 수로 나눔)
-public sealed record MatchJob(int id, int n, uint seed, string[] chars);
+// 매치당 판 수·매치 길이·판 길이·사망 원인 (맵마다)·난간 파손·역전률·캐릭터와 카드의 ×기대를 표로. --rounds 는 매치 수 (인원 수로 나눔).
+// --map roof|subway|site 면 그 맵만, 안 주면 방 기본값 (섞기)
+public sealed record MatchJob(int id, int n, uint seed, string[] chars, string map = C.COMIC_MAP_DEFAULT);
 
 public sealed class SimRound
 {
+    public string map = C.COMIC_MAP;
     public double lenMs;
     public HashSet<int> winSeats = new(); // 비면 무승부
     public Dictionary<string, int> causes = new();
@@ -38,6 +40,14 @@ public sealed class MatchSummary
         public SortedDictionary<string, int> causes = new(StringComparer.Ordinal);
         public SortedDictionary<string, Tally> chars = new(StringComparer.Ordinal); // 판 승률
         public SortedDictionary<string, Tally> charMatches = new(StringComparer.Ordinal); // 매치 우승률
+        public SortedDictionary<string, MapRow> maps = new(StringComparer.Ordinal); // 맵마다
+    }
+
+    public sealed class MapRow
+    {
+        public int rounds, draws;
+        public double medianMs, maxMs;
+        public SortedDictionary<string, int> causes = new(StringComparer.Ordinal);
     }
     public SortedDictionary<int, Row> byN = new();
     public SortedDictionary<string, Tally> next = new(StringComparer.Ordinal); // 카드를 받은 바로 다음 판
@@ -64,8 +74,9 @@ public static class MatchSim
     static readonly double TICK = 1000 / C.TICK_RATE;
 
     // 인원마다 매치 수 / 인원 종류 (올림). mirror 면 같은 시드로 자리만 거꾸로 한 매치를 하나 더 (그만큼 매치 수는 두 배가 아니라 나눠 씀)
-    public static List<MatchJob> Plan(SimOptions o)
+    public static List<MatchJob> Plan(SimOptions o, string map = C.COMIC_MAP_DEFAULT)
     {
+        if (map != C.COMIC_MAP_DEFAULT && !C.COMIC_MAPS.Contains(map)) throw new ArgumentException($"--map {map}: {C.COMIC_MAP_DEFAULT},{string.Join(",", C.COMIC_MAPS)} 중");
         var pool = o.chars.Where(C.COMIC_CHARS.Contains).ToList();
         if (pool.Count == 0) throw new ArgumentException($"--chars: 매치에서는 {string.Join(",", C.COMIC_CHARS)} 중");
         var jobs = new List<MatchJob>();
@@ -77,8 +88,8 @@ public static class MatchSim
                 uint seed = BotSim.HashSeed(o.seed, "match", (double)n, (double)k);
                 var r = new Mulberry32(seed ^ 0x9e3779b9);
                 var chars = Enumerable.Range(0, n).Select(_ => pool[(int)Math.Floor(r.Next() * pool.Count)]).ToArray();
-                jobs.Add(new MatchJob(jobs.Count, n, seed, chars));
-                if (o.mirror) jobs.Add(new MatchJob(jobs.Count, n, seed, chars.Reverse().ToArray()));
+                jobs.Add(new MatchJob(jobs.Count, n, seed, chars, map));
+                if (o.mirror) jobs.Add(new MatchJob(jobs.Count, n, seed, chars.Reverse().ToArray(), map));
             }
         }
         return jobs;
@@ -92,6 +103,7 @@ public static class MatchSim
             matchRng = new Mulberry32(job.seed ^ 0x5bd1e995).AsFunc(),
         };
         g.SetBotLevel(o.level);
+        g.SetMap(job.map);
         var seats = new List<Player>();
         for (int i = 0; i < job.n; i++) seats.Add(g.AddBot()!);
         for (int i = 0; i < job.n; i++) g.SetChar(seats[i].id, job.chars[i]);
@@ -106,7 +118,7 @@ public static class MatchSim
             if (m.stage == "play" && r == null) // 새 판: 들고 시작하는 카드
             {
                 no++;
-                r = new SimRound { cards = seats.Select(p => p.cards.Select(c => c.id).ToList()).ToArray() };
+                r = new SimRound { map = g.mapId, cards = seats.Select(p => p.cards.Select(c => c.id).ToList()).ToArray() };
                 r.fresh = seats.Select((p, i) => p.cards.Where(c => c.lv > before[i].GetValueOrDefault(c.id)).Select(c => c.id).ToList()).ToArray();
                 before = seats.Select(p => p.cards.ToDictionary(c => c.id, c => (double)c.lv)).ToList();
             }
@@ -172,6 +184,11 @@ public static class MatchSim
             row.medianRoundMs = BotSim.Median(lens);
             row.p90RoundMs = lens.Count > 0 ? lens[(int)(lens.Count * 0.9)] : 0;
             row.maxRoundMs = lens.Count > 0 ? lens[^1] : 0;
+            foreach (var m in rounds.GroupBy(x => x.x.map))
+            {
+                var mr = row.maps[m.Key] = new MatchSummary.MapRow { rounds = m.Count(), draws = m.Count(x => x.x.winSeats.Count == 0), medianMs = BotSim.Median(m.Select(x => x.x.lenMs).ToList()), maxMs = m.Max(x => x.x.lenMs) };
+                foreach (var (k, v) in m.SelectMany(x => x.x.causes)) mr.causes[k] = mr.causes.GetValueOrDefault(k) + v;
+            }
             row.trailers = full.Sum(r => r.trailed.Count);
             row.comebacks = full.Count(r => r.trailed.Contains(r.winSeat));
             foreach (var r in full) for (int i = 0; i < n; i++) Of(row.charMatches, r.job.chars[i]).Add(r.winSeat == i, n);
@@ -190,7 +207,16 @@ public static class MatchSim
         return s;
     }
 
-    static readonly (string id, string name)[] CAUSES = { ("fall", "낙사"), ("crush", "압사") };
+    static readonly (string id, string name)[] CAUSES = { ("fall", "낙사"), ("crush", "압사"), ("train", "전철"), ("mud", "굳음") };
+
+    static List<string> CauseCells(SortedDictionary<string, int> causes)
+    {
+        double all = causes.Values.Sum();
+        var row = new List<string> { JsNumber.ToJs(all) };
+        row.AddRange(CAUSES.Select(c => BotSim.Pct(causes.GetValueOrDefault(c.id), all)));
+        row.Add(BotSim.Pct(all - CAUSES.Sum(c => causes.GetValueOrDefault(c.id)), all));
+        return row;
+    }
 
     public static string Format(MatchSummary s)
     {
@@ -208,14 +234,14 @@ public static class MatchSim
         }).ToList()));
         o.Add("");
         o.Add("== 사망 원인 ==");
-        o.Add(BotSim.Table(new List<string> { "인원", "사망", "낙사", "압사", "그 밖" }, s.byN.Select(kv =>
-        {
-            double all = kv.Value.causes.Values.Sum();
-            var row = new List<string> { $"{kv.Key}인", N(all) };
-            row.AddRange(CAUSES.Select(c => BotSim.Pct(kv.Value.causes.GetValueOrDefault(c.id), all)));
-            row.Add(BotSim.Pct(all - CAUSES.Sum(c => kv.Value.causes.GetValueOrDefault(c.id)), all));
-            return row;
-        }).ToList()));
+        var causeHead = new List<string> { "사망" };
+        causeHead.AddRange(CAUSES.Select(c => c.name));
+        causeHead.Add("그 밖");
+        o.Add(BotSim.Table(causeHead.Prepend("인원").ToList(), s.byN.Select(kv => CauseCells(kv.Value.causes).Prepend($"{kv.Key}인").ToList()).ToList()));
+        o.Add("");
+        o.Add("== 맵마다 ==");
+        o.Add(BotSim.Table(new[] { "인원", "맵", "판", "판 길이", "가장 긴", "무승부" }.Concat(causeHead).ToList(), s.byN.SelectMany(kv => kv.Value.maps.Select(m =>
+            new[] { $"{kv.Key}인", Game.MAP_RULES[m.Key].name, N(m.Value.rounds), BotSim.Sec(m.Value.medianMs), BotSim.Sec(m.Value.maxMs), N(m.Value.draws) }.Concat(CauseCells(m.Value.causes)).ToList())).ToList()));
         o.Add("");
         o.Add("== 캐릭터 ×기대: 판 승 (매치 우승). 1.00 이 평균 ==");
         var head = new List<string> { "캐릭터" };
@@ -255,6 +281,13 @@ public static class MatchSim
             j.P("medianRounds", r.medianRounds).P("minRounds", r.minRounds).P("maxRounds", r.maxRounds).P("medianMatchMs", r.medianMatchMs).P("medianRoundMs", r.medianRoundMs).P("p90RoundMs", r.p90RoundMs).P("maxRoundMs", r.maxRoundMs);
             j.P("trailers", r.trailers).P("comebacks", r.comebacks).Key("causes").Obj();
             foreach (var (k, v) in r.causes) j.P(k, v);
+            j.EndObj().Key("maps").Obj();
+            foreach (var (map, m) in r.maps)
+            {
+                j.Key(map).Obj().P("rounds", m.rounds).P("draws", m.draws).P("medianMs", m.medianMs).P("maxMs", m.maxMs).Key("causes").Obj();
+                foreach (var (k, v) in m.causes) j.P(k, v);
+                j.EndObj().EndObj();
+            }
             j.EndObj();
             T("chars", r.chars);
             T("charMatches", r.charMatches);

@@ -130,6 +130,7 @@ public sealed partial class Game
         players.Remove(id);
         bots.Remove(id);
         proxies.Remove(id);
+        if (crown == id) crown = null; // 종이왕관도 같이 사라짐
         Log($"{p.name} {(p.isBot ? "빠짐" : "접속 종료")}");
         if (hostId == id)
         {
@@ -162,10 +163,20 @@ public sealed partial class Game
 
     public bool SetMap(string choice)
     {
-        if (comic) return choice == C.COMIC_MAP; // 만화 판은 늘 옥상
+        if (comic) return SetComicMap(choice);
         if (choice != "random" && !Maps.MAP_IDS.Contains(choice)) return false;
         if (mode == "practice" && InRound()) return PracticeMap(choice); // 연습은 판 중에도 바로
         if (InRound()) return false;
+        mapChoice = choice;
+        return true;
+    }
+
+    // 만화 판: 섞기 ("mix") 또는 맵 하나. 연습은 판 중에도 바로 바꾸고 섞기는 없음
+    bool SetComicMap(string choice)
+    {
+        bool one = C.COMIC_MAPS.Contains(choice);
+        if (mode == "practice" && InRound()) return one && PracticeMap(choice);
+        if (InRound() || !(one || choice == C.COMIC_MAP_DEFAULT)) return false;
         mapChoice = choice;
         return true;
     }
@@ -178,11 +189,12 @@ public sealed partial class Game
         var cells = new List<(int x, int y, int z, byte v)>();
         foreach (var (x, y, h) in Maps.MapColumns(id, W, D))
             for (int z = 0; z < h; z++) cells.Add((x, y, z, Pieces.CELL.TERRAIN));
-        return ResetArena(id, cells);
+        return ResetArena(id, cells, comic);
     }
 
-    // 연습·튜토리얼: 지형을 cells 로 새로 깔고 나머지(블록·아이템·용암 등)는 치움, 모두 제자리로
-    public bool ResetArena(string newMapId, List<(int x, int y, int z, byte v)> cells)
+    // 연습·튜토리얼: 지형을 cells 로 새로 깔고 나머지(블록·아이템·용암 등)는 치움, 모두 제자리로.
+    // build: 만화 판 맵의 난간·소품·선로·철골까지 놓음 (안 주면 cells 만)
+    public bool ResetArena(string newMapId, List<(int x, int y, int z, byte v)> cells, bool build = false)
     {
         mapId = newMapId;
         grid = new byte[W * D * H];
@@ -199,6 +211,19 @@ public sealed partial class Game
         items = new List<Item>();
         bombs = new List<Bomb>();
         lava = new Lava();
+        if (build)
+        {
+            CrewReset();
+            edge = 0;
+            RoofBuild();
+            MapBuild();
+            baseAvgHeight = AvgHeight();
+            foreach (var p in Players().Where(p => !p.dummy)) // 제자리도 이 맵의 시작 자리로 (허수아비는 놓은 자리)
+            {
+                var sp = spawnPoints[p.slot % spawnPoints.Length];
+                p.home = new XY(sp.x, sp.y);
+            }
+        }
         gridVersion++;
         gridDirty = true;
         foreach (var p in Participants()) if (p.alive || p.dummy) PracticeReset(p, null);

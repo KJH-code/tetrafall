@@ -7,9 +7,14 @@ using Tetrafall.Sim;
 // 옵션·결과 모양은 tools/sim.js 와 같음 (sim-logs/<시각>/summary.json + 워커 로그 → npm run stats -- sim-logs/<시각>)
 try
 {
-    var o = BotSim.ParseArgs(args);
+    // --map 은 만화 판 매치에만 (예전 판은 --maps)
+    int mi = Array.IndexOf(args, "--map");
+    if (mi >= 0 && mi + 1 >= args.Length) throw new ArgumentException("--map 뒤에 값이 없음");
+    string? map = mi >= 0 ? args[mi + 1] : null;
+    var o = BotSim.ParseArgs(mi >= 0 ? args.Where((_, i) => i != mi && i != mi + 1).ToArray() : args);
     string root = FindRoot();
-    if (o.match) return RunMatches(o, root);
+    if (o.match) return RunMatches(o, root, map ?? Tetrafall.Core.C.COMIC_MAP_DEFAULT);
+    if (map != null) throw new ArgumentException("--map 은 --match on 과 같이 (예전 판은 --maps)");
     JsonElement? baseSum = null;
     if (o.@base != null)
     {
@@ -54,12 +59,12 @@ catch (ArgumentException e)
 }
 
 // --match on: 만화 판 매치 (MatchSim.cs). sim-logs/<시각>-match/summary.json + match.txt
-static int RunMatches(SimOptions o, string root)
+static int RunMatches(SimOptions o, string root, string map)
 {
-    var jobs = MatchSim.Plan(o);
+    var jobs = MatchSim.Plan(o, map);
     string outDir = o.@out ?? Path.Combine(root, "sim-logs", DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss") + "-match");
     Directory.CreateDirectory(outDir);
-    Console.WriteLine($"봇 매치 {jobs.Count}개 (인원 {string.Join("·", o.players)}{(o.mirror ? ", 자리 바꿔 2번" : "")}, 난이도 {o.level}, 시드 {o.seed}) · 워커 {Math.Min(o.workers, jobs.Count)}개");
+    Console.WriteLine($"봇 매치 {jobs.Count}개 (맵 {map}, 인원 {string.Join("·", o.players)}{(o.mirror ? ", 자리 바꿔 2번" : "")}, 난이도 {o.level}, 시드 {o.seed}) · 워커 {Math.Min(o.workers, jobs.Count)}개");
     var sw = Stopwatch.StartNew();
     var s = MatchSim.Summarize(MatchSim.RunParallel(jobs, o, o.log ? outDir : null, (d, n) =>
     {

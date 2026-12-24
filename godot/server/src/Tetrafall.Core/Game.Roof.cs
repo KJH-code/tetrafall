@@ -11,11 +11,12 @@ public sealed partial class Player
     public double hitAt = double.NegativeInfinity; // 마지막으로 남에게 맞은 시각
 }
 
-// 옥상 소품: 격자에 TERRAIN 으로 놓고 스냅샷 roof.props 로도 알림. k = ac | stair | tank | step
+// 소품: 격자에 TERRAIN 으로 놓고 스냅샷 roof.props 로도 알림. k = ac | stair | tank | step (옥상) · bench | vend (지하철) · drum (공사장)
 public sealed class RoofProp
 {
     public string k = "";
     public int x, y, w, d, h;
+    public int z; // 바닥 높이 (맵 지형 위 — 지하철 승강장 1, 그 밖 0)
 }
 
 // 옥상 (만화 판): 난간·구멍·소품·볼링·붕괴. 지형은 평지로 시작하고 판이 열릴 때 격자에 놓음. 볼링·붕괴는 다른 맵도 같이 씀 (맵마다 켜고 끄기는 Rule)
@@ -189,8 +190,8 @@ public sealed partial class Game
     // 곧 무너질 줄까지의 ms (CRUMBLE_WARN_MS 안일 때만)
     public double? CrumbleWarn() => CrumbleLeft() is { } left && left <= C.CRUMBLE_WARN_MS ? Math.Max(0, left) : null;
 
-    // 다 무너진 뒤의 넉백 배율: 다음 줄이 무너질 차례였던 때부터 천천히 커짐
-    public double LateKb() => mode == "practice" ? 1 : 1 + Math.Max(0, Elapsed() - CrumbleAt(CrumbleMax())) / 1000 * C.LATE_KB_PER_SEC;
+    // 다 무너진 뒤의 넉백 배율: 다음 줄이 무너질 차례였던 때부터 (안 무너지는 맵은 SITE_LATE_MS 부터) 천천히 커짐
+    public double LateKb() => mode == "practice" ? 1 : 1 + Math.Max(0, Elapsed() - (Rule.crumble ? CrumbleAt(CrumbleMax()) : C.SITE_LATE_MS)) / 1000 * C.LATE_KB_PER_SEC;
 
     void LateHit(Player t)
     {
@@ -245,10 +246,11 @@ public sealed partial class Game
     {
         bool late = LateKb() > 1 && time >= lateSinkAt;
         if (edge == 0 || (sinkVersion == gridVersion && !late)) return;
-        while (MaxColumnTop() >= C.ROOF_SINK_H) DropLayers(new List<int> { 0 });
-        if (late && MaxColumnTop() >= C.ROOF_SINK_LATE_H)
+        int floor = Rule.keepFloorLayer ? 1 : 0; // 지하철: 승강장 바로 위층을 지움 (승강장은 남음)
+        while (MaxColumnTop() >= C.ROOF_SINK_H + floor) DropLayers(new List<int> { floor });
+        if (late && MaxColumnTop() >= C.ROOF_SINK_LATE_H + floor)
         {
-            DropLayers(new List<int> { 0 });
+            DropLayers(new List<int> { floor });
             lateSinkAt = time + C.ROOF_SINK_LATE_MS;
         }
         if (sinkVersion != gridVersion) foreach (var pc in pieces) UpdateLanding(pc);
@@ -266,7 +268,7 @@ public sealed partial class Game
             foreach (var (x, y) in PropCells(q))
             {
                 int n = 0;
-                while (n < q.h && GridAt(x, y, n) == Pieces.CELL.TERRAIN) n++;
+                while (n < q.h && GridAt(x, y, q.z + n) == Pieces.CELL.TERRAIN) n++;
                 h = Math.Min(h, n);
             }
             q.h = h;

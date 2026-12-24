@@ -6,9 +6,9 @@ namespace Tetrafall.Core;
 // 줄 단위로 옮김: 같은 칸·같은 높이 (테스트 MapsTests 가 JS 정답 자료로 확인)
 public static partial class Maps
 {
-    // 화면·로그에 보일 이름. 옥상 (만화 판 맵) 은 MAPS·MAP_IDS 에 안 넣음 — 무작위 맵이 난수에 걸려 34판 해시가 바뀜.
-    // 옥상 지형은 평지로 시작하고 난간·소품은 CxRoundStart 가 놓음
-    public static (string Name, string Log) InfoOf(string id) => id == C.COMIC_MAP ? ("옥상", "옥상") : MAPS[id];
+    // 화면·로그에 보일 이름. 만화 판 맵 (옥상·지하철·공사장) 은 MAPS·MAP_IDS 에 안 넣음 — 무작위 맵이 난수에 걸려 34판 해시가 바뀜.
+    // 만화 판 지형은 평지로 시작하고 난간·승강장·철골·소품은 CxRoundStart 가 놓음
+    public static (string Name, string Log) InfoOf(string id) => Game.MAP_RULES.TryGetValue(id, out var r) ? (r.name, r.name) : MAPS[id];
 
     // 기둥 높이 목록 [x, y, h] (z=0 부터 h 칸). W·D 는 판 크기, x 다음 y 순서로 정렬
     public static List<(int x, int y, int h)> MapColumns(string id, int W, int D)

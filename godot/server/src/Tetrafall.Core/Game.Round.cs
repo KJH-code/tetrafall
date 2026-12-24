@@ -293,7 +293,8 @@ public sealed partial class Game
         }
         Log($"  승수: {string.Join(" / ", Participants().OrderBy(p => p.slot).Select(p => $"{p.name} {JsNumber.ToJs(p.wins)}"))}");
         if (teamMode) Log($"  팀 승수: 빨강 {JsNumber.ToJs(teamWins["red"])} : {JsNumber.ToJs(teamWins["blue"])} 파랑");
-        Log($"  이번 판: 압사 {crush} / 낙사 {fall} / 용암 {lavaN}{(lava.active ? $" (용암 시작 @ {FmtTime(lava.startedAt - roundStartTime)})" : "")}");
+        int train = deaths.Count(d => d.cause == "train"), mud = deaths.Count(d => d.cause == "mud"); // 만화 판의 지하철·공사장
+        Log($"  이번 판: 압사 {crush} / 낙사 {fall} / 용암 {lavaN}{(train > 0 ? $" / 전철 {train}" : "")}{(mud > 0 ? $" / 굳음 {mud}" : "")}{(lava.active ? $" (용암 시작 @ {FmtTime(lava.startedAt - roundStartTime)})" : "")}");
         string per = JsNumber.ToFixed(totals["crush"] / totals["rounds"], 2);
         Log($"  누적 {JsNumber.ToJs(totals["rounds"])}판: 압사 {JsNumber.ToJs(totals["crush"])} (판당 {per}) / 낙사 {JsNumber.ToJs(totals["fall"])} / 용암 {JsNumber.ToJs(totals["lava"])}");
         double n = roundPlayerCount;
@@ -491,19 +492,28 @@ public sealed partial class Game
         {
             o.P("type", "death").P("who", p.id).P("cause", cause).P("by", credit?.by).P("weapon", credit?.kind).P("byName", credit?.name).P("x", p.x).P("y", p.y).P("z", p.z);
             WriteXY(o.Key("out"), @out);
+            WriteTrainHit(o, cause);
         });
         // 킬 알림: 죽음마다 하나. killer 가 null 이면 킬 없음 (자멸). streak = 그 킬러가 죽지 않고 이어 낸 킬 수
         var killer = credit != null ? GetPlayer(credit.by) : null;
         p.killStreak = 0;
         if (killer != null) killer.killStreak = killer.killStreak + 1;
-        Emit(o => o.P("type", "kill").P("killer", killer?.id).P("killerName", credit?.name).P("victim", p.id).P("victimName", p.name).P("cause", cause).P("weapon", credit?.kind).P("streak", killer != null ? killer.killStreak : 0));
+        Emit(o =>
+        {
+            o.P("type", "kill").P("killer", killer?.id).P("killerName", credit?.name).P("victim", p.id).P("victimName", p.name).P("cause", cause).P("weapon", credit?.kind).P("streak", killer != null ? killer.killStreak : 0);
+            WriteTrainHit(o, cause);
+        });
         string killText = credit != null ? $", 킬 {credit.name} {WEAPON_LOG[credit.kind]}" : ", 킬 없음";
         Log($"  [사망] {p.name} {CauseKo(cause)} @ {FmtTime(t)} (위치 {JsNumber.ToFixed(p.x, 1)}, {JsNumber.ToFixed(p.y, 1)}, {JsNumber.ToFixed(p.z, 1)}, 피해 {JsNumber.ToJs(p.damage)}%{killText}, 밟은 칸 {GROUND_LOG[p.lastGround ?? "none"]})");
         if (mode == "kills" && phase == "playing") ScoreDeath(p, credit);
         if (mode == "master" && phase == "playing" && !p.master && Master() != null) JoinMasterSide(p);
         if (mode == "practice") p.respawnAt = time + C.PRACTICE_RESPAWN_MS; // 연습 ("안 죽음" 끔): 잠깐 뒤 제자리
         p.ghostReadyAt = time; // 유령 투하: 죽자마자 첫 1개
-        if (comic) CxKill(p, cause);
+        if (comic)
+        {
+            CxKill(p, cause);
+            CrownKill(p, killer, cause);
+        }
     }
 
     // 낙사한 쪽: 필드 밖이면 가장 가까운 필드 점에서 그 사람 쪽, 필드 안이면 가장 가까운 가장자리 바깥 (단위 벡터)

@@ -250,7 +250,8 @@ public sealed partial class Game
     // 지붕 밖에서 떨어지는 중 (바닥보다 아래): 자리를 바꿔 봐야 둘 다 죽음
     static bool Falling(Player p) => !p.grounded && p.z < 0;
 
-    bool SwapVoid(Player p)
+    // pull = false 면 상대는 바꾼 자리 그대로 (전철 앞·시멘트 속)
+    bool SwapVoid(Player p, bool pull)
     {
         if (Own(p, "swap") is not { left: > 0 } c || (!p.hitAir && time - p.hitAt > C.CARD_SWAP_HIT_MS)) return false;
         if (GetPlayer(p.lastHit?.by) is not { } a || a == p || !OnField(a) || Falling(a)) return false;
@@ -263,20 +264,20 @@ public sealed partial class Game
         if (p.comboHits > 0) EndCombo(p); // 돌아온 자리에서 바로 또 맞지 않게 (콤보 뒤 무적)
         p.stunUntil = time + C.CARD_SWAP_DIZZY_MS;
         p.damage += C.CARD_SWAP_DMG;
-        PullToEdge(a);
+        if (pull) PullToEdge(a);
         a.lastHit = new LastHit { by = p.id, kind = "swap", name = p.name };
         a.hitAt = p.hitAt = time;
         a.hitAir = p.hitAir = true; // 둘 다 카드가 있으면 다시 바뀌지만 각자 횟수까지
         return true;
     }
 
-    // 바뀐 상대를 지붕 바로 밖 위로 당겨 놓음. 거기가 막혔으면 바꾼 자리 그대로
+    // 바뀐 상대를 판 바로 밖 위로 당겨 놓음 (벽이 높은 맵은 그만큼 위). 거기가 막혔으면 바꾼 자리 그대로
     void PullToEdge(Player a)
     {
         var (x, y, z) = (a.x, a.y, a.z);
         a.x = Math.Clamp(x, edge - C.CARD_SWAP_OUT, W - edge + C.CARD_SWAP_OUT);
         a.y = Math.Clamp(y, edge - C.CARD_SWAP_OUT, D - edge + C.CARD_SWAP_OUT);
-        a.z = C.CARD_SWAP_Z;
+        a.z = C.CARD_SWAP_Z + SwapRise();
         if (InXY((int)Math.Floor(a.x), (int)Math.Floor(a.y)) || OverlappingSolid(Aabb(a)).Count > 0) (a.x, a.y, a.z) = (x, y, z);
     }
 

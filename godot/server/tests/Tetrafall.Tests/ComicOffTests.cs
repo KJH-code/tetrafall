@@ -64,12 +64,16 @@ public class ComicOffTests
     }
 
     [Fact]
-    public void Map_names_come_from_the_old_table_except_roof()
+    public void Map_names_come_from_the_old_table_except_comic_maps()
     {
         foreach (var id in Maps.MAP_IDS) Assert.Equal(Maps.MAPS[id], Maps.InfoOf(id));
         Assert.Equal(("옥상", "옥상"), Maps.InfoOf(C.COMIC_MAP));
-        Assert.DoesNotContain(C.COMIC_MAP, Maps.MAP_IDS); // 무작위 맵이 난수에 걸려 해시가 바뀌지 않게
-        Assert.Empty(Maps.MapColumns(C.COMIC_MAP, 14, 14));
+        foreach (var id in C.COMIC_MAPS)
+        {
+            Assert.Equal((Game.MAP_RULES[id].name, Game.MAP_RULES[id].name), Maps.InfoOf(id));
+            Assert.DoesNotContain(id, Maps.MAP_IDS); // 무작위 맵이 난수에 걸려 해시가 바뀌지 않게
+            Assert.Empty(Maps.MapColumns(id, 14, 14));
+        }
     }
 
     // godot/client/<rel> (테스트 실행 폴더에서 위로 찾음)
