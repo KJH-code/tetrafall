@@ -256,8 +256,8 @@ func _net_draw() -> void:
 	net_warn.visible = w != ""
 	net_box.reset_size()
 	net_box.position = U.net_pos(vp, net_box.size.x) if shown != "lobby" else U.net_pos_lobby(vp, net_box.size.y)
-	if shown in ["between", "cover"]: # 오른쪽 위 폭탄·'제 N 권' 아래로
-		net_box.position.y = Match.PAGE.net_y * P.fit(vp)
+	if shown in ["between", "cover"]:
+		net_box.position = Match.net_spot(shown, vp, net_box.size.x)
 	hud.feed_drop = net_warn.size.y + 6.0 if net_warn.visible else 0.0 # 킬 말칸은 렉 알림 아래로
 
 

@@ -537,7 +537,8 @@ func _rule(st: Dictionary, vp: Vector2) -> void:
 		rule_key = []
 		return
 	if rule_key.is_empty() or rule_key[0] != id or rule_key[1] != st.round.get("n"):
-		var seen: Array = Prefs.get_value("seenMaps", [])
+		var was = Prefs.get_value("seenMaps", [])
+		var seen: Array = was if was is Array else []
 		rule_key = [id, st.round.get("n"), not seen.has(id)]
 		if not seen.has(id):
 			Prefs.set_value("seenMaps", seen + [id])
@@ -772,7 +773,7 @@ func _skills(me: Dictionary, vp: Vector2) -> void:
 		skills.size = Vector2(z.x * 2.0 + M.SLAB.gap * k, z.y)
 		skills.position = U.slab_pos(vp, skills.size)
 		var cd := float(me.get("skillCd", 0))
-		slab_f.put(1.0 - cd / float(C.SKILL_CD_MS.get(ch, 1.0)), cd <= 0, Keys.key_label(str(PlayerInput.binds.get("skill", "KeyF"))), "")
+		slab_f.put(1.0 - cd / float(C.SKILL_CD_MS.get(ch, 1.0)), cd <= 0, Keys.key_label(str(PlayerInput.binds.get("skill", "KeyF"))), slab_f.get_meta("why", ""))
 		var ult := float(me.get("ult", 0)) / float(me.get("ultMax", C.ULT_MAX))
 		slab_r.put(ult, ult >= 1.0, Keys.key_label(str(PlayerInput.binds.get("ult", "KeyR"))), slab_r.get_meta("why", ""), typeof(me.get("ultTarget")) == TYPE_BOOL and not bool(me.ultTarget))
 	if damage_label.visible:

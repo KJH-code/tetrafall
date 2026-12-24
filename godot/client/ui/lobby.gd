@@ -39,6 +39,7 @@ var tools: Array = [] # 도구 버튼 (줄마다 [버튼 …])
 var card_btns := {} # char id → Cell
 var arts := {} # char id → 초상 TextureRect
 var caps := {} # char id → 이름 Label (안 고른 칸)
+var strip_h := 0.0 # 고른 칸 맨 아래 띠 높이 (_place_cells)
 var stage_3d: Control # 고른 칸 안 도는 3D 몸 (char_stage.gd). 그래픽 낮춤이면 초상
 var cap_box: PanelContainer # 고른 캐릭터 이름 + 기술 이름
 var cap_name: Label
@@ -170,7 +171,7 @@ func _ready() -> void:
 	add_child(start_btn)
 
 	# 덮는 종이: 기술 설명 · 조작법
-	skill_card = _panel("pane", 41, P.BIG, 20, 14)
+	skill_card = _panel("pane", 41, P.BIG, 20, 10)
 	skill_text = RichTextLabel.new()
 	skill_text.bbcode_enabled = true
 	skill_text.add_theme_color_override("default_color", P.INK)
@@ -316,6 +317,11 @@ func layout(view: Vector2) -> void:
 
 # 캐릭터 칸: 고른 칸이 있는 줄이 높고 그 줄에서 고른 칸이 넓음. 저마다 제 귀퉁이에 있어 골라도 자리가 안 바뀜
 func _place_cells() -> void:
+	for b in [skill_btn, look_btn]:
+		b.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
+		S.pad(b, 4, 1)
+	var btn := (P.LOBBY_SKILL_BTN * k).max(skill_btn.get_combined_minimum_size()).max(look_btn.get_combined_minimum_size())
+	strip_h = maxf(float(P.LOBBY_STRIP.h) * k, btn.y * 2.0 + float(P.LOBBY_STRIP.gap) * k) # 작은 창에서는 글자가 덜 줄어 띠가 더 높음
 	var r := P.at(P.LOBBY_CELLS, k)
 	var i := maxi(P.PLAYABLE.find(picked), 0)
 	var gap := P.LOBBY_GUTTER * k
@@ -337,37 +343,53 @@ func _place_cells() -> void:
 		cap.add_theme_font_size_override("font_size", P.fs(P.FS_M if low else P.FS_L, k))
 		cap.reset_size()
 		cap.visible = not mine
-		cap.position = Vector2((12 if j % 2 == 0 else 40 if low else 14) * k, b.size.y - cap.size.y - (12 if low else 14) * k)
+		cap.position = Vector2((12.0 if j % 2 == 0 else 40.0 if low else 14.0) * k + (lean if j == 3 and not low else 0.0), b.size.y - cap.size.y - (12 if low else 14) * k)
 		var a: TextureRect = arts[id]
 		if low:
 			a.position = Vector2(b.size.x * 0.36, 6 * k)
 			a.size = Vector2(b.size.x * 0.56, b.size.y - 12 * k)
 		else:
-			a.position = Vector2(8, 10) * k if mine else Vector2(10, 14) * k
-			a.size = b.size - Vector2(16, 18 if mine else 44) * k
+			var room := _body_rect(b) if mine else _side_rect(b)
+			a.position = room.position
+			a.size = room.size
 		b.disabled = locked
 		b.box.fill = my_col if mine else P.GREY if locked else P.PAPER
 		b.box.ink = P.INK_SOFT if locked and not mine else P.INK
 		b.box.dots = {"color": P.INK if mine else P.GREY, "from": 0.45, "step": P.DOTS[0], "r1": P.DOTS[2]}
 		b.queue_redraw()
 	var sel: Cell = card_btns[P.PLAYABLE[i]]
-	stage_3d.position = sel.position + Vector2(8, 8) * k
-	stage_3d.size = sel.size - Vector2(16, 14) * k
+	var body := _body_rect(sel)
+	stage_3d.position = sel.position + body.position
+	stage_3d.size = body.size
 	cap_name.text = C.CHAR_NAMES[P.PLAYABLE[i]]
-	cap_name.add_theme_font_size_override("font_size", P.fs(P.FS_L, k))
+	cap_name.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
 	var rows := skills_of(P.PLAYABLE[i])
 	cap_skill.text = "%s %s · %s %s" % [_key("skill"), rows[0][2], _key("ult"), rows[-1][2]]
-	cap_skill.add_theme_font_size_override("font_size", P.fs(P.FS_BODY, k))
+	cap_skill.add_theme_font_size_override("font_size", P.fs(P.FS_MIN, k))
+	(cap_box.get_theme_stylebox("panel") as Object).call("pad", 12 * k, 3 * k)
 	cap_box.reset_size()
-	cap_box.position = Vector2(sel.position.x + (14 if i != 3 else 40) * k, sel.position.y + sel.size.y - cap_box.size.y - 12 * k)
-	skill_btn.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
-	S.pad(skill_btn, 4, 2)
-	skill_btn.size = P.LOBBY_SKILL_BTN * k
-	skill_btn.position = sel.position + Vector2(sel.size.x - skill_btn.size.x - (30 if i == 0 else 60 if i == 2 else 14) * k, 12 * k)
-	look_btn.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
-	S.pad(look_btn, 4, 2)
-	look_btn.size = skill_btn.size
-	look_btn.position = Vector2(0, skill_btn.size.y + 7.0 * k)
+	# 맨 아래 띠: 왼쪽 이름표, 오른쪽 버튼 두 줄 — 도는 몸은 이 위에만 서서 아무것도 안 가림. 아래 모서리가 기운 만큼 안으로
+	var T: Dictionary = P.LOBBY_STRIP
+	var lean_in := absf(P.LOBBY_PICK[1]) * r.size.x
+	var foot := sel.position.y + sel.size.y - float(T.pad) * k
+	var right := sel.position.x + sel.size.x - (float(T.pad) * k + (lean_in if i == 0 else 0.0))
+	skill_btn.size = btn
+	skill_btn.position = Vector2(right - skill_btn.size.x, foot - skill_btn.size.y * 2.0 - float(T.gap) * k)
+	look_btn.size = btn
+	look_btn.position = Vector2(0, skill_btn.size.y + float(T.gap) * k)
+	cap_box.position = Vector2(sel.position.x + float(T.pad) * k + (lean_in if i == 3 else 0.0), foot - cap_box.size.y)
+
+
+# 고른 칸에서 몸이 서는 자리 (칸 안 좌표): 맨 아래 띠 위 전부
+func _body_rect(sel: Cell) -> Rect2:
+	var T: Dictionary = P.LOBBY_STRIP
+	return Rect2(Vector2(8, 8) * k, Vector2(sel.size.x - 16.0 * k, sel.size.y - strip_h - (8.0 + float(T.pad) - float(T.tuck)) * k))
+
+
+# 고른 칸 옆의 높은 칸에서 초상 자리: 고른 몸보다 작게, 이름표 위에 발을 붙임
+func _side_rect(b: Cell) -> Rect2:
+	var h := _body_rect(b).size.y * float(P.LOBBY_SIDE)
+	return Rect2(10.0 * k, b.size.y - 44.0 * k - h, b.size.x - 20.0 * k, h)
 
 
 # 나란한 두 칸: cut = 가르는 자리 (가운데 높이), lean = 위가 오른쪽으로 기운 만큼 (− 면 왼쪽)

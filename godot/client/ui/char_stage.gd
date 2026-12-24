@@ -13,6 +13,7 @@ const Gate := preload("res://core/entry_gate.gd")
 const Opts := preload("res://core/opts.gd")
 const CHARS_PATH := "res://chars/chars.gd"
 const FOV := 26.0
+const FIT_K := 0.95 # 온몸 칸 (위아래 여유 포함) 의 이만큼을 보여 줌 — 몸이 칸 높이의 0.9
 const SIDE_K := 1.0 # 도는 동안 가장 멀리 나가는 곳 (상자 모서리) 이 칸 반너비의 이만큼 안. 0.72 는 갈고리 뚫어뻥·건축가 망치 끝이 좁은 칸에서 잘렸음
 
 var vp: SubViewport
@@ -119,7 +120,7 @@ func show_char(char_id: String, color: Color) -> void:
 # 자세를 다 굳힌 뒤: 몸 크기에 맞춰 카메라 (portrait 온몸과 같은 방식, 정면 +x 에서) · 처음엔 도발 없이, 그 뒤 바꾸면 도발부터
 func _finish_show() -> void:
 	var fr := Portrait.frame(body, true)
-	var half: float = fr.half * 1.02 # 온몸 칸 (위아래 여유 포함) 보다 조금만 더 (예전 몸 키 × 1.18)
+	var half: float = fr.half * FIT_K
 	var box := Portrait._bounds(body) # 넓은 몸 (탱크 방패·팔) 이 옆으로 안 잘리게: 도는 동안 가장 넓은 반지름이 칸 너비에 들게 물러남
 	var wide := Vector2(maxf(absf(box.position.x), absf(box.end.x)), maxf(absf(box.position.z), absf(box.end.z))).length() * SIDE_K
 	if size.x > 1.0 and size.y > 1.0:

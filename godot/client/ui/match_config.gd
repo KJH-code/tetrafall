@@ -29,6 +29,7 @@ const SKILLS := {
 	"builder": [
 		["skill", "땅에서", "벌떡 벽", "앞에 가로 3칸, 높이 2칸 벽이 솟음. 누가 세게 치면 친 쪽으로 통째로 날아가 사람과 난간을 밀어냄"],
 		["skill", "공중에서", "발밑 기둥", "발밑에 2칸 기둥이 생겨 딛고 섬. 발밑이 판 밖이면 위로 한 번 튀어 오름"],
+		["attack", "콤보 끝 타", "상자 하나", "앞에 상자 한 칸이 솟고, 다시 치면 날아감"],
 		["ult", "", "집 앞면", "종이 집 앞면을 세움. 1.6초 뒤 앞으로, 누가 치면 친 쪽으로 쓰러짐. 깔리면 납작, 창문 자리는 안 깔림"]],
 	"hook": [
 		["skill", "땅에서", "머리 위로", "뚫어뻥을 5칸까지 던져, 붙은 상대를 머리 위로 넘겨 등 뒤로 던짐. 맞히면 다음 마무리 타가 세짐"],
@@ -106,12 +107,23 @@ const PAGE := {
 	"title": 58.0, "sub": 20.0,
 	"rays": 22, "low_s": 3.0, # 바탕 집중선 수, 남은 시간이 이 아래면 빨강
 	"fuse": Vector2(250, 20),
-	"net_y": 150.0, # 렉·끊김 알림 자리 (오른쪽 위 폭탄·표지 딱지 아래)
+	"net": {"between": Vector2(120, 60), "cover": Vector2(12, 366)}, # 렉·끊김 알림 자리: 오른쪽 끝에서 · 위에서. 고르기 쪽은 폭탄 왼쪽 심지 밑 (카드 위 빈 띠), 표지는 받은 것 종이와 버튼 사이
 }
 const WIN := {"x": 58.0, "y": 420.0, "fs": 76.0, "slot": 58.0, "slot_gap": 12.0, "in_ms": 220.0, "stamp_at": 260.0, "stamp_ms": 130.0, "stamp_from": 3.2} # 승자 도장판
 
 # ---------- 우승 표지 (cover_page.gd) ----------
-const COVER := {"in_ms": 320.0, "body": Rect2(420, 60, 640, 660), "title": 92.0, "head": 0.4, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # head: 키에서 머리가 차지하는 몫, lock_ms: 뜬 직후 잘못 누르기 막기
+#   body 몸 자리 (제호의 끝 글자와 치켜든 팔이 안 겹치게 오른쪽으로) · spin 천천히 좌우로 (라디안) · hand·shield 왕주먹·뚜껑이 표지에서 커지는 위끝 (얼굴·모자를 안 가리게) · props 보이는 카드 물건 수 · turn 자세마다 카메라가 도는 각 (+ 면 몸의 오른쪽 앞에서)
+#   order 물건이 많으면 남기는 차례: 등·허리·발처럼 얼굴을 안 가리는 것 먼저, 가슴·얼굴 앞의 것은 나중. 몸 모양을 바꾸는 카드 (콩알탄·왕주먹) 는 안 셈
+const COVER_TURN := {"ninja": {"": -10.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}, "tank": {"": 8.0, "shake": 24.0, "dance": 10.0, "kiss": 8.0},
+	"builder": {"": -45.0, "shake": -20.0, "dance": -45.0, "kiss": 35.0}, "hook": {"": -45.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}}
+const COVER_ORDER := ["pot", "duck", "spring", "plant", "weight", "balloon", "magnet", "fart", "swap", "echo"]
+const COVER := {"spin": 0.08, "hand": 1.5, "shield": 0.95, "props": 4, "in_ms": 320.0, "body": Rect2(470, 60, 640, 660), "title": 92.0, "head": 0.4, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # head: 키에서 머리가 차지하는 몫, lock_ms: 뜬 직후 잘못 누르기 막기
+
+
+# 렉·끊김 알림의 왼쪽 위 (쪽·표지에서 다른 종이가 없는 자리). w = 알림 폭
+static func net_spot(shown: String, vp: Vector2, w: float) -> Vector2:
+	var at: Vector2 = PAGE.net[shown] * P.fit(vp)
+	return Vector2(vp.x - at.x - w, at.y)
 
 
 # 피해 % 글자색: 먹 → 검붉음 → 빨강

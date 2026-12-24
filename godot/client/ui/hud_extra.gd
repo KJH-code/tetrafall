@@ -14,6 +14,7 @@ const BoltAlert := preload("res://ui/bolt_alert.gd") # c9 리뷰 F2: 번개 예�
 const BombAlert := preload("res://ui/bomb_alert.gd") # c11: 남이 놓은 폭탄 범위 안이면 같은 자리 판
 
 const ITEM_KO := {"control": "조종권", "knockback": "투사체", "jump": "점프력 상승", "ghost": "유령화", "brick": "설치 블록", "bomb": "폭탄", "speed": "이속 증가", "counter": "반격"}
+const CAST_DROP_TEXT := {"room": "자리 없음"} # castDrop 의 why (없으면 글 없이 움찔만)
 const ULT_FAIL_TEXT := {"noBlock": "블록 없음", "noSpace": "자리 없음", "busy": "사용 중", "noTarget": "대상 없음", "none": "잡을 것 없음"}
 # 아래 판이 없을 때 (연습) 내 % 자리: 왼쪽 아래 구석 (hud.gd 가 읽음)
 const STACK := {"corner_x": 22.0, "corner_bottom": 18.0}
@@ -33,6 +34,7 @@ var wheel: Control
 var wheel_items: Array[Label] = []
 var help: Label
 var why_until := -1.0 # 못 쓴 까닭을 R 칸에 보이는 때까지
+var why_f_until := -1.0 # F 칸에
 var my_streak := 0
 
 
@@ -167,9 +169,12 @@ func _on_event(e: Dictionary) -> void:
 				my_streak = int(e.n)
 				if my_streak >= int(M.COMBO.min):
 					show_combo("%d타!" % my_streak, false, C.COMBO_TEXT_MS)
-		"castDrop": # 기억해 둔 F·R 이 버려짐: 그 칸이 살짝 움찔 (글자 없음)
+		"castDrop": # 기억해 둔 F·R 이 버려짐: 그 칸이 살짝 움찔. F 가 까닭 (why) 을 달고 오면 R 처럼 짧은 글도
 			if e.get("who") == me_id and hud != null and hud.get("slab_r") != null:
 				(hud.slab_r if e.get("kind") == "ult" else hud.slab_f).flinch()
+				if e.get("kind") != "ult" and CAST_DROP_TEXT.has(e.get("why")):
+					hud.slab_f.set_meta("why", CAST_DROP_TEXT[e.why])
+					why_f_until = _now() + C.ULT_FAIL_MS
 		"controlStart":
 			if e.get("who") != me_id and Store.state.get("mode") != "master": # 블록 마스터는 블록마다 옴
 				toast("%s 블록 조종 시작. 그림자를 조심!" % _name(Store.player(e.get("who"))))
@@ -257,6 +262,9 @@ func refresh(st: Dictionary) -> void:
 	if why_until > 0.0 and now > why_until:
 		why_until = -1.0
 		hud.slab_r.set_meta("why", "")
+	if why_f_until > 0.0 and now > why_f_until:
+		why_f_until = -1.0
+		hud.slab_f.set_meta("why", "")
 	# 마우스가 풀려 있으면 (관전 빼고): 사람 칸 위 작은 말칸. 웹은 브라우저가 클릭 없이 다시 못 잡게 해서 카운트다운에도 — 키보드는 그대로 됨
 	center.visible = U.click_note(str(st.get("phase", "")), not p.is_empty() and (alive or not playing), mouse_held(), PlayerInput.ui_blocking)
 	center.position = Vector2((vp.x - center.size.x) / 2.0, (hud.above_cards(vp) if hud != null else vp.y - 60.0) - center.size.y)

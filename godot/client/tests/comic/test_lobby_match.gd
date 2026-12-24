@@ -110,7 +110,7 @@ func test_skill_sheet_matches_the_rules() -> void:
 	var num := func(id: String) -> float:
 		var r := RegEx.create_from_string("\\b%s\\s*=\\s*(-?[\\d.]+)" % id).search(cs)
 		return float(r.get_string(1)) if r != null else -999.0
-	var want := {"builder": [["가로 %d칸" % num.call("BUILDER_WALL_WIDTH"), "높이 %d칸" % num.call("CREW_WALL_H")], ["%d칸 기둥" % num.call("BUILDER_PAD_HEIGHT")], ["%s초" % String.num(num.call("FAC_MS") / 1000.0, 1)]],
+	var want := {"builder": [["가로 %d칸" % num.call("BUILDER_WALL_WIDTH"), "높이 %d칸" % num.call("CREW_WALL_H")], ["%d칸 기둥" % num.call("BUILDER_PAD_HEIGHT")], ["상자 한 칸", "다시 치면"], ["%s초" % String.num(num.call("FAC_MS") / 1000.0, 1)]],
 		"hook": [["%d칸" % num.call("HOOK_RANGE")], [], ["한 바퀴 반"]]}
 	check(num.call("SWING_TURNS") == 1.5, "한 바퀴 반 = %s" % num.call("SWING_TURNS"))
 	var keep: Dictionary = PlayerInput.binds
@@ -121,12 +121,12 @@ func test_skill_sheet_matches_the_rules() -> void:
 		l.layout(vp)
 		for ch in want:
 			var rows: Array = Lobby.skills_of(ch)
-			check(rows.size() == 3 and rows.map(func(r): return r[0]) == ["skill", "skill", "ult"], "%s 세 줄" % ch)
+			check(rows.map(func(r): return r[0]) == (["skill", "skill", "attack", "ult"] if ch == "builder" else ["skill", "skill", "ult"]), "%s 줄마다 키" % ch)
 			var bb: String = l.skill_bb(ch, l.k)
 			var head: Font = load("res://ui/ui_style.gd").FONT
 			var h: float = head.get_height(P.fs(P.FS_XL, l.k))
 			var w: float = P.LOBBY_SKILL.size.x * l.k - l.skill_card.get_theme_stylebox("panel").get_minimum_size().x
-			for i in 3:
+			for i in rows.size():
 				for t in want[ch][i]:
 					check(rows[i][3].contains(t), "%s '%s': '%s' 가 없음 — %s" % [ch, rows[i][2], t, rows[i][3]])
 				check(bb.contains(rows[i][2]) and bb.contains(rows[i][3]), "종이에 %s" % rows[i][2])
@@ -257,3 +257,35 @@ func test_ghost_ring_uses_comic_cooldown() -> void:
 	var re := RegEx.create_from_string("COMIC_GHOST_CD_MS = (\\d+)")
 	check(Hud.ghost_cd_ms({"comic": true}) == float(re.search(cs).get_string(1)), "만화 판 %s" % Hud.ghost_cd_ms({"comic": true}))
 	check(Hud.ghost_cd_ms({}) == float(preload("res://core/config.gd").GHOST_DROP_CD_MS), "예전 판")
+
+
+# 고른 칸: 이름표·버튼이 도는 몸 자리·서로·옆 칸 이름표와 안 겹치고, 고른 몸 자리가 옆 칸 초상보다 큼
+func test_picked_body_is_clear() -> void:
+	var keep: Dictionary = PlayerInput.binds
+	PlayerInput.binds = Keys.default_binds()
+	for vp in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var l = Lobby.new()
+		l._ready()
+		for ch in P.PLAYABLE:
+			l.picked = ch
+			l.layout(vp)
+			var at := "%s %s" % [vp, ch]
+			var stand := Rect2(l.stage_3d.position, l.stage_3d.size)
+			stand.size.y -= float(P.LOBBY_STRIP.tuck) * l.k # 몸 자리의 맨 아래 빈 띠
+			var cap := Rect2(l.cap_box.position, l.cap_box.size)
+			var b1 := Rect2(l.skill_btn.position, l.skill_btn.size)
+			var b2 := Rect2(l.skill_btn.position + l.look_btn.position, l.look_btn.size)
+			var cell := Rect2(l.card_btns[ch].position, l.card_btns[ch].size)
+			for it in [["이름표", cap], ["기술 설명", b1], ["꾸미기", b2]]:
+				check(not it[1].intersects(stand), "%s: %s %s 가 몸 자리 %s 를 덮음" % [at, it[0], it[1], stand])
+				check(cell.encloses(it[1]), "%s: %s 가 칸 %s 밖 %s" % [at, it[0], cell, it[1]])
+			check(not cap.intersects(b1) and not cap.intersects(b2) and not b1.intersects(b2), "%s: 이름표·버튼끼리" % at)
+			for id in P.PLAYABLE:
+				if id == ch:
+					continue
+				var c: Label = l.caps[id]
+				var r := Rect2(l.card_btns[id].position + c.position, c.size)
+				check(not r.intersects(b1) and not r.intersects(b2) and not r.intersects(cap), "%s: 옆 칸 %s 이름표" % [at, id])
+				check(l.arts[id].size.y < stand.size.y * 0.85, "%s: %s 초상 %.0f < 고른 몸 %.0f" % [at, id, l.arts[id].size.y, stand.size.y])
+		l.free()
+	PlayerInput.binds = keep

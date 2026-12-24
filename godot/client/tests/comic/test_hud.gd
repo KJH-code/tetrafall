@@ -291,3 +291,75 @@ func test_leaving_the_cover_shows_the_lobby() -> void:
 	Store.room = keep[1]
 	Store.state = keep[2]
 	View.victory_stage = keep[3]
+
+
+# 고를 상대도 자리도 없는 F (castDrop why): F 칸이 움찔 + 짧은 글, 잠깐 뒤 사라짐. 까닭이 없으면 (예전 서버) 움찔만, 남의 것은 무시
+func test_cast_drop_says_why() -> void:
+	var was := [Store.state, Store.my_id, Store._players_by_id]
+	Store.my_id = 1
+	var me := {"id": 1, "slot": 0, "color": 0, "char": "builder", "name": "재혁", "wins": 0, "damage": 0.0, "alive": true, "cards": []}
+	Store.state = {"phase": "playing", "comic": true, "teamMode": false, "map": {"id": "roof"}, "players": [me], "round": {"n": 1}}
+	Store._players_by_id = {1: me}
+	var h = Hud.new()
+	h._ready()
+	var x = Extra.new()
+	x.hud = h
+	x._ready()
+	for e in [[{"who": 1, "kind": "skill", "why": "room"}, "자리 없음"], [{"who": 1, "kind": "skill"}, ""], [{"who": 2, "kind": "skill", "why": "room"}, ""], [{"who": 1, "kind": "ult", "why": "room"}, ""], [{"who": 1, "kind": "skill", "why": "이상함"}, ""]]:
+		h.slab_f.set_meta("why", "")
+		x.why_f_until = -1.0
+		x._on_event({"type": "castDrop"}.merged(e[0]))
+		check(h.slab_f.get_meta("why", "") == e[1] and h.slab_r.get_meta("why", "") == "", "%s → '%s'" % [str(e[0]), h.slab_f.get_meta("why", "")])
+		check((x.why_f_until > 0.0) == (e[1] != ""), "사라질 때를 정함 %s" % str(e[0]))
+	x.free()
+	h.free()
+	Store.state = was[0]
+	Store.my_id = was[1]
+	Store._players_by_id = was[2]
+
+
+# 렉·끊김 알림: 표지·카드·구경 쪽에서 다른 종이를 안 덮음 (세 화면 크기, 가장 긴 글)
+func test_net_notice_is_off_the_papers() -> void:
+	var Match := preload("res://ui/match_config.gd")
+	var P := preload("res://ui/paper_config.gd")
+	var Cover := preload("res://ui/cover_page.gd")
+	var ui = preload("res://ui/ui.gd").new()
+	var box: VBoxContainer = ui.make_net()
+	ui.ping.visible = false
+	ui.net_warn.visible = true
+	for vp in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080), Vector2(1440, 1080)]:
+		var k: float = P.fit(vp)
+		for t in ["핑 튐 454ms", "연결 끊김 · 다시 연결 중 12"]:
+			ui.net_warn.text = t
+			box.reset_size()
+			var z: Vector2 = ui.net_warn.get_combined_minimum_size()
+			var r := Rect2(Match.net_spot("cover", vp, z.x), z)
+			var g: Rect2 = Cover.GIFT.r
+			var gift := Rect2(vp.x - (1280.0 - g.position.x) * k, g.position.y * k, g.size.x * k, g.size.y * k).grow(8.0 * k)
+			check(Rect2(Vector2.ZERO, vp).encloses(r) and not r.intersects(gift), "%s 표지: 알림 %s 이 받은 것 %s 를 덮음" % [vp, r, gift])
+			check(r.end.y < vp.y - 190.0 * k, "%s 표지: 버튼 위 %s" % [vp, r])
+			r = Rect2(Match.net_spot("between", vp, z.x), z)
+			var bomb := Rect2(vp.x - 110.0 * k, 0, 110.0 * k, 104.0 * k)
+			check(r.position.y >= 54.0 * k and not r.intersects(bomb), "%s 고르기: 심지·폭탄과 안 겹침 %s" % [vp, r])
+			check(r.end.y <= 104.0 * k + 0.5, "%s 구경: 칸 위 %s" % [vp, r])
+			check(r.end.y <= vp.y * 0.545 - Match.FACE.h * 0.5 * k + 20.0 * k, "%s 고르기: 카드 위 %s" % [vp, r])
+	ui.free()
+
+
+# 표지의 우승자: 카드를 많이 달아도 얼굴·모자·팔이 읽히게 물건 수를 줄이고, 고른 모자는 냄비가 안 덮고, 자세마다 카메라 각이 있음
+func test_cover_star_reads() -> void:
+	var M := preload("res://ui/match_config.gd")
+	var P := preload("res://ui/paper_config.gd")
+	var Cover := preload("res://ui/cover_page.gd")
+	var Hats := preload("res://chars/hats.gd")
+	var all: Array = M.CARD.keys().map(func(id): return [id, 2, -1])
+	var ids: Array = Cover.cards_of(all, "").map(func(c): return c[0])
+	check(ids.size() <= 2 + M.COVER.props and ids.has("fist"), "물건 %d개 (+ 몸 모양 카드) %s" % [M.COVER.props, ids])
+	check(not Cover.cards_of([["pot", 1, 0]], "cone").any(func(c): return c[0] == "pot") and Cover.cards_of([["pot", 1, 0]], "").size() == 1, "고른 모자가 있으면 냄비는 뺌")
+	for id in M.CARD:
+		check(M.COVER_ORDER.has(id) or id in ["fist", "bean"], "%s: 차례표에 있음" % id)
+	for ch in P.PLAYABLE:
+		for pose in [""] + Hats.POSES.keys():
+			check(M.COVER_TURN[ch].has(pose), "%s '%s' 카메라 각" % [ch, pose])
+			check(Cover.body_cam([], ch, pose)[2] == M.COVER_TURN[ch][pose], "%s '%s' 각을 씀" % [ch, pose])
+	check(Cover.body_cam([], "ninja", "모르는 자세")[2] == M.COVER_TURN.ninja[""], "모르는 자세는 기본")
