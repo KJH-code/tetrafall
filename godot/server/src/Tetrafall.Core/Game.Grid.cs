@@ -17,8 +17,8 @@ public sealed partial class Game
         return cx >= m && cx < W - m && cy >= m && cy < D - m;
     }
 
-    // 판 크기: 필드에 나가는 사람·봇 수 → FIELD_SIZES (블록 마스터는 마스터 빼고)
-    public double FieldSizeFor(double n) => GameUtil.ByCount(C.FIELD_SIZES, n);
+    // 판 크기: 필드에 나가는 사람·봇 수 → FIELD_SIZES (블록 마스터는 마스터 빼고). 만화 판은 COMIC_FIELD_SIZES, 그 연습 방은 늘 같은 크기
+    public double FieldSizeFor(double n) => !comic ? GameUtil.ByCount(C.FIELD_SIZES, n) : mode == "practice" ? C.COMIC_PRACTICE_SIZE : GameUtil.ByCount(C.COMIC_FIELD_SIZES, n);
 
     public void SetFieldSize(double size)
     {

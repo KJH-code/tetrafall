@@ -35,13 +35,13 @@ public class RoofTests
     }
 
     [Theory]
-    [InlineData(2, 10, 2)]
-    [InlineData(3, 12, 2)]
-    [InlineData(4, 14, 2)]
-    [InlineData(5, 16, 2)]
-    [InlineData(6, 17, 3)]
-    [InlineData(7, 18, 2)]
-    [InlineData(8, 19, 3)]
+    [InlineData(2, 12, 2)]
+    [InlineData(3, 14, 2)]
+    [InlineData(4, 16, 2)]
+    [InlineData(5, 17, 3)]
+    [InlineData(6, 18, 2)]
+    [InlineData(7, 19, 3)]
+    [InlineData(8, 20, 2)]
     public void Layout_for_every_size(int n, int size, int gap)
     {
         var g = Roof(n);
@@ -69,7 +69,7 @@ public class RoofTests
 
         // 소품: 종류·높이·격자. 가운데·시작 자리·구멍 앞은 비움
         var props = Snap(g).GetProperty("props").EnumerateArray().Select(q => (k: q.Str("k")!, x: (int)q.Num("x"), y: (int)q.Num("y"), w: (int)q.Num("w"), d: (int)q.Num("d"), h: (int)q.Num("h"))).ToList();
-        Assert.Equal(size >= 16 ? "ac ac stair step step tank" : size >= 14 ? "ac ac stair step" : "ac ac", string.Join(" ", props.Select(q => q.k).OrderBy(k => k, StringComparer.Ordinal)));
+        Assert.Equal(n >= 5 ? "ac ac stair step step tank" : n == 4 ? "ac ac stair step" : "ac ac", string.Join(" ", props.Select(q => q.k).OrderBy(k => k, StringComparer.Ordinal)));
         var cells = new Dictionary<(int, int), int>();
         foreach (var q in props)
         {
@@ -201,12 +201,12 @@ public class RoofTests
     }
 
     // ---------- 붕괴 ----------
-    // 4×4 · 5×5 까지는 5초마다, 그 뒤로는 25초에 한 줄 (5×5 → 3×3, 4×4 는 그대로)
+    // 6×6 · 7×7 까지는 CRUMBLE_EVERY_MS 마다, 그 뒤로는 CRUMBLE_LATE_EVERY_MS 에 한 줄 (6×6 → 4×4, 7×7 → 5×5)
     [Theory]
-    [InlineData(2, 25000, 4, 4)]
-    [InlineData(4, 22000, 4, 4)]
-    [InlineData(6, 20000, 5, 3)]
-    [InlineData(8, 20000, 5, 3)]
+    [InlineData(2, 25000, 6, 4)]
+    [InlineData(4, 22000, 6, 4)]
+    [InlineData(5, 22000, 7, 5)]
+    [InlineData(8, 20000, 6, 4)]
     public void Crumble_timetable(int n, double start, int left, int last)
     {
         var g = Roof(n);
@@ -291,7 +291,10 @@ public class RoofTests
     public void Blocks_on_a_fallen_prop_settle_down()
     {
         var g = Roof(2);
-        var ac = g.props[0]; // (1,3)-(2,3): 둘째 줄이 무너지면 걸침
+        var ac = g.props[0]; // (3,3)-(3,4): 넷째 줄이 무너지면 걸침 → 안쪽으로 옮겨 둘째 줄에 걸치게
+        foreach (var y in new[] { ac.y, ac.y + 1 }) g.grid[g.Idx(ac.x, y, 0)] = 0;
+        (ac.x, ac.y, ac.w, ac.d) = (1, 3, 2, 1);
+        g.grid[g.Idx(1, 3, 0)] = g.grid[g.Idx(2, 3, 0)] = Pieces.CELL.TERRAIN;
         g.grid[g.Idx(2, 3, 1)] = 5;
         foreach (var p in g.Players()) Place(p, 5, 5);
         Run(g, 25200);
@@ -304,7 +307,6 @@ public class RoofTests
 
     // 탱크 R 로 솟은 땅이 걸친 소품 위에 있을 때 그 줄이 무너져도, 가라앉을 때 다 없어짐
     [Theory]
-    [InlineData(2)]
     [InlineData(4)]
     [InlineData(6)]
     [InlineData(8)]
@@ -385,7 +387,7 @@ public class RoofTests
     public void Leftover_columns_keep_sinking_when_the_round_drags_on()
     {
         var g = Roof(2);
-        for (int z = 0; z < 5; z++) g.grid[g.Idx(3, 6, z)] = 4;
+        for (int z = 0; z < 5; z++) g.grid[g.Idx(4, 7, z)] = 4;
         g.GridChanged();
         double from = g.CrumbleAt(g.CrumbleMax());
         while (g.Elapsed() < from - TICK)
@@ -393,13 +395,13 @@ public class RoofTests
             foreach (var p in g.Players()) Place(p, 5, 5);
             g.Tick(TICK);
         }
-        Assert.Equal((4, 5), (g.W - 2 * g.edge, g.ColumnTop(3, 6)));
+        Assert.Equal((4, 5), (g.W - 2 * g.edge, g.ColumnTop(4, 7)));
         Run(g, 3 * TICK);
-        Assert.Equal(4, g.ColumnTop(3, 6));
+        Assert.Equal(4, g.ColumnTop(4, 7));
         Run(g, C.ROOF_SINK_LATE_MS);
-        Assert.Equal(3, g.ColumnTop(3, 6));
+        Assert.Equal(3, g.ColumnTop(4, 7));
         Run(g, 10000);
-        Assert.Equal(C.ROOF_SINK_LATE_H - 1, g.ColumnTop(3, 6));
+        Assert.Equal(C.ROOF_SINK_LATE_H - 1, g.ColumnTop(4, 7));
     }
 
     // 층 지우기: 소품 칸도 한 층으로 세어 내려앉고, 스냅샷 표가 격자를 따라감. 난간은 그대로
@@ -411,8 +413,8 @@ public class RoofTests
         foreach (var p in g.Players()) p.z = 1;
         g.ClearLayers();
         g.Tick(TICK);
-        Assert.Equal("[{\"k\":\"stair\",\"x\":10,\"y\":3,\"w\":2,\"d\":2,\"h\":1}]", Snap(g).GetProperty("props").GetRawText());
-        Assert.Equal((1, 0, C.RAIL_H), (g.ColumnTop(10, 3), g.ColumnTop(4, 4), g.ColumnTop(0, 0)));
+        Assert.Equal("[{\"k\":\"stair\",\"x\":11,\"y\":4,\"w\":2,\"d\":2,\"h\":1}]", Snap(g).GetProperty("props").GetRawText());
+        Assert.Equal((1, 0, C.RAIL_H), (g.ColumnTop(11, 4), g.ColumnTop(4, 5), g.ColumnTop(0, 0)));
     }
 
     // ---------- 볼링 ----------

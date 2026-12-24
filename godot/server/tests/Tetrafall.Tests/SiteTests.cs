@@ -18,26 +18,26 @@ public class SiteTests
     }
 
     [Theory]
-    [InlineData(2, 10, 2, 2)]
-    [InlineData(3, 12, 2, 3)]
-    [InlineData(4, 14, 2, 3)]
-    [InlineData(5, 16, 4, 3)]
-    [InlineData(6, 17, 5, 3)]
-    [InlineData(7, 18, 4, 3)]
-    [InlineData(8, 19, 5, 3)]
+    [InlineData(2, 12, 4, 3)]
+    [InlineData(3, 14, 4, 3)]
+    [InlineData(4, 16, 6, 3)]
+    [InlineData(5, 17, 7, 3)]
+    [InlineData(6, 18, 6, 3)]
+    [InlineData(7, 19, 7, 3)]
+    [InlineData(8, 20, 6, 3)]
     public void Layout_for_every_size(int n, int size, int top, int high)
     {
         var g = Open("site", n);
         Assert.Equal(size, g.W);
         int from = (size - top) / 2;
         var props = Snap(g).GetProperty("roof").GetProperty("props").EnumerateArray().Select(q => $"{q.Str("k")} {q.Num("x")},{q.Num("y")} {q.Num("w")}x{q.Num("d")}x{q.Num("h")}").ToArray();
-        Assert.Equal(size < 12 ? Array.Empty<string>() : new[] { "drum 1,4 1x1x1", $"drum {size - 2},{size - 5} 1x1x1" }, props);
+        Assert.Equal(size < 14 ? Array.Empty<string>() : new[] { "drum 1,4 1x1x1", $"drum {size - 2},{size - 5} 1x1x1" }, props);
         for (int x = 0; x < size; x++)
             for (int y = 0; y < size; y++)
             {
                 int Out(int v) => Math.Max(0, Math.Max(from - v, v - (from + top - 1))); // 꼭대기에서 몇 칸 밖
                 int want = x == 0 || y == 0 || x == size - 1 || y == size - 1 ? 2 : Math.Max(0, high - Math.Max(Out(x), Out(y)));
-                if (size >= 12 && ((x == 1 && y == 4) || (x == size - 2 && y == size - 5))) want = 1;
+                if (size >= 14 && ((x == 1 && y == 4) || (x == size - 2 && y == size - 5))) want = 1;
                 Assert.True(want == g.ColumnTop(x, y), $"({x},{y}) {g.ColumnTop(x, y)} ≠ {want}");
             }
         SpawnsAreFine(g);
@@ -45,7 +45,7 @@ public class SiteTests
     }
 
     [Fact]
-    public void Example_snapshot_has_the_same_layout() => SameAsExample(Open("site", 4), "site");
+    public void Example_snapshot_has_the_same_layout() => SameAsExample(Open("site", 3), "site");
 
     [Fact]
     public void Timetable_and_heights()
@@ -53,8 +53,9 @@ public class SiteTests
         var g = OnTop(4);
         var ev = new List<(double at, JsonElement e)>();
         var seen = new List<string>();
-        double[] at = { 15000, 22000, 29000, 36000 };
-        Assert.Equal(at.Append(39500).Append(43000), Enumerable.Range(0, 6).Select(Game.SiteAt));
+        double first = C.SITE_FIRST_MS, every = C.SITE_EVERY_MS;
+        double[] at = { first, first + every, first + 2 * every, first + 3 * every };
+        Assert.Equal(at.Append(at[3] + C.SITE_FAST_MS).Append(at[3] + 2 * C.SITE_FAST_MS), Enumerable.Range(0, 6).Select(Game.SiteAt));
         for (int k = 0; k < 3; k++)
         {
             ev.AddRange(Until(g, at[k] + 700)); // 오르는 중
@@ -153,15 +154,15 @@ public class SiteTests
         var g = OnTop(4);
         Until(g, C.SITE_FIRST_MS - 100);
         Place(g.players[1], 0.5, 0.5, 0, 2); // 벽 모퉁이 위
-        Place(g.players[2], 13.4, 7, 0, 2);
+        Place(g.players[2], 15.4, 7, 0, 2);
         Place(g.players[3], 1.31, 9, 0); // 벽 안쪽 바닥에 붙어 선 사람은 그대로
         Until(g, C.SITE_FIRST_MS + 200);
         Assert.Equal(1, g.siteZ > 0 ? 1 : 0);
         foreach (int id in new[] { 1, 2 })
         {
             var p = g.players[id];
-            Assert.InRange(p.x, 1.3, 12.7);
-            Assert.InRange(p.y, 1.3, 12.7);
+            Assert.InRange(p.x, 1.3, 14.7);
+            Assert.InRange(p.y, 1.3, 14.7);
             Assert.Empty(g.OverlappingSolid(g.Aabb(p)));
         }
         Assert.InRange(g.players[3].x, 1.3, 1.32);
@@ -219,8 +220,8 @@ public class SiteTests
             last = g.siteZ;
             steps.Add(Snap(g).GetProperty("site").Num("step"));
         }
-        Assert.Equal(2, drops); // 10칸은 두 번 오르고 32초마다 다시
-        Assert.Equal(2, steps.Max());
+        Assert.Equal((int)(80000 / Game.SiteAt(3)), drops); // 연습 (16칸) 은 세 번 오르고 네 번째 오를 때마다 다시
+        Assert.Equal(3, steps.Max());
         Assert.True(steps.Contains(0) && g.phase == "playing");
         Assert.Equal(2 + Snap(g).GetProperty("site").Num("step"), g.ColumnTop(0, 0));
     }

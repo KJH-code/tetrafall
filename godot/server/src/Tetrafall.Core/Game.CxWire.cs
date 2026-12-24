@@ -2,7 +2,7 @@ using Tetrafall.Core.Js;
 
 namespace Tetrafall.Core;
 
-// 만화 판 연결점 (Game.cs 가 선언, 부르는 자리는 여기저기) 의 본문. 여기서는 나눠 주기만: 옥상은 Game.Roof.cs, 카드는 Game.CardFx.cs,
+// 만화 판 연결점 (Game.cs 가 선언, 부르는 자리는 여기저기) 의 본문. 여기서는 나눠 주기만: 옥상은 Game.Roof.cs, 쌓인 블록 상한은 Game.Pile.cs, 카드는 Game.CardFx.cs,
 // 맵마다 다른 것은 Game.MapRules.cs (Map…), 건축가·갈고리는 Game.Slab.cs (Crew…). 차례는 docs/remake/interfaces-2.md F
 public sealed partial class Game
 {
@@ -36,6 +36,7 @@ public sealed partial class Game
         UpdateCrumble();
         SinkRoof();
         SyncProps();
+        UpdatePile();
         UpdateBowl();
         CrewTick(dtMs);
         UpdateCards();

@@ -59,10 +59,10 @@ public class MapRuleTests
         var e = Assert.Single(Events(g, "railBreak"));
         Assert.Equal((0.0, 2.0, 2.0, -1.0, 0.0), (e.Num("x"), e.Num("y"), e.Num("who"), e.Num("dx"), e.Num("dy"))); // 방향을 안 주면 바깥쪽
         Assert.False(g.BreakRail(0, 2, 2)); // 이미 구멍
-        Assert.False(g.BreakRail(4, 0, 2)); // 처음부터 구멍 (10칸 판 변 가운데)
+        Assert.False(g.BreakRail(5, 0, 2)); // 처음부터 구멍 (12칸 판 변 가운데)
         Assert.False(g.BreakRail(3, 3, 2)); // 난간 줄이 아님
         Assert.Empty(g.DrainEvents());
-        Assert.True(g.BreakRail(9, 9, 1, 0.6, 0.8)); // 모퉁이, 방향을 주면 그대로
+        Assert.True(g.BreakRail(11, 11, 1, 0.6, 0.8)); // 모퉁이, 방향을 주면 그대로
         e = Assert.Single(Events(g, "railBreak"));
         Assert.Equal((0.6, 0.8), (e.Num("dx"), e.Num("dy")));
     }

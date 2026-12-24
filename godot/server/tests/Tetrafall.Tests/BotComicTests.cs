@@ -158,13 +158,13 @@ public class BotComicTests
         }
     }
 
-    // 5×5 에서 3×3 으로 줄어들 때도 바깥 칸에 서 있던 봇은 안으로 들어옴
+    // 7×7 에서 5×5 로 줄어들 때도 바깥 칸에 서 있던 봇은 안으로 들어옴
     [Fact]
-    public void Bots_step_into_the_last_three_by_three()
+    public void Bots_step_into_the_last_ring()
     {
         for (uint seed = 1; seed <= 12; seed++)
         {
-            var g = Bots(seed, "ninja", "tank", "ninja", "tank", "ninja", "tank");
+            var g = Bots(seed, "ninja", "tank", "ninja", "tank", "ninja"); // 홀수 판 (17칸): 7×7 → 5×5
             g.StartRound();
             g.nextSpawnAt = double.PositiveInfinity;
             var ps = g.Players().ToList();
@@ -173,19 +173,20 @@ public class BotComicTests
             double at = g.CrumbleAt(last) - C.CRUMBLE_WARN_MS;
             var (p, o) = (ps[0], ps[1]);
             o.shieldUntil = double.PositiveInfinity;
-            while (g.Elapsed() < at) // 그때까지 5×5 의 바깥 줄에 세워 둠
+            while (g.Elapsed() < at) // 그때까지 7×7 의 바깥 줄에 세워 둠
             {
-                Place(p, last + 0.5, last + 0.5 + seed % 5);
+                Place(p, last + 0.5, last + 0.5 + seed % 7);
                 Place(o, g.W / 2.0, g.D / 2.0);
                 g.Tick(TICK);
             }
-            Assert.Equal(5, g.W - 2 * g.edge);
+            Assert.Equal(7, g.W - 2 * g.edge);
             for (double t = 0; t < C.CRUMBLE_WARN_MS + 1000; t += TICK)
             {
                 Place(o, g.W / 2.0, g.D / 2.0);
+                o.stunUntil = g.time + 100; // 들어온 봇을 도로 쳐내지 않게
                 g.Tick(TICK);
             }
-            Assert.Equal(3, g.W - 2 * g.edge);
+            Assert.Equal(5, g.W - 2 * g.edge);
             Assert.True(p.alive && g.InXY((int)p.x, (int)p.y), $"시드 {seed}: ({p.x:F1}, {p.y:F1})");
         }
     }
