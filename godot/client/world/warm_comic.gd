@@ -13,8 +13,9 @@ const Shots := preload("res://world/shots.gd")
 const Labels := preload("res://world/labels.gd")
 const PR := preload("res://core/print_config.gd")
 
-# 만화 판에서 안 쓰는 옛 묶음 (용암·하늘 시점·필드 아이템·건축 블록·갈고리·돌발 이벤트·떠 있는 섬·판 빛)
+# 만화 판에서 안 쓰는 옛 묶음 (용암·하늘 시점·필드 아이템·옛 건축 상자·옛 갈고리·돌발 이벤트·떠 있는 섬·판 빛)
 const SKIP := ["bblocks.gd", "hazard_view.gd", "sky_aids.gd", "items_view.gd", "hook_fx.gd", "bolt_fx.gd", "hand_aim.gd", "event_fx.gd", "scenery.gd", "game_light.gd", "light_fx.gd", "sprouts.gd", "warm_scan.gd"]
+# 이 안에서도 만화 판이 쓰는 노드 (판자 벽·조각·분홍 줄·뚫어뻥 컵·화살표) 는 스크립트의 warm_nodes 에 적혀 있음 → 그것만 봄
 const SIZE := 0.001 # 그리는 상자 크기 (칸) — 화면에 안 보임
 const DIST := 2.0 # 카메라 앞 거리
 
@@ -50,6 +51,8 @@ static func collect(root: Node) -> Array:
 		var n: Node = stack.pop_back()
 		var s: Script = n.get_script()
 		if s != null and (s.resource_path.get_file() in SKIP or s.resource_path.get_file() in WarmScan.SKIP_SCRIPTS) and n != root:
+			if n.get("warm_nodes") is Array:
+				stack.append_array(n.warm_nodes)
 			continue
 		stack.append_array(n.get_children())
 		var kind := ""
@@ -102,6 +105,7 @@ static func events(g3) -> Array:
 		entry(WarmScan.std_material(WarmScan.SKIN_KEYS[0]), "skin"), entry(g3.basic_material(PR.INK), "skin"), # 잔상 · 메아리 먹 그림자
 		entry(Marks.flat_mat(0xffffff, 1.0), "mesh"), entry(Marks.dot_mat(0xffffff, 0.35), "mesh"), # 예고 원·칸
 		entry(Shots._flat(0xffffff), "mesh"), # 표창
+		entry(Marks.flat_mat(0xffffff, 0.5), "multi"), # 블록 출렁 (판자에 부딪힘·솟는 땅)
 		entry(g3.print_piece_material({"transparent": true}), "multi+col"), # 하늘에서 기다리는 블록
 		entry(Labels.paper_material(), "mesh"), label(BaseMaterial3D.BILLBOARD_ENABLED, true, true), # 이름표 딱지·글자
 	]

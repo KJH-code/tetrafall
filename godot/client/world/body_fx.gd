@@ -42,7 +42,7 @@ static var clock := Callable()
 
 
 static func now_ms() -> float:
-	return float(clock.call()) if clock.is_valid() else Time.get_ticks_msec() * 1.0
+	return float(clock.call()) if clock.is_valid() else Net.now_ms()
 
 
 # 그 사람 색 (0xRRGGBB): 팀전이면 팀 계열. 모르는 사람이면 흰색

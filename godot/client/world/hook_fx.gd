@@ -1,6 +1,7 @@
 # 갈고리 (render.js hookThrowRope·hookRope·hookCancel·updateRopes·blockGrab·blockSlam·updateGrabs):
 # F 밧줄: 던짐 (던진 쪽으로 늘어지며 뻗음) → 걸림 (팽팽, 퉁 떨림) → 감김 (느슨해지며 손으로), 빗나가거나 끊기면 바로 감김
 # R 덩어리: 뽑기 예고 (제자리 덜덜) → 끌려와 머리 위에서 모양 그대로 빙빙 → 앞으로 내려찍어 박힘 (필드 밖이면 떨어져 사라짐)
+# 만화 판 (둘째 조각 F1): 분홍 줄넘기 + 뚫어뻥 컵. 땅 F 머리 위로 (hookOver) · 공중 F 매달리기 (hookZip) · R 빙글빙글 (hookSwing) — 줄이 붙은 자리·둘레 줄·바닥 화살표·글자. 뽑은 물건은 world/slab_view.gd
 # 밧줄은 손 (G2 몸 hands[1]) 에서. 밧줄 모양은 매 프레임 튜브를 새로 (밧줄은 몇 개뿐)
 extends Node3D
 
@@ -11,6 +12,11 @@ const Cells := preload("res://world/cells.gd")
 const Tex := preload("res://world/chunk_tex.gd")
 const CrateLook := preload("res://world/crate_look.gd")
 const FXC := preload("res://fx/fx_config.gd")
+const City := preload("res://world/roof_city.gd")
+const Marks := preload("res://world/marks.gd")
+const SlabView := preload("res://world/slab_view.gd")
+const PR := preload("res://core/print_config.gd")
+const Toon := preload("res://shaders/g3.gd")
 
 var effects = null # G5 fx/effects.gd
 var marks = null # world/marks.gd
@@ -25,14 +31,121 @@ var spin_pend := {} # who -> 준비 중인 평타가 갈고리 스핀 (attack �
 var slides := {} # id -> {from, to, t0, ms} 끌려오는 몸 (World.shown_pos 가 읽음)
 var _rope_mat: Material
 var _head_mat: Material
+var turns := {} # 갈고리 id → {t0, ms, target, line, arrow} 도는 중
+var zips := {} # 갈고리 id → {until, line}
+var fx_node = null # fx/fx.gd (비면 묶음 fx 에서 찾음 — 테스트가 직접 넣음)
+var _pink: Material # 줄넘기 줄
+var _cup_mesh: ArrayMesh
+var _arrow_mesh: ArrayMesh
+var _arcs_mesh: ArrayMesh
+var _spin_mesh: ArrayMesh
+var warm_nodes: Array = [] # 재질 미리 그리기 (world/warm_comic.gd) 가 훑을 숨은 노드
 
 
 func _ready() -> void:
 	Store.game_event.connect(on_event)
+	var R: Dictionary = FXC.ROPE
+	_pink = Toon.toon_material(Co.color(R.color), {"ink": PR.INK_PX.stack})
+	_cup_mesh = cup_parts().mesh()
+	_cup_mesh.surface_set_material(0, Toon.toon_material(Color.WHITE, {"vertex_color": true, "ink": PR.INK_PX.stack}))
+	_arrow_mesh = arrow_mesh()
+	_arcs_mesh = arcs_mesh()
+	_spin_mesh = arcs_mesh(R.spin)
+	var c := make_chain(true)
+	_line(c.mesh, [Vector3.ZERO, Vector3(0, 1, 0), Vector3(0, 2, 0)], R.r)
+	warm_nodes = [c.mesh, c.head, _arrow()]
+	for n in warm_nodes:
+		n.visible = false
 
 
-static func now_ms() -> float:
-	return Time.get_ticks_msec() * 1.0
+static func is_comic() -> bool:
+	return bool(Store.state.get("comic", false))
+
+
+# 이 사람의 컵이 줄 끝에 나가 있는가 (손의 컵을 숨기고 싶을 때 몸이 물어봄)
+func cup_out(id: int) -> bool:
+	return turns.has(id) or ropes.any(func(r): return r.who != null and int(r.who) == id)
+
+
+# 줄 끝의 컵 (게임 좌표, z = 날아가는 쪽, 원점 = 컵 입구): 빨간 고무 컵 + 줄을 묶은 꼭지
+static func cup_parts() -> City.Parts:
+	var R: Dictionary = FXC.ROPE
+	var p := City.Parts.new()
+	var cup := Co.color(R.cup)
+	var cup2 := Co.color(R.cup2)
+	p.tube(Vector3(0, 0, -0.07), Vector3.ZERO, 0.2, 0.22, 10, cup2)
+	p.tube(Vector3(0, 0, -0.2), Vector3(0, 0, -0.07), 0.13, 0.19, 10, cup)
+	p.tube(Vector3(0, 0, -0.27), Vector3(0, 0, -0.2), 0.06, 0.13, 10, cup)
+	p.tube(Vector3(0, 0, -0.38), Vector3(0, 0, -0.25), 0.05, 0.06, 6, Co.color(R.stick))
+	return p
+
+
+# 던질 쪽 바닥 화살표 (게임 좌표 +x 쪽, 노랑 + 먹 테)
+static func arrow_mesh() -> ArrayMesh:
+	var A: Array = FXC.ROPE.arrow
+	var up := Vector3(0, 0, 1)
+	var p := City.Parts.new()
+	for q in [[0.07, 0.0, Co.color(FXC.COL.ink)], [0.0, 0.015, Co.color(FXC.ROPE.arrow_col)]]:
+		var g: float = q[0] # 먹 테 두께
+		var z: float = q[1]
+		var w: float = float(A[2]) * 0.4
+		var neck: float = float(A[1]) - 0.75
+		p.face([Vector3(A[0] - g, -w - g, z), Vector3(neck, -w - g, z), Vector3(neck, w + g, z), Vector3(A[0] - g, w + g, z)], up, q[2])
+		p.face([Vector3(neck - g, -float(A[2]) - g * 1.6, z), Vector3(float(A[1]) + g * 1.6, 0, z), Vector3(neck - g, float(A[2]) + g * 1.6, z)], up, q[2])
+	var m := p.mesh()
+	m.surface_set_material(0, _flat())
+	return m
+
+
+# 도는 것 뒤에 끌리는 초승달 줄 (게임 좌표, 원점 = 갈고리 발밑, 도는 것이 +x 에 있고 뒤 = 시계 방향). 비스듬히 세운 띠라 위에서도 옆에서도 보임
+static func arcs_mesh(list: Array = FXC.ROPE.arcs) -> ArrayMesh:
+	var p := City.Parts.new()
+	var seg := 18
+	for q in list: # [반지름, 높이, 폭, 처음 각, 끝 각]
+		var lean := Vector2(0.7, 0.7)
+		for k in seg:
+			var pts := []
+			var edge := []
+			for u in [float(k) / seg, float(k + 1) / seg]:
+				var a := -lerpf(float(q[3]), float(q[4]), u)
+				var w: float = float(q[2]) * pow(1.0 - u, 0.8) * 0.5 + 0.004
+				var out := Vector3(cos(a), sin(a), 0)
+				var mid: Vector3 = out * float(q[0]) + Vector3(0, 0, float(q[1]))
+				var side := out * lean.x + Vector3(0, 0, lean.y)
+				pts.append([mid - side * w, mid + side * w])
+				edge.append([mid - side * (w + 0.035) , mid + side * (w + 0.035)])
+			var n := Vector3(0, 0, 1)
+			p.face([edge[0][0], edge[0][1], edge[1][1], edge[1][0]], n, Co.color(FXC.COL.ink))
+			for sg in [-1.0, 1.0]: # 종이색 면을 먹 테 앞뒤로 살짝 띄움
+				var nrm: Vector3 = (pts[0][1] - pts[0][0]).cross(pts[1][0] - pts[0][0]).normalized() * 0.008 * sg
+				p.face([pts[0][0] + nrm, pts[0][1] + nrm, pts[1][1] + nrm, pts[1][0] + nrm], n, Co.color(FXC.COL.paper))
+	var m := p.mesh()
+	m.surface_set_material(0, _flat())
+	return m
+
+
+static func _flat() -> StandardMaterial3D:
+	var mat := Marks.flat_mat(0xffffff, 1.0)
+	mat.vertex_color_use_as_albedo = true
+	return mat
+
+
+func _arrow(mesh: Mesh = null) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh if mesh != null else _arrow_mesh
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	return n
+
+
+func _fx():
+	if fx_node != null:
+		return fx_node
+	return get_tree().get_first_node_in_group("fx") if is_inside_tree() else null
+
+
+static func now_ms() -> float: # 재연·견본의 가상 시계도 따름
+	return Net.now_ms()
 
 
 func _mat(c: Color) -> Material:
@@ -49,6 +162,21 @@ func on_event(e: Dictionary) -> void:
 			throw_rope(e.get("who"), float(e.get("yaw", 0)), float(e.get("ms", C.HOOK_FLY_MS)))
 		"hook":
 			hook_rope(e)
+			_stuck(e)
+		"hookOver": # 머리 위로 넘김: 줄이 넘어가는 동안 붙어 있음
+			for r in ropes:
+				if r.who == e.get("who") and r.caught:
+					r.hold = FXC.ROPE.over_ms
+			_over(e)
+		"hookZip":
+			_zip(e)
+		"hookSwing":
+			_turn(e)
+		"hookSwingEnd":
+			_turn_end(e)
+		"reload": # 맞히면 컵이 부풂 → 다음 마무리 타가 '뻥!' (대포수 재장전은 ammo 가 있음)
+			if is_comic() and not e.has("ammo"):
+				_swell(e)
 		"interrupt":
 			if str(e.get("kind", "")) == "skill":
 				hook_cancel(e.get("who"))
@@ -68,14 +196,23 @@ func on_event(e: Dictionary) -> void:
 			var t = e.get("to")
 			if f != null and t != null and e.get("who") != null:
 				var fz: float = float(f.z) if f.get("z") != null else float(t.z)
-				slides[int(e.who)] = {"from": Vector3(f.x, f.y, fz), "to": Vector3(t.x, t.y, t.z), "t0": now_ms(), "ms": C.BLINK_SLIDE_MS}
+				slides[int(e.who)] = {"from": Vector3(f.x, f.y, fz), "to": Vector3(t.x, t.y, t.z), "t0": Time.get_ticks_msec() * 1.0, "ms": C.BLINK_SLIDE_MS}
 
 
-# 손 자리 (게임 좌표): 몸이 보이면 오른손, 아니면 화면 위치 + 1
+# 내 1인칭인가 (줄·초승달이 눈앞을 덮지 않게)
+func _my_eyes(who) -> bool:
+	return who != null and Store.my_id != null and int(who) == int(Store.my_id) and my_view_on.call()
+
+
+# 손 자리 (게임 좌표): 내 1인칭이면 화면 오른쪽 아래, 몸이 보이면 오른손, 아니면 화면 위치 + 1
 func hand(id) -> Variant:
 	if bodies == null or id == null:
 		return null
+	if is_comic() and _my_eyes(id) and is_inside_tree() and get_viewport().get_camera_3d() != null:
+		return Co.game(get_viewport().get_camera_3d().global_transform * (FXC.ROPE.eye_hand as Vector3))
 	var n: Dictionary = bodies.nodes.get(int(id), {})
+	if not n.is_empty() and n.root.visible and n.body.visible and is_comic() and n.body.get("cn") is Dictionary and n.body.cn.get("cup") is Node3D:
+		return Co.game((n.body.cn.cup as Node3D).global_position) # 만화 판: 손에 쥔 뚫어뻥 컵에서
 	if not n.is_empty() and n.root.visible and n.body.visible and n.body.get("hands") is Array and n.body.hands.size() > 1 and n.body.hands[1] != null:
 		var ext = n.body.get("ext")
 		var rp = ext.rope_point() if ext != null and ext.has_method("rope_point") else null
@@ -85,7 +222,17 @@ func hand(id) -> Variant:
 
 
 # ---------- 밧줄 ----------
-func make_chain() -> Dictionary:
+func make_chain(pink := is_comic()) -> Dictionary:
+	if pink:
+		var line := MeshInstance3D.new()
+		line.mesh = ImmediateMesh.new()
+		line.material_override = _pink
+		var cup := MeshInstance3D.new()
+		cup.mesh = _cup_mesh
+		for m in [line, cup]:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(m)
+		return {"mesh": line, "head": cup, "pink": true}
 	if _rope_mat == null:
 		_rope_mat = _mat(Co.color(C.ROPE_COLOR))
 		_head_mat = _mat(Co.color(0xa3adb8))
@@ -105,6 +252,13 @@ func make_chain() -> Dictionary:
 	add_child(mesh)
 	add_child(head)
 	return {"mesh": mesh, "head": head}
+
+
+func _eyes(c: Dictionary, who) -> void:
+	if _my_eyes(who):
+		c["mine"] = true
+	else:
+		c.erase("mine")
 
 
 func drop_chain(c: Dictionary) -> void:
@@ -131,10 +285,23 @@ func set_chain(c: Dictionary, a: Vector3, b: Vector3, t: float, sag := 0.0, wave
 		p.z -= sag * bow
 		p += side * (wave * sin(PI * u) * sin(t / 45.0 + u * 6))
 		pts.append(Co.gpos(p))
-	var im: ImmediateMesh = c.mesh.mesh
+	_line(c.mesh, pts, FXC.ROPE.r if c.get("pink", false) else C.ROPE_RADIUS)
+	if c.has("mine"): # 내 1인칭: 손에 다 감긴 컵은 화면 팔 (viewmodel) 이 들고 있음
+		c.mesh.visible = len > float(FXC.ROPE.eye_near)
+		c.head.visible = c.mesh.visible
+	c.head.position = Co.gpos(b)
+	if c.get("pink", false): # 컵 입구가 나아가는 쪽 (메시는 고도 +y 가 앞)
+		var f := Co.gpos(dir).normalized()
+		c.head.quaternion = Quaternion(Vector3.UP, f) if f.dot(Vector3.UP) > -0.999 else Quaternion(Vector3.RIGHT, PI)
+	else:
+		c.head.rotation = Vector3(0, t / 60.0, PI / 2)
+
+
+# 점들 (고도 좌표) 을 잇는 둥근 줄
+static func _line(node: MeshInstance3D, pts: Array, r: float) -> void:
+	var im: ImmediateMesh = node.mesh
 	im.clear_surfaces()
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var r: float = C.ROPE_RADIUS
 	var rings := []
 	for i in pts.size():
 		var fwd: Vector3 = (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
@@ -153,13 +320,11 @@ func set_chain(c: Dictionary, a: Vector3, b: Vector3, t: float, sag := 0.0, wave
 				im.surface_set_normal(q[j][1])
 				im.surface_add_vertex(q[j][0])
 	im.surface_end()
-	c.head.position = Co.gpos(b)
-	c.head.rotation = Vector3(0, t / 60.0, PI / 2)
 
 
 # W35 사슬 팽팽함 빛: a → b 사슬을 따라 빛 알갱이 (effects.glow 풀 — 낮음이면 풀이 없어 안 그림). 같은 사슬은 every ms 마다 한 번
 func tension_light(c: Dictionary, a: Vector3, b: Vector3, now: float, k := 1.0) -> void:
-	if effects == null or now < float(c.get("tn_next", 0.0)):
+	if effects == null or c.get("pink", false) or now < float(c.get("tn_next", 0.0)): # 만화 판은 빛 없음
 		return
 	var T: Dictionary = FXC.HOOK_TENSION
 	c.tn_next = now + float(T.every)
@@ -202,9 +367,174 @@ func hook_rope(e: Dictionary) -> void:
 	r.caught = b != null or target != null
 	r.land_at = maxf(now, r.t0 + 1)
 	r.land_from = r.tip
-	if target != null and bodies != null and bodies.shown.has(int(target)):
+	if target != null and bodies != null and bodies.shown.has(int(target)) and not is_comic():
 		# 끌려오는 쪽: 닿은 지금부터 질질 끌려옴 (서버 위치로)
-		slides[int(target)] = {"from": bodies.shown[int(target)], "to": null, "t0": now, "ms": C.HOOK_PULL_SLIDE_MS}
+		slides[int(target)] = {"from": bodies.shown[int(target)], "to": null, "t0": Time.get_ticks_msec() * 1.0, "ms": C.HOOK_PULL_SLIDE_MS}
+
+
+# ---------- 만화 판: 붙음 · 머리 위로 · 매달리기 · 빙글빙글 ----------
+func _at(id, dz := 0.0):
+	var s = bodies.shown.get(int(id)) if bodies != null and id != null else null
+	if s != null:
+		return Vector3(s.x, s.y, s.z + dz)
+	var p := Store.player(id) if id != null else {}
+	return Vector3(p.x, p.y, p.z + dz) if not p.is_empty() else null
+
+
+# 뽁! 하고 붙음
+func _stuck(e: Dictionary) -> void:
+	var fx = _fx()
+	if not is_comic() or fx == null:
+		return
+	var at = _at(e.get("target"), 1.5)
+	if at == null and e.get("block") != null:
+		at = Vector3(e.block[0] + 0.5, e.block[1] + 0.5, e.block[2] + 0.8)
+	if at == null: # 빗나감
+		return
+	fx.effects.star(at, 0.75, 120.0)
+	fx.word("stick", at + Vector3(0, 0, 0.6), "small", fx._mine(e) or fx._mine(e, "target"), {"ms": 420.0})
+
+
+func _swell(e: Dictionary, wait := true) -> void:
+	var fx = _fx()
+	if fx != null and wait:
+		fx._later(FXC.ROPE.swell_wait, _swell.bind(e, false))
+		return
+	var at = hand(e.get("who"))
+	if fx == null or at == null:
+		return
+	fx.effects.star(at, 0.7, 130.0, FXC.COL.yellow)
+	fx.effects.lines(at, Vector3.ZERO, FXC.count(5, fx.effects.lv), 0.4, 150.0, 1.0, 0.45)
+	fx.word("swell", at + Vector3(0, 0, 0.8), "small", fx._mine(e), {"ms": 480.0})
+
+
+# 넘어가는 몸 뒤로 둥근 줄 몇 가닥
+func _over(e: Dictionary) -> void:
+	var fx = _fx()
+	var a = _at(e.get("who"), 1.4)
+	var b = _at(e.get("target"), 1.0)
+	if fx == null or a == null or b == null:
+		return
+	var n := FXC.count(6, fx.effects.lv)
+	for i in n:
+		var u := (i + 0.5) / n
+		var p: Vector3 = b.lerp(a, u) + Vector3(0, 0, sin(u * PI * 0.5) * 1.6)
+		var v: Vector3 = (a - b).normalized() * cos(u * PI * 0.5) + Vector3(0, 0, sin(PI * (0.5 - u * 0.5)))
+		fx.effects.stamp("wedge", p, 0.8, 200.0, FXC.COL.paper, {"mode": fx.effects.ALONG, "vel": -v * 1.2, "wide": 0.13, "delay": i * 24.0, "fade": 0.4})
+
+
+func _zip(e: Dictionary) -> void:
+	var fx = _fx()
+	var who = e.get("who")
+	var a = _at(who, 0.9)
+	var to = e.get("to")
+	if a == null or not to is Array:
+		return
+	var ms := float(e.get("ms", 300))
+	drop_rope(who)
+	var goal := Vector3(to[0], to[1], to[2])
+	ropes.append({"who": who, "target": null, "block": goal, "miss": goal, "t0": now_ms() - C.HOOK_FLY_MS, "fly_ms": C.HOOK_FLY_MS, "land_at": now_ms(), "caught": true, "land_from": null, "tip": null, "chain": make_chain(), "hold": ms})
+	zips[int(who)] = {"until": now_ms() + ms, "line": 0.0}
+	if fx != null:
+		fx.word("zip", a + Vector3(0, 0, 1.1), "small", fx._mine(e), {"ms": 520.0, "vel": (goal - a).normalized() * 5.0})
+
+
+func _turn(e: Dictionary) -> void:
+	var who = e.get("who")
+	if who == null:
+		return
+	drop_rope(who)
+	_turn_drop(int(who))
+	turns[int(who)] = {"t0": now_ms(), "ms": float(e.get("ms", FXC.ROPE.swing_ms)), "target": e.get("target"), "line": 0.0, "arrow": _arrow(), "arcs": _arrow(_arcs_mesh), "chain": make_chain()}
+	var fx = _fx()
+	var a = _at(who, 2.6)
+	if fx != null and a != null:
+		fx.effects.puffs(a - Vector3(0, 0, 2.5), FXC.count(4, fx.effects.lv), 0.55, 420.0, 3.0)
+		fx.word("spin", a, "small", fx._mine(e) or fx._mine(e, "target"), {"ms": 760.0})
+
+
+func _turn_drop(who: int) -> void:
+	if turns.has(who):
+		turns[who].arrow.queue_free()
+		turns[who].arcs.queue_free()
+		drop_chain(turns[who].chain)
+		turns.erase(who)
+
+
+# 놓음: 던졌으면 던진 쪽으로 줄, 놓쳤으면 먼지 ('날아가라!' 는 맞음 이벤트가 냄 — fx/fx.gd)
+func _turn_end(e: Dictionary) -> void:
+	var who = e.get("who")
+	if who == null:
+		return
+	_turn_drop(int(who))
+	var fx = _fx()
+	var p := Store.player(who)
+	if fx == null or p.is_empty():
+		return
+	var at := Vector3(p.x, p.y, p.z + 1.0)
+	if e.get("ok", false):
+		var d := Vector3(cos(float(p.yaw)), sin(float(p.yaw)), 0)
+		if _my_eyes(who): # 눈앞을 안 덮게 더 앞에서
+			at += d * float(FXC.ROPE.eye_ahead)
+		fx.effects.star(at + d * 0.9, 1.2, 140.0)
+		fx.effects.lines(at + d * 0.8, d, FXC.count(10, fx.effects.lv), 1.3, 200.0, 0.45, 0.4)
+	fx.effects.puffs(at - Vector3(0, 0, 0.9), FXC.count(4, fx.effects.lv), 0.55, 400.0, 2.6)
+
+
+# 도는 것이 있는 자리: 사람이면 그 몸, 물건이면 스냅샷 각
+func swung_at(who: int, target):
+	if target != null:
+		return _at(target, 0.9)
+	var p := Store.player(who)
+	var s = p.get("swing") if not p.is_empty() else null
+	var c = _at(who)
+	if not s is Dictionary or c == null:
+		return null
+	return SlabView.swing_at(c, float(s.a), 0.0) + Vector3(0, 0, 0.6)
+
+
+func _step_turns(now: float) -> void:
+	var T: Array = FXC.ROPE.trail
+	for who in turns.keys():
+		var q: Dictionary = turns[who]
+		var h = hand(who)
+		var c = _at(who, 0.0)
+		var b = swung_at(who, q.target)
+		if h == null or c == null or now - float(q.t0) > float(q.ms) + 400.0 or Store.phase() != "playing":
+			_turn_drop(who)
+			continue
+		if b == null:
+			q.chain.mesh.visible = false
+			q.chain.head.visible = false
+			q.arcs.visible = false
+			continue
+		q.chain.mesh.visible = true
+		q.chain.head.visible = true
+		var out: Vector3 = (b - c) * Vector3(1, 1, 0)
+		_eyes(q.chain, who)
+		set_chain(q.chain, h, b - out.normalized() * 0.25, now, 0.0, 0.03)
+		var u := clampf((now - float(q.t0)) / float(q.ms), 0.0, 1.0)
+		q.arcs.visible = u > 0.12 and not _my_eyes(who)
+		q.arcs.transform = SlabView.to_godot(Transform3D(Basis(Vector3(0, 0, 1), atan2(out.y, out.x)).scaled_local(Vector3.ONE * lerpf(0.85, 1.0, u)), c))
+		var p := Store.player(who)
+		if not p.is_empty(): # 놓으면 날아갈 쪽
+			q.arrow.transform = SlabView.to_godot(Transform3D(Basis(Vector3(0, 0, 1), float(p.yaw)), Vector3(c.x, c.y, c.z + 0.06)))
+		if effects != null and now >= float(q.line): # 발밑 먼지
+			q.line = now + float(T[0]) * 2.5
+			effects.puffs(Vector3(b.x, b.y, c.z + 0.1), 1, 0.45, 340.0, 1.4, 0.4)
+	for who in zips.keys():
+		var z: Dictionary = zips[who]
+		if now > float(z.until):
+			zips.erase(who)
+			continue
+		if effects != null and now >= float(z.line):
+			z.line = now + float(T[0])
+			var a = _at(who, 0.9)
+			if a != null and z.has("at") and a.distance_to(z.at) > 0.05:
+				var d: Vector3 = (a - z.at).normalized()
+				effects.stamp("wedge", a - d * 0.9 + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.4, 0.4)), T[1], T[2], FXC.COL.paper, {"mode": effects.ALONG, "vel": -d * 1.5, "wide": 0.13, "fade": 0.4})
+			if a != null:
+				z.at = a
 
 
 func hook_cancel(who) -> void:
@@ -341,6 +671,9 @@ func _burst(p: Vector3, dir, color: int, n: int, speed: float, size: float, life
 # ---------- 매 프레임 ----------
 # ---------- 갈고리 스핀 원호 (render.js spinArc·updateSpinArcs) ----------
 func spin_arc(who) -> void:
+	if is_comic(): # 공중 평타 (둘레 한 바퀴): 뚫어뻥이 지나간 초승달, 끝에 가늘어지며 사라짐
+		spins.append({"who": who, "arc": _arrow(_spin_mesh), "comic": true, "t0": now_ms()})
+		return
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -360,6 +693,17 @@ func _step_spins(now: float) -> void:
 	for i in range(spins.size() - 1, -1, -1):
 		var sp: Dictionary = spins[i]
 		var u: float = (now - sp.t0) / C.SPIN_ARC_MS
+		if sp.get("comic", false):
+			var c = _at(sp.who)
+			if u >= 1.0 or c == null:
+				sp.arc.queue_free()
+				spins.remove_at(i)
+				continue
+			var p := Store.player(sp.who)
+			var a: float = float(p.get("yaw", 0.0)) + (1.0 - pow(1.0 - u, 2.0)) * TAU * float(FXC.ROPE.spin_turns)
+			sp.arc.visible = not _my_eyes(sp.who)
+			sp.arc.transform = SlabView.to_godot(Transform3D(Basis(Vector3(0, 0, 1), a).scaled_local(Vector3(1, 1, 1.0 - u * u)), c))
+			continue
 		var s = bodies.shown.get(int(sp.who)) if bodies != null else null
 		var h = hand(sp.who)
 		if u >= 1.0 or s == null or h == null:
@@ -400,8 +744,9 @@ func _step_spins(now: float) -> void:
 func step() -> void:
 	var now := now_ms()
 	_step_spins(now)
+	_step_turns(now)
 	for id in slides.keys():
-		if now - slides[id].t0 >= slides[id].ms:
+		if Time.get_ticks_msec() - slides[id].t0 >= slides[id].ms: # world.gd shown_pos 가 엔진 시계로 읽음
 			slides.erase(id)
 	for i in range(ropes.size() - 1, -1, -1):
 		var r: Dictionary = ropes[i]
@@ -423,7 +768,7 @@ func step() -> void:
 			wave = C.ROPE_WOBBLE * 0.6 * (1 - u)
 		else:
 			var since: float = now - r.land_at
-			var hold: float = C.HOOK_HOLD_MS if r.caught else 0.0
+			var hold: float = float(r.get("hold", C.HOOK_HOLD_MS)) if r.caught else 0.0
 			var goal: Vector3 = Vector3(ts.x, ts.y, ts.z + 1) if ts != null else (r.block if r.block != null else (r.land_from if r.land_from != null else r.miss))
 			if since > hold + C.HOOK_FLY_MS:
 				drop_chain(r.chain)
@@ -441,6 +786,7 @@ func step() -> void:
 				sag = len * C.ROPE_SAG * 0.8 * (1 - v)
 				wave = C.ROPE_WOBBLE * (1 - v * 0.5)
 		r.tip = end
+		_eyes(r.chain, r.who)
 		set_chain(r.chain, a, end, now, sag, wave)
 	for who in grabs.keys():
 		var g: Dictionary = grabs[who]

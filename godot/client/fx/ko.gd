@@ -18,6 +18,10 @@ func death(e: Dictionary, big: bool) -> void:
 	var p := Vector3(float(e.get("x", 0)), float(e.get("y", 0)), float(e.get("z", 0)))
 	if e.get("cause") == "crush":
 		crush(p, big)
+	elif e.get("cause") == "train":
+		train(p, float(e.get("dir", 1)), big)
+	elif e.get("cause") == "mud":
+		mud(p, big)
 	elif e.get("out") != null:
 		fall(p, e.out, big)
 	else:
@@ -51,6 +55,39 @@ func crush(p: Vector3, big: bool) -> void:
 	fx.shock(base, K.crush_ring * 0.5, 320.0)
 	fx.puffs(base, FXC.count(K.crush_puffs[0], fx.lv), K.crush_puffs[1], 560.0, 3.6, 0.6)
 	fx.chunks(base + Vector3(0, 0, 0.4), null, FXC.COL.dust, FXC.count(K.crush_chunks[0], fx.lv), K.crush_chunks[1], K.crush_chunks[2])
+
+
+# 전철에 치임: 앞유리에 철썩 붙어 실려 감. 글자도 전철을 따라감
+func train(p: Vector3, dir: float, big: bool) -> void:
+	var K: Dictionary = FXC.TRAIN
+	var sub = Store.state.get("sub")
+	if not sub is Dictionary:
+		sub = {}
+	var at := p + Vector3(0, 0, 1.2)
+	var d := Vector3(0, dir, 0)
+	fx.star(at, K.hit[0], 170.0)
+	fx.lines(at, d, FXC.count(K.hit[1], fx.lv), 1.5, 220.0, 0.8, 0.5)
+	fx.puffs(p + Vector3(0, 0, 0.2), FXC.count(5, fx.lv), 0.7, 480.0, 3.2)
+	if fx.text != null:
+		fx.text.pop(FXC.WORDS.train, at + Vector3(0, 0, K.word_up), "ko" if big else "big", {"mine": big, "vel": d * float(sub.get("v", 0.0)) * float(K.word_v), "ms": K.word_ms})
+		if big:
+			fx.text.focus_at(at)
+	if big:
+		fx.shake(FXC.HIT.crit.shake[1], FXC.HIT.crit.shake_ms)
+
+
+# 시멘트에 굳음: 딱! 하고 금이 가고 가루가 떨어짐 (동상은 몸이 스스로 함)
+func mud(p: Vector3, big: bool) -> void:
+	var M: Dictionary = FXC.MUD
+	var at := p + Vector3(0, 0, 0.9)
+	fx.star(at, 1.4, 150.0)
+	fx.stamp("crack", p + Vector3(0, 0, 0.75), M.set[0], 900.0, FXC.COL.ink, {"mode": fx.FLAT, "order": 0, "fade": 0.7})
+	fx.bits("chip", at, null, FXC.count(M.set[1], fx.lv), 4.2, 0.26, M.col)
+	fx.puffs(at, FXC.count(4, fx.lv), 0.6, 480.0, 2.0, 0.3, 0.0, M.col)
+	if fx.text != null:
+		fx.text.pop(FXC.WORDS.mud, p + Vector3(0, 0, 2.4), "ko" if big else "big", {"mine": big, "fill": FXC.COL.paper, "tint": FXC.COL.shade})
+		if big:
+			fx.text.focus_at(at)
 
 
 # 서버 finalKill 이벤트: 판을 끝낸 킬 → 느린 화면 + 그 자리로 줌

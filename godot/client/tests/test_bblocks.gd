@@ -149,3 +149,21 @@ func test_stripes_phase_like_canvas() -> void:
 	for x in 20:
 		row.append(1 if img.get_pixel(x, 63).r < 0.5 else 0)
 	check(row == [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], "줄무늬 위상 (아래 줄) %s" % [row])
+
+
+# 만화 판 벽: 윗줄은 격자 (뒤 사람이 비침), 아랫줄은 판자, 기둥은 상자, 집 앞면 (fac) 칸은 안 그림 — 벽이 뻗은 쪽으로 돎
+func test_comic_wall_cells() -> void:
+	var wall := func(ax: int) -> Array:
+		var out := []
+		for i in 3:
+			for z in 2:
+				out.append({"x": 4 + (i if ax == 0 else 0), "y": 4 + (i if ax == 1 else 0), "z": z, "kind": "wall", "group": ax, "left": 5000.0})
+		return out
+	var cells: Array = BL.comic_cells(wall.call(0) + wall.call(1) + [{"x": 9, "y": 9, "z": 0, "kind": "pad", "group": 7}, {"x": 9, "y": 9, "z": 1, "kind": "pad", "group": 7}, {"x": 1, "y": 1, "z": 0, "kind": "fac", "group": 8}])
+	check(cells.size() == 14, "집 앞면 칸은 빠짐 (%d)" % cells.size())
+	check(cells.all(func(c): return c.kind == ("crate" if c.b.kind == "pad" else "lattice" if c.b.z == 1 else "plank")), "윗줄 격자·아랫줄 판자·기둥 상자")
+	check(cells.all(func(c): return is_equal_approx(c.turn, PI / 2) == (c.b.group == 1)), "뻗은 쪽으로 돎")
+	for k in BL.COMIC_KINDS:
+		var m: ArrayMesh = BL.comic_parts(k).mesh()
+		var box := m.get_aabb()
+		check(m.get_surface_count() == 1 and box.size.x <= 1.2 and box.size.y <= 1.2, "%s 한 덩어리 한 칸 안 %s" % [k, box.size])

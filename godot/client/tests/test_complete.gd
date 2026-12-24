@@ -19,7 +19,7 @@ const TYPES_MIN := 93 # 2026-11-14 에 센 수 — 줄면 정규식·폴더가 �
 # 서버 이벤트를 받는 파일 (Store.game_event 를 잇는 곳 + 그 처리기가 넘겨 부르는 곳)
 const HANDLERS := [
 	"res://chars/body.gd",
-	"res://world/world.gd", "res://world/marks.gd", "res://world/hook_fx.gd", "res://world/shots.gd", "res://world/bblocks.gd", "res://world/body_fx.gd", "res://world/cam_rig.gd",
+	"res://world/world.gd", "res://world/marks.gd", "res://world/slab_view.gd", "res://world/hook_fx.gd", "res://world/shots.gd", "res://world/bblocks.gd", "res://world/body_fx.gd", "res://world/cam_rig.gd",
 	"res://fx/fx.gd",
 	"res://audio/audio.gd",
 	"res://ui/hud.gd", "res://ui/hud_extra.gd", "res://ui/practice.gd", "res://ui/tutorial_ui.gd",
@@ -27,11 +27,6 @@ const HANDLERS := [
 ]
 # 처리기에 없어도 되는 type → 이유
 const UNHANDLED_OK := {"state": "스냅샷 메시지 자체 — core/store.gd 가 받음, 이벤트 아님"}
-# 둘째 조각에서 서버가 먼저 보내고 화면은 F1 단위가 잇는 이벤트 (docs/remake/interfaces-2.md D 절). F1 이 이 표를 비움
-const SOON := [
-	"trainWarn", "trainGo", "trainEnd", "trainSave", "mudWarn", "mudRise", "mudIn", "mudOut", "mudSave", "lastStand",
-	"slab", "slabCatch", "slabEnd", "facade", "facadeTurn", "facadeFall", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "crown", "nextMap",
-]
 
 var errors: Array = []
 
@@ -83,7 +78,7 @@ func _handler_texts() -> Array:
 
 
 func _types() -> Array:
-	return server_types(ProjectSettings.globalize_path("res://").path_join(SERVER_DIR)).filter(func(t): return not SOON.has(t))
+	return server_types(ProjectSettings.globalize_path("res://").path_join(SERVER_DIR))
 
 
 func test_server_events_all_handled() -> void:

@@ -144,6 +144,7 @@ func test_web_music_fetch() -> void:
 
 # ---------- 인쇄 만화판 (A1, 2026-12-23) ----------
 const SfxNode := preload("res://audio/sfx.gd")
+const SfxPack := preload("res://audio/sfx_pack.gd")
 const VoiceNode := preload("res://audio/voice.gd")
 const COMIC_DIR := "res://audio/comic/"
 const COMIC_MAX_BYTES := 2621440 # 새 소리 합계 2.5MB
@@ -167,6 +168,11 @@ const COMIC_EVENTS := [
 	{"type": "matchStart"},
 	{"type": "matchEnd", "winner": 1, "winnerTeam": null},
 ]
+# 둘째 조각 (건축가·갈고리·지하철·공사장, F1)
+const COMIC_EVENTS_2 := ["slab", "slabCatch", "slabEnd", "facade", "facadeTurn", "facadeFall", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "trainWarn", "trainGo", "trainEnd", "trainSave", "mudWarn", "mudRise", "mudIn", "mudOut", "mudSave", "lastStand", "crown", "nextMap"]
+const COMIC_KEYS_2 := ["wall.up", "pad.up", "wood.drop", "hook.throw", "hook.stick", "hook.drop", "train.hit", "mud.set"] # audio.gd 가 이름으로 바로 부름
+const COMIC_NEW_MAX := 600 * 1024 # 둘째 조각에서 더한 소리 합 (첫 조각 1,924,480바이트 뒤로)
+const COMIC_OLD_BYTES := 1924480
 const COMIC_CUES := ["stamp", "cardFlip", "cardPick", "cover", "paper"]
 
 
@@ -180,7 +186,13 @@ func test_comic_table_complete() -> void:
 		check(t.sfx.has(t.cues.get(cue, "")), "화면 소리 없음: " + cue)
 	for key in ["balloon.pop", "plant.crash", "ko.star", "tail.crit", "count", "go"]:
 		check(t.sfx.has(key), "소리 없음: " + key)
-	for obj in ["fist", "can", "slip"]:
+	for e in COMIC_EVENTS_2:
+		check(t.sfx.has(SM.comic_event(t, {"type": e})), "이벤트 소리 없음: " + e)
+	for key in COMIC_KEYS_2 + [t.drop]:
+		check(t.sfx.has(key), "소리 없음: " + key)
+	for k in t.kindObject:
+		check(t.sfx.has("hit.%s.heavy" % t.kindObject[k]), "맞음 갈래 소리 없음: " + k)
+	for obj in ["fist", "can", "slip", "hammer", "cup"]:
 		check(t.sfx.has("swing." + obj), "휘두름 없음: " + obj)
 		for tier in ["light", "mid", "heavy", "crit"]:
 			check(t.sfx.has("hit.%s.%s" % [obj, tier]), "타격음 없음: %s %s" % [obj, tier])
@@ -199,7 +211,15 @@ func test_comic_table_complete() -> void:
 				check(credits.contains(str(src.get("url", "?"))), "CREDITS.md 에 없음 " + s)
 			var f := FileAccess.open(COMIC_DIR + str(rec.file).get_file(), FileAccess.READ)
 			bytes += f.get_length() if f != null else 0
+	for id in t.songs: # 맵 곡: 같은 묶음 (sfx.pck) 에 들어감
+		var rec: Dictionary = t.songs[id]
+		files[str(rec.file)] = true
+		check(ResourceLoader.exists("res://audio/comic/" + str(rec.file)) and rec.gain > 0 and rec.tense > 1.0, "곡 " + id)
+		check(rec.src.all(func(s): return credits.contains(str(t.sources[s].url))) and credits.contains("`%s`" % rec.file), "곡 출처 " + id)
+		check(SfxPack.group_of("comic/" + str(rec.file)) == "sfx", "곡은 첫 pck 밖 " + id)
+		bytes += FileAccess.open(COMIC_DIR + str(rec.file), FileAccess.READ).get_length()
 	check(bytes > 0 and bytes <= COMIC_MAX_BYTES, "합계 %d바이트" % bytes)
+	check(bytes - COMIC_OLD_BYTES <= COMIC_NEW_MAX, "둘째 조각에서 더한 소리 %d바이트" % (bytes - COMIC_OLD_BYTES))
 	for f in DirAccess.get_files_at(COMIC_DIR):
 		if f.ends_with(".wav") or f.ends_with(".ogg"):
 			check(files.has(f), "표에 없는 파일 " + f)
@@ -209,6 +229,7 @@ func test_comic_table_complete() -> void:
 func test_comic_hit_keys() -> void:
 	var t := SfxNode.comic_table()
 	check(SM.comic_hit(t, "tank", {"finish": true}) == "hit.can.heavy", "탱크 마무리 = 깡통 강")
+	check(SM.comic_hit(t, "builder", {"finish": true}) == "hit.hammer.heavy" and SM.comic_hit(t, "hook", {}) == "hit.cup.mid", "건축가 왕망치·갈고리 뚫어뻥")
 	check(SM.comic_hit(t, "ninja", {"star": true}) == "hit.slip.light", "닌자 표창 = 슬리퍼 약")
 	check(SM.comic_hit(t, "ninja", {"crit": true, "finish": true}) == "hit.slip.crit", "치명이 먼저")
 	check(SM.comic_hit(t, "hunter", {"kind": "melee"}) == "hit.fist.mid", "표에 없는 캐릭터 = 맨주먹")
@@ -237,6 +258,15 @@ func test_comic_music() -> void:
 	check(SM.comic_song(t, st) == bright + ".tense", "무너진 뒤 긴장 버전")
 	check(m.music.has(SM.comic_song(t, {})) and SM.comic_song(t, {}) == t.music.calm, "메뉴 곡")
 	check(SM.comic_song(t, {"phase": "over", "map": {"id": "roof"}}) == t.music.calm, "판 사이 곡")
+	const MusicNode := preload("res://audio/music.gd")
+	for id in ["subway", "site"]: # 새 맵은 저마다 곡, 무너지기 시작하면 같은 곡이 빨라짐
+		var calm = MusicNode.song_rec(SM.comic_song(t, {"phase": "playing", "map": {"id": id}, "roof": {"edge": 0.0, "warn": null}}), m.music, t)
+		var hot = MusicNode.song_rec(SM.comic_song(t, {"phase": "playing", "map": {"id": id}, "roof": {"edge": 1.0, "warn": null}}), m.music, t)
+		check(calm != null and calm.comic and calm.rate == 1.0 and calm.file == "comic/song_%s.ogg" % id, "%s 곡 %s" % [id, str(calm)])
+		check(hot != null and hot.file == calm.file and hot.rate > 1.05, "%s 긴장 %s" % [id, str(hot)])
+		var len: float = (load("res://audio/" + calm.file) as AudioStream).get_length()
+		check(absf(len - float(t.songs[id].length)) < 0.02, "%s 고리 길이 %f" % [id, len])
+	check(MusicNode.song_rec("lobby", m.music, t).file == "music.lobby.ogg" and MusicNode.song_rec("없음", m.music, t) == null, "구운 곡은 그대로")
 	var old := {"phase": "playing", "map": {"id": "pyramid"}}
 	check(SM.comic_song(t, old) == SM.song_key(old, "battle"), "옛 맵은 그대로")
 

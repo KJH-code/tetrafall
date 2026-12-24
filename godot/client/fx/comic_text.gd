@@ -159,9 +159,11 @@ func pop(text: String, at: Vector3, kind: String, o := {}) -> void:
 		return
 	var mine: bool = o.get("mine", false)
 	var best = null
-	for s in slots: # 같은 자리에 겹치면 앞 글자를 갈아치움
-		if s.on and s.at.distance_to(at) < FXC.TEXT_NEAR:
-			best = s
+	var box := _box(text, at, kind, 1.0 if mine else float(FXC.TEXT_OTHERS), mine)
+	for s in slots: # 같은 자리 (판에서 가깝거나 화면에서 겹침) 면 앞 글자를 갈아치움. 여럿이면 가장 중요한 것과 다툼
+		if s.on and (s.at.distance_to(at) < FXC.TEXT_NEAR or (box.has_area() and box.intersects(_box(s.text, s.at, s.kind, s.k, s.mine)))):
+			if best == null or rank(s.kind, s.mine) > rank(best.kind, best.mine):
+				best = s
 	if best == null:
 		for s in slots:
 			if not s.on:
@@ -280,6 +282,30 @@ static func behind_spot(local: Vector3, vs: Vector2) -> Vector2:
 	return Vector2(vs.x if local.x >= 0.0 else 0.0, vs.y * 0.42)
 
 
+# 글자 (별판까지) 가 덮는 화면 네모 (화면 안으로 자른 자리). 카메라가 없거나 등 뒤의 남의 글자면 빈 네모
+func _box(text: String, at: Vector3, kind: String, k: float, mine: bool) -> Rect2:
+	if cam == null or not cam.is_inside_tree():
+		return Rect2()
+	var gp := Co.gpos(at)
+	var behind := cam.is_position_behind(gp)
+	if behind and not mine:
+		return Rect2()
+	var T: Dictionary = FXC.TEXT[kind]
+	var vs := _screen()
+	var px := _px(T, k, cam.global_position.distance_to(gp))
+	var plate: float = float(T.plate) * FXC.TEXT_BOX
+	var size := Vector2(maxf(text.length() * FXC.TEXT_GAP * 0.9, plate * maxf(1.0, text.length() * 0.36)), maxf(1.0, plate)) * px
+	var mid := cam.unproject_position(gp) - Vector2(0, px * float(T.up)) if not behind else behind_spot(cam.global_transform.affine_inverse() * gp, vs)
+	var pad := (size * 0.5 + Vector2.ONE * vs.y * FXC.TEXT_EDGE).min(vs * 0.5)
+	return Rect2(mid.clamp(pad, vs - pad) - size * 0.5, size)
+
+
+# 화면에 찍히는 글자 높이 (화면 px): 거리 (칸) 배율까지
+func _px(T: Dictionary, k: float, dist: float) -> float:
+	var D: Dictionary = FXC.TEXT_DIST
+	return float(T.px) * _screen().y / 720.0 * k * clampf(float(D.ref) / maxf(dist, 0.1), D.min, D.max)
+
+
 func _place(s: Dictionary) -> void:
 	var n: Node2D = s.node
 	if cam == null or not cam.is_inside_tree():
@@ -290,15 +316,9 @@ func _place(s: Dictionary) -> void:
 	if not n.visible:
 		return
 	var T: Dictionary = FXC.TEXT[s.kind]
-	var vs := _screen()
-	var D: Dictionary = FXC.TEXT_DIST
-	var far := clampf(float(D.ref) / maxf(cam.global_position.distance_to(gp), 0.1), D.min, D.max)
-	var px: float = float(T.px) * vs.y / 720.0 * s.k * far
-	var k := px / FONT_PX
-	var half: float = px * maxf(T.plate, 1.0) * 0.5
-	var pad: float = vs.y * float(FXC.TEXT_EDGE) + half * 0.5
-	var at := cam.unproject_position(gp) - Vector2(0, px * float(T.up)) if not behind else behind_spot(cam.global_transform.affine_inverse() * gp, vs)
-	n.position = at.clamp(Vector2(pad, pad), vs - Vector2(pad, pad))
+	var box := _box(s.text, s.at, s.kind, s.k, s.mine)
+	var k := _px(T, s.k, cam.global_position.distance_to(gp)) / FONT_PX
+	n.position = box.get_center()
 	n.rotation = s.rot
 	n.scale = Vector2.ONE * k * scale_at(s.age * 1000.0, s.life * 1000.0, T)
 	if T.plate > 0.0:

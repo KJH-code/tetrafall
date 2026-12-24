@@ -210,6 +210,11 @@ func _on_event(e: Dictionary) -> void:
 					_scream("hit", tp, 0.0)
 				"lava":
 					sfx.play("lavaDeath." + SM.hazard_style(Store.state), d, pos)
+				"train": # 철썩 붙어 실려 가며 비명
+					sfx.play("train.hit", d, pos)
+					_scream("fall", tp, 0.0)
+				"mud":
+					sfx.play("mud.set", d, pos)
 				"fall": # 멀어지는 비명 → 별 반짝
 					_scream("fall", tp, 0.0)
 					sfx.play("ko.star", d, pos, 1.0, float(table.starMs) / 1000.0)
@@ -289,10 +294,10 @@ func _on_event(e: Dictionary) -> void:
 				sfx.play("tap", 0.0 if _mine(e) else _dist_p(a))
 		"bblock":
 			var c = e.cells[0]
-			sfx.play("bbRise.big" if e.get("kind") == "big" else "bbRise", 0.0 if _mine(e) else _dist(c[0] + 0.5, c[1] + 0.5, c[2]))
+			sfx.play(("wall.up" if e.get("kind") == "wall" else "pad.up") if _comic() else "bbRise.big" if e.get("kind") == "big" else "bbRise", 0.0 if _mine(e) else _dist(c[0] + 0.5, c[1] + 0.5, c[2]))
 		"bblockGone":
 			var c = e.cells[0]
-			sfx.play("bbBreak", _dist(c[0] + 0.5, c[1] + 0.5, c[2]))
+			sfx.play("wood.drop" if _comic() else "bbBreak", _dist(c[0] + 0.5, c[1] + 0.5, c[2]))
 		"bigBombWarn":
 			var c = e.cells[floori(e.cells.size() / 2.0)]
 			var ticks := SM.big_ticks(float(e.get("ms", C.BUILDER_BIG_FUSE_MS)))
@@ -306,9 +311,20 @@ func _on_event(e: Dictionary) -> void:
 			var a := _pl(e.get("who"))
 			var d = 0.0 if _mine(e) else _dist_p(a)
 			var pos = null if a.is_empty() else _pos(a)
+			if _comic():
+				sfx.play("hook.throw", d, pos)
+				return
 			sfx.play("swing.hook", d, pos)
 			sfx.play("latch", d, pos)
 		"hook":
+			if _comic():
+				var tp := _pl(e.get("target"))
+				if not tp.is_empty():
+					sfx.play("hook.stick", 0.0 if _mine(e) or _mine(e, "target") else _dist_p(tp), _pos(tp, 1.4))
+				elif e.get("block") != null:
+					var b: Array = e.block
+					sfx.play("hook.stick", 0.0 if _mine(e) else _dist(b[0] + 0.5, b[1] + 0.5, b[2]), Vector3(b[0] + 0.5, b[1] + 0.5, b[2]))
+				return
 			if e.has("block") and e.block != null:
 				var c := Vector3(e.block[0] + 0.5, e.block[1] + 0.5, e.block[2] + 0.5)
 				sfx.play("land", 0.0 if _mine(e) else _dist(c.x, c.y, c.z))
@@ -352,8 +368,13 @@ func _on_event(e: Dictionary) -> void:
 				if _mine(e):
 					sfx.play("latch", 0.0)
 			else:
-				var a := _pl(e.get("who"))
-				sfx.play("latch", 0.0 if _mine(e) else _dist_p(a), null if a.is_empty() else _pos(a))
+				var a := _pl(e.get("who")) # 갈고리: 뚫어뻥이 부풂 (만화 판은 고무 부푸는 소리)
+				var d = 0.0 if _mine(e) else _dist_p(a)
+				var pos = null if a.is_empty() else _pos(a)
+				if _comic():
+					sfx.play("balloon", d, pos, 1.0, float(table.swell[0]) / 1000.0, false, table.swell[1])
+				else:
+					sfx.play("latch", d, pos)
 		"blockGrab":
 			sfx.play("tear", 0.0 if _mine(e) else _dist(e.from[0] + 0.5, e.from[1] + 0.5, e.from[2]))
 		"respawn":
@@ -385,6 +406,38 @@ func _on_event(e: Dictionary) -> void:
 				_scream("hit", a, float(table.bowlVoiceMs) / 1000.0)
 		"crumbleWarn", "crumble", "matchStart", "matchEnd":
 			sfx.play(SM.comic_event(table, e))
+		# 둘째 조각: 그 사람 자리에서 나는 소리 (내가 끼면 바로 곁)
+		"slabCatch", "facade", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "trainSave", "mudIn", "mudOut", "mudSave", "lastStand":
+			var a := _pl(e.get("who"))
+			if a.is_empty():
+				return
+			var key := SM.comic_event(table, e)
+			if t == "hookSwingEnd" and not e.get("ok", false): # 놓침: 휘파람 대신 김 빠지는 소리
+				key = str(table.drop)
+			sfx.play(key, 0.0 if _mine(e) or _mine(e, "target") else _dist_p(a), _pos(a, 1.0))
+		"slab", "slabEnd": # 물건 자리에서
+			var z := float(e.get("z", 1.0))
+			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e, "by") else _dist(e.x, e.y, z), Vector3(e.x, e.y, z))
+		"facadeTurn", "facadeFall":
+			var f := _fac(int(e.id))
+			var pos = Vector3(f.x + 0.5, f.y + 0.5, float(f.z) + 1.0) if not f.is_empty() else null
+			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e, "by") or pos == null else _dist(pos.x, pos.y, pos.z), pos)
+		"trainWarn", "trainGo", "trainEnd", "mudWarn", "mudRise", "crown", "nextMap": # 판 전체가 들음
+			sfx.play(SM.comic_event(table, e))
+
+
+func _comic() -> bool:
+	return bool(Store.state.get("comic", false))
+
+
+# 집 앞면 (스냅샷 fac) 하나. 막 쓰러졌으면 지난 스냅샷에서
+func _fac(id: int) -> Dictionary:
+	for st in [Store.state, Store.prev_state]:
+		if st is Dictionary:
+			for f in st.get("fac", []):
+				if int(f.id) == id:
+					return f
+	return {}
 
 
 # 그 칸에서 기다리던 화분인가 (맞으면 하나 지움)
@@ -425,6 +478,9 @@ func _hit(e: Dictionary) -> void:
 	if tp.is_empty() or not e.get("ok", false):
 		return
 	var key := SM.comic_hit(table, a.get("char"), e)
+	var thing := str(table.kindObject.get(str(e.get("kind", "")), "")) # 날아간 벽·발차기 같은 것은 때린 사람의 물건이 아님
+	if thing != "":
+		key = "hit.%s.%s" % [thing, key.get_slice(".", 2)]
 	var rate: float = SM.card_rate(a.get("cards"), table.hitCard)
 	if SM.hit_tier(e) == "medium":
 		rate *= float(table.comboPitch[mini(SM.hit_step(e), table.comboPitch.size()) - 1])

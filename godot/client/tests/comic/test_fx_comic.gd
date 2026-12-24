@@ -481,3 +481,193 @@ func test_pulse_one_draw() -> void:
 	check(m.get_child_count() == 1, "칸이 없으면 안 만듦")
 	m.step()
 	m.free()
+
+
+# ---------- 둘째 조각 (docs/remake/interfaces-2.md D): 새 이벤트마다 소리·글자·효과 ----------
+const NEW_EVENTS := {
+	"trainWarn": {"n": 1, "ms": 2500}, "trainGo": {"n": 1}, "trainEnd": {"n": 1}, "trainSave": {"who": 2},
+	"mudWarn": {"step": 1, "z": 1.0, "ms": 2000}, "mudRise": {"step": 1, "z": 1.0, "ms": 1500}, "mudIn": {"who": 2}, "mudOut": {"who": 2}, "mudSave": {"who": 2},
+	"lastStand": {"who": 2}, "slab": {"id": 1, "k": "wall", "by": 2, "x": 5.0, "y": 5.0, "z": 0.0, "dx": 1.0, "dy": 0.0, "w": 3, "h": 2}, "slabCatch": {"who": 2, "id": 1},
+	"slabEnd": {"id": 1, "x": 5.0, "y": 5.0, "why": "rail"}, "facade": {"id": 1, "who": 2, "ms": 1600}, "facadeTurn": {"id": 1, "by": 2, "ax": 1, "ay": 0, "ms": 800},
+	"facadeFall": {"id": 1, "by": 2, "ax": 1, "ay": 0, "hit": [3.0], "window": [4.0]}, "hookOver": {"who": 2, "target": 3}, "hookZip": {"who": 2, "k": "rail", "to": [5.0, 0.5, 1.5], "ms": 300},
+	"hookSwing": {"who": 2, "target": 3, "k": "", "ms": 900}, "hookSwingEnd": {"who": 2, "target": 3, "ok": true}, "crown": {"from": 2, "to": 3}, "nextMap": {"id": "subway"},
+}
+const SOUND_ONLY := ["nextMap"] # 맵 소개는 화면 (ui/) 이 하고 여기선 소리만
+const SlabView := preload("res://world/slab_view.gd")
+const HookFx := preload("res://world/hook_fx.gd")
+const BL := preload("res://world/bblock_look.gd")
+
+
+# 서버가 보내는 새 이벤트 이름이 이 표에 다 있고, 저마다 소리 하나 + 글자나 그림 하나
+func test_new_events_all_wired() -> void:
+	var doc := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../docs/remake/interfaces-2.md"))
+	if doc != "":
+		for k in NEW_EVENTS:
+			check(k + " {" in doc or k in doc, "약속 문서에 없는 이름 " + k)
+	var table := preload("res://audio/sfx.gd").comic_table()
+	var SMath := preload("res://audio/sound_math.gd")
+	var heard := FileAccess.get_file_as_string("res://audio/audio.gd")
+	for k in NEW_EVENTS:
+		var e: Dictionary = {"type": k}.merged(NEW_EVENTS[k])
+		check(table.sfx.has(SMath.comic_event(table, e)), "소리 없음 " + k)
+		check('"%s"' % k in heard, "소리 처리기에 없음 " + k)
+		if k in SOUND_ONLY:
+			continue
+		var got := _shown_by(e)
+		check(got > 0, "글자·그림 없음 " + k)
+
+
+# 이벤트 하나를 새 판에 흘려 나온 글자 + 그림 수
+func _shown_by(e: Dictionary) -> int:
+	_open(1)
+	Store.state.merge({"comic": true, "time": 1.0, "map": {"id": "subway"}, "sub": {"lanes": [[8, 9], [16, 17]], "dir": [1, -1], "v": 22}, "fac": [], "slabs": []}, true)
+	var tree := Engine.get_main_loop() as SceneTree
+	var root := Node3D.new()
+	tree.root.add_child(root)
+	root.add_child(fx)
+	var sv := SlabView.new()
+	var hk := HookFx.new()
+	root.add_child(sv)
+	root.add_child(hk)
+	sv._ready()
+	hk._ready()
+	sv.fx_node = fx
+	hk.fx_node = fx
+	hk.effects = fx.effects
+	for p in Store.state.players:
+		p.yaw = 0.0
+	Store.state.fac = [{"id": 1.0, "x": 5.0, "y": 5.0, "z": 0.0, "ax": 1.0, "ay": 0.0, "in": 500.0, "of": 1600.0, "by": 2.0}]
+	sv.update(Store.state, 0.016)
+	fx.on_event(e)
+	sv.on_event(e)
+	hk.on_event(e)
+	_step(120.0)
+	var n: int = _words().size() + int(fx.effects.stats().get("stamps", 0)) + int(fx.effects.stats().get("chunks", 0))
+	root.remove_child(fx)
+	root.free()
+	_close()
+	return n
+
+
+# 맞힌 뚫어뻥이 부풂 (글자·소리가 같은 때) · 갈고리 공중 평타 = 초승달 하나가 돌다 사라짐
+func test_cup_swells_and_air_spin() -> void:
+	var snd: Array = preload("res://audio/sfx.gd").comic_table().swell
+	check(is_equal_approx(float(snd[0]), float(FXC.ROPE.swell_wait)), "부푸는 소리와 글자가 같은 때")
+	_open(1)
+	Store.state.comic = true
+	for p in Store.state.players:
+		p.yaw = 0.0
+	var hk := HookFx.new()
+	hk._ready()
+	hk.fx_node = fx
+	hk.effects = fx.effects
+	hk.bodies = {"nodes": {}, "shown": {2: Vector3(5, 5, 0)}}
+	hk.on_event({"type": "reload", "who": 2, "ammo": 3})
+	hk.on_event({"type": "reload", "who": 2})
+	check(_words().is_empty(), "붙은 글자 뒤에 나옴")
+	_step(float(FXC.ROPE.swell_wait) + float(FXC.OTHERS_MS) + 40.0)
+	check(_words() == [FXC.WORDS.swell], "부푸는 글자 하나 %s" % [_words()])
+	hk.on_event({"type": "attack", "who": 2, "name": "갈고리 스핀", "windup": 150.0})
+	hk.on_event({"type": "swing", "who": 2})
+	hk.step()
+	check(hk.spins.size() == 1 and hk.spins[0].arc.mesh == hk._spin_mesh and not hk.spins[0].has("mat"), "만화 판은 먹선 초승달")
+	hk.spins[0].t0 -= C.SPIN_ARC_MS + 60.0
+	hk.step()
+	check(hk.spins.is_empty(), "한 바퀴 뒤 사라짐")
+	hk.free()
+	_close()
+
+
+# 화면이 앞질러 그리는 값이 서버와 같음 (godot/server ConfigCrew.cs) — 물건 빠르기·돌리기·집 크기
+func test_crew_numbers_match_server() -> void:
+	var cs := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../server/src/Tetrafall.Core/ConfigCrew.cs"))
+	if cs == "":
+		return
+	var num := func(key: String) -> float:
+		var re := RegEx.create_from_string("\\b%s = ([0-9.]+)" % key)
+		var m := re.search(cs)
+		return float(m.get_string(1)) if m != null else NAN
+	for q in [["SLAB_SPEED", FXC.SLAB.speed], ["SLAB_LEN", FXC.SLAB.len], ["SWING_MS", FXC.ROPE.swing_ms], ["SWING_TURNS", FXC.ROPE.turns], ["SWING_R", FXC.ROPE.radius], ["SWING_LIFT", FXC.ROPE.lift], ["FAC_H", float(FXC.HOUSE.h)], ["FAC_WINDOW", float(FXC.HOUSE.win)]]:
+		check(is_equal_approx(num.call(q[0]), float(q[1])), "%s 서버 %s ≠ 화면 %s" % [q[0], num.call(q[0]), q[1]])
+	check(int(C.BUILDER_WALL_WIDTH) == int(FXC.HOUSE.w), "집 폭")
+
+
+# 집 앞면: 남은 시간이 0 일 때 딱 누움, 그전엔 서 있음, 되밀리면 이어서. 자리는 앞으로 다섯 칸 × 세 칸에 창문 하나
+func test_house_falls_on_time() -> void:
+	check(is_equal_approx(BL.house_tilt(0.0, 1600.0, false, 0.0), PI / 2), "0 에 누움")
+	for ms in 60:
+		check(BL.house_tilt(1500.0 - ms, 1600.0, false, float(ms * 7)) < 0.1, "세운 직후엔 곧게")
+	var last := 0.0
+	for left in range(int(FXC.HOUSE.drop_ms) - 60, -1, -20):
+		var a := BL.house_tilt(left, 1600.0, false, 0.0)
+		check(a >= last, "넘어갈 땐 되돌아오지 않음")
+		last = a
+	var cells := BL.house_cells(5, 5, 1, 0)
+	check(cells.size() == 15 and cells.all(func(c): return c[0] >= 6 and c[0] <= 10 and absi(c[1] - 5) <= 1), "앞 5×3칸")
+	check(cells.filter(func(c): return c[2]).map(func(c): return [c[0], c[1]]) == [[8, 5]], "창문은 가운데 줄 셋째 칸")
+	# 넘어간 집의 창문 구멍이 그 칸 위에 옴 (구멍 가운데 = 바닥에서 셋째 칸)
+	var hole: Vector3 = SlabView.house_xf(5, 5, 0.0, 1, 0, PI / 2) * Vector3(0, 0, float(FXC.HOUSE.win) - 0.5)
+	check(Vector2(hole.x, hole.y).distance_to(Vector2(8.5, 5.5)) < 0.01, "창문 구멍 자리 %s" % hole)
+
+
+# 소품·난간 위에 세운 집은 끝이 낮은 바닥에 닿게 더 기울고, 눈이 집·벽 속에 있으면 그동안 안 그림 (1인칭이 새까매지지 않게)
+func test_house_sags_and_hides_around_the_eye() -> void:
+	check(SlabView.sag_of([0.0, 0.0, 0.0, 0.0, 0.0]) == 0.0, "같은 높이면 그대로 누움")
+	check(is_equal_approx(SlabView.sag_of([1.0, 1.0, 1.0, 1.0, 1.0]), atan2(1.0, 5.0)), "한 칸 높으면 끝이 바닥에 닿음")
+	check(is_equal_approx(SlabView.sag_of([2.0, 0.0, 2.0, 2.0, null]), 0.0), "가운데가 받치면 안 기욺")
+	check(is_equal_approx(SlabView.sag_of([1.0, null, null, null, null]), atan2(1.0, 1.0)) and SlabView.sag_of([null, null]) == 0.0, "판 밖은 안 셈")
+	var K: Dictionary = FXC.HOUSE
+	var up := SlabView.house_xf(4, 6, 0.0, 1, 0, 0.0)
+	var lo := Vector3(-float(K.w) / 2.0, -float(K.t) / 2.0, 0)
+	var hi := Vector3(float(K.w) / 2.0, float(K.t) / 2.0, K.h)
+	check(SlabView.eye_in(Vector3(4.5, 6.5, 1.5), up, lo, hi) and not SlabView.eye_in(Vector3(5.6, 6.5, 1.5), up, lo, hi), "선 집: 그 칸 안에서만")
+	var down := SlabView.house_xf(4, 6, 1.0, 1, 0, PI / 2)
+	check(SlabView.eye_in(Vector3(7.5, 6.5, 1.1), down, lo, hi) and not SlabView.eye_in(Vector3(7.5, 6.5, 1.0 + C.EYE_HEIGHT), down, lo, hi), "누운 집은 바닥에 납작 — 그 위에 선 눈은 밖")
+	check(not SlabView.eye_in(null, up, lo, hi), "카메라가 없으면 그림")
+
+
+# 날아가는 물건: 스냅샷 사이를 서버 빠르기로 앞지르되 늦으면 멈춤, 넓은 면이 나는 쪽과 직각, 벽은 판자 부품으로
+func test_slab_flies_between_snapshots() -> void:
+	var s := {"id": 1, "k": "wall", "x": 4.0, "y": 5.0, "z": 0.0, "dx": 0.0, "dy": 1.0, "w": 3, "h": 2, "by": 1, "age": 0.0}
+	check(is_equal_approx(SlabView.slab_at(s, 50.0).y, 5.0 + 11.0 * 0.05), "50ms 앞")
+	check(is_equal_approx(SlabView.slab_at(s, 900.0).y, 5.0 + 11.0 * float(FXC.SLAB.lead_ms) / 1000.0), "스냅샷이 끊기면 멈춤")
+	var xf := SlabView.slab_xf(Vector3.ZERO, 0.0, 1.0, 0.0)
+	check(absf((xf.basis * Vector3(1, 0, 0)).dot(Vector3(0, 1, 0))) < 0.001, "넓은 면이 나는 쪽을 봄")
+	check((SlabView.slab_xf(Vector3.ZERO, 0.0, 1.0, 0.2) * Vector3(0, 0, 2)).y > 0.1, "앞으로 누움")
+	var v := SlabView.new()
+	v._ready()
+	v.bblocks = {"flying": []}
+	v.update({"time": 1.0, "slabs": [s]}, 0.016)
+	check(v.bblocks.flying.size() == 6 and v.bblocks.flying.filter(func(f): return f.kind == "lattice").size() == 3, "벽 여섯 칸 (윗줄은 격자)")
+	v.update({"time": 2.0, "slabs": []}, 0.016)
+	check(v.bblocks.flying.is_empty(), "끝나면 치움")
+	# 뽑은 것 알아보기: 사라진 소품·사라진 블록 칸
+	var ps := [{"x": 1, "y": 1, "k": "ac"}, {"x": 6, "y": 6, "k": "tank"}]
+	check(SlabView.gone_prop(ps, [ps[0]], Vector2(5, 5)).k == "tank" and SlabView.gone_prop(ps, ps, Vector2(5, 5)).is_empty(), "사라진 소품")
+	var a := PackedByteArray()
+	a.resize(8 * 8 * 2)
+	var b := a.duplicate()
+	a[8 * 2 + 3] = 3
+	a[8 * 2 + 4] = 3
+	b[0] = 0
+	var got := SlabView.gone_cells(a, b, Vector3i(8, 8, 2), Vector2(4, 3))
+	check(got.size() == 2 and is_equal_approx(got[0][0], -0.5) and got[0][2] == 0, "사라진 블록 칸 %s" % str(got))
+	v.free()
+
+
+# 효과 수준·글자 수: 여덟 명이 한꺼번에 기술을 써도 글자는 여섯을 안 넘고 내 글자가 남음
+func test_eight_skills_at_once_keep_words_few() -> void:
+	_open(1)
+	for p in Store.state.players:
+		p.yaw = 0.0
+	Store.state.comic = true
+	for i in 8:
+		fx.on_event(_launch(i + 1, (i + 1) % 8 + 1))
+		fx.on_event(_hit(i + 1, (i + 1) % 8 + 1, {"kind": ["push", "slab", "hook", "swing", "zip", "facade", "swingBump", "push"][i], "finish": true}))
+		fx.on_event({"type": "mudIn", "who": i + 1})
+	var most := 0
+	for k in 40:
+		_step(16.0)
+		most = maxi(most, _words().size())
+	check(most > 0 and most <= 6, "동시에 뜬 글자 %d" % most)
+	_close()
