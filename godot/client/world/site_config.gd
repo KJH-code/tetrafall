@@ -31,11 +31,11 @@ const DRUM := {"col": 0x4f8fa6, "band": 0x35657f, "lid": 0x7fb0bd, "mark": 0xf0c
 #   smear 벽·단에 들러붙은 자국: [보통 높이, 들쭉날쭉] · body 잠긴 몸 둘레: [파인 자리 반지름, 바깥 반지름, 테두리 높이, 표면 위로 남길 키 (몸 1.6 가운데 발부터)]
 #   ease 표면 흔들림·파인 자리가 바뀌는 빠르기 (1/초)
 const CEMENT := {"col": 0x7f7788, "low": 0x736a7f, "high": 0x918999, "ink": 0x2a2440, "stone": 0xa59da8,
-	"seg": 4, "seg_low": 2, "amp": [0.05, 0.1], "drift": [0.05, 0.32], "shade": 1.5, "lump": 0.78,
+	"seg": 3, "seg_low": 2, "amp": [0.05, 0.1], "drift": [0.05, 0.32], "shade": 1.5, "lump": 0.78,
 	"stroke": [3.0, 0.42], "stone_k": [2.3, 0.3, 0.025, 0.065], "edge": [2.2, 0.035], "smear": [0.1, 0.2], "body": [0.44, 0.95, 0.12, 0.92], "ease": 7.0, "bodies": 8, "hide": -0.45}
 
 # 펌프카 호스 (판 모퉁이 위): z 호스 끝 높이 · r 쏟아지는 기둥 반지름 [위, 아래] · mound 떨어지는 자리의 [높이, 반지름]
-const POUR := {"z": 6.5, "r": [0.2, 0.36], "mound": [0.4, 1.3]}
+const POUR := {"z": 6.5, "r": [0.17, 0.5], "mound": [0.4, 1.3]}
 
 # 다음 높이 점선·눈금자: dash 점선 [길이, 빈 곳] · h 굵기 [평소, 예고] · warn_ms 오르기 이만큼 전부터 예고 (ConfigMaps.cs SITE_WARN_MS) · blink_ms 깜빡임 한 번
 #   rod 눈금자 폭 · tick 눈금 간격 · off 벽에서 띄우는 거리

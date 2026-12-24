@@ -1,4 +1,4 @@
-# 공사장 맵의 배경 (W2): 짓다 만 뼈대 건물·타워크레인·구름·흙바닥·펌프카를 메시 하나로 (표면 둘 = 면 + 먹선, 납작한 네모는 먹선 없이). 우리 층 아래 뼈대도 여기.
+# 공사장 맵의 배경 (W2): 짓다 만 뼈대 건물·타워크레인·구름·흙바닥·펌프카를 메시 하나로 (그리기 = 면 1 + 먹선 1). 우리 층 아래 뼈대도 여기.
 # 모양 묶음은 옥상과 같은 roof_city.gd Parts (게임 좌표, z 위). 수치·색 world/site_config.gd CITY. 난수 씨앗이 정해져 있어 늘 같은 동네
 extends RefCounted
 
@@ -80,7 +80,7 @@ static func frame(p: City.Parts, r: RandomNumberGenerator, c: Vector3, sx: float
 	var cols := [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(-hx, hy), Vector2(hx, hy)]
 	if not simple:
 		cols.append_array([Vector2(0, -hy), Vector2(0, hy), Vector2(-hx, 0), Vector2(hx, 0)])
-	var from := maxi(0, n - 6) # 아래층은 통째 (거리 쪽은 안 보임)
+	var from := maxi(0, n - (3 if simple else 4)) # 아래층은 통째 (거리 쪽은 안 보임)
 	if from > 0:
 		p.box(c + UP * from * fh * 0.5, Vector3(sx - 0.8, sy - 0.8, from * fh), kd, Basis(), ["-z"])
 	for i in range(from, n):
@@ -100,10 +100,10 @@ static func frame(p: City.Parts, r: RandomNumberGenerator, c: Vector3, sx: float
 	p.box(Vector3(c.x + sx * 0.12, c.y + sy * 0.1, (c.z + from * fh + top + fh * 0.7) / 2.0), Vector3(sx * 0.3, sy * 0.3, top + fh * 0.7 - c.z - from * fh), kd.darkened(0.08), Basis(), ["-z"], k)
 	for q in cols: # 다음 층 기둥 밑동과 철근
 		p.box(Vector3(c.x + q.x, c.y + q.y, top + 0.3), Vector3(cw, cw, 0.6), kd, Basis(), ["-z"])
-		for j in (1 if simple else 3):
-			var o := Vector3((j - 1) * 0.16, ((j * 2) % 3 - 1) * 0.14, 0)
+		for j in (1 if simple else 2):
+			var o := Vector3((j - 0.5) * 0.26, (0.5 - j) * 0.16, 0)
 			var a := Vector3(c.x + q.x, c.y + q.y, top + 0.6) + o
-			p.tube(a, a + Vector3(o.x * 0.5, o.y * 0.5, float(K.rebar) * (0.7 + 0.3 * j / 2.0)), 0.045, 0.045, 3, Co.color(K.rust), false)
+			p.tube(a, a + Vector3(o.x * 0.5, o.y * 0.5, float(K.rebar) * (0.75 + 0.25 * j)), 0.045, 0.045, 3, Co.color(K.rust), false)
 
 
 # 타워크레인: c 자리, base 땅, top 팔 높이, a 팔 방향, ln 팔 길이. 팔 끝 쪽 갈고리에 철골 묶음
@@ -118,8 +118,8 @@ static func crane(p: City.Parts, c: Vector2, base: float, top: float, a: float, 
 	# 기둥: 네 모서리 대 + 가로 테 + 앞뒤 지그재그 (속이 비쳐 보임)
 	for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		p.box(o + (u * q.x + v * q.y) * w + UP * (top + base) / 2.0, Vector3(m * 2.4, m * 2.4, top - base), k, rot, ["-z", "+z"])
-	var step := w * 2.6
-	var from := maxf(base, -8.0) # 아래는 안 보임
+	var step := w * 3.0
+	var from := maxf(base, -5.0) # 아래는 안 보임
 	for i in int((top - from) / step):
 		var z0 := from + i * step
 		for f in [[u, v], [v, -u], [-u, -v], [-v, u]]:
@@ -137,9 +137,9 @@ static func crane(p: City.Parts, c: Vector2, base: float, top: float, a: float, 
 	var z := UP * 0.7
 	var back := -ln * 0.36
 	for q in [-1.0, 1.0]:
-		_bar(p, t + z + v * hw * q + u * back, t + z + v * hw * q + u * ln, m * 1.1, k)
+		_bar(p, t + z + v * hw * q + u * back, t + z + v * hw * q + u * ln, m * 1.1, k, 4)
 	_bar(p, t + z + UP * h, t + z + UP * h * 0.7 + u * ln * 0.97, m * 1.1, k)
-	var n := int(ln / (h * 1.25))
+	var n := int(ln / (h * 1.5))
 	for i in n:
 		var x0 := ln * i / n
 		var x1 := ln * (i + 0.5) / n
@@ -150,7 +150,7 @@ static func crane(p: City.Parts, c: Vector2, base: float, top: float, a: float, 
 	p.box(t + z + u * back * 0.86 + UP * -0.55, Vector3(2.2, 1.5, 2.0) * s, tone(0.1), rot) # 무게추
 	var peak := t + UP * 3.9 * s
 	for q in [-1.0, 1.0]:
-		_bar(p, t + u * w * q, peak, m * 1.2, k)
+		_bar(p, t + u * w * q, peak, m * 1.2, k, 4)
 	p.tube(peak, t + z + u * ln * 0.62 + UP * h * 0.8, 0.05, 0.05, 3, ink, false)
 	p.tube(peak, t + z + u * back * 0.9, 0.05, 0.05, 3, ink, false)
 	# 갈고리와 매달린 철골 묶음
@@ -163,9 +163,9 @@ static func crane(p: City.Parts, c: Vector2, base: float, top: float, a: float, 
 		p.box(hk - UP * (dn + 1.55 - q[1]) + u * (q[0] - 0.21), Vector3(0.34, 4.4, 0.3), Co.color(SC.CITY.rust) if q[1] > 0.0 else Co.color(SC.CITY.rust).darkened(0.15), rot)
 
 
-# 각진 살 하나 (삼각형 8개, 끝은 안 막음)
-static func _bar(p: City.Parts, a: Vector3, b: Vector3, r: float, k: Color) -> void:
-	p.tube(a, b, r * 1.35, r * 1.35, 4, k, false)
+# 각진 살 하나 (끝은 안 막음). seg 3 = 가는 살, 4 = 굵은 대
+static func _bar(p: City.Parts, a: Vector3, b: Vector3, r: float, k: Color, seg := 3) -> void:
+	p.tube(a, b, r * 1.35, r * 1.35, seg, k, false)
 
 
 # 만화 구름: 판 쪽을 보는 납작한 종이 한 장 (밑은 평평, 위는 봉우리)
@@ -214,7 +214,8 @@ static func _ground(p: City.Parts, r: RandomNumberGenerator, half: float, z: flo
 			var c := rot * Vector3(r.randf_range(-half, half), at + 3.4 + r.randf() * 1.5, z)
 			var w := r.randf_range(1.6, 2.8)
 			p.tube(c, c + UP * w * 0.75, w, w * 0.12, 7, dk if i else Co.color(K.dirt).lightened(0.08), true)
-		_mixer(p, rot * Vector3(half * (0.3 if q % 2 else -0.45), at, z), rot)
+		if q % 2 == 0:
+			_mixer(p, rot * Vector3(-half * 0.45, at, z), rot)
 	for i in 3: # 현장 사무소 (컨테이너)
 		p.box(Vector3(-half - 7.5, -half * 0.4 + i * 3.0, z + 1.3), Vector3(5.5, 2.6, 2.6), Co.color([0x5b94a0, 0xf2f0e6, 0xf28a1e][i]), Basis(), ["-z"])
 

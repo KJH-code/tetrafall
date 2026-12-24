@@ -102,8 +102,11 @@ void vertex() {
 	} else if (v_part < 4.5) {
 		VERTEX.y = surf - 0.3 + UV.y * (0.3 + edge.z + edge.w * 1.5);
 	} else {
-		float r = mix(pour_k.y, pour_k.x, UV.y) * pour * (0.65 + 0.7 * vn(vec2(UV.y * 5.0 + clock * 14.0, 2.0)));
-		VERTEX = vec3(pour_at.x + NORMAL.x * r, mix(surf - 0.1, pour_at.z, UV.y), -pour_at.y + NORMAL.z * r);
+		// 위는 가늘고 아래는 퍼짐, 덩어리져 흘러내리며 조금 휘청
+		float fl = pow(1.0 - UV.y, 3.0);
+		float r = mix(pour_k.x, pour_k.y, fl) * pour * (0.7 + 0.75 * vn(vec2(UV.y * 7.0 + clock * 16.0, 2.0)));
+		vec2 sway = vec2(sin(UV.y * 7.0 + clock * 13.0), cos(UV.y * 5.0 + clock * 11.0)) * 0.07 * (1.0 - UV.y);
+		VERTEX = vec3(pour_at.x + sway.x + NORMAL.x * r, mix(surf - 0.1, pour_at.z, UV.y), -pour_at.y + sway.y + NORMAL.z * r);
 	}
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -219,7 +222,10 @@ void fragment() {
 		if (pour < 0.02) discard;
 		n = normalize(vec3(world_n.x, 0.0, world_n.z));
 		float f = abs(dot((VIEW_MATRIX * vec4(n, 0.0)).xyz, VIEW));
-		c = f < 0.42 ? col_ink : (vn(vec2(v_uv.y * 14.0 + clock * 20.0, atan(n.z, n.x) * 1.2)) > 0.6 ? col_high : col);
+		float k = vn(vec2(atan(n.z, n.x) * 1.7 + 9.0, v_uv.y * 3.0 + clock * 22.0)); // 흘러내리는 결
+		c = k > 0.6 ? col_high : (k < 0.33 ? col_low : col);
+		float px = abs(fract(k * 3.0) - 0.5) / max(fwidth(k * 3.0), 1e-4);
+		if (f < 0.4 || px < u * 1.1) c = col_ink;
 	}
 	vec3 vnn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	NORMAL = vnn;

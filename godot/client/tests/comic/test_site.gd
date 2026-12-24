@@ -242,6 +242,16 @@ func test_view_contract() -> void:
 	v.free()
 
 
+# 재질 미리 그리기 (warm_comic) 목록에 공사장 재질이 다 들어감: 판을 만들 때 다 만들어 두므로 첫 공사장 판에서 셰이더를 새로 짓지 않음
+func test_warm_list() -> void:
+	var v = _view()
+	var got: Array = load("res://world/warm_comic.gd").collect(v).map(func(e): return e.mat.shader if e.mat is ShaderMaterial else null)
+	for k in v._mats:
+		check(got.has(v._mats[k].shader), "목록에 없음: %s" % k)
+	check(got.has(v.cement.material_override.shader), "목록에 없음: 시멘트")
+	v.free()
+
+
 # 배경: 삼각형 예산, 판 안쪽 하늘을 안 가림 (크레인 팔이 판 위로 안 지나감)
 func test_town() -> void:
 	for n: int in [10, 19]:

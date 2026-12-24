@@ -161,12 +161,9 @@ func _build() -> void:
 	_built = true
 	var K: Dictionary = SC.CITY
 	var solid := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": WC.ROOF.ink_px})
-	var flat := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": 0.0})
 	var far := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": K.ink_px})
-	var far_flat := G3.toon_material(Color.WHITE, {"vertex_color": true, "dot_world": true, "ink": 0.0})
-	for m in [far, far_flat]:
-		m.set_shader_parameter("flat_two", K.flat)
-	_mats = {"solid": solid, "flat": flat, "far": far, "far_flat": far_flat, "net": net_material()}
+	far.set_shader_parameter("flat_two", K.flat)
+	_mats = {"solid": solid, "far": far, "net": net_material()}
 	town.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	net.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cement.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -216,15 +213,11 @@ static func cement_material() -> ShaderMaterial:
 	return m
 
 
-# 표면 둘 (면 + 먹선 · 납작한 네모) 을 한 메시로
-func _two(p: City.Parts, body: String, flat: String) -> ArrayMesh:
-	var m := p.mesh("body")
-	var n := m.get_surface_count()
-	p.mesh("flat", m)
-	if n > 0:
-		m.surface_set_material(0, _mats[body])
-	if m.get_surface_count() > n:
-		m.surface_set_material(n, _mats[flat])
+# 메시 하나 = 표면 하나 (면 + 먹선 두 번 그림). 납작한 네모도 같이 넣음 — 따로 빼면 그리기 (해 그림자까지) 가 묶음마다 하나씩 늘어남
+func _one(p: City.Parts, mat: String) -> ArrayMesh:
+	var m := p.mesh()
+	if m.get_surface_count() > 0:
+		m.surface_set_material(0, _mats[mat])
 	return m
 
 
@@ -265,9 +258,7 @@ static func wall_parts(w: int, d: int) -> City.Parts:
 					var pts := []
 					for j in 6:
 						pts.append(o + (u * cos(TAU * j / 6.0) + UP * sin(TAU * j / 6.0)) * float(K.tie_r))
-					var i0 := p.idx.size()
 					p.face(pts, n, tie)
-					p.flats.append([i0, p.idx.size()])
 		p.plate(s[0] + n * (in_ + 0.008) + UP * float(K.seam_w), u * inner / 2.0, UP * float(K.seam_w), n, seam)
 		for h in [0.25, 0.75]: # 바깥 가로 각목
 			p.box(s[0] - n * 0.05 + UP * h, Vector3(ln + 0.2, 0.1, K.rib_h), rib, rot)
@@ -401,7 +392,7 @@ static func _riser(p: City.Parts, c: Vector3, u: Vector3, n: Vector3, ln: int, z
 	var ph := float(K.plank_h) if deck else 0.0
 	var b := float(K.back)
 	var w := float(K.post)
-	p.plate(o - n * b + UP * 0.5, u * ln / 2.0, UP * 0.5, n, k[2])
+	p.plate(o - n * b + UP * 0.5, u * (ln / 2.0 - b), UP * 0.5, n, k[2]) # 모퉁이에서 옆면 것과 안쪽에서 만남
 	p.box(o - n * b / 2.0 + UP * (1.0 - ph - bh / 2.0), Vector3(ln, b, bh), k[0], rot, ["-y"])
 	p.box(o - n * b / 2.0 + UP * float(K.foot) / 2.0, Vector3(ln, b, K.foot), k[1], rot, ["-y"])
 	var lo := float(K.foot)
@@ -421,12 +412,10 @@ static func _riser(p: City.Parts, c: Vector3, u: Vector3, n: Vector3, ln: int, z
 		for i in m:
 			var x := -ln / 2.0 + (i + 0.5) * ln / m
 			if i % 2 == 0:
-				var i0 := p.idx.size()
 				var s := bh / 2.0
 				var e := 0.125
 				var f := o + n * 0.006 + u * x + UP * (1.0 - ph - s)
 				p.face([f + u * (-e - 0.05) - UP * s, f + u * (e - 0.05) - UP * s, f + u * (e + 0.05) + UP * s, f + u * (-e + 0.05) + UP * s], n, ink)
-				p.flats.append([i0, p.idx.size()])
 
 
 # 드럼통 (칸 모서리가 원점)
@@ -484,7 +473,7 @@ static func cement_base(w: int, d: int, seg: int) -> Array:
 		_quad(pos, nrm, uv, uv2, idx, c - s[1] * float(SC.MARK.rod) / 2.0, c + s[1] * float(SC.MARK.rod) / 2.0, s[2], 0.0, 1.0, 2.0)
 	var sg := 8 # 쏟아지는 기둥: 자리는 셰이더가 정함 (pour_at)
 	var i0 := pos.size()
-	var rows := 9
+	var rows := 15
 	for r in rows:
 		for j in sg:
 			var a := TAU * j / sg
@@ -568,7 +557,7 @@ func update(st: Dictionary, dt: float) -> void:
 		var key := "%s|%s|%s" % [fs, steps.hex_encode(), pr]
 		if key != _steel_key:
 			_steel_key = key
-			steel.mesh = _two(steel_parts(steps, fs, pr), "solid", "flat")
+			steel.mesh = _one(steel_parts(steps, fs, pr), "solid")
 		skip = cells_of(g, fs, rim, steps, pr)
 		skip_ver += 1
 		_band_key = ""
@@ -588,7 +577,7 @@ func _sized(fs: Vector3i) -> void:
 	if key == _size_key:
 		return
 	_size_key = key
-	wall.multimesh.mesh = _two(wall_parts(fs.x, fs.y), "solid", "flat")
+	wall.multimesh.mesh = _one(wall_parts(fs.x, fs.y), "solid")
 	net.mesh = _net_mesh(fs.x, fs.y)
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cement_base(fs.x, fs.y, int(SC.CEMENT.seg_low if low else SC.CEMENT.seg)))
@@ -751,7 +740,7 @@ func _sync_town() -> void:
 	var key := town_key(field.x, field.y, low)
 	if key != _town_key:
 		_town_key = key
-		town.mesh = _two(Town.build(maxf(field.x, field.y) / 2.0, low), "far", "far_flat")
+		town.mesh = _one(Town.build(maxf(field.x, field.y) / 2.0, low), "far")
 	town.position = Co.gxyz(field.x / 2.0, field.y / 2.0, 0)
 
 
