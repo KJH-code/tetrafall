@@ -58,10 +58,21 @@ const SMEAR_S := 0.034 # 주먹 1.5배·팔 1.25배인 시간 (두 프레임)
 const LEG_STRETCH := 1.22 # 차기에서 다리가 늘어나는 한계 (땅에 디딘 발은 안 늘림 — 골반이 내려감)
 # 칸 무리별 스프링 [빠르기 /초, 감쇠비]
 const SPRING := {"pel": [24.0, 0.62], "pr": [22.0, 0.7], "ch": [20.0, 0.62], "hd": [16.0, 0.5], "hR": [19.0, 0.52], "hL": [18.0, 0.52], "eR": [16.0, 0.9], "eL": [16.0, 0.9],
-	"fR": [26.0, 0.9], "fL": [26.0, 0.9], "tR": [26.0, 0.9], "tL": [26.0, 0.9], "rig": [18.0, 1.0], "sh": [17.0, 0.55], "sz": [40.0, 0.8], "st": [40.0, 1.0], "sq": [30.0, 0.4]}
+	"fR": [26.0, 0.9], "fL": [26.0, 0.9], "tR": [26.0, 0.9], "tL": [26.0, 0.9], "rig": [18.0, 1.0], "sh": [17.0, 0.55], "sz": [40.0, 0.8], "st": [40.0, 1.0], "sq": [30.0, 0.4], "g2": [30.0, 1.0]}
 const WALK_BLEND := 14.0 # 걷기 발로 섞이는 빠르기 (/초)
 const FLIP_S := 0.42 # 2단 점프 공중제비
 const TOE := {"ninja": [0.17, 0.09], "tank": [0.2, 0.1], "builder": [0.19, 0.1], "hook": [0.17, 0.09]} # 발목에서 앞꿈치·뒤꿈치까지 (뒤꿈치를 들 때 돌아가는 점)
+# 누른 프레임의 준비 자세: 기술 [땅 F, 공중 F, R]
+const PRESS := {"ninja": ["ninjaDash", "ninjaDash", "ninjaSeal"], "tank": ["tankCharge", "tankCharge", "tankSlam"], "builder": ["builderWall", "builderPad", "builderHouse"], "hook": ["hookThrow", "hookThrow", "hookSwing"]}
+const PRESS_WIND_S := 0.12 # 서버 예고가 없는 기술의 준비 자세로 들어가는 시간 (확인이 오면 바로 타격)
+# 기술 동작의 표정 [준비·타격, 따라감] — 없으면 노려봄
+const ACT_FACE := {"builderHouse": ["glare", "win"], "hookOver": ["glare", "fly"], "hookFling": ["glare", "hit"], "hookZip": ["scared", "scared"], "hookKick": ["glare", "win"]}
+# 든 무기: grip 왼손이 쥐는 자리 (자루 길이 방향) · smear 타격 순간 손 크기를 따라 커지는 몫
+const WEAPON := {"builder": {"grip": 0.2, "smear": 0.6}, "hook": {"grip": 0.19, "smear": 0.6}}
+# 모자·콧수염·안대·컵 (맞으면 뜨고 곤두서고 돌아감): 스프링 [빠르기 제곱, 감쇠] · cap 뜨는 높이 [맞음, 날아감] · stache 곤두서는 각 · patch 왼눈으로 넘어가는 각 · cup 장전 크기
+const PART := {"spring": [420.0, 17.0], "cap": [0.09, 0.17], "stache": 1.15, "bob": 0.5, "patch": 0.8, "cup": 1.25, "cheek": 0.07}
+# 빙글빙글 (ConfigCrew.cs SWING_*): 도는 빠르기 (rad/s) · 반지름·높이 (칸) · in 자세로 들어가는 시간 (초) · out 붙들린 몸을 바깥으로 미는 거리 (몸 단위) · step 발 구르기 (/초)
+const RING := {"rate": 1.5 * TAU / 0.9, "r": 1.5, "lift": 0.6, "in": 0.07, "out": 0.62, "step": 5.5}
 # 멈칫 (ConfigComic.cs COMIC_STOP_MS 와 같은 값)
 const STOP_MS := {"light": 60.0, "single": 100.0, "launch": 150.0}
 const HIT_WHITE_MS := 50.0 # 맞은 몸이 하얀 시간
@@ -69,6 +80,9 @@ const FLY_MIN_SPEED := 4.0 # launch 이벤트 없이도 경직 중 이 속도 (m
 const MAX_DROP := 0.17 # 디딘 발에 맞춰 골반을 내리는 한도 — 그보다 멀면 다리를 늘임 (무릎 꿇는 모양 막기)
 const FLAT_SPEED := 4.5 # 이보다 빨리 날다 옆 속도가 죽으면 벽에 납작
 const SCARED_ETA_MS := 700.0 # 머리 위 블록이 이만큼 남으면 겁먹음
+const SCARED_FAC := [5.6, 1.6] # 쓰러질 집 앞면에서 이만큼 [앞, 옆] 안이면 겁먹음 (칸)
+# 굳은 동상·전철 앞유리에 붙은 몸 (world/bodies.gd): gray 돌 색 · flat 두께 · glass 유리에서 나온 거리 · at 발 높이 (m) · side 여럿이면 옆으로 (칸)
+const STONE := {"gray": Color("a7a3ad"), "flat": 0.12, "glass": 0.1, "at": 0.85, "side": 0.62, "sunk": 0.72, "hit_ms": 140.0} # sunk 시멘트 위로 이만큼은 늘 나와 있게 잠김 (m)
 const RAG_GROUND_SNAP := 0.72 # 땅에 떨어진 몸: 열쇠 자세 몫 (나머지는 래그돌)
 const RAG_GROUND_MOTOR := 0.5
 const ECHO_S := 0.34 # 메아리 그림자가 보이는 시간
@@ -77,9 +91,10 @@ const ECHO_S := 0.34 # 메아리 그림자가 보이는 시간
 const VM := {
 	"ninja": {"cam": [0.06, 0.2], "scale": 0.6, "fwd": 0.46, "rest": [[0.12, -0.08, -0.02], [-0.02, 0.18, -0.05]], "hide": 0.24, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.02},
 	"tank": {"cam": [0.06, 0.3], "scale": 0.5, "fwd": 0.62, "rest": [[0.1, 0.16, -0.03], [0.0, 0.14, -0.06]], "hide": 0.3, "shield": 0.72, "kick": [0.4, 0.12], "bob": 0.028},
-	"builder": {"cam": [0.06, 0.27], "scale": 0.55, "fwd": 0.5, "rest": [[0.14, -0.06, -0.12], [-0.02, 0.16, -0.05]], "hide": 0.26, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.026},
-	"hook": {"cam": [0.06, 0.2], "scale": 0.6, "fwd": 0.46, "rest": [[0.12, -0.1, -0.06], [-0.02, 0.18, -0.05]], "hide": 0.24, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.02},
+	"builder": {"cam": [0.06, 0.27], "scale": 0.55, "fwd": 0.5, "rest": [[0.06, -0.02, -0.1], [0.34, -0.08, 0.12]], "sh": [26, -44, 60], "weapon": 0.8, "near": 0.78, "turn": 0.25, "hide": 0.26, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.026},
+	"hook": {"cam": [0.06, 0.2], "scale": 0.6, "fwd": 0.46, "rest": [[0.04, -0.06, -0.08], [0.06, 0.24, -0.06]], "sh": [10, -40, 0], "weapon": 1.0, "near": 0.74, "turn": 0.25, "hide": 0.24, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.02},
 }
+# sh 쉴 때 무기가 가리키는 쪽 [돌림, 숙임, 굴림] (도) · weapon 무기 크기 · near 손이 이보다 카메라에 안 붙음 · turn 어깨가 도는 몫 (셋 다 화면을 덜 덮게)
 const VM_STRETCH := 2.4 # 1인칭 팔·차는 다리가 늘어나는 한계
 const VM_LOW := -0.24 # 1인칭 손은 가슴에서 이보다 아래로 안 내려감 (내려치기도 화면 안)
 const VM_LEG := [0.34, 0.58] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이

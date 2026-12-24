@@ -568,6 +568,8 @@ func _follow_cast(dt: float) -> void:
 		for j in 3:
 			q[(15 if i else 12) + j] += float(v.rest[i][j]) * _rest
 		q[15 if i else 12] += float(v.fwd)
+		if v.has("near"):
+			q[15 if i else 12] = maxf(q[15 if i else 12], float(v.near))
 		q[17 if i else 14] = maxf(q[17 if i else 14], CK.VM_LOW)
 		q[46 + i] = CK.VM_STRETCH
 		var e := 21 if i else 18 # 팔꿈치는 늘 아래·밖 (화면 밖에서 들어오는 팔)
@@ -583,12 +585,22 @@ func _follow_cast(dt: float) -> void:
 		if show:
 			q[o] += CK.VM_LEG[0]
 			q[o + 2] = maxf(q[o + 2], CK.VM_LEG[1])
+	if v.has("sh"): # 어깨에 걸친 무기는 카메라에 닿으니 쉴 땐 앞으로 비스듬히
+		for j in 3:
+			q[39 + j] = lerp_angle(q[39 + j], deg_to_rad(v.sh[j]), _rest)
+		q[49] *= 1.0 - _rest
+	if v.has("turn"):
+		for j in range(3, 9):
+			q[j] *= float(v.turn)
+	twin.cweapon = float(v.get("weapon", 1.0))
+	twin.loaded = src.loaded
 	twin.cq = q
 	twin.cground = false
 	twin.cleg = CK.VM_STRETCH
 	twin.chand = src.chand
 	twin.cshield = src.cshield * float(v.shield)
 	twin._cast_apply(0.0)
+	twin._cast_parts(dt)
 	var amp := minf(1.0, src.hs / C.MOVE_SPEED)
 	var s: float = float(v.scale)
 	anchor.basis = Basis(Vector3.UP, PI / 2).scaled(Vector3.ONE * s)

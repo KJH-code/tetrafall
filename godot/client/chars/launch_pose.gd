@@ -60,12 +60,13 @@ static func _lay(ch: String, q: PackedFloat32Array, dx: float, dy: float, pel_a:
 	q[44] = 1.12
 	q[45] = 1.12
 	q[48] = 0.0
-	_shield_out(q)
+	q[49] = 0.0
+	_shield_out(q, ch)
 
 
-# 방패는 팔 끝에서 바깥을 봄 (나는 동안 몸을 안 가림)
-static func _shield_out(q: PackedFloat32Array) -> void:
-	var h := Vector3(q[15], q[16], q[17])
+# 방패는 팔 끝에서 바깥을 봄 (나는 동안 몸을 안 가림). 무기를 든 몸은 자루가 오른팔 끝에서 바깥으로 — 무기가 몸을 끌고 감
+static func _shield_out(q: PackedFloat32Array, ch := "") -> void:
+	var h := Vector3(q[12], q[13], q[14]) if K.WEAPON.has(ch) else Vector3(q[15], q[16], q[17])
 	q[39] = atan2(h.y, h.x)
 	q[40] = -asin(clampf(h.z / maxf(h.length(), 1e-3), -1.0, 1.0))
 
@@ -124,7 +125,8 @@ static func fly(ch: String, q: PackedFloat32Array, kind: int, t: float, dx: floa
 			if dx > 0.5: # 뒤에서 맞음: 발끝은 앞을 본 채 뒤로 뻗음
 				q[33 if i else 30] = deg_to_rad(74.0)
 				q[34 if i else 31] = 0.0
-		_shield_out(q)
+		_shield_out(q, ch)
+		_flail(ch, q, t, dx, dy)
 		return
 	var hands := []
 	var feet := []
@@ -152,10 +154,63 @@ static func fly(ch: String, q: PackedFloat32Array, kind: int, t: float, dx: floa
 		q[36] = -dy * a + sin(t * 6.0) * 0.5
 		q[37] = dx * a
 		q[38] = turn * a * 0.35
+	_flail(ch, q, t, dx, dy)
 	if vz < -2.0: # 떨어질 땐 팔이 위로 들림
 		var f := M.ease01((-vz - 2.0) / 5.0) * 0.18
 		q[14] += f
 		q[17] += f
+
+
+# 건축가는 망치에 끌려가며 왼손으로 안전모를 붙잡고, 갈고리는 뚫어뻥이 뒤에서 덜렁
+static func _flail(ch: String, q: PackedFloat32Array, t: float, dx: float, dy: float) -> void:
+	if ch == "builder":
+		var h: Vector3 = M.rot(q[9], q[10], q[11]) * Vector3(0.02, 0.1, K.SHAPE.builder.headZ + 0.34)
+		var top: Vector3 = M.rot(q[6], q[7], q[8]) * Vector3(0, 0, K.SHAPE.builder.torso - K.SHAPE.builder.shoulderZ) + h
+		var e: Vector3 = M.rot(q[6], q[7], q[8]) * Vector3(0.1, 1, 0.3)
+		for j in 3:
+			q[15 + j] = top[j]
+			q[21 + j] = e[j]
+		q[43] = 1.0
+		q[47] = 1.3
+		q[12] = dx * 0.5 + 0.08 * sin(t * 11.0)
+		q[13] = dy * 0.5 - 0.3
+		q[14] = 0.16 + 0.1 * cos(t * 11.0)
+		_shield_out(q, ch)
+	elif ch == "hook":
+		q[39] += 0.5 * sin(t * 13.0)
+		q[40] += 0.4 * cos(t * 13.0)
+
+
+# 뚫어뻥에 붙들려 도는 몸: 얼굴이 가운데로 끌려가고 (앞 = 돌리는 사람 쪽) 팔다리는 바깥으로 쫙 펴져 팔랑임
+static func held(ch: String, q: PackedFloat32Array, t: float) -> void:
+	var hands := []
+	var feet := []
+	for i in 2:
+		var s := 1.0 if i else -1.0
+		var w := sin(t * 27.0 + i * 1.9)
+		hands.append(Vector3(-0.12 + 0.06 * w, s * 0.44, -0.12 + 0.12 * w))
+		feet.append(Vector3(0.12 * w, s * 0.2, -0.5))
+	_lay(ch, q, 1.0, 0.0, 1.36, 1.26, 0.28, -0.12, hands, feet)
+	q[0] = -K.RING.out
+	q[36] = 0.12 * sin(t * 9.0)
+	q[37] = 0.0
+	for i in range(42, 48):
+		q[i] = 1.15
+
+
+# 시멘트에 굳은 몸: 한 손을 번쩍 들고 허우적대던 그대로
+static func stuck(ch: String, q: PackedFloat32Array) -> void:
+	_lay(ch, q, 1.0, 0.0, 0.05, 0.16, -0.4, -0.05, [Vector3(0.16, -0.26, 0.46), Vector3(0.36, 0.34, 0.12)], [Vector3(-0.08, -0.16, -0.5), Vector3(0.16, 0.16, -0.48)])
+	for i in 2:
+		q[33 if i else 30] = 0.0
+
+
+# 전철 앞유리에 붙은 몸: 큰대자 (두께는 world/bodies.gd 가 누름)
+static func splat(ch: String, q: PackedFloat32Array) -> void:
+	_lay(ch, q, 1.0, 0.0, 0.0, 0.0, 0.1, 0.0, [Vector3(0.05, -0.5, 0.36), Vector3(0.05, 0.52, 0.2)], [Vector3(0.02, -0.34, -0.42), Vector3(0.02, 0.3, -0.5)])
+	q[9] = 0.3
+	for i in 2:
+		q[33 if i else 30] = deg_to_rad(50.0) # 발끝까지 유리에
 
 
 # 착지. mode "butt" 엉덩방아 · "face" 얼굴 미끄럼. t = 닿은 뒤 초, slide = 지금 옆 속도 (m/s)
@@ -189,8 +244,8 @@ static func ground(ch: String, q: PackedFloat32Array, mode: String, t: float, sl
 		q[21] = -1.0
 		q[22] = 0.5
 		q[23] = 0.3
-		q[39] = deg_to_rad(110.0)
-		q[40] = deg_to_rad(-30.0)
+		q[39] = deg_to_rad(-150.0 if K.WEAPON.has(ch) else 110.0)
+		q[40] = deg_to_rad(4.0 if K.WEAPON.has(ch) else -30.0)
 	else: # 얼굴로 미끄러짐: 엉덩이가 하늘로, 다리는 뒤로 달랑
 		var pz := (0.42 if tank else 0.34) - hz + hop
 		_lay(ch, q, 1.0, 0.0, 1.62, 1.86 if not tank else 1.75, 1.5, pz, [Vector3(-0.05, -0.26, 0.36), Vector3(-0.05, 0.26, 0.36)], [Vector3(0, 0, 0), Vector3(0, 0, 0)])
@@ -208,8 +263,8 @@ static func ground(ch: String, q: PackedFloat32Array, mode: String, t: float, sl
 			q[ho] = -0.34
 			q[ho + 1] = s * (0.6 if tank else 0.36)
 			q[ho + 2] = -0.02
-		q[39] = deg_to_rad(60.0)
-		q[40] = deg_to_rad(60.0)
+		q[39] = deg_to_rad(-160.0 if K.WEAPON.has(ch) else 60.0)
+		q[40] = deg_to_rad(-8.0 if K.WEAPON.has(ch) else 60.0)
 	q[48] = 0.22 * exp(-t * 10.0) * cos(t * 26.0)
 
 

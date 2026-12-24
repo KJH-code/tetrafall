@@ -63,14 +63,92 @@ func _ready() -> void:
 	add_child(held_view)
 
 
-# 내 평타: 누른 프레임에 내 몸만 먼저 준비 자세 (F1 — 서버 attack 은 확인만, chars/body.gd press_attack)
+# 내 평타·기술: 누른 프레임에 내 몸만 먼저 준비 자세 (F1·B2 — 서버 이벤트는 확인만, chars/body.gd press_attack·press_skill)
 func _on_action(a: Dictionary) -> void:
 	var id = Store.my_id
-	if a.get("name") != "push" or id == null or Store.phase() != "playing" or not nodes.has(int(id)):
+	var kind := str(a.get("name"))
+	if not kind in ["push", "skill", "ult"] or id == null or Store.phase() != "playing" or not nodes.has(int(id)):
 		return
 	var b = nodes[int(id)].body
-	if b != null and b.has_method("press_attack"):
+	if b == null or not b.has_method("press_attack"):
+		return
+	if kind == "push":
 		b.press_attack(Store.me())
+	else:
+		b.press_skill(Store.me(), kind)
+
+
+func _spot(p: Dictionary) -> Vector3:
+	var pos := Store.view_pos(int(p.id))
+	return pos if pos_fn == null else pos_fn.call(p, pos)
+
+
+# 빙글빙글: 돌리는 사람과 붙들린 사람이 화면 자리에서 서로를 보는 각 (chars/body.gd clink). 물건을 돌리면 null (스냅샷 각을 이어 감)
+func _links(players: Array) -> void:
+	for p in players:
+		var n: Dictionary = nodes.get(int(p.id), {})
+		if n.is_empty() or not "clink" in n.body:
+			continue
+		var sw = p.get("swing")
+		var to = p.get("heldBy")
+		if (to == null or int(to) == 0) and sw is Dictionary:
+			to = sw.get("t")
+		n.body.clink = null
+		if to != null and int(to) != 0:
+			var o := Store.player(int(to))
+			if not o.is_empty():
+				var d := _spot(o) - _spot(p)
+				if Vector2(d.x, d.y).length() > 0.05:
+					n.body.clink = atan2(d.y, d.x)
+
+
+# 굳은 사람은 그 자리에 동상으로 반쯤 묻혀 남고, 전철에 치인 사람은 앞유리에 납작 붙어 실려 감 (다시 살아나거나 맵이 바뀌면 끝)
+const CK := preload("res://chars/cast_config.gd")
+var map_view = null # World 가 줌: 지금 맵 뷰 (전철 앞머리 train_front(선로))
+
+
+func _keep_dead(e: Dictionary) -> void:
+	var id := int(e.get("who", 0))
+	var n: Dictionary = nodes.get(id, {})
+	var cause := str(e.get("cause", ""))
+	if n.is_empty() or not cause in ["mud", "train"] or not n.body.has_method("still") or not shown.has(id):
+		return
+	var same := 0
+	for o in nodes.values():
+		if o.get("still") != null and o.still.kind == "train" and o.still.lane == int(e.get("lane", 0)):
+			same += 1
+	n["still"] = {"kind": cause, "at": shown[id], "yaw": float(Store.player(id).get("yaw", 0.0)), "dir": int(e.get("dir", 1)), "lane": int(e.get("lane", 0)), "side": float([0, 1, -1][same % 3]) * CK.STONE.side, "t0": null, "view": map_view}
+	n.body.still(cause)
+
+
+func _show_still(n: Dictionary, p: Dictionary, st: Dictionary, now_ms: float) -> void:
+	var s: Dictionary = n.still
+	var root: Node3D = n.root
+	if p.alive or s.view != map_view:
+		n.erase("still")
+		n.body.still("")
+		root.scale = Vector3.ONE
+		return
+	if s.t0 == null:
+		s.t0 = now_ms
+	var S := CK.STONE
+	if s.kind == "mud":
+		var site = st.get("site")
+		if site is Dictionary: # 시멘트가 더 차오르면 같이 떠올라 늘 반쯤 묻힘
+			s.at.z = maxf(s.at.z, float(site.get("z", 0.0)) - S.sunk)
+		root.visible = true
+		root.position = Co.gpos(s.at)
+		root.rotation = Vector3(0, Co.rot_y(s.yaw), 0)
+		return
+	var f = map_view.train_front(s.lane) if map_view != null and map_view.has_method("train_front") else null
+	root.visible = f != null
+	if f == null:
+		return
+	var u := clampf((now_ms - s.t0) / S.hit_ms, 0.0, 1.0) # 철퍼덕: 납작해지며 잠깐 더 퍼짐
+	var wide := 1.0 + 0.3 * sin(u * PI)
+	root.position = Co.gpos(f + Vector3(s.side, s.dir * S.glass, S.at))
+	root.rotation = Vector3(0, Co.rot_y(s.dir * PI / 2.0), 0)
+	root.scale = Vector3(lerpf(0.6, S.flat, u), wide, wide)
 
 
 func _exit_tree() -> void:
@@ -244,6 +322,7 @@ func update(st: Dictionary, my_id, hide_me: bool, sky: bool, now_ms: float) -> v
 	var seen := {}
 	var ring_cols := {} # id → 플레이어 색 (발밑 고리 — 이름표와 같은 색)
 	shown.clear()
+	_links(st.get("players", []))
 	var frame_ms: float = 0.0 if _last_now == null else maxf(0.0, now_ms - float(_last_now))
 	_last_now = now_ms
 	var ol_cfg := WC.outline_far_cfg(WC.body_press) # W45 몸 압박 (적응형 해상도가 바닥에서도 느릴 때): 먼 몸 외곽선·그림자·자세 LOD 거리를 당긴 표 (0 단계면 원래 표 그대로)
@@ -312,6 +391,8 @@ func update(st: Dictionary, my_id, hide_me: bool, sky: bool, now_ms: float) -> v
 		root.visible = p.alive and not p.get("master", false)
 		root.position = Co.gpos(pos)
 		root.rotation = Vector3(0, Co.rot_y(p.yaw), 0)
+		if n.has("still"):
+			_show_still(n, p, st, now_ms)
 		(n.body as Node3D).visible = not (mine and hide_me) and not pend
 		if pend:
 			n["posed_at"] = null
@@ -407,6 +488,8 @@ func thin_labels(cam: Camera3D, sky: bool) -> void:
 
 
 func on_event(e: Dictionary) -> void:
+	if e.get("type") == "death":
+		_keep_dead(e)
 	for id in nodes:
 		var b = nodes[id].body
 		if b.has_method("on_event"):
