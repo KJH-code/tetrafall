@@ -192,9 +192,10 @@ public class CmdTests
     [Fact]
     public void Predict_fixture_is_up_to_date()
     {
-        Assert.Equal(9, PredictScenes.ALL.Length);
-        Assert.Equal(new[] { "walk", "jump", "jump2", "dash", "wall", "block", "knock", "jumpmult", "gravity" }, PredictScenes.ALL.Select(s => s.id));
+        Assert.Equal(11, PredictScenes.ALL.Length);
+        Assert.Equal(new[] { "walk", "jump", "jump2", "dash", "wall", "block", "knock", "jumpmult", "gravity", "ziprail", "zipedge" }, PredictScenes.ALL.Select(s => s.id));
         Assert.Equal(PredictScenes.Json(), File.ReadAllText(ComicOffTests.ClientFile("tests/fixtures/predict.json")));
+        Assert.Contains($"const ZIP_UP := {C.ZIP_UP:F1} ", File.ReadAllText(ComicOffTests.ClientFile("core/sim_move.gd"))); // 클라에 따로 적은 값이 서버와 같음
     }
 
     // pr + 입력 + 단단한 칸만으로 서버와 같은 자리가 나오는지 (클라 sim_move.gd 가 할 계산의 본보기). 어느 틱에서 시작해도 됨
@@ -223,7 +224,7 @@ public class CmdTests
     sealed class PrSim
     {
         public double x, y, z;
-        double vz, kx, ky, st, fz, aj, ad, dc, ch, cx, cy, sp, jv, av, gr, ka, ds, dm, am, xm, buffer, t;
+        double vz, kx, ky, st, fz, aj, ad, dc, ch, cx, cy, sp, jv, av, gr, ka, ds, dm, am, xm, zip, zx, zy, buffer, t;
         bool g, wb, em;
         readonly HashSet<(int, int, int)> solid;
         readonly int w, d;
@@ -236,6 +237,7 @@ public class CmdTests
             (ch, cx, cy, sp, jv, av, gr, ka) = (p.Num("ch"), p.Num("cx"), p.Num("cy"), p.Num("sp"), p.Num("jv"), p.Num("av"), p.Num("gr"), p.Num("ka"));
             (ds, dm, am, xm) = (p.Num("ds"), p.Num("dm"), p.Num("am"), p.Num("xm"));
             (g, wb, em) = (p.GetProperty("g").GetBoolean(), p.GetProperty("wb").GetBoolean(), p.GetProperty("em").GetBoolean());
+            (zip, zx, zy) = (p.NumOr("zip") ?? 0, p.NumOr("zx") ?? 0, p.NumOr("zy") ?? 0);
             (this.solid, this.w, this.d) = (solid, w, d);
         }
 
@@ -264,6 +266,7 @@ public class CmdTests
             double dt = tick / 1000, ix = 0, iy = 0;
             if (g) (aj, ad) = (am, xm);
             if (t < ch) (ix, iy) = (cx * C.TANK_CHARGE_SPEED, cy * C.TANK_CHARGE_SPEED);
+            else if (t < zip) (ix, iy) = (zx, zy);
             else if (t >= st && !em)
             {
                 (ix, iy) = (mx * C.MOVE_SPEED * sp, my * C.MOVE_SPEED * sp);
@@ -279,6 +282,7 @@ public class CmdTests
             Move(1, (iy + ky) * dt);
             g = false;
             Move(2, vz * dt);
+            if (zip > 0 && t >= zip) (vz, g, zip) = (C.ZIP_UP, false, 0); // 매달리기 끝: 위로 튀어 오름
         }
 
         bool Solid(int cx, int cy, int cz) => cz < 0 ? cx >= 0 && cx < w && cy >= 0 && cy < d : solid.Contains((cx, cy, cz));

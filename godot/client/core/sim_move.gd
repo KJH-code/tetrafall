@@ -1,6 +1,6 @@
 # 내 몸 이동 규칙: 서버 (C# Game.Physics.cs IntegratePlayer·MoveAxis, Game.Combat.cs Dash, Game.Cmd.cs) 를 그대로 옮긴 것 — 순수 계산.
 # 클라 예측 (core/predict.gd) 이 스냅샷 pr 에서 아직 서버가 안 쓴 입력을 다시 돌릴 때 씀. 서버 규칙을 고치면 여기도 같이 (정답 자료 tests/fixtures/predict.json, tests/comic/test_predict.gd).
-# 옮긴 것: 걷기·점프·2단 점프·대시·중력·격자와 떨어지는 블록 충돌·넉백 감쇠·벽 튕김·탱크 돌진. 안 옮긴 것 (서버 값을 따름): 맞은 순간·F·R 시작·난간 부서짐·카드 발동.
+# 옮긴 것: 걷기·점프·2단 점프·대시·중력·격자와 떨어지는 블록 충돌·넉백 감쇠·벽 튕김·탱크 돌진·갈고리 매달리기 (날아가는 동안). 안 옮긴 것 (서버 값을 따름): 맞은 순간·F·R 시작·난간 부서짐·카드 발동.
 # 시각은 스냅샷의 서버 시각 (state.time) 에 틱을 더해 감 → '몇 틱 멈칫' 의 끝이 서버와 같은 틱
 extends RefCounted
 
@@ -10,6 +10,7 @@ const EPS := 1e-6 # C# GameUtil.EPS
 const KB_STOP := 0.01 # 넉백이 이보다 작으면 0 (IntegratePlayer)
 const BREAKS_EMOTE := ["dash", "push", "fire", "skill", "ult"] # 이모트를 끊는 행동 (HandleAction)
 const NEVER := -1e18
+const ZIP_UP := 9.0 # 매달리기가 끝나며 튀어 오르는 속도 (C# ConfigCrew.cs ZIP_UP, 같은지는 CmdTests 가 봄)
 
 
 # 단단한 칸 (C# Game.SolidAt): 필드 안 바닥, 쌓인 칸, 떨어지는 블록 칸
@@ -50,6 +51,10 @@ class Body:
 	var charge := NEVER # 탱크 돌진 끝
 	var cx := 0.0
 	var cy := 0.0
+	var zip := NEVER # 갈고리 매달리기로 날아가는 끝
+	var zx := 0.0 # 그동안 옆 속도 (칸/초)
+	var zy := 0.0
+	var zu := ZIP_UP # 끝나며 튀어 오르는 속도 (사람을 차면 다름, predict.gd)
 	var emote := NEVER
 	var ghost := NEVER # 유령화 끝
 	var start := NEVER # 카운트다운 끝 (그 앞 틱에는 서버가 몸을 안 움직임)
@@ -73,6 +78,7 @@ class Body:
 		b.t = t; b.x = x; b.y = y; b.z = z; b.vz = vz; b.kx = kx; b.ky = ky; b.g = g; b.hb = hb; b.wb = wb
 		b.stun = stun; b.freeze = freeze; b.dash_at = dash_at; b.charge = charge; b.cx = cx; b.cy = cy; b.emote = emote; b.ghost = ghost; b.start = start
 		b.aj = aj; b.ad = ad; b.am = am; b.xm = xm; b.sp = sp; b.jv = jv; b.av = av; b.gr = gr; b.ka = ka; b.ds = ds; b.dm = dm
+		b.zip = zip; b.zx = zx; b.zy = zy; b.zu = zu
 		b.jq = jq; b.aq = aq
 		return b
 
@@ -87,6 +93,8 @@ class Body:
 		dash_at = _until(pr.dc)
 		charge = _until(pr.ch)
 		cx = pr.cx; cy = pr.cy
+		zip = _until(pr.get("zip", 0.0))
+		zx = pr.get("zx", 0.0); zy = pr.get("zy", 0.0)
 		emote = _until(p.get("emoteLeft", 0.0)) if pr.em else NEVER
 		ghost = _until(p.get("ghostLeft", 0.0))
 		aj = pr.aj; ad = pr.ad; am = pr.am; xm = pr.xm
@@ -110,6 +118,10 @@ static func step(b: Body, inp: Dictionary, dt_ms: float, f: Field) -> void:
 		var h := minf(left, C.MAX_STEP_DT)
 		_integrate(b, inp, h, f)
 		left -= h
+	if b.zip != NEVER and b.t >= b.zip: # 다 날아감 (Game.CharHook.cs ZipTick — 몸을 움직인 뒤)
+		b.zip = NEVER
+		b.vz = b.zu
+		b.g = false
 
 
 # 행동만 (HandleAction 의 jump·dash, 나머지는 이모트만 끊음)
@@ -164,6 +176,9 @@ static func _integrate(b: Body, inp: Dictionary, dt: float, f: Field) -> void:
 	if b.t < b.charge:
 		ix = b.cx * C.TANK_CHARGE_SPEED
 		iy = b.cy * C.TANK_CHARGE_SPEED
+	elif b.t < b.zip:
+		ix = b.zx
+		iy = b.zy
 	elif b.t >= b.stun and b.t >= b.emote:
 		var mv = move_dir(inp)
 		if mv != null:

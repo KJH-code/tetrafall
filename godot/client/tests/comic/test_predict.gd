@@ -38,7 +38,7 @@ static func dist(b: Sim.Body, s: Dictionary) -> float:
 # 처음 상태 + 입력만으로 끝까지: 틱마다 서버와 같은 자리·속도·남은 공중 점프·대시
 func test_predict_moves_like_server() -> void:
 	var fx := fixture()
-	check(fx.scenes.size() == 9, "장면 9개 (%d)" % fx.scenes.size())
+	check(fx.scenes.size() == 11, "장면 11개 (%d)" % fx.scenes.size())
 	for sc in fx.scenes:
 		var f := field_of(int(sc.w), int(sc.d), int(sc.h), sc.cells, int(sc.edge))
 		var b := Sim.Body.new()
@@ -88,6 +88,7 @@ class FakeServer:
 	var alive := true
 	var n := 1
 	var events: Array = []
+	var held = null # 붙들려 도는 중이면 [가운데 x, y] (예측 끔, pr.hd)
 	var on_tick = null # Callable(server, 틱 번호)
 	var ticks := 0
 
@@ -112,7 +113,13 @@ class FakeServer:
 			q = u[1]
 			inp = u[2]
 			last = inp
-		if alive:
+		if held != null:
+			b.t += 1000.0 / 30.0
+			var a := (b.t - 5000.0) / 900.0 * 1.5 * TAU
+			b.x = held[0] + cos(a) * 1.5
+			b.y = held[1] + sin(a) * 1.5
+			b.z = 0.6
+		elif alive:
 			Sim.step(b, inp, 1000.0 / 30.0, f)
 		else:
 			b.t += 1000.0 / 30.0
@@ -120,6 +127,14 @@ class FakeServer:
 		events = []
 
 	func snap() -> Dictionary:
+		var st := _snap()
+		if held != null:
+			st.players[0].pr["hd"] = 1
+		if b.t < b.zip:
+			st.players[0].pr.merge({"zip": b.zip - b.t, "zx": b.zx, "zy": b.zy})
+		return st
+
+	func _snap() -> Dictionary:
 		var left := func(at: float) -> float: return maxf(0.0, at - b.t)
 		return {"time": b.t, "phase": "playing", "comic": true, "round": {"n": n}, "field": {"w": f.w, "d": f.d, "h": f.h}, "pieces": [], "events": events,
 			"players": [{"id": 1, "alive": alive, "x": b.x, "y": b.y, "z": b.z, "pr": {"q": q, "vz": b.vz, "kx": b.kx, "ky": b.ky, "g": b.g, "hb": b.hb, "wb": b.wb, "st": left.call(b.stun), "fz": left.call(b.freeze), "dc": left.call(b.dash_at),
@@ -144,6 +159,7 @@ func _run(s: FakeServer, pre: Predict, ms: float, inp_at: Callable, acts_at := {
 	var srv := 7.0 # 서버 틱은 프레임과 어긋나게
 	var acts: Array = []
 	var i := 0
+	var seen: Array = [Vector3.ZERO, Vector3.ZERO, 0.0] # 앞 스냅샷 자리, 마지막 자리, 받은 때 → 예측이 꺼진 동안 보간해 그림 (Store.view_pos)
 	while t < ms:
 		t += fr
 		srv += fr
@@ -154,6 +170,7 @@ func _run(s: FakeServer, pre: Predict, ms: float, inp_at: Callable, acts_at := {
 		while not s.down.is_empty() and s.down[0][0] <= s.now:
 			var st: Dictionary = s.down.pop_front()[1]
 			pre.on_state(st, st.players[0], s.f.grid, t, s.lag * 2.0)
+			seen = [seen[1], Vector3(st.players[0].x, st.players[0].y, st.players[0].z), t]
 			got = true
 		if acts_at.has(i):
 			acts = acts + acts_at[i]
@@ -167,7 +184,8 @@ func _run(s: FakeServer, pre: Predict, ms: float, inp_at: Callable, acts_at := {
 		var part: Dictionary = inp_at.call(t).duplicate()
 		part["acts"] = acts
 		pre.frame(part, acc, t)
-		out.append({"t": t, "view": pre.view, "got": got, "active": pre.active, "i": i})
+		var shown: Vector3 = pre.view if pre.active else pre.hand_over((seen[0] as Vector3).lerp(seen[1], minf(1.0, (t - float(seen[2])) / TICK)), t)
+		out.append({"t": t, "view": shown, "got": got, "active": pre.active, "i": i})
 		i += 1
 	return out
 
@@ -300,6 +318,63 @@ func test_predict_buffered_jumps() -> void:
 	for x in fr:
 		top = maxf(top, x.view.z)
 	check(top > 2.0, "2단 점프로 오름 (%.2f)" % top)
+
+
+# 갈고리에게 붙들려 도는 동안은 예측을 끄고 서버 자리를 따라감. 풀려 던져질 때 자리가 튀지 않음 (서버는 원 위에서 던지는 자리로 한 번에 옮김)
+func test_predict_held_and_released() -> void:
+	var a := _start(5.0, 9.0)
+	var s: FakeServer = a[0]
+	var pre: Predict = a[1]
+	var t0: float = s.b.t
+	s.on_tick = func(sv: FakeServer, _n: int):
+		if sv.b.t > t0 + 200.0 and not sv.has_meta("grab"):
+			sv.set_meta("grab", sv.b.t)
+			sv.held = [5.0 - 1.5, 9.0]
+		elif sv.held != null and sv.b.t > float(sv.get_meta("grab")) + 900.0:
+			sv.held = null
+			sv.b.x = 5.0 - 1.5 + 0.6 # 갈고리 앞에서 던져짐
+			sv.b.y = 9.0
+			sv.hit(8.9, 6.0, 900.0, 130.0)
+	var fr := _run(s, pre, 1900.0, func(_t): return _go(1.0)) # 붙들린 동안 앞 키를 눌러도
+	var off := 0
+	var back := -1
+	for i in range(1, fr.size()):
+		var step: float = fr[i].view.distance_to(fr[i - 1].view)
+		if not fr[i].active:
+			off += 1
+			check(fr[i].view.distance_to(Vector3(3.5, 9, 0.6)) < 2.0 or off < 12, "돌던 원 위 (%d프레임 %s)" % [i, fr[i].view])
+		elif back < 0 and off > 0:
+			back = i
+			check(step <= 0.25, "풀린 프레임에 튐 %.3f칸" % step)
+		elif back > 0:
+			check(step <= 0.25, "풀린 뒤 %d프레임째 튐 %.3f칸" % [i - back, step])
+	check(off > 40 and back > 0, "붙들린 동안 예측 끔 (%d프레임), 풀리면 켬 (%d)" % [off, back])
+	check(fr[-1].view.x > 6.0, "던져진 쪽으로 날아감 %s" % fr[-1].view)
+
+
+# 매달려 날아가 튀어 오르기까지 스냅샷 하나로 앎: 시작 뒤로는 고칠 것이 없음. 사람을 차면 덜 튀어 오름
+func test_predict_zip() -> void:
+	for k in ["rail", "who"]:
+		var a := _start(5.0, 9.0)
+		var s: FakeServer = a[0]
+		var pre: Predict = a[1]
+		s.on_tick = func(sv: FakeServer, _n: int): if not sv.has_meta("zip"):
+			sv.set_meta("zip", true)
+			sv.b.freeze = sv.b.t + 99.0
+			sv.b.zip = sv.b.t + 100.0 + 7.5 * TICK
+			sv.b.zx = 14.0
+			sv.b.zy = 3.0
+			sv.b.vz = 5.0
+			sv.b.zu = C.HOOK_ZIP_UP if k == "who" else Sim.ZIP_UP
+			sv.b.g = false
+			sv.events = [{"type": "hookZip", "who": 1, "k": k, "to": [9, 10, 1], "ms": 350}]
+		pre.trace = []
+		var fr := _run(s, pre, 1200.0, func(_t): return _go(0.0))
+		var late := 0
+		for e in pre.trace:
+			late += 1 if e.at > pre.trace[0].at + 1.0 and e.d > 0.02 else 0
+		check(not pre.trace.is_empty() and late == 0, "%s: 날아가기 시작한 뒤 고침 없음 %s" % [k, pre.trace])
+		check(fr[-1].view.x > 8.0, "%s: 날아감 %s" % [k, fr[-1].view])
 
 
 # 떨어지는 블록·무너진 줄도 단단함·허공으로 봄
