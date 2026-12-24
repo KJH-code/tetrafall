@@ -132,6 +132,28 @@ func _keep_dead(e: Dictionary) -> void:
 	n.body.still(cause)
 
 
+# 동상이 떠오를 수 있는 높이: 몸통이 걸치는 칸들 위의 가장 낮은 블록 밑면 − 키. 막는 것이 없으면 INF
+func still_roof(at: Vector3, st: Dictionary) -> float:
+	var fn = map_view.get("grid_fn") if map_view != null else null
+	var g: PackedByteArray = fn.call() if fn is Callable and fn.is_valid() else PackedByteArray()
+	var f: Dictionary = st.get("field", {})
+	var w := int(f.get("w", 0))
+	var d := int(f.get("d", 0))
+	if w * d <= 0 or g.is_empty():
+		return INF
+	var low := INF
+	for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var x := floori(at.x + q.x * C.PLAYER_HALF)
+		var y := floori(at.y + q.y * C.PLAYER_HALF)
+		if x < 0 or y < 0 or x >= w or y >= d:
+			continue
+		for z in range(maxi(0, floori(at.z + C.PLAYER_HEIGHT * 0.5)), g.size() / (w * d)):
+			if g[(z * d + y) * w + x] != 0:
+				low = minf(low, z - C.PLAYER_HEIGHT)
+				break
+	return low
+
+
 func _show_still(n: Dictionary, p: Dictionary, st: Dictionary, now_ms: float) -> void:
 	var s: Dictionary = n.still
 	var root: Node3D = n.root
@@ -145,8 +167,9 @@ func _show_still(n: Dictionary, p: Dictionary, st: Dictionary, now_ms: float) ->
 	var S := CK.STONE
 	if s.kind == "mud":
 		var site = st.get("site")
-		if site is Dictionary: # 시멘트가 더 차오르면 같이 떠올라 늘 반쯤 묻힘
-			s.at.z = maxf(s.at.z, float(site.get("z", 0.0)) - S.sunk)
+		if site is Dictionary: # 시멘트가 더 차오르면 같이 떠올라 늘 반쯤 묻힘. 위에 블록이 있으면 그 밑까지만 (상자를 뚫고 나오지 않게)
+			var up := minf(float(site.get("z", 0.0)) - S.sunk, still_roof(s.at, st))
+			s.at.z = maxf(s.at.z, up)
 		root.visible = true
 		root.position = Co.gpos(s.at)
 		root.rotation = Vector3(0, Co.rot_y(s.yaw), 0)

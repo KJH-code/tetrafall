@@ -574,6 +574,7 @@ static func _local(b, n: Node3D, g: Vector3) -> Vector3:
 # 전철 앞머리를 따라가고, 시멘트가 오르면 떠오르고, 다시 살아나면 원래대로 (world/bodies.gd)
 class FakeMap extends Node3D:
 	var front = Vector3(7.0, 3.0, 0.0)
+	var grid_fn := Callable()
 	func train_front(_i: int):
 		return front
 
@@ -615,6 +616,14 @@ func test_dead_bodies_ride_and_stand() -> void:
 	st.site.z = 2.0
 	w._show_still(w.nodes[22], dead, st, 1500.0)
 	check(absf(mud.position.y - (2.0 - CK.STONE.sunk)) < 1e-4, "시멘트가 차오르면 반쯤 묻힌 채 떠오름 %.2f" % mud.position.y)
+	var grid := PackedByteArray() # 동상 위 (4, 5) 5층에 상자: 시멘트가 더 올라도 그 밑까지만
+	grid.resize(10 * 10 * 12)
+	grid[(5 * 10 + 5) * 10 + 4] = 1
+	map.grid_fn = func(): return grid
+	st["field"] = {"w": 10, "d": 10}
+	st.site.z = 9.0
+	w._show_still(w.nodes[22], dead, st, 1600.0)
+	check(absf(mud.position.y - (5.0 - C.PLAYER_HEIGHT)) < 1e-4, "동상이 위 상자를 뚫고 나오지 않음 %.2f" % mud.position.y)
 	for id in [21, 22]:
 		w._show_still(w.nodes[id], {"alive": true}, st, 2000.0)
 		check(not w.nodes[id].has("still") and w.nodes[id].root.scale == Vector3.ONE and w.nodes[id].body.cstill == "", "다음 판엔 원래대로")
