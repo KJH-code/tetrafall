@@ -2,7 +2,7 @@
 
 JS 서버(`server/index.js`)를 옮긴 것. .NET 10 LTS, 고도 없음. 규칙 전부 (S1~S5: 판·블록·전투·캐릭터 8명·아이템·연습·튜토리얼·봇) + 방·네트워크 (S6) + sim·내보내기 (S7). **`node tools/game-hash.js` 의 34판 해시가 C# `Tetrafall.Trace hash` 와 같음** (틱마다 스냅샷·이벤트·로그가 글자까지 같다는 뜻). JS 판은 얼림 — JS 를 고치면 C# 에도 같이 고치고 `node godot/server/tools/fixtures.mjs` 로 정답 자료를 다시 뽑음
 
-**만화 판 (2026-12-23)**: 서버를 켜면 매치 + 카드 + 옥상 판이고 `TF_CLASSIC=1` 이면 예전 판 (`Game` 생성자 `comic`). 매치 `Game.Match.cs`·`ConfigComic.cs`, 카드 표·뽑기 `Cards.cs`, 카드 효과·난간·붕괴·볼링은 연결점 `Game.CxWire.cs` 뒤 (`ConfigRoof.cs` 의 `CARD_*`·`RAIL_*`·`CRUMBLE_*`·`BOWL_*`). 설계는 `docs/remake/design.md`, 메시지·스냅샷은 `docs/remake/interfaces.md`. 둘째 조각의 새 두 캐릭터·새 맵·맵 섞기는 `docs/remake/design-2.md`·`interfaces-2.md`. 테스트 663개, 기준선 `hash` `bf2e2951…` · `cshash` `817aede5…` · `comichash` `354ccfce…` (둘째 조각 S3 때 다시 고정 — 까닭은 아래 해시 내력).
+**만화 판 (2026-12-23)**: 서버를 켜면 매치 + 카드 + 옥상 판이고 `TF_CLASSIC=1` 이면 예전 판 (`Game` 생성자 `comic`). 매치 `Game.Match.cs`·`ConfigComic.cs`, 카드 표·뽑기 `Cards.cs`, 카드 효과·난간·붕괴·볼링은 연결점 `Game.CxWire.cs` 뒤 (`ConfigRoof.cs` 의 `CARD_*`·`RAIL_*`·`CRUMBLE_*`·`BOWL_*`). 설계는 `docs/remake/design.md`, 메시지·스냅샷은 `docs/remake/interfaces.md`. 둘째 조각의 새 두 캐릭터·새 맵·맵 섞기는 `docs/remake/design-2.md`·`interfaces-2.md`. 테스트 677개, 기준선 `hash` `bf2e2951…` · `cshash` `817aede5…` · `comichash` `354ccfce…` (둘째 조각 S3 때 다시 고정 — 까닭은 아래 해시 내력).
 
 ## 받기 (리눅스 컨테이너; 윈도우는 https://dotnet.microsoft.com 에서 .NET 10 SDK 설치)
 
