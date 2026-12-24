@@ -331,6 +331,112 @@ func test_voice_recording_first() -> void:
 	_free_all(a)
 
 
+# 서버 목소리 (E1, docs/remake/interfaces-2.md B): 주소·목록 읽기 (틀린 것·/voice/ 밖은 버림), 받을 순서
+const TINY_MP3 := "//MYxAAFIALeYUMAAbayBSasPDw8PfA+s93mfuOHh//4hUkv//MYxAIFeGrEAZAwAS8Y12HJBvAM4FsSHAri0ZN3iN40/9Ip//MYxAMFqF6IAdQAABWHJAcJA4QID+igAQAYlC+I+yq1/mTh//MYxAMFcGJwAAG4JDAS+RGFDGXKNHiJcsWLqu3IrPW1upK3//MYxAQF+GJsAAB4IEFVwYGjJ/4NiCwDANU4IAzWovY691Jw//MYxAMFoF5oAAJ4Jfwhi5EEANUhOCBgfSrIBEn9Q3KqzGCh//MYxAMFIFp4AAC4JaUukIgOYtpJn4ItelKNz6ToytXakTbg//MYxAUE0Fp4AAY4RSqzEFfMxhdMRyEh4dnFqv9bTM+TAXoA//MYxAgE+FqQAVQAANUFA7IMQDH2H7kqb6Skqyn/sSt9Yl/s//MYxAsHoGasAZlgAKzhAk6VP+DJfdpcumCEFQl5Y8AVTEFN//MYxAMAAANIAcAAAEUzLjEwMFVVVVVVVVVVVVVVVVVVVVVV" # 0.3초 440Hz (ffmpeg)
+
+
+func test_server_voice_list() -> void:
+	check(VoiceNode.http_base("ws://127.0.0.1:3000") == "http://127.0.0.1:3000" and VoiceNode.http_base("wss://a.sslip.io/?x=1") == "https://a.sslip.io" and VoiceNode.http_base("ws://h:1?pack=gzip") == "http://h:1" and VoiceNode.http_base("") == "", "파일 주소 앞머리")
+	var good := {"kind": "hit", "who": " 재혁 ", "file": "/voice/재혁/hit/으악 1.wav"}
+	var bad := [{"kind": "win", "who": "", "file": "/voice/a.wav"}, {"kind": "hit", "who": "", "file": "/voice/../secret.wav"}, {"kind": "hit", "who": "", "file": "/voice/%2e%2e/x.wav"}, {"kind": "hit", "who": "", "file": "https://x/voice/a.wav"}, {"kind": "hit", "who": "", "file": "/voice/hit/a.m4a"}, 3]
+	var l: Array = VoiceNode.read_list(JSON.stringify({"voices": [good] + bad}), ["hit", "fall"])
+	check(l == [{"kind": "hit", "who": "재혁", "file": good.file}], "맞는 것만 (%s)" % str(l))
+	for t in ["", "<html>", "[]", "{}", '{"voices": 3}', '{"voices": []}']:
+		check(VoiceNode.read_list(t, ["hit"]).is_empty(), "틀린 목록 글은 빈 목록: " + t)
+	var many: Array = range(90).map(func(i): return {"kind": "hit", "who": "", "file": "/voice/hit/%d.wav" % i})
+	check(VoiceNode.read_list(JSON.stringify({"voices": many}), ["hit"]).size() == VoiceNode.FILES_MAX, "60개까지")
+	check(VoiceNode.safe_path("/voice/재혁/hit/a b.wav") == "/voice/" + "재혁".uri_encode() + "/hit/a%20b.wav" and VoiceNode.safe_path("/voice/%EC%9E%AC/hit/a.wav") == "/voice/%EC%9E%AC/hit/a.wav", "한글·빈칸만 바꿈, 이미 바꾼 것은 그대로")
+	var list := [{"kind": "hit", "who": "", "file": "/voice/hit/s.wav"}, {"kind": "hit", "who": "철수", "file": "/voice/철수/hit/a.wav"}, {"kind": "fall", "who": "영희", "file": "/voice/영희/fall/a.wav"}]
+	check(VoiceNode.wanted(list, ["영희", "봇 두부"]) == ["/voice/영희/fall/a.wav", "/voice/hit/s.wav"], "방 사람 것 먼저, 그다음 누구나의 것, 없는 사람 것은 안 받음")
+
+
+# 고르는 순서: 그 사람 닉네임 것 → 누구나의 것 → 내 폴더 → 구운 비명. 꺼 두면 구운 것만. mp3 하나는 실제로 풀어 소리가 나는지까지
+func test_server_voice_order() -> void:
+	const Prefs := preload("res://ui/ui_prefs.gd")
+	var keep := [Store.state, Store._players_by_id, Prefs._load().duplicate()]
+	var a := {"id": 1, "name": "P1", "nick": ""} # 이름은 방에 들어온 뒤 적음 (스냅샷 name 은 'P1' 그대로, nick 이 바뀜)
+	var b := {"id": 2, "name": "봇 두부", "nick": ""}
+	Store.state = {"players": [a, b]}
+	Store._players_by_id = {1: a, 2: b}
+	Prefs._load().erase("voiceOff")
+	var dir := "user://voice_test2/"
+	var parts := _voice(dir)
+	var v: VoiceNode = parts[0]
+	v.scan(true)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 22050
+	var pcm := PackedByteArray()
+	pcm.resize(11024)
+	w.data = pcm
+	check(w.save_to_wav(dir + "hit/mine.wav") == OK, "내 폴더 녹음")
+	v.scan()
+	var wav := FileAccess.get_file_as_bytes(dir + "hit/mine.wav")
+	var mp3 := Marshalls.base64_to_raw(TINY_MP3)
+	var named := "/voice/재혁/hit/a.mp3"
+	var shared := "/voice/hit/s.wav"
+	var broken := "/voice/hit/broken.mp3"
+	v.got(VoiceNode.LIST_PATH, JSON.stringify({"voices": [{"kind": "hit", "who": "재혁", "file": named}, {"kind": "hit", "who": "", "file": shared}, {"kind": "hit", "who": "", "file": broken}, {"kind": "hit", "who": "없는이", "file": "/voice/없는이/hit/a.wav"}]}).to_utf8_buffer())
+	check(v.queue == [shared, broken], "이름을 적기 전엔 누구나의 것만 %s" % str(v.queue))
+	a.nick = "재혁"
+	v.names_at = 0
+	v._plan(1000)
+	check(v.queue == [named, shared, broken], "이름을 적으면 그 사람 것이 맨 앞 %s" % str(v.queue))
+	# 아직 못 받음 → 내 폴더
+	check(_first_voice(v, 1) == dir + "hit/mine.wav", "받기 전엔 내 폴더")
+	v.got(shared, wav)
+	w.format = AudioStreamWAV.FORMAT_8_BITS # 홀수 길이 녹음 (끝 맞춤 바이트 없음) 도 오류 줄 없이 읽힘
+	pcm.resize(11025)
+	w.data = pcm
+	w.save_to_wav(dir + "odd.wav")
+	var odd := FileAccess.get_file_as_bytes(dir + "odd.wav")
+	DirAccess.remove_absolute(dir + "odd.wav")
+	check(odd.size() % 2 == 1 and VoiceNode.read_bytes("wav", odd) != null, "홀수 길이 wav (%d바이트)" % odd.size())
+	v.got(broken, "이건 소리가 아님".to_utf8_buffer())
+	check(v.remote[broken] == null, "못 읽는 파일은 조용히 버림")
+	check(_first_voice(v, 1) == shared and _first_voice(v, 2) == shared, "누구나의 것이 내 폴더보다 먼저")
+	v.got(named, mp3)
+	check(_first_voice(v, 1) == named and _first_voice(v, 2) == shared, "그 닉네임 것이 맨 먼저, 다른 사람은 누구나의 것")
+	# 잇달아 같은 것이 안 나게: 닉네임 것 하나뿐이면 다음 칸과 번갈아
+	v.last_file = named
+	check(v.pick("hit", "재혁").file == shared, "앞에 난 것이면 다음 칸")
+	check(v.pick("fall", "재혁").file.contains("voice_fall"), "없는 종류는 구운 것")
+	# mp3 재생: 풀어서 소리가 나는가
+	var st: AudioStream = v.remote[named]
+	check(st is AudioStreamMP3 and st.get_length() > 0.2, "mp3 읽음 (%s초)" % (st.get_length() if st != null else 0.0))
+	var pb := st.instantiate_playback()
+	pb.start()
+	var peak := 0.0
+	for f in pb.mix_audio(1.0, 8192):
+		peak = maxf(peak, absf(f.x))
+	check(peak > 0.05, "mp3 를 풀면 소리가 있음 (최고 %.3f)" % peak)
+	# 끄기
+	Prefs._load()["voiceOff"] = true
+	for i in 10:
+		check(_first_voice(v, 1).contains("voice_hit"), "꺼 두면 구운 비명만")
+	v.fetch_list()
+	check(v.skipped and v.busy == "" and v.listed.is_empty(), "꺼 두면 목록도 안 받음")
+	Prefs._load().erase("voiceOff")
+	# 서버에서 지운 것은 다음 목록 때 버림
+	v.got(VoiceNode.LIST_PATH, JSON.stringify({"voices": [{"kind": "hit", "who": "", "file": shared}]}).to_utf8_buffer())
+	check(v.remote.keys() == [shared], "목록에서 빠진 것은 버림 (%s)" % str(v.remote.keys()))
+	for f in ["hit/mine.wav", "hit", "fall", ""]:
+		DirAccess.remove_absolute(dir + f)
+	Prefs._data = keep[2]
+	Store.state = keep[0]
+	Store._players_by_id = keep[1]
+	_free_all(parts)
+
+
+# 앞에 난 비명을 잊게 하고 하나 지르게 해 어느 파일인지
+func _first_voice(v: VoiceNode, who: int) -> String:
+	v.last_file = ""
+	v.slots.fill({})
+	v.ask("hit", who, 0.0)
+	var s := v.step(0.0)
+	return s[0].file if s.size() == 1 else ""
+
+
 # 소리 묶음에 이벤트를 흘림 (소리 없이 무엇을 트는지만): 이벤트마다 그 소리를 틂, 날아감은 멈칫 (치명이면 1.5배) 뒤 꼬리음 + 비명, 화분은 내려앉을 때 쨍그랑
 func test_comic_events_play() -> void:
 	var keep := [Store.state, Store._players_by_id, Store.my_id]

@@ -6,6 +6,7 @@
 extends Node
 
 const C := preload("res://core/config.gd")
+const Opts := preload("res://core/opts.gd")
 const SM := preload("res://audio/sound_math.gd")
 
 const PAN_STEPS := 10 # 좌우 칸: -1 ~ 1 을 0.1 씩 (21 버스)
@@ -19,7 +20,9 @@ var manifest := {}
 var comic := {} # comic.json (sfx 의 file 앞에 COMIC 을 붙여 둠)
 var last_pick := {} # 키 → 앞에 튼 녹음 번호 (같은 것이 잇달아 안 나게)
 var recent: Array = [] # 최근에 튼 키 (확인용, 32개)
-var warm: Array = [] # 미리 읽을 만화판 파일 (프레임마다 하나 — 첫 타격 때 읽으면 끊김)
+var warm: Array = [] # 미리 읽을 만화판 파일 (프레임마다 하나 — 첫 타격 때 읽으면 끊김). 웹은 묶음이 붙은 뒤 (pack_ready)
+var log_on := false # 실행 인자 --sfx-log (웹 ?sfx-log): 파일마다 처음 튼 때 한 줄 (tools/web_start.cjs 가 봄)
+var logged := {}
 var streams := {} # 파일 이름 -> AudioStream (처음 쓸 때 부름)
 var pan_players: Array = [] # 좌우 칸마다 폴리포닉 재생기 (가운데 = PAN_STEPS 번)
 var direct_player: AudioStreamPlayer
@@ -34,9 +37,8 @@ var played := 0 # 튼 소리 수 (헤드리스 확인용)
 func _ready() -> void:
 	manifest = JSON.parse_string(FileAccess.get_file_as_string(BAKED + "manifest.json"))
 	comic = comic_table()
-	for list in comic.sfx.values():
-		for rec in list:
-			warm.append(rec.file)
+	log_on = Opts.has("sfx-log")
+	_warm_comic()
 	sfx_bus = _bus("SFX", "Master")
 	lowpass = AudioEffectLowPassFilter.new()
 	lowpass.cutoff_hz = 20000
@@ -68,6 +70,16 @@ static func comic_table() -> Dictionary:
 		for rec in list:
 			rec.file = COMIC + str(rec.file)
 	return t
+
+
+# 지금 읽을 수 있는 만화판 소리를 미리 읽을 줄에
+func _warm_comic() -> void:
+	warm.clear()
+	for list in comic.sfx.values():
+		for rec in list:
+			if ready_file(rec.file):
+				warm.append(rec.file)
+	set_process(not warm.is_empty())
 
 
 func _process(_dt: float) -> void:
@@ -117,18 +129,27 @@ func _player(bus: String) -> AudioStreamPlayer:
 
 func stream(file: String) -> AudioStream:
 	if not streams.has(file):
-		if file.begins_with(COMIC): # 만화판은 웹에서도 첫 pck 안
-			streams[file] = load("res://audio/" + file)
-			return streams[file]
-		if pack != null and not pack.has_file(file): # W53: 웹 효과음 묶음 (sfx_pack.gd) 이 아직 안 왔음 — 조용히 넘어감 (null 은 캐시 안 함)
+		if not ready_file(file): # 웹 효과음 묶음 (sfx_pack.gd) 이 아직 안 왔음 — 조용히 넘어감 (null 은 캐시 안 함)
 			return null
-		streams[file] = load(BAKED + file)
+		streams[file] = load(("res://audio/" if file.begins_with(COMIC) else BAKED) + file)
 	return streams[file]
 
 
-# 효과음 묶음이 붙여졌을 때 (sfx_pack.gd) — 아직 따로 할 일 없음 (null 은 캐시 안 해서 다음 소리부터 읽힘)
+# 이 파일을 지금 읽을 수 있나 (웹에서 묶음이 오기 전이면 거짓)
+func ready_file(file: String) -> bool:
+	return pack == null or pack.has_file(file)
+
+
+# 효과음 묶음이 붙여졌을 때 (sfx_pack.gd): 만화판 소리를 미리 읽음 (null 은 캐시 안 해서 다음 소리부터 바로 읽힘)
 func pack_ready() -> void:
-	pass
+	_warm_comic()
+
+
+# 확인용 한 줄 (--sfx-log): 이 파일을 처음 틂
+func note(file: String) -> void:
+	if log_on and not logged.has(file):
+		logged[file] = true
+		print("[소리] ", file)
 
 
 # 설정의 효과음 크기 (0~1)
@@ -155,6 +176,8 @@ func pan_bus(pan: float) -> StringName:
 # 소리 key 를 틈. dist = 내 몸에서 거리 (0 = 내 소리, null = 모름), pos = 소리 난 곳 (게임 좌표 Vector3), vol 배율, delay 초, rate = 높낮이 배율
 func play(key: String, dist = null, pos = null, vol := 1.0, delay := 0.0, direct := false, rate := 1.0) -> void:
 	var list := recs(key)
+	if pack != null and pack.split: # 묶음이 오기 전이면 이미 있는 녹음 중에서만 (카드 넘김 0번처럼 첫 pck 에 남은 것)
+		list = list.filter(func(r): return pack.has_file(r.file))
 	if list.is_empty():
 		return
 	var i := SM.pick_other(list.size(), int(last_pick.get(key, -1)), randi())
@@ -176,6 +199,7 @@ func play_list(list: Array, dist = null, pos = null, vol := 1.0, delay := 0.0, d
 	if st == null: # 웹 효과음 묶음이 아직 안 옴 (W53)
 		return
 	var db := linear_to_db(maxf(0.00001, float(rec.gain) * lp.x * vol))
+	note(rec.file)
 	var pitch := (1.0 + randf_range(-1, 1) * C.SFX_DETUNE * 0.5) * rate * (1.0 if direct else slow_rate)
 	played += 1
 	if delay > 0:

@@ -57,7 +57,88 @@ func test_export_excludes_ext() -> void:
 			web = s
 		elif s.contains("exclude_filter"):
 			other += s
+	for dbg in ["core/motion_qa.gd", "core/replay.gd", "addons/*"]:
+		check(web.contains(dbg) and not other.contains(dbg), "확인 도구·편집기 것은 웹에서만 뺌: " + dbg)
 	check(web.contains("assets/models/*"), "웹 묶음은 옛 모델 (외부 모델·구운 몸) 제외")
 	check(other.count("assets/models/*") == 2 and not CK.GLB and not CK.EXT, "PC·리눅스 묶음도 옛 모델 제외 (닌자·탱크는 코드로 만든 새 몸, 숨긴 캐릭터는 bodies.bin 조립 — chars_config GLB·EXT 를 켜면 되돌릴 것)")
 	for g in ["audio/baked/title.*", "audio/baked/ambient*", "title/title_*"]:
 		check(txt.count(g) == 3, "아무도 안 부르는 옛 타이틀·앰비언트 제외: " + g)
+
+
+# 웹에서 옛 외부 모델 스크립트를 대신하는 껍데기 (addons/web_music/export.gd EXT_STUB, E1): 밖에서 부르는 이름이 다 있고, 진짜와 '모델 없음' 답이 같음
+func test_ext_stub_covers_callers() -> void:
+	var P = load("res://addons/web_music/export.gd")
+	var stub := GDScript.new()
+	stub.source_code = P.EXT_STUB
+	check(stub.reload() == OK, "껍데기가 읽힘")
+	var top := {}
+	var inner := {}
+	for d in ["res://chars/", "res://world/", "res://ui/", "res://core/", "res://fx/", "res://shaders/", "res://title/"]:
+		for f in DirAccess.get_files_at(d):
+			if not f.ends_with(".gd") or P.EXT_PATH == d + f or P.EXT_ONLY.has(d + f):
+				continue
+			var name := ""
+			for line in FileAccess.get_file_as_string(d + f).split("\n"):
+				for lone in P.EXT_ONLY:
+					check(not line.contains('"%s"' % lone) or line.strip_edges().begins_with("#") or f == "motion_qa.gd", "%s 를 external.gd 밖에서 부름: %s" % [lone, f])
+				if line.strip_edges().begins_with("#") or line.contains("://chars/external.gd") == false and name == "":
+					continue
+				if line.contains('load("res://chars/external.gd")') or line.contains('"res://chars/external.gd"'):
+					name = line.strip_edges().trim_prefix("static ").get_slice(" ", 1).trim_suffix(":") # const X := preload(…) · var X = load(…)
+				var code := line.get_slice(" # ", 0)
+				_names(code, "(?:\\b%s|load\\(%s\\))\\.Ext\\.(\\w+)" % [name, name], inner, f)
+				_names(code, "\\b%s\\.(\\w+)" % name, top, f)
+	check(top.has("has_char") and top.has("WarmJob") and inner.has("clear_look_static") and inner.has("push_outline"), "찾는 법이 맞음 (%s / %s)" % [top.keys(), inner.keys()])
+	for k in top:
+		check(_has_name(P.EXT_STUB.get_slice("class Ext:", 0) + "class Ext:", k), "껍데기에 없음: %s (%s)" % [k, top[k]])
+	for k in inner:
+		check(_has_name(P.EXT_STUB.get_slice("class Ext:", 1), k), "껍데기 Ext 에 없음: %s (%s)" % [k, inner[k]])
+	check(stub.has_char("ninja") == false and stub.warm_step(null, Callable()) == true and stub.WarmJob.new("ninja", true, true, false).step(null, Callable()) == true, "모델 없음 답")
+
+
+func _names(code: String, pat: String, into: Dictionary, f: String) -> void:
+	var re := RegEx.create_from_string(pat)
+	for m in re.search_all(code):
+		into[m.get_string(1)] = f
+
+
+func _has_name(src: String, k: String) -> bool:
+	return RegEx.create_from_string("(?:func|var|class) %s\\b" % k).search(src) != null
+
+
+# ---------- 웹 로딩 화면 (web/shell.html, E1) ----------
+const SHELL_ART_MAX := 20480 # 인라인 SVG 합계
+
+
+func _shell() -> String:
+	return FileAccess.get_file_as_string("res://web/shell.html")
+
+
+func test_shell_parts() -> void:
+	var h := _shell()
+	for k in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_HEAD_INCLUDE", "$GODOT_THREADS_ENABLED", 'id="status"', 'id="canvas"', "prefers-reduced-motion"]:
+		check(h.contains(k), "로딩 화면에 없음: " + k)
+	for t in ["난간을 부수고 밖으로 날려라!", "종이 울리면 상대를 선로로 밀어라!", "꼭대기를 차지하고 아래로 밀어라!", "먹 마르는 중", "다시 받기"]:
+		check(h.contains(t), "글이 없음: " + t)
+	var art := 0
+	for m in RegEx.create_from_string("(?s)<svg.*?</svg>").search_all(h):
+		art += m.get_string().to_utf8_buffer().size()
+	check(art > 1000 and art <= SHELL_ART_MAX, "그림 크기 %d바이트" % art)
+
+
+# 안에 넣은 부분 글꼴에 화면 글의 한글이 다 있음 (글을 고치면 shell.html 의 pyftsubset 줄로 다시 만듦)
+func test_shell_font_has_glyphs() -> void:
+	var h := _shell()
+	var b64 := h.get_slice("base64,", 1).get_slice(")", 0)
+	var font := FontFile.new()
+	font.data = Marshalls.base64_to_raw(b64)
+	var text := h.replace(b64, "")
+	for pat in ["(?s)/\\*.*?\\*/", "(?s)<!--.*?-->", "(?m)(^|\\s)//.*$"]:
+		text = RegEx.create_from_string(pat).sub(text, "", true)
+	var miss := {}
+	for ch in text:
+		var c := ch.unicode_at(0)
+		if c > 0x7F and not font.has_char(c):
+			miss[ch] = true
+	check(font.has_char("T".unicode_at(0)) and font.has_char("%".unicode_at(0)) and font.has_char("0".unicode_at(0)), "글자·숫자")
+	check(miss.is_empty(), "글꼴에 없는 글자: %s" % str(miss.keys()))
