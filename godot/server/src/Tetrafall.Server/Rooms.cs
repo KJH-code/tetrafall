@@ -21,6 +21,7 @@ public sealed class Conn
 {
     public int id;
     public ISocket ws = null!;
+    public string? ip; // 주소 (ConnGate.ClientIp). 이 PC 에서 바로 붙었으면 null
     public Room? room;
     public double bucket, bucketAt;
     public int dropped;
@@ -37,6 +38,7 @@ public interface IRoomLog
 {
     void Log(string msg);
     void Close();
+    void Discard() => Close(); // 판을 한 번도 안 한 방: 남긴 것째 버림 (FileRoomLog)
 }
 
 public sealed class Room
@@ -44,6 +46,8 @@ public sealed class Room
     public string code = "";
     public string name = "";
     public bool isPublic, practice, tutorial;
+    public string? maker; // 연 사람의 주소 (주소마다 연 방 수, Guard.MAX_ROOMS_IP)
+    public bool played; // 판이 한 번이라도 돌았나
     public Game game = null!;
     public readonly OrderedMap<int, Conn> conns = new(); // 플레이어 id → 접속 (JS Map: 넣은 순서 = 보내기 순서)
     public readonly OrderedMap<int, Seat> seats = new(); // 플레이어 id → 자리 { token, conn, awayAt }
@@ -95,6 +99,7 @@ public sealed class Rooms
     readonly Func<double> now;
     readonly Func<string> newToken;
     readonly Tune? tune; // 방 밸런스 표 (ConfigBalance.cs). null 이면 표 없음 — 판마다 Clone 해서 넘김
+    readonly int maxRoomsIp; // 주소 하나가 연 방 수 상한
     readonly bool comic; // 만화 판 방 (매치 + 카드 + 날아가기). 튜토리얼 방은 늘 예전 판
     readonly OrderedMap<string, Room> rooms = new(); // code → room
     public readonly List<Conn> conns = new(); // JS Set (넣은 순서)
@@ -115,7 +120,7 @@ public sealed class Rooms
     // newToken(): 자리 토큰 (기본 RECONNECT_TOKEN_BYTES 바이트 난수의 16진수, 테스트는 정해진 값),
     // tune: 방 밸런스 표 (서버는 C.BalanceTune(), 안 주면 표 없는 예전 판 — 테스트·LoadBench). 만화 판 방은 안 씀 (ConfigComic.cs COMIC_KB_*),
     // comic: 만화 판 (서버는 켬, TF_CLASSIC=1 이면 끔 — 테스트·LoadBench 기본은 끔)
-    public Rooms(Func<string, IRoomLog>? openLog = null, Action<string>? serverLog = null, Func<double>? rng = null, double countdownMs = 0, Func<double>? now = null, Func<string>? newToken = null, Func<int, int>? codePick = null, Tune? tune = null, bool comic = false)
+    public Rooms(Func<string, IRoomLog>? openLog = null, Action<string>? serverLog = null, Func<double>? rng = null, double countdownMs = 0, Func<double>? now = null, Func<string>? newToken = null, Func<int, int>? codePick = null, Tune? tune = null, bool comic = false, int maxRoomsIp = Guard.MAX_ROOMS_IP)
     {
         CodePick = codePick ?? CryptoPick;
         this.openLog = openLog ?? (_ => new NullLog());
@@ -127,6 +132,7 @@ public sealed class Rooms
         this.newToken = newToken ?? (() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes((int)C.RECONNECT_TOKEN_BYTES)).ToLowerInvariant());
         this.tune = tune;
         this.comic = comic;
+        this.maxRoomsIp = maxRoomsIp;
     }
 
     sealed class NullLog : IRoomLog
@@ -163,9 +169,9 @@ public sealed class Rooms
     public void NoteTick(double workMs, double behindMs) => load = (Math.Max(workMs, load.workMs * C.NET_LOAD_DECAY), behindMs);
 
     // ---------- 접속 ----------
-    public Conn Connect(ISocket ws)
+    public Conn Connect(ISocket ws, string? ip = null)
     {
-        var conn = new Conn { id = nextId++, ws = ws, bucket = C.NET_MSG_BURST, bucketAt = now() };
+        var conn = new Conn { id = nextId++, ws = ws, ip = ip, bucket = C.NET_MSG_BURST, bucketAt = now() };
         conns.Add(conn);
         SendList(conn);
         return conn;
@@ -311,10 +317,10 @@ public sealed class Rooms
         return token;
     }
 
-    // 자리 유지 시간: 판을 한 번도 안 한 방이 연결 0명이면 짧게 (S4: 만들고 끊기를 되풀이해 60초씩 ROOM_MAX 를 채우는 것 막기, 그래도 터널 재시작 같은 잠깐 끊김은 버팀), 아니면 RECONNECT_GRACE_MS
+    // 자리 유지 시간: 판을 한 번도 안 한 방·연습 방이 연결 0명이면 짧게 (S4: 만들고 끊기를 되풀이해 60초씩 ROOM_MAX 를 채우는 것 막기, 그래도 터널 재시작 같은 잠깐 끊김은 버팀), 아니면 RECONNECT_GRACE_MS
     double GraceMs(Room room)
     {
-        bool idle = !room.practice && room.conns.Count == 0 && room.game.totals["rounds"] == 0 && !room.game.InRound();
+        bool idle = room.conns.Count == 0 && (room.practice || room.game.totals["rounds"] == 0 && !room.game.InRound());
         return idle ? C.ROOM_EMPTY_LOBBY_GRACE_MS : C.RECONNECT_GRACE_MS;
     }
 
@@ -400,8 +406,11 @@ public sealed class Rooms
 
     bool Full(Conn conn)
     {
-        if (rooms.Count < C.ROOM_MAX) return false;
-        Send(conn.ws, o => o.P("type", "joinError").P("reason", $"방이 이미 {JsNumber.ToJs(C.ROOM_MAX)}개라 더 못 만듭니다"));
+        string? why = rooms.Count >= C.ROOM_MAX ? $"방이 이미 {JsNumber.ToJs(C.ROOM_MAX)}개라 더 못 만듭니다"
+            : conn.ip != null && rooms.Values().Count(r => r.maker == conn.ip) >= maxRoomsIp ? $"같은 와이파이에서 연 방이 이미 {maxRoomsIp}개예요. 안 쓰는 방에서 나가거나, 친구 방에 코드로 들어가세요"
+            : null;
+        if (why == null) return false;
+        Send(conn.ws, o => o.P("type", "joinError").P("reason", why));
         return true;
     }
 
@@ -415,7 +424,7 @@ public sealed class Rooms
         var @out = openLog(code);
         var game = new Game(m => @out.Log(m), characters: true, skyStairs: C.SKY_STAIRS_DEFAULT, countdownMs: countdownMs, tune: comic ? null : tune?.Clone(), comic: comic) { autoBots = comic };
         game.SetMap(C.MAP_DEFAULT);
-        var room = new Room { code = code, name = name, game = game, @out = @out };
+        var room = new Room { code = code, name = name, maker = conn.ip, game = game, @out = @out };
         rooms.Set(code, room);
         @out.Log($"방 {code} 만듦: {name} (비공개)");
         serverLog($"방 {code} 만듦: {name} (방 {rooms.Count}개)");
@@ -432,7 +441,7 @@ public sealed class Rooms
         var nick = CleanText(rawNick, C.NAME_MAX_LEN);
         var kind = tutorial ? "튜토리얼" : "연습";
         var game = new Game(_ => { }, characters: true, skyStairs: false, countdownMs: 0, tune: comic && !tutorial ? null : tune?.Clone(), comic: comic && !tutorial); // 연습 판은 로그·stats 에서 뺌
-        var room = new Room { code = code, name = nick != "" ? $"{nick}의 {kind}" : $"{kind} {code}", practice = true, tutorial = tutorial, game = game, @out = new NullLog() };
+        var room = new Room { code = code, name = nick != "" ? $"{nick}의 {kind}" : $"{kind} {code}", practice = true, tutorial = tutorial, maker = conn.ip, game = game, @out = new NullLog() };
         rooms.Set(code, room);
         serverLog($"방 {code} 만듦: {kind} (방 {rooms.Count}개)");
         var player = game.AddPlayer(conn.id)!;
@@ -505,7 +514,8 @@ public sealed class Rooms
     {
         room.game.RemoveAllBots();
         room.@out.Log($"방 {room.code} 닫음 ({why})");
-        room.@out.Close();
+        if (room.played || room.game.totals["rounds"] > 0) room.@out.Close();
+        else room.@out.Discard();
         rooms.Delete(room.code);
         serverLog($"방 {room.code} 닫음 (방 {rooms.Count}개)");
     }
@@ -703,6 +713,7 @@ public sealed class Rooms
         for (int i = 0; i < list.Count; i++)
         {
             var room = list[i];
+            room.played |= room.game.InRound();
             if (errs[i] == null)
             {
                 try

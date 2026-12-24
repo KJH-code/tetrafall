@@ -207,7 +207,7 @@ public class AuditTests
         Assert.Equal((int)C.ROOM_MAX, rooms.Count);
         Ticks(rooms, C.ROOM_EMPTY_LOBBY_GRACE_MS + 1000);
         Assert.Equal(0, rooms.Count);
-        // 연결이 남은 방은 유예 없이 유지, 한 판 한 방은 예전 자리 유지, 연습 방은 규칙 밖
+        // 연결이 남은 방은 유예 없이 유지, 한 판 한 방은 예전 자리 유지, 빈 연습 방도 짧게 (리뷰 2 의 8번)
         var (b, wb) = Open(rooms);
         rooms.Message(b, J("{\"type\":\"create\"}"));
         var code1 = Code(wb);
@@ -233,7 +233,7 @@ public class AuditTests
         var code3 = Code(wd);
         rooms.Disconnect(d);
         Ticks(rooms, C.ROOM_EMPTY_LOBBY_GRACE_MS + 1000);
-        Assert.NotNull(rooms.Get(code3));
+        Assert.Null(rooms.Get(code3));
     }
 
     [Fact]

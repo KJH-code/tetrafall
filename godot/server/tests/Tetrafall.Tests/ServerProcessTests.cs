@@ -200,8 +200,6 @@ public class ServerProcessTests
         var code = room.GetProperty("code").GetString()!;
         Assert.Equal($"https://abc-def.trycloudflare.com/?room={code}", room.GetProperty("link").GetString());
         Assert.Matches("^[0-9a-f]{32}$", welcome.Value.GetProperty("token").GetString()!);
-        await SendText(ws, "{\"type\":\"leave\"}");
-        Assert.NotNull(await Wait(ws, "left"));
         // logs/<서버 시각>/<방 시각>_<코드>.txt, 줄마다 "[H시 m분 s초] 내용"
         string? file = null;
         for (int i = 0; i < 100 && file == null; i++)
@@ -212,14 +210,21 @@ public class ServerProcessTests
         Assert.NotNull(file);
         Assert.Matches(@"[/\\]\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d[/\\]\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_[A-Z]{4}\.txt$", file!);
         string[] got = [];
-        for (int i = 0; i < 100 && got.Length < 4; i++)
+        for (int i = 0; i < 100 && got.Length < 2; i++)
         {
-            got = File.ReadAllLines(file!);
-            if (got.Length < 4) await Task.Delay(50);
+            using var f = new StreamReader(new FileStream(file!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); // 서버가 쓰는 중
+            got = f.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            if (got.Length < 2) await Task.Delay(50);
         }
         var bodies = got.Select(l => Regex.Match(l, @"^\[\d{1,2}시 \d{1,2}분 \d{1,2}초\] (.*)$")).ToList();
         Assert.All(bodies, m => Assert.True(m.Success));
-        Assert.Equal(new[] { $"방 {code} 만듦: 재혁의 방 (비공개)", "P1 접속 (slot 0) — 호스트", "P1 접속 종료", $"방 {code} 닫음 (사람 0명)" }, bodies.Select(m => m.Groups[1].Value));
+        Assert.Equal(new[] { $"방 {code} 만듦: 재혁의 방 (비공개)", "P1 접속 (slot 0) — 호스트" }, bodies.Select(m => m.Groups[1].Value));
+        // 판을 한 번도 안 하고 나가면 콘솔에만 남고 파일은 없어짐 (리뷰 2 의 9번)
+        await SendText(ws, "{\"type\":\"leave\"}");
+        Assert.NotNull(await Wait(ws, "left"));
+        Assert.True(await srv.Sees($"[{code}] P1 접속 종료") && await srv.Sees($"[{code}] 방 {code} 닫음 (사람 0명)"));
+        for (int i = 0; i < 100 && File.Exists(file); i++) await Task.Delay(50);
+        Assert.False(File.Exists(file));
     }
 
     // 메시지 하나를 날것으로 (종류 + 바이트). 닫히거나 시간이 지나면 null
