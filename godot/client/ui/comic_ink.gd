@@ -523,7 +523,7 @@ static func pick_stamp(ci: CanvasItem, at: Vector2, px: float, grow: float, pen:
 	n.ring(Vector2.ZERO, px * 0.46, P.RED, px * 0.075)
 	n.ring(Vector2.ZERO, px * 0.375, P.RED, px * 0.022)
 	var fs := maxi(1, roundi(px * 0.33)) # 칸이 아직 폭 0 인 첫 프레임
-	n.say(FONT, "이거!", Vector2(-FONT.get_string_size("이거!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.36), fs, P.RED, 0, 1)
+	n.say(FONT, "이걸로!", Vector2(-FONT.get_string_size("이거!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.36), fs, P.RED, 0, 1)
 	n.at = was
 	if pen == null:
 		n.done()

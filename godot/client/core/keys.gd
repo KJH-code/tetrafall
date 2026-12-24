@@ -10,11 +10,11 @@ const ACTIONS := [
 	{"id": "back", "label": "뒤로", "def": "KeyS", "group": "이동"},
 	{"id": "left", "label": "왼쪽", "def": "KeyA", "group": "이동"},
 	{"id": "right", "label": "오른쪽", "def": "KeyD", "group": "이동"},
-	{"id": "jump", "label": "점프·2단 점프", "def": "Space", "group": "이동"},
+	{"id": "jump", "label": "점프 (공중에서 한 번 더)", "def": "Space", "group": "이동"},
 	{"id": "dash", "label": "대시", "def": "ShiftLeft", "group": "이동"},
-	{"id": "attack", "label": "평타 (밀치기)", "def": "Mouse0", "group": "공격"},
+	{"id": "attack", "label": "때리기", "def": "Mouse0", "group": "공격"},
 	{"id": "item", "label": "든 아이템 쓰기", "def": "Mouse2", "group": "공격"},
-	{"id": "skill", "label": "스킬", "def": "KeyF", "group": "공격"},
+	{"id": "skill", "label": "기술", "def": "KeyF", "group": "공격"},
 	{"id": "ult", "label": "필살기", "def": "KeyR", "group": "공격"},
 	{"id": "rotL", "label": "회전 · 설치 방향 ←", "def": "KeyQ", "group": "블록"},
 	{"id": "rotR", "label": "회전 · 설치 방향 →", "def": "KeyE", "group": "블록"},
@@ -25,12 +25,12 @@ const ACTIONS := [
 	{"id": "drop", "label": "블록 바로 낙하", "def": "Enter", "group": "블록"},
 	{"id": "viewL", "label": "하늘 시점 돌리기 ↺ (블록 마스터·조종)", "def": "KeyZ", "group": "블록"},
 	{"id": "viewR", "label": "하늘 시점 돌리기 ↻", "def": "KeyC", "group": "블록"},
-	{"id": "view", "label": "1인칭 ↔ 3인칭", "def": "KeyV", "group": "기타"},
+	{"id": "view", "label": "시점 바꾸기 (1인칭·3인칭)", "def": "KeyV", "group": "기타"},
 	{"id": "emote", "label": "이모트 바퀴 (누르고 있기)", "def": "KeyG", "group": "기타"},
 	{"id": "help", "label": "조작법 보기 (누르고 있기)", "def": "KeyH", "group": "기타"},
 	{"id": "practice", "label": "연습 창 열기·닫기 (연습 방)", "classic": "연습 창 열기·닫기 (연습 방) · 점수표 (킬 점수전, 누르고 있기)", "def": "Tab", "group": "기타"},
-	{"id": "perf", "label": "성능 표시 켜기·끄기 (FPS·구간 ms)", "def": "F3", "group": "기타"},
-	{"id": "report", "label": "성능·모션 보고서 복사 (채팅에 붙여넣기)", "def": "F4", "group": "기타"}, # W48 — JS 판에는 없는 고도 전용 (GODOT_ONLY)
+	{"id": "perf", "label": "성능 표시 켜기·끄기", "def": "F3", "group": "기타"},
+	{"id": "report", "label": "성능 보고 복사 (채팅에 붙여 넣기)", "def": "F4", "group": "기타"}, # W48 — JS 판에는 없는 고도 전용 (GODOT_ONLY)
 	{"id": "motionToggle", "label": "모션 새↔옛 즉시 전환 (같은 순간을 눈으로 비교)", "def": "F6", "group": "기타"}, # W49
 	{"id": "tutSkip", "label": "튜토리얼 이 단계 넘기기", "def": "KeyN", "group": "기타"},
 ]

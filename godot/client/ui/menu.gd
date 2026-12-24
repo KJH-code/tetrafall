@@ -11,9 +11,9 @@ const Prefs := preload("res://ui/ui_prefs.gd")
 const Opts := preload("res://core/opts.gd")
 const Lobby := preload("res://ui/lobby.gd")
 
-const OFFLINE_TEXT := "서버에 연결되지 않았습니다 — 다시 연결 중" # 연결 없이 눌렀을 때 (보내도 아무 일도 안 일어남)
-const DOWN_TEXT := "서버가 꺼져 있어요" # 3초 안에 못 붙음 (Net.down)
-const DOWN_SELF := "서버가 꺼져 있어요 — start-lan 을 먼저 켜 주세요" # 이 PC 서버인데 옆에 서버 프로그램이 없음 (소스에서 돌릴 때)
+const OFFLINE_TEXT := "서버에 연결되지 않았습니다. 다시 연결하는 중입니다." # 연결 없이 눌렀을 때 (보내도 아무 일도 안 일어남)
+const DOWN_TEXT := "서버에 연결할 수 없습니다" # 3초 안에 못 붙음 (Net.down)
+const DOWN_SELF := "서버가 꺼져 있습니다. start-lan을 먼저 켜세요." # 이 PC 서버인데 옆에 서버 프로그램이 없음 (소스에서 돌릴 때)
 const HERE_TEXT := "내 PC 서버를 켜는 중…"
 const BTNS := [["create", "방 만들기", "go"], ["code", "코드로 들어가기", "big"], ["list", "공개 방", "big"], ["practice", "연습", "big"], ["settings", "설정", "big"]]
 
@@ -68,7 +68,7 @@ func _ready() -> void:
 	var nr := HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 10)
 	nr.add_child(S.title("이름", P.FS_S))
-	nick = S.line_edit("머리 위에 보임", P.FS_M, int(C.NAME_MAX_LEN))
+	nick = S.line_edit("머리 위에 표시", P.FS_M, int(C.NAME_MAX_LEN))
 	nick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nick.text = str(Prefs.get_value("name", ""))
 	nick.text_changed.connect(func(t): Prefs.set_value("name", t.strip_edges()))
@@ -283,7 +283,7 @@ func _render_list() -> void:
 	var rooms: Array = L.get("rooms", [])
 	var full: bool = float(L.get("count", 0)) >= float(L.get("max", 1)) and not L.is_empty()
 	bigs.create.disabled = full
-	count_label.text = "지금 열린 방 %d개" % rooms.size() if not rooms.is_empty() else "열린 방이 없음"
+	count_label.text = "지금 열린 방 %d개" % rooms.size() if not rooms.is_empty() else "열린 방이 없습니다"
 	var key := JSON.stringify(rooms)
 	if key == list_key:
 		return

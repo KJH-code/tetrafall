@@ -216,7 +216,7 @@ public sealed class Rooms
         foreach (var c in room.conns.Values())
         {
             c.room = null;
-            Send(c.ws, o => o.P("type", "left").P("reason", "방에 오류가 나서 방을 닫았습니다 (서버는 그대로)"));
+            Send(c.ws, o => o.P("type", "left").P("reason", "오류가 나서 방을 닫았습니다. 방을 새로 만드세요."));
             SendList(c);
         }
         room.conns.Clear();
@@ -226,7 +226,7 @@ public sealed class Rooms
 
     // 서버 끄기 (Program.cs ApplicationStopping → inbox): 방마다 로그 한 줄 + 방 안 접속에 left (이 글) 를 보내고 닫음 (Crash 와 같은 모양).
     // 그 뒤 들어오는 create·practice·tutorial·join·rejoin 은 joinError SHUTDOWN_JOIN. 두 번째부터는 아무 일 없음. 반환: 닫은 방 수
-    public const string SHUTDOWN_REASON = "서버를 껐습니다 — 호스트가 다시 켜면 새로 들어오세요";
+    public const string SHUTDOWN_REASON = "서버가 꺼졌습니다. 서버가 켜지면 다시 들어오세요.";
     public const string SHUTDOWN_JOIN = "서버를 끄는 중입니다";
     bool closing;
     public bool Closing => closing;
@@ -279,7 +279,7 @@ public sealed class Rooms
         var found = room != null && token != null ? room.seats.Entries().FirstOrDefault(e => e.Value.token == token) : default;
         if (room == null || found.Value == null)
         {
-            Send(conn.ws, o => o.P("type", "rejoinError").P("code", ShownCode(code)).P("reason", "자리가 없습니다 (시간이 지났거나 방이 없어짐)"));
+            Send(conn.ws, o => o.P("type", "rejoinError").P("code", ShownCode(code)).P("reason", "자리가 없어졌습니다. 시간이 지났거나 방이 닫혔습니다."));
             return false;
         }
         var (id, seat) = (found.Key, found.Value);
@@ -406,8 +406,8 @@ public sealed class Rooms
 
     bool Full(Conn conn)
     {
-        string? why = rooms.Count >= C.ROOM_MAX ? $"방이 이미 {JsNumber.ToJs(C.ROOM_MAX)}개라 더 못 만듭니다"
-            : conn.ip != null && rooms.Values().Count(r => r.maker == conn.ip) >= maxRoomsIp ? $"같은 와이파이에서 연 방이 이미 {maxRoomsIp}개예요. 안 쓰는 방에서 나가거나, 친구 방에 코드로 들어가세요"
+        string? why = rooms.Count >= C.ROOM_MAX ? $"방이 이미 {JsNumber.ToJs(C.ROOM_MAX)}개라 더 만들 수 없습니다"
+            : conn.ip != null && rooms.Values().Count(r => r.maker == conn.ip) >= maxRoomsIp ? $"같은 와이파이에서 연 방이 이미 {maxRoomsIp}개입니다. 안 쓰는 방에서 나가거나 친구 방에 코드로 들어가세요."
             : null;
         if (why == null) return false;
         Send(conn.ws, o => o.P("type", "joinError").P("reason", why));
@@ -469,7 +469,7 @@ public sealed class Rooms
         var room = rooms.Get(code);
         if (room == null)
         {
-            Send(conn.ws, o => o.P("type", "joinError").P("reason", $"{(code != "" ? ShownCode(code) : "빈 코드")}: 그런 방이 없습니다 (코드 확인, 사람이 다 나가면 방이 없어짐)"));
+            Send(conn.ws, o => o.P("type", "joinError").P("reason", $"{(code != "" ? ShownCode(code) : "빈 코드")}: 없는 방입니다. 코드를 확인하세요. 모두 나간 방은 사라집니다."));
             return false;
         }
         if (room.tutorial)
@@ -569,7 +569,7 @@ public sealed class Rooms
                 room.@out.Log($"[호스트] {game.players[target].name} 내보냄");
                 if (game.players[target].isBot) game.autoBots = false;
                 var tconn = room.conns.Get(target);
-                if (tconn != null) Leave(tconn, "호스트가 방에서 내보냈습니다");
+                if (tconn != null) Leave(tconn, "방장이 방에서 내보냈습니다");
                 else
                 {
                     room.seats.Delete(target); // 끊긴 사람도 자리 없앰

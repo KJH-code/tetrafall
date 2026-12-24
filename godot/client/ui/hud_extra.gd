@@ -81,7 +81,7 @@ func _ready() -> void:
 		l.text = str(C.EMOTE_NAMES[i])
 		wheel.add_child(l)
 		wheel_items.append(l)
-	var hint := S.title("%s 놓으면 함" % Keys.key_label(str(PlayerInput.binds.get("emote", "KeyG"))), P.FS_MIN)
+	var hint := S.title("%s 떼면 사용" % Keys.key_label(str(PlayerInput.binds.get("emote", "KeyG"))), P.FS_MIN)
 	hint.add_theme_stylebox_override("normal", S.paper("note", 97, [2.0, Vector2.ZERO]).pad(8, 3))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wheel.add_child(hint)
@@ -162,7 +162,7 @@ func _on_event(e: Dictionary) -> void:
 	match str(e.get("type", "")):
 		"ultFail": # 내 R 을 못 씀: R 칸 위에 짧은 까닭
 			if e.get("who") == me_id and hud != null and hud.get("slab_r") != null:
-				hud.slab_r.set_meta("why", str(ULT_FAIL_TEXT.get(str(e.get("reason", "")), "못 씀")))
+				hud.slab_r.set_meta("why", str(ULT_FAIL_TEXT.get(str(e.get("reason", "")), "지금은 못 씁니다")))
 				why_until = _now() + C.ULT_FAIL_MS
 		"streak":
 			if e.get("who") == me_id:
@@ -180,7 +180,7 @@ func _on_event(e: Dictionary) -> void:
 				toast("%s 블록 조종 시작. 그림자를 조심!" % _name(Store.player(e.get("who"))))
 		"counter":
 			if e.get("by") == me_id:
-				show_combo("받아침!", false, C.COUNTER_TEXT_MS)
+				show_combo("카운터!", false, C.COUNTER_TEXT_MS)
 		"zombie":
 			if e.get("who") == me_id:
 				toast("마스터 편이 됐다! 하늘에서 블록으로 남은 사람을 깔아라", "good")

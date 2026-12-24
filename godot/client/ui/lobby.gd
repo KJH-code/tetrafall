@@ -131,7 +131,7 @@ func _ready() -> void:
 			send_room.call({"type": "setColor", "color": i}))
 		swatches.add_child(b)
 		swatch_btns.append(b)
-	team_note = S.title("팀전은 팀 색으로", P.FS_S)
+	team_note = S.title("팀전은 팀 색 고정", P.FS_S)
 	team_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(team_note)
 
@@ -519,8 +519,8 @@ static func phase_status(phase: String, n: int) -> String:
 		"countdown":
 			return "곧 시작"
 		"playing":
-			return "라운드 %d 진행 중" % n
-	return "라운드 %d 종료" % n
+			return "라운드 진행 중"
+	return "라운드 종료"
 
 
 # 우승 표지에서 '대기실로' 를 눌러 먼저 왔는데 서버는 아직 표지인가: 남은 초 (아니면 −1). 그동안 서버가 캐릭터·색·봇·팀 바꾸기를 안 받음
@@ -534,12 +534,12 @@ static func cover_left(st: Dictionary) -> int:
 # 해설 칸 글
 static func status_text(st: Dictionary, host: bool) -> String:
 	if cover_left(st) >= 0:
-		return "곧 바꿀 수 있음 %d" % cover_left(st)
+		return "%d초 뒤에 바꿀 수 있습니다" % cover_left(st)
 	if str(st.get("phase", "")) != "lobby":
 		return phase_status(str(st.get("phase", "")), int(st.get("round", {}).get("n", 0)))
 	if not st.get("canStart", false):
-		return "둘은 있어야 붙지" if host else "사람을 기다리는 중"
-	return "%d명 모임" % st.get("players", []).size() if host else "방장이 시작하면 바로 한판"
+		return "상대가 없어 시작할 수 없습니다" if host else "다른 사람을 기다리는 중"
+	return "%d명 · 시작 가능" % st.get("players", []).size() if host else "방장이 시작하기를 기다리는 중"
 
 
 # 스냅샷을 보고 내용 맞춤 (ui.gd 가 부름)

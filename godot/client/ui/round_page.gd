@@ -160,7 +160,7 @@ func _draw_win() -> void:
 	var k := P.fit(vp)
 	var W: Dictionary = M.WIN
 	var e := 1.0 - pow(1.0 - clampf(win_t / W.in_ms, 0.0, 1.0), 3.0)
-	var text := "비겼다!" if info.draw else "%s%s 이겼다!" % [info.name, Ink.josa(info.name, "이", "가")]
+	var text := "무승부!" if info.draw else "%s 승리!" % info.name
 	var fs: float = W.fs * k
 	var tw := Ink.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(fs)).x
 	if tw > vp.x * 0.62:
@@ -257,11 +257,11 @@ func _build(st: Dictionary, m: Dictionary, mine: Dictionary, vp: Vector2) -> voi
 		n.queue_redraw()
 	bg_seed = int(m.get("n", 1))
 	if mine.is_empty():
-		title = "구경이나 하자"
+		title = "카드를 고르는 중" if result_of(st).draw else "진 사람이 카드를 고르는 중"
 		bg_col = P.BLUE
 		_build_watch(vp)
 	else:
-		title = "비겼으니 하나씩!" if result_of(st).draw else "졌다! 하나 골라"
+		title = "모두 카드 1장씩 고르세요" if result_of(st).draw else "카드 1장을 고르세요"
 		bg_col = P.ORANGE
 		_build_pick(mine, vp)
 
@@ -516,7 +516,7 @@ func _draw_next(k: float) -> void:
 	var fs := P.fs(N.fs, k)
 	var pad: float = N.pad * k
 	var x := 44.0 * k + Ink.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x + float(N.x) * k
-	var head := "다음 판:"
+	var head := "다음 맵:"
 	var hw := Ink.FONT.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var nw := Ink.FONT.get_string_size(M.MAPS[next].name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var box := S.paper("pane", 45, P.MID)

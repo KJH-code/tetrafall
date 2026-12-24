@@ -37,7 +37,7 @@ const GZIP_ISIZE_BYTES := 4 # gzip 꼬리 ISIZE: 푼 크기 (리틀 엔디언 32
 const LOST_CLOSED := "서버 연결 끊김" # 끊긴 까닭 글 (상태 글 앞머리)
 const LOST_SILENT := "서버 응답 없음"
 const PING_LOST := "끊김" # 성능 판 핑 자리 (ping_value): 다시 붙는 중
-const LOST_SHUTDOWN := "서버가 꺼짐" # 서버가 닫기 코드 1001 + 까닭 글 SHUTDOWN_CLOSE_REASON 로 닫음 (C# 서버를 끔 — Rooms.Shutdown 의 left 다음 WsSocket.Bye)
+const LOST_SHUTDOWN := "서버 꺼짐" # 서버가 닫기 코드 1001 + 까닭 글 SHUTDOWN_CLOSE_REASON 로 닫음 (C# 서버를 끔 — Rooms.Shutdown 의 left 다음 WsSocket.Bye)
 const CLOSE_GOING_AWAY := 1001 # WebSocket 닫기 코드 Going Away (서버 EndpointUnavailable)
 # 서버를 끈 닫기의 까닭 글 (C# WsSocket.RunSendLoop CloseOutputAsync 와 같은 글 — tests/test_core.gd 가 서버 소스와 맞춰 봄).
 # 1001 만으로는 안 가름: 프록시·터널도 1001 (Going Away) 로 닫을 수 있음 — 그걸로 방에서 내보내면 안 됨
@@ -128,7 +128,7 @@ static func clean_url(raw: String) -> String:
 
 # 화면에 적을 서버 이름: 이 PC 서버면 그 말로, 아니면 앞머리 뺀 주소
 static func server_name(u: String) -> String:
-	return "이 PC 서버" if u == local_url() else u.get_slice("://", 1).get_slice("/", 0)
+	return "내 PC 서버" if u == local_url() else u.get_slice("://", 1).get_slice("/", 0)
 
 
 # 약속 번호가 다를 때 글 (같으면 빈 글자). 서버가 더 새 것이면 내 게임을, 서버가 옛것이면 서버를 새로
@@ -136,8 +136,8 @@ static func proto_text(server_proto: int, web: bool) -> String:
 	if server_proto == PROTO:
 		return ""
 	if server_proto < PROTO:
-		return "새 판이 나왔어요 — 서버가 아직 옛 판이라 서버를 새로 올려야 해요"
-	return "새 판이 나왔어요 — " + ("새로 고침 (Ctrl+F5) 해 주세요" if web else "게임을 새로 받아 주세요")
+		return "서버가 아직 옛 버전입니다. 서버를 연 사람이 새 버전으로 업데이트해야 합니다."
+	return "새 버전이 나왔습니다. " + ("새로 고침(Ctrl+F5)하세요." if web else "게임을 새로 받으세요.")
 
 
 # PC 판 접속 주소: 쿼리 pack=gzip 을 붙임 (경로가 없으면 / 부터)
@@ -349,7 +349,7 @@ func _prof_process(_delta: float) -> void:
 		if reconnecting and now >= retry_at:
 			if tries >= C.NET_RECONNECT_TRIES:
 				reconnecting = false
-				_set_status("다시 연결 못 함. 호스트가 터널을 다시 켰으면 새 링크로 들어오세요")
+				_set_status("다시 연결하지 못했습니다. 방을 연 친구에게 새 링크를 받아 들어오세요.")
 				gave_up.emit()
 				return
 			tries += 1

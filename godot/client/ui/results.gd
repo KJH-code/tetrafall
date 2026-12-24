@@ -91,7 +91,7 @@ func _ready() -> void:
 	# W48: 한 판 성능·모션 보고서를 클립보드로 (F4 도 같음) — 느림·어색함을 채팅에 붙여 넣기만 하면 되게
 	var rep := S.button("성능 보고 복사", func(): R.request_copy(), "ghost", 12)
 	rep.size_flags_horizontal = Control.SIZE_SHRINK_END
-	rep.tooltip_text = "이번 판의 FPS·끊김·모션 정보를 복사합니다 (F4)"
+	rep.tooltip_text = "이번 라운드의 FPS·끊김·모션 정보를 복사합니다 (F4)"
 	v.add_child(rep)
 
 

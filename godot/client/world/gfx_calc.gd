@@ -115,11 +115,11 @@ static func level_text(choice, p: Dictionary, scale_now := -1.0) -> String:
 static func hybrid_hint(adapter: String, vendor: String, others: Array) -> String:
 	if not is_integrated(adapter, vendor) or others.is_empty():
 		return ""
-	return "내장 GPU 로 도는 것 같음 (%s 있음) — 설정 > 시스템 > 디스플레이 > 그래픽에서 tetrafall.exe 를 고성능으로 지정" % str(others[0])
+	return "내장 그래픽으로 실행 중인 것 같습니다 (%s 있음). 설정 > 시스템 > 디스플레이 > 그래픽에서 tetrafall.exe를 고성능으로 바꾸세요." % str(others[0])
 
 
 # 설정 창 도움말 한 줄 (W32): 늘 보임 (한 줄에 들어가게 짧게). 하이브리드 안내가 떠 있으면 그 글이 대신 나옴 (길어서 두 줄)
-const GPU_HELP := "노트북이 느리면 Windows 그래픽 설정에서 tetrafall.exe 를 고성능으로"
+const GPU_HELP := "느리면 Windows 그래픽 설정에서 tetrafall.exe를 고성능으로 바꾸세요"
 
 
 # F3·화면 구석 GPU 이름 뒤에 붙는 말: 내장 / 소프트웨어 렌더 / "" (외장이거나 모름)

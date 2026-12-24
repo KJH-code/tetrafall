@@ -151,7 +151,7 @@ func _ready() -> void:
 	btns.add_theme_constant_override("separation", 12)
 	leave_btn = S.button("방 나가기", _leave, "leave", P.FS_S)
 	btns.add_child(leave_btn)
-	leave_note = S.note("나가면 이 판은 패배", P.FS_BODY, P.RED)
+	leave_note = S.note("나가면 이번 매치에서 빠집니다", P.FS_BODY, P.RED)
 	leave_note.visible = false
 	btns.add_child(leave_note)
 	var gap := Control.new()
@@ -268,12 +268,12 @@ func _show_gpu_help() -> void:
 # 서버 주소: 늘 켜진 서버 (docs/remake/server.md) 의 주소를 붙여 넣음. 비우면 이 PC 서버. 그 아래 지금 붙은 곳
 func _server_row(parent: Node) -> void:
 	var row := _row(parent, "서버 주소")
-	server_edit = S.line_edit("비우면 이 PC 서버 · 예: wss://주소", P.FS_BODY, 200)
+	server_edit = S.line_edit("비우면 내 PC 서버 · 예: wss://주소", P.FS_BODY, 200)
 	S.body(server_edit) # 주소는 본문 글꼴 (l·1·I 가 구별되게)
 	server_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	server_edit.text_submitted.connect(func(_t): _save_server())
 	row.add_child(server_edit)
-	row.add_child(S.button("접속", _save_server, "ghost", P.FS_S))
+	row.add_child(S.button("연결", _save_server, "ghost", P.FS_S))
 	server_note = S.note("", P.FS_BODY, P.INK_SOFT)
 	server_note.clip_text = true
 	parent.add_child(server_note)
@@ -284,7 +284,7 @@ func _save_server() -> void:
 		return
 	var u := Net.clean_url(server_edit.text)
 	if u == "" and server_edit.text.strip_edges() != "":
-		_server_say("주소 모양이 이상해요 — 예: wss://주소", P.RED)
+		_server_say("주소가 올바르지 않습니다. 예: wss://주소", P.RED)
 		return
 	Prefs.set_value("server", u)
 	server_edit.text = u
@@ -308,13 +308,13 @@ func _show_server() -> void:
 		return
 	var where: String = Net.server_name(Net.url)
 	if Store.in_room():
-		_server_say("지금: %s · 방에서 나가면 바꿀 수 있어요" % where)
+		_server_say("지금: %s · 방에서 나가면 바꿀 수 있습니다" % where)
 	elif Net.stopped != "":
 		_server_say("지금: %s · %s" % [where, Net.stopped], P.RED)
 	elif Net.is_open():
 		_server_say("지금: %s · 연결됨" % where)
 	else:
-		_server_say("지금: %s · %s" % [where, "서버가 꺼져 있어요" if Net.down() else "연결 중…"], P.RED if Net.down() else P.INK_SOFT)
+		_server_say("지금: %s · %s" % [where, "연결 안 됨" if Net.down() else "연결 중…"], P.RED if Net.down() else P.INK_SOFT)
 
 
 # UI 크기 (core/ui_scale.gd): 자동 (창 크기에 맞춤) · 80~200% 고정
@@ -375,7 +375,7 @@ func _show_motion() -> void:
 	S.choose(mo_btns, pn)
 	for n in mo_checks:
 		S.set_toggle(mo_checks[n], bool((fl as Dictionary).get(n, true)) if fl is Dictionary else true)
-	mo_status.text = "지금: %s · 판 중 %s 키로 바로 전환" % [str(K.EXT_MOTION_PRESET_NAMES[pn]), Keys.key_label(PlayerInput.binds.get("motionToggle", "F6"))]
+	mo_status.text = "지금: %s · 게임 중 %s 키로 바로 전환" % [str(K.EXT_MOTION_PRESET_NAMES[pn]), Keys.key_label(PlayerInput.binds.get("motionToggle", "F6"))]
 	var off: Array = K.arg_off_names()
 	mo_args.text = ("실행 인자로 꺼짐: " + " · ".join(off.map(func(n): return str(K.EXT_MOTION_LABELS[n])))) if not off.is_empty() else ""
 	mo_args.visible = not off.is_empty()
@@ -384,7 +384,7 @@ func _show_motion() -> void:
 # 조작 키: 묶음 이름 + [행동 | 키 칸]
 func _keys_tab(kt: VBoxContainer) -> void:
 	var kh := HBoxContainer.new()
-	var khint := S.note("칸을 누른 뒤 새 키나 마우스 버튼 · Esc 취소")
+	var khint := S.note("칸을 누르고 새 키나 마우스 버튼을 누르세요 · Esc: 취소")
 	khint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kh.add_child(khint)
 	kh.add_child(S.button("키 기본값", _reset_keys, "ghost", P.FS_S))
@@ -572,7 +572,7 @@ func _show_binds() -> void:
 	var lines := []
 	for code in dup:
 		lines.append("%s: %s" % [Keys.key_label(code), " · ".join(dup[code].map(func(i): return _label_of(i)))])
-	dup_label.text = ("겹치는 키 (둘 다 실행됨) — %s" % " / ".join(lines)) if not lines.is_empty() else ""
+	dup_label.text = ("겹치는 키 (둘 다 실행) · %s" % " / ".join(lines)) if not lines.is_empty() else ""
 
 
 func _label_of(id: String) -> String:

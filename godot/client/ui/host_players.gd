@@ -72,7 +72,7 @@ func build(st: Dictionary, k: float) -> void:
 		chip.add_theme_stylebox_override("panel", cb)
 		grid.add_child(chip)
 		var nm := str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.name)
-		var who := S.title(nm + (" (자리 비움)" if p.get("away", false) else ""), fs, P.INK if not p.get("away", false) and not p.get("spectator", false) else P.INK_SOFT)
+		var who := S.title(nm + (" (연결 끊김)" if p.get("away", false) else ""), fs, P.INK if not p.get("away", false) and not p.get("spectator", false) else P.INK_SOFT)
 		who.custom_minimum_size.x = NAME_W * k
 		who.clip_text = true
 		grid.add_child(who)

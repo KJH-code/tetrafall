@@ -85,7 +85,7 @@ func _init() -> void: # 나무에 넣기 전에 자리를 잡을 수 있게
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.draw.connect(_draw_board)
 	add_child(board)
-	all_stamp = S.stamp("다 모음")
+	all_stamp = S.stamp("수집 완료")
 	add_child(all_stamp)
 	close_btn = S.button("닫기", func(): visible = false, "ghost", P.FS_S)
 	add_child(close_btn)
@@ -283,7 +283,7 @@ func _draw_cell(pen: Ink.Pen, i: int, hats: Array, poses: Array) -> void:
 		var grow := 1.0
 		if slam >= 0.0 and slam_at == [c.kind, c.id]:
 			grow = lerpf(float(SLAM[0]), 1.0, clampf(slam / float(SLAM[1]), 0.0, 1.0))
-		word_stamp(pen, "씀", Vector2(r.end.x - 20.0 * k, r.position.y + 20.0 * k), STAMP_PX * k, grow)
+		word_stamp(pen, "쓰는 중", Vector2(r.end.x - 20.0 * k, r.position.y + 20.0 * k), STAMP_PX * k, grow)
 
 
 # 겹테 동그라미 도장 + 글 (빨강)

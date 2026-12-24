@@ -99,7 +99,7 @@ func _read(st: Dictionary, m: Dictionary) -> void:
 	for p in ps:
 		if p.id == wid or wid == null and team != null and p.get("team") == team and int(p.get("wins", 0)) >= int(who.get("wins", -1)):
 			who = p
-	info = {"who": who, "goal": int(m.get("goal", 5)), "name": ("빨강 팀" if team == "red" else "파랑 팀") if team != null else Ink.name_of(who) if not who.is_empty() else "아무도 못", "col": (P.RED if team == "red" else P.BLUE) if team != null else Ink.color_of(who) if not who.is_empty() else P.ORANGE}
+	info = {"who": who, "team": team, "goal": int(m.get("goal", 5)), "name": ("빨강 팀" if team == "red" else "파랑 팀") if team != null else Ink.name_of(who) if not who.is_empty() else "매치", "col": (P.RED if team == "red" else P.BLUE) if team != null else Ink.color_of(who) if not who.is_empty() else P.ORANGE}
 	var names := {}
 	for p in ps:
 		names[p.id] = Ink.name_of(p)
@@ -163,7 +163,7 @@ func _build(vp: Vector2, host: bool) -> void:
 	logo.position = off + Vector2(34, 18) * k
 	sheet.add_child(logo)
 	if host:
-		more = S.button("한 매치 더", _again, "go", P.fs(P.FS_L, k))
+		more = S.button("한 번 더!", _again, "go", P.fs(P.FS_L, k))
 		sheet.add_child(more)
 		more.reset_size()
 		more.position = vp - Vector2(34, 30) * k - more.size
@@ -229,7 +229,7 @@ func _draw_front(n: Control, k: float, off: Vector2) -> void:
 	n.draw_rect(Rect2(Vector2.ZERO, Vector2(140, 92) * k), P.PAPER)
 	n.draw_rect(Rect2(Vector2.ZERO, Vector2(140, 92) * k), P.INK, false, 4.5 * k)
 	n.draw_string(Ink.FONT, Vector2(0, 42.0 * k), "제 %d 권" % volume, HORIZONTAL_ALIGNMENT_CENTER, 140.0 * k, fs, P.INK)
-	n.draw_string(Ink.FONT, Vector2(0, 76.0 * k), "값 %d승" % int(info.goal), HORIZONTAL_ALIGNMENT_CENTER, 140.0 * k, roundi(21.0 * k), P.RED)
+	n.draw_string(Ink.FONT, Vector2(0, 76.0 * k), "%d승!" % int(info.goal), HORIZONTAL_ALIGNMENT_CENTER, 140.0 * k, roundi(21.0 * k), P.RED)
 	n.draw_set_transform(Vector2.ZERO)
 	# 큰 제목
 	var name_w: float = 640.0 * k
@@ -242,7 +242,7 @@ func _draw_front(n: Control, k: float, off: Vector2) -> void:
 	var y := z.y - 172.0 * k
 	Ink.shout(n, t1, Vector2(off.x + 44.0 * k + w1 * 0.5, y), f1, P.PAPER, -0.05)
 	var f2: float = M.COVER.title * 1.22 * k
-	var t2 := "우승!" if not info.who.is_empty() else "이겼다"
+	var t2 := "우승!" if not info.who.is_empty() or info.get("team") != null else "끝!"
 	var w2 := Ink.FONT.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(f2)).x
 	Ink.shout(n, t2, Vector2(off.x + 72.0 * k + w2 * 0.5, y + 104.0 * k), f2, P.RED, -0.05)
 	# 웃긴 상: 표지 문구처럼 크기가 다른 띠
@@ -271,11 +271,11 @@ func _draw_gift(n: Control, k: float) -> void:
 	var tex: Texture2D = Portrait.hat_tex(gift[1], int(GIFT.pic)) if gift[0] == "hat" else Portrait.pose_tex(gift[1], str(Store.me().get("char", P.CHAR_FALLBACK)), Ink.color_of(Store.me()), int(GIFT.pic))
 	if tex != null:
 		pen.picture(tex, Rect2((z.x - px) * 0.5, 40.0 * k, px, px), Color.WHITE if done >= 0.0 else P.INK)
-	for it in [["하나 받음", 30.0, P.FS_S, P.RED], [Hats.name_of(gift[0], gift[1]) if done >= 0.0 else "?", 182.0, P.FS_M, P.INK]]:
+	for it in [["새로 얻음", 30.0, P.FS_S, P.RED], [Hats.name_of(gift[0], gift[1]) if done >= 0.0 else "?", 182.0, P.FS_M, P.INK]]:
 		var fs := P.fs(it[2], k)
 		pen.say(Ink.FONT, it[0], Vector2((z.x - Ink.FONT.get_string_size(it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) * 0.5, it[1] * k), fs, it[3])
 	if done >= 0.0:
-		Look.word_stamp(pen, "내 거", Vector2(z.x - 14.0 * k, 24.0 * k), 72.0 * k, lerpf(GIFT.slam[0], 1.0, clampf(done / GIFT.slam[1], 0.0, 1.0)))
+		Look.word_stamp(pen, "내 거!", Vector2(z.x - 14.0 * k, 24.0 * k), 72.0 * k, lerpf(GIFT.slam[0], 1.0, clampf(done / GIFT.slam[1], 0.0, 1.0)))
 	pen.done()
 
 

@@ -75,7 +75,7 @@ func _ready() -> void:
 	root.add_child(round_page)
 	results = load("res://ui/results.gd").new()
 	root.add_child(results)
-	status = S.title("연결 중...", P.FS_S)
+	status = S.title("연결 중…", P.FS_S)
 	status_box = PanelContainer.new()
 	status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_box.add_theme_stylebox_override("panel", S.paper("note", 19, P.SMALL).pad(U.STATUS_PAD.x, U.STATUS_PAD.y))

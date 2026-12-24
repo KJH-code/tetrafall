@@ -14,9 +14,9 @@ const Opts := preload("res://core/opts.gd")
 
 # 방 안에서 joinError 를 받아 메뉴로 갈 때 이유 앞머리: 이유와 상관없는 말 (서버 이유가 '그런 방이 없습니다'·'꽉 찼습니다' 를 이미 말함).
 # 서버 메시지에 이유 종류를 따로 넣지 않음 — JS 서버에도 붙으니 이유 글만 씀
-const LEFT_BACK_FAILED := "방으로 돌아가지 못했습니다 — "
+const LEFT_BACK_FAILED := "방으로 돌아가지 못했습니다. "
 # 서버를 끈 닫기 (Net.server_shutdown) 로 방을 비울 때 이유: C# Rooms.SHUTDOWN_REASON (서버가 보내는 left 의 이유) 와 같은 글 — tests/test_core.gd 가 서버 소스와 맞춰 봄
-const LEFT_SHUTDOWN := "서버를 껐습니다 — 호스트가 다시 켜면 새로 들어오세요"
+const LEFT_SHUTDOWN := "서버가 꺼졌습니다. 서버가 켜지면 다시 들어오세요."
 
 signal rooms_changed(list: Dictionary) # 공개 방 목록 {rooms, count, max}
 signal joined(room: Dictionary, rejoined: bool) # 방에 들어감 (welcome)

@@ -52,7 +52,7 @@ func on_pong(msg: Dictionary, now: float) -> void:
 	if highs >= C.NET_PING_REPEAT:
 		set_warn("핑 높음 %dms" % roundi(r), now)
 	elif spikes >= C.NET_PING_REPEAT:
-		set_warn("핑 튐 %dms" % roundi(r), now)
+		set_warn("핑 불안정 %dms" % roundi(r), now)
 	if work_ms > C.NET_SERVER_SLOW_MS or behind_ms > C.NET_SERVER_BEHIND_MS:
 		set_warn("서버 느림", now)
 

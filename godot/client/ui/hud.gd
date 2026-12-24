@@ -20,7 +20,7 @@ const SpecCam := preload("res://world/spec_cam.gd") # c11: 관전 안내 띠 접
 
 const TEAM_KO := {"red": "빨강", "blue": "파랑"}
 const TEAM_COL := {"red": P.RED, "blue": P.BLUE}
-const CAUSE_KO := {"crush": "깔림", "fall": "떨어짐", "lava": "용암", "hp": "쓰러짐", "train": "전철에 실려 감", "mud": "굳어 버림"}
+const CAUSE_KO := {"crush": "납작", "fall": "추락", "lava": "용암에 풍덩", "hp": "기절", "train": "전철에 쾅", "mud": "시멘트에 꽁꽁"}
 
 var kill_events := false # 서버가 'kill' 을 보내면 킬 말칸은 그것으로
 var killed := {} # 나를 죽인 것 {by, byName, cause, weapon}
@@ -183,7 +183,7 @@ class Plate extends Control:
 		var left := text_x() + 4.0 * k
 		var w := size.x - left - 8.0 * k
 		var nf := P.fs(M.PLATE.name, k)
-		var nm := Cards.fit_text(Cards.FONT, "자리 비움" if away else who, nf, w)
+		var nm := Cards.fit_text(Cards.FONT, "연결 끊김" if away else who, nf, w)
 		ci.draw_string(Cards.FONT, position + Vector2(left, 8.0 * k + nf * 0.92), nm, HORIZONTAL_ALIGNMENT_CENTER, w, nf, P.INK_SOFT if away else P.INK)
 
 	func put_pct(ci: CanvasItem) -> void:
@@ -417,14 +417,13 @@ func _on_event(e: Dictionary) -> void:
 # 킬 말칸 한 줄의 글 조각 (순수 계산): [[글, 이름인가, 이름에 붙는 조사], …]. 이름이 아닌 것은 작은 말
 static func feed_words(victim: String, killer: String, cause: String) -> Array:
 	if killer != "":
-		var did: String = {"crush": "깔아뭉갬", "fall": "날려 버림", "train": "전철에 태움", "mud": "시멘트에 빠뜨림"}.get(cause, "쓰러뜨림")
-		return [[killer, true, U.josa(killer, "이", "가")], [victim, true, ""], [did, false, ""]]
+		return [[killer, true, " ▸"], [victim, true, ""], ["%s!" % CAUSE_KO.get(cause, "기절"), false, ""]]
 	match cause:
 		"crush":
-			return [[victim, true, ""], ["블록에 깔림", false, ""]]
+			return [[victim, true, ""], ["블록에 납작!", false, ""]]
 		"fall":
-			return [[victim, true, ""], ["혼자 떨어짐", false, ""]]
-	return [[victim, true, ""], [str(CAUSE_KO.get(cause, "쓰러짐")), false, ""]]
+			return [[victim, true, ""], ["혼자 추락!", false, ""]]
+	return [[victim, true, ""], ["%s!" % CAUSE_KO.get(cause, "기절"), false, ""]]
 
 
 const FEED_SWATCH_INK := 2 # 색 칸 먹 테 (px)
@@ -626,7 +625,7 @@ func score_band(st: Dictionary, vp: Vector2, _between: bool) -> void:
 				one.add_child(n)
 			score_bar.add_child(one)
 		if goal > 0:
-			score_bar.add_child(S.title("먼저 %d승" % goal, P.fs(M.SCORE.name, k), P.INK_SOFT if score_bar.get_child_count() > 0 else P.INK))
+			score_bar.add_child(S.title("%d승 하면 우승" % goal, P.fs(M.SCORE.name, k), P.INK_SOFT if score_bar.get_child_count() > 0 else P.INK))
 	score_panel.reset_size()
 	score_panel.position = Vector2((vp.x - score_panel.size.x) / 2.0, M.SCORE.top * k)
 
@@ -849,19 +848,19 @@ func _spectate(st: Dictionary, me: Dictionary, vp: Vector2) -> void:
 		spec_hint_key = null
 		return
 	# 죽은 까닭 한마디 + 누구 때문인지
-	var head: String = "%s!" % CAUSE_KO.get(str(me.get("cause", "")), "쓰러짐")
+	var head: String = "%s!" % CAUSE_KO.get(str(me.get("cause", "")), "기절")
 	if killed.get("by") != null and killed.by != Store.my_id:
 		var kp := Store.player(killed.by)
 		head = "%s 때문에 %s" % [_name(kp) if not kp.is_empty() else str(killed.get("byName", "?")), head]
 	if me.get("spectator", false):
 		head = "관전 중"
 	elif me.get("cause") == null or str(me.get("cause", "")) == "":
-		head = "이번 판은 관전 (다음 판부터 참가)"
+		head = "관전 중 · 다음 라운드부터 참가"
 	var t = View.spectate_target
 	var target := Store.player(t) if t != null else {}
 	var overview: bool = r != null and bool(r.spec.get("overview", false))
 	var jump := Keys.key_label(str(PlayerInput.binds.get("jump", "Space")))
-	var next := ("%s 다음 사람 · 클릭 블록 떨어뜨리기" % jump) if ghost_on else ("클릭/%s 다음 사람" % jump) # JS 문구
+	var next := ("%s: 다음 사람 · 클릭: 블록 떨어뜨리기" % jump) if ghost_on else ("클릭/%s: 다음 사람" % jump) # JS 문구
 	var alive_txt := ""
 	if not cards_row.visible: # 살아 있는 사람·피해 % 는 아래 판이 보여 줌 → 판이 없을 때만 글로
 		var names := []
@@ -874,14 +873,14 @@ func _spectate(st: Dictionary, me: Dictionary, vp: Vector2) -> void:
 	if key != spec_hint_key:
 		spec_hint_key = key
 		spec_hint_at = now_ms
-	spec_label.text = spec_text(head, "%s 구경" % _name(target) if not target.is_empty() and not overview else "전체 보기", "%s · 우클릭 %s" % [next, "따라가기" if overview else "전체 보기"], alive_txt, SpecCam.hint_full(now_ms, spec_hint_at))
+	spec_label.text = spec_text(head, "%s 보는 중" % _name(target) if not target.is_empty() and not overview else "전체 보기", "%s · 우클릭: %s" % [next, "따라가기" if overview else "전체 보기"], alive_txt, SpecCam.hint_full(now_ms, spec_hint_at))
 	spec_box.reset_size()
 	spec_box.position = Vector2((vp.x - spec_box.size.x) / 2.0, above_cards(vp) - spec_box.size.y)
 
 
 # 관전 안내 띠 글 (순수 계산). full: 첫 줄 사망 원인, 둘째 줄 보는 대상 · 조작 안내 (예전 그대로). 접으면 (full 거짓) 조작 안내를 빼고 한 줄로. 셋째 줄 '살아 있음' 은 그대로
 static func spec_text(head: String, who: String, keys: String, alive_txt: String, full: bool) -> String:
-	var alive := "\n살아 있음: %s" % alive_txt if alive_txt != "" else ""
+	var alive := "\n남은 사람: %s" % alive_txt if alive_txt != "" else ""
 	return "%s\n%s · %s%s" % [head, who, keys, alive] if full else "%s · %s%s" % [head, who, alive]
 
 

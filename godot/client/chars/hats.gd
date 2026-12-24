@@ -9,14 +9,14 @@ const PR := preload("res://core/print_config.gd")
 
 # award = 그 상에서 1등이면 먼저 주는 모자 (ui/awards_calc.gd MATCH_AWARDS 열쇠), how = 도장판의 받는 법 (없으면 차례대로 주는 것 — ORDER)
 const HATS := {
-	"rail": {"name": "철망 왕관", "how": "난간 제일 많이 부수기 (2개부터)", "award": "rail"},
-	"bowl": {"name": "볼링핀 모자", "how": "사람 볼링 1등 (2핀부터)", "award": "bowl"},
-	"fart": {"name": "뿡뿡 방석", "how": "방귀 제일 많이 뀌기 (3번부터)", "award": "fart"},
-	"stomp": {"name": "용수철 모자", "how": "엉덩방아 1등 (3번부터)", "award": "stomp"},
-	"squash": {"name": "납작한 중절모", "how": "블록에 제일 많이 깔리기", "award": "squash"},
+	"rail": {"name": "철망 왕관", "how": "난간 제일 많이 부수기 (2개 이상)", "award": "rail"},
+	"bowl": {"name": "볼링핀 모자", "how": "날아가다 제일 많이 들이받기 (2번 이상)", "award": "bowl"},
+	"fart": {"name": "뿡뿡 방석", "how": "방귀 제일 많이 뀌기 (3번 이상)", "award": "fart"},
+	"stomp": {"name": "용수철 모자", "how": "스프링 착지 제일 많이 하기 (3번 이상)", "award": "stomp"},
+	"squash": {"name": "납작한 중절모", "how": "제일 많이 깔리기", "award": "squash"},
 	"selfie": {"name": "바나나 껍질", "how": "혼자 제일 많이 떨어지기", "award": "selfie"},
 	"flown": {"name": "종이비행기", "how": "제일 많이 날아가기", "award": "flown"},
-	"throw": {"name": "풍선 다발", "how": "제일 많이 날려 보내기 (3명부터)", "award": "throw"},
+	"throw": {"name": "풍선 다발", "how": "상대를 제일 많이 떨어뜨리기 (3번 이상)", "award": "throw"},
 	"cone": {"name": "고깔 콘", "how": ""},
 	"gimbap": {"name": "김밥 머리띠", "how": ""},
 }

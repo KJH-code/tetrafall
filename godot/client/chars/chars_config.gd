@@ -197,8 +197,8 @@ const EXT_MOTION_FLAGS := {
 	"cloth": true, "gaze": true, "land_breath": true, "hit_dir": true, "vm_arm": true, "pop_fix": true,
 }
 const EXT_MOTION_LABELS := {
-	"gait_new": "걸음 박자 새값 (끄면 옛값)", "dir": "방향 이동 블렌드 (옆·뒤 걸음)", "lean": "이동 기울임·방향 전환", "getup": "일어나기", "weapon": "무기 처짐",
-	"cloth": "천 시뮬", "gaze": "시선 추적", "land_breath": "착지·숨쉬기", "hit_dir": "맞음 방향별 움찔", "vm_arm": "1인칭 팔 클립 구동", "pop_fix": "튐 줄이기 (이음·복귀)",
+	"gait_new": "새 걸음 박자 (끄면 옛 박자)", "dir": "옆걸음·뒷걸음 동작", "lean": "이동 기울임·방향 전환", "getup": "일어나기", "weapon": "무기 처짐",
+	"cloth": "옷자락 흔들림", "gaze": "상대 바라보기", "land_breath": "착지·숨쉬기", "hit_dir": "맞은 방향에 따라 움찔", "vm_arm": "1인칭 팔 동작", "pop_fix": "동작 부드럽게 잇기",
 }
 # 프리셋 = 이 표 값의 묶음. new = 지금 그대로, old = v0.1.17 이전 (W46 이전 걸음 + W43 가산 넷 끔, W40 가산·W44 천 수정은 유지), min = 클립 + 코드 자세만 (가산 층 전부 끔)
 const EXT_MOTION_PRESETS := {
@@ -206,7 +206,7 @@ const EXT_MOTION_PRESETS := {
 	"old": {"gait_new": false, "dir": false, "lean": false, "getup": false, "weapon": false, "cloth": true, "gaze": true, "land_breath": true, "hit_dir": true, "vm_arm": false, "pop_fix": false},
 	"min": {"gait_new": false, "dir": false, "lean": false, "getup": false, "weapon": false, "cloth": false, "gaze": false, "land_breath": false, "hit_dir": false, "vm_arm": false, "pop_fix": false},
 }
-const EXT_MOTION_PRESET_NAMES := {"new": "새 모션 (기본)", "old": "옛 모션 (v0.1.17 이전)", "min": "최소 (코드 자세만)", "custom": "직접 고름"}
+const EXT_MOTION_PRESET_NAMES := {"new": "새 모션 (기본)", "old": "옛 모션 (v0.1.17 이전)", "min": "최소 (코드 자세만)", "custom": "직접 선택"}
 # `--no-w43` = 이 넷 (W43 가산 층 전부). 인자 이름 = `--no-` + 플래그 (밑줄은 -), 예: `--no-gaze` `--no-land-breath` `--no-gait-new` (= `--old-gait`)
 const EXT_NO_W43 := ["dir", "lean", "getup", "weapon"]
 

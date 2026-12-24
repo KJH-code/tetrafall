@@ -10,7 +10,7 @@ const M := preload("res://ui/match_config.gd")
 const Keys := preload("res://core/keys.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 
-const TOGGLES := [["noCooldown", "F 쿨 없음"], ["fullUlt", "R 항상 가득"], ["noBlocks", "블록·용암 없음"], ["noDeath", "안 죽음"]]
+const TOGGLES := [["noCooldown", "기술 대기시간 없음"], ["fullUlt", "필살기 게이지 항상 가득"], ["noBlocks", "블록·용암 없음"], ["noDeath", "죽지 않음"]]
 
 const WIN_W := 300.0
 const Cards := preload("res://ui/comic_ink.gd")
@@ -251,7 +251,7 @@ func _process(_dt: float) -> void:
 	if not on and open:
 		set_open(false)
 	hint.visible = on and not open
-	hint.text = "연습 창 %s" % Keys.key_label(str(PlayerInput.binds.get("practice", "Tab")))
+	hint.text = "%s: 연습 창" % Keys.key_label(str(PlayerInput.binds.get("practice", "Tab")))
 	if not on:
 		for c in combo.get_children():
 			c.queue_free()

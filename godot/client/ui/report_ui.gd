@@ -7,8 +7,8 @@ const S := preload("res://ui/ui_style.gd")
 const R := preload("res://core/report.gd")
 
 const TOAST_MS := 3500
-const OK_TEXT := "복사됨 — 채팅에 붙여 넣어 주세요"
-const MANUAL_TEXT := "자동 복사가 안 됐을 수 있어요 — 아래 글을 선택해서 (Ctrl+A) 복사 (Ctrl+C) 해 주세요"
+const OK_TEXT := "복사했습니다. 채팅에 붙여 넣으세요."
+const MANUAL_TEXT := "자동 복사가 안 됐을 수 있습니다. 아래 글을 모두 선택(Ctrl+A)해서 복사(Ctrl+C)하세요."
 
 var toast: PanelContainer
 var toast_label: Label
@@ -70,7 +70,7 @@ func _ready() -> void:
 
 
 func _on_copied(ok: bool, text: String) -> void:
-	show_toast(OK_TEXT if ok else "복사가 안 됐을 수 있어요 — 아래 글을 복사해 주세요")
+	show_toast(OK_TEXT if ok else "복사가 안 됐을 수 있습니다. 아래 글을 직접 복사하세요.")
 	if not ok:
 		show_text(text)
 
