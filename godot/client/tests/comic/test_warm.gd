@@ -24,6 +24,7 @@ const SEEN_IN_GAME := [
 	"multi+col|B:sh0,tr1,bl0,cu0,dt0,bb0,vc1,tx0,em0,fog0,dd0", "multi+col+cd|S:print_land.gdshader", "mesh|B:sh0,tr1,bl0,cu0,dt0,bb0,vc0,tx0,em0,fog0,dd0",
 	"mesh|B:sh0,tr1,bl0,cu0,dt1,bb0,vc0,tx0,em0,fog0,dd0", "mesh|B:sh0,tr0,bl0,cu2,dt0,bb0,vc0,tx0,em0,fog0,dd0", "mesh|B:sh0,tr1,bl0,cu2,dt0,bb0,vc0,tx0,em0,fog1,dd0",
 	"mesh|S:inline", "mesh|B:sh0,tr1,bl0,cu2,dt1,bb1,vc0,tx0,em0,fog0,dd0", "multi+col|S:piece_alpha.gdshader",
+	"multi|B:sh0,tr1,bl0,cu2,dt0,bb0,vc0,tx0,em0,fog1,dd0", # 둘째 조각: 지하철·공사장 8명 판 (블록 출렁)
 ]
 
 

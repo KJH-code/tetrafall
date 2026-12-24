@@ -34,6 +34,7 @@ var _seen := {} # 날아가는 물건 번호 → {t0, line, dust, turn} (화면 
 var _grid := PackedByteArray()
 var _dim := Vector3i.ZERO
 var _props: Array = []
+var _eye = null # 카메라 자리 (게임 좌표), 없으면 null
 var _spare: Array = [] # 미리 지어 둔 숨은 노드 (재질 미리 그리기가 훑음)
 
 
@@ -80,6 +81,8 @@ func update(st: Dictionary, dt: float) -> void:
 	var time = st.get("time")
 	_late = 0.0 if time != _time else _late + dt * 1000.0
 	_time = time
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	_eye = Co.game(cam.global_position) if cam != null else null
 	var fly := []
 	_slabs(st, fly)
 	_swings(st, fly)
@@ -91,6 +94,18 @@ func update(st: Dictionary, dt: float) -> void:
 	_grid = grid_fn.call() if grid_fn.is_valid() else PackedByteArray()
 	var roof = st.get("roof")
 	_props = roof.get("props", []) if roof is Dictionary else []
+
+
+# 눈이 그 물건 속에 있나 (1인칭으로 벽에 치이거나 집에 깔리는 순간 — 안에서 보면 먹선 껍질이 화면을 새까맣게 덮어서 그동안 안 그림). lo~hi = 물건 상자
+static func eye_in(eye, xf: Transform3D, lo: Vector3, hi: Vector3) -> bool:
+	if eye == null or absf(xf.basis.determinant()) < 1e-4:
+		return false
+	var m := Vector3.ONE * float(FXC.SLAB.eye)
+	return AABB(lo - m, hi - lo + m * 2.0).has_point(xf.affine_inverse() * (eye as Vector3))
+
+
+func _in_thing(xf: Transform3D, w: float, h: float, t: float) -> bool:
+	return eye_in(_eye, xf, Vector3(-w / 2.0, -t / 2.0, 0), Vector3(w / 2.0, t / 2.0, h))
 
 
 # 물건의 지금 자리 (게임 좌표, 바닥 가운데): 스냅샷 자리에서 SLAB.speed 로 더 나아감
@@ -107,6 +122,8 @@ static func slab_xf(at: Vector3, dx: float, dy: float, lean: float, spin := 0.0)
 
 # 벽 칸들: w 칸 × h 칸 (맨 위는 격자, 한 칸짜리는 상자)
 func _wall(fly: Array, xf: Transform3D, w: int, h: int, owner) -> void:
+	if _in_thing(xf, w, h, FXC.PLANK.t):
+		return
 	for i in w:
 		for z in h:
 			var kind := "crate" if w == 1 else "lattice" if z == h - 1 and h > 1 else "plank"
@@ -128,7 +145,9 @@ func _slabs(st: Dictionary, fly: Array) -> void:
 		if str(s.k) == "wall":
 			_wall(fly, xf, int(s.w), int(s.h), s.by)
 		else:
-			_thing(id, s).transform = to_godot(xf)
+			var n := _thing(id, s)
+			n.transform = to_godot(xf)
+			n.visible = not _in_thing(xf, int(s.w), int(s.h), 1.0)
 		_trail(q, s, at)
 	for id in things.keys():
 		if not live.has(id):
@@ -248,7 +267,7 @@ func _swings(st: Dictionary, fly: Array) -> void:
 		if str(s.k) == "wall":
 			_wall(fly, xf, int(h.get("w", 3)), int(h.get("h", 2)), p.id)
 		elif h.get("node") != null:
-			h.node.visible = true
+			h.node.visible = not _in_thing(xf, int(h.get("w", 1)), int(h.get("h", 1)), 1.0)
 			h.node.transform = to_godot(xf)
 	for who in held.keys():
 		if not live.has(who) and _clock - float(held[who].t0) > 200.0:
@@ -291,10 +310,11 @@ func _spot_mesh(cells: Array) -> ArrayMesh:
 
 # 집을 놓는 변환: 원점 = 가운데 줄 칸 바닥 가운데. tilt 만큼 (ax, ay) 쪽으로, 앞 모서리를 축으로 넘어감
 static func house_xf(x: int, y: int, z: float, ax: int, ay: int, tilt: float, sz := 1.0) -> Transform3D:
-	var pivot := Vector3(0, 0.5, 0)
+	var pivot := Vector3(0, float(FXC.HOUSE.t) / 2.0, 0)
+	var slide := Vector3(0, (0.5 - pivot.y) * sin(minf(tilt, PI / 2.0)), 0) # 넘어가며 앞으로 미끄러져 다음 칸부터 납작하게 덮음
 	var turn := Basis(Vector3(0, 0, 1), atan2(-ax, ay)) # 로컬 y → (ax, ay)
 	var drop := Transform3D(Basis(Vector3(1, 0, 0), -tilt), Vector3.ZERO)
-	return Transform3D(turn, Vector3(x + 0.5, y + 0.5, z)) * Transform3D(Basis(), pivot) * drop * Transform3D(Basis.from_scale(Vector3(1, 1, sz)), -pivot)
+	return Transform3D(turn, Vector3(x + 0.5, y + 0.5, z)) * Transform3D(Basis(), pivot + slide) * drop * Transform3D(Basis.from_scale(Vector3(1, 1, sz)), -pivot)
 
 
 func _houses(st: Dictionary) -> void:
@@ -319,7 +339,9 @@ func _houses(st: Dictionary) -> void:
 		h.tilt = tilt
 		h.f = f
 		var u: float = (_clock - float(h.t0)) / float(K.rise_ms)
-		(h.node as Node3D).transform = to_godot(house_xf(int(f.x), int(f.y), float(f.z), h.ax, h.ay, tilt, BL.rise_scale(u) if u < 1.0 else 1.0))
+		var xf := house_xf(int(f.x), int(f.y), float(f.z), h.ax, h.ay, tilt, BL.rise_scale(u) if u < 1.0 else 1.0)
+		(h.node as Node3D).transform = to_godot(xf)
+		h.node.visible = not _in_thing(xf, K.w, K.h, K.t)
 		_spot(h, f, left)
 	for id in houses.keys():
 		if not live.has(id): # 쓰러짐은 facadeFall 이 이미 가져갔음. 여기는 줄이 무너지거나 판이 끝난 것
@@ -333,8 +355,9 @@ func _houses(st: Dictionary) -> void:
 			continue
 		var bounce := 0.05 * sin(minf(1.0, age / 160.0) * PI) # 콰당 하고 살짝 튐
 		var gone := clampf((age - (float(K.lie_ms) - float(K.gone_ms))) / float(K.gone_ms), 0.0, 1.0)
-		var xf := house_xf(int(q.f.x), int(q.f.y), float(q.f.z) + 0.02, int(q.f.ax), int(q.f.ay), PI / 2 - bounce)
+		var xf := house_xf(int(q.f.x), int(q.f.y), float(q.f.z) + 0.02, int(q.f.ax), int(q.f.ay), PI / 2 - bounce + float(q.sag) * minf(1.0, age / float(K.sag_ms)))
 		q.node.transform = to_godot(xf * Transform3D(Basis.from_scale(Vector3(1.0 - gone * 0.9, 1.0, 1.0 - gone * 0.9)), Vector3(0, 0, gone * 2.0)))
+		q.node.visible = not _in_thing(xf, K.w, K.h, K.t)
 
 
 func _spot(h: Dictionary, f: Dictionary, left: float) -> void:
@@ -351,6 +374,27 @@ func _spot(h: Dictionary, f: Dictionary, left: float) -> void:
 	var K: Dictionary = FXC.HOUSE
 	var u := clampf(1.0 - left / maxf(1.0, float(f.of)), 0.0, 1.0)
 	(_spot_mat[0] as ShaderMaterial).set_shader_parameter("cover", lerpf(K.shade[0], K.shade[1], u)) # 재질 하나를 나눠 씀 — 두 채가 같이 서면 뒤 것 값
+
+
+# 난간·소품·단 위에 세운 집이 낮은 바닥으로 쓰러지면 공중에 안 뜨게 더 기울여 끝을 바닥에 댐. drops = 앞으로 1칸, 2칸, … 자리에서 집 밑바닥 − 그 칸 윗면 (밖이면 null)
+static func sag_of(drops: Array) -> float:
+	var a := INF
+	for i in drops.size():
+		if drops[i] != null:
+			a = minf(a, atan2(maxf(0.0, float(drops[i])), i + 1.0))
+	return 0.0 if a == INF else a
+
+
+func _drops(f: Dictionary) -> Array:
+	var out := []
+	for i in int(FXC.HOUSE.h):
+		var top := -INF
+		for k in [-1, 0, 1]:
+			var c := _column_top(int(f.x) + int(f.ax) * (i + 1) - int(f.ay) * k, int(f.y) + int(f.ay) * (i + 1) + int(f.ax) * k, int(f.z) + 2)
+			if c != INF:
+				top = maxf(top, c)
+		out.append(null if top == -INF else float(f.z) - top)
+	return out
 
 
 func _drop_house(id: int) -> void:
@@ -512,7 +556,7 @@ func _fell(e: Dictionary) -> void:
 	f.ay = int(e.ay)
 	h.spot.queue_free()
 	houses.erase(id)
-	fallen.append({"node": h.node, "t0": _clock, "f": f})
+	fallen.append({"node": h.node, "t0": _clock, "f": f, "sag": sag_of(_drops(f))})
 	var fx = _fx()
 	if fx == null:
 		return
@@ -541,4 +585,4 @@ func _fell(e: Dictionary) -> void:
 	for id2 in win: # 창문에 쏙
 		var p := Store.player(id2)
 		if not p.is_empty():
-			fx.word("window", Vector3(p.x, p.y, p.z + 2.3), "small", fx._mine({"who": id2}), {"fill": FXC.COL.yellow, "ms": 700.0})
+			fx._later(K.peek_ms, fx.word.bind("window", Vector3(p.x, p.y, p.z + 2.8), "small", fx._mine({"who": id2}), {"fill": FXC.COL.yellow, "ms": 700.0}))

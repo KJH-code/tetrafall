@@ -60,13 +60,16 @@ func crush(p: Vector3, big: bool) -> void:
 # 전철에 치임: 앞유리에 철썩 붙어 실려 감. 글자도 전철을 따라감
 func train(p: Vector3, dir: float, big: bool) -> void:
 	var K: Dictionary = FXC.TRAIN
+	var sub = Store.state.get("sub")
+	if not sub is Dictionary:
+		sub = {}
 	var at := p + Vector3(0, 0, 1.2)
 	var d := Vector3(0, dir, 0)
 	fx.star(at, K.hit[0], 170.0)
 	fx.lines(at, d, FXC.count(K.hit[1], fx.lv), 1.5, 220.0, 0.8, 0.5)
 	fx.puffs(p + Vector3(0, 0, 0.2), FXC.count(5, fx.lv), 0.7, 480.0, 3.2)
 	if fx.text != null:
-		fx.text.pop(FXC.WORDS.train, at + Vector3(0, 0, 1.1), "ko" if big else "big", {"mine": big, "vel": d * 7.0, "ms": K.word_ms})
+		fx.text.pop(FXC.WORDS.train, at + Vector3(0, 0, K.word_up), "ko" if big else "big", {"mine": big, "vel": d * float(sub.get("v", 0.0)) * float(K.word_v), "ms": K.word_ms})
 		if big:
 			fx.text.focus_at(at)
 	if big:

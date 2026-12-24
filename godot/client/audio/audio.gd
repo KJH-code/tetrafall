@@ -368,8 +368,13 @@ func _on_event(e: Dictionary) -> void:
 				if _mine(e):
 					sfx.play("latch", 0.0)
 			else:
-				var a := _pl(e.get("who"))
-				sfx.play("latch", 0.0 if _mine(e) else _dist_p(a), null if a.is_empty() else _pos(a))
+				var a := _pl(e.get("who")) # 갈고리: 뚫어뻥이 부풂 (만화 판은 고무 부푸는 소리)
+				var d = 0.0 if _mine(e) else _dist_p(a)
+				var pos = null if a.is_empty() else _pos(a)
+				if _comic():
+					sfx.play("balloon", d, pos, 1.0, float(table.swell[0]) / 1000.0, false, table.swell[1])
+				else:
+					sfx.play("latch", d, pos)
 		"blockGrab":
 			sfx.play("tear", 0.0 if _mine(e) else _dist(e.from[0] + 0.5, e.from[1] + 0.5, e.from[2]))
 		"respawn":

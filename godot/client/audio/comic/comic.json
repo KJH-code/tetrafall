@@ -77,6 +77,7 @@
 		"paper": "paper"
 	},
 	"balloonPitch": 0.14,
+	"swell": [160, 0.72],
 	"plantWaitMs": 2500,
 	"starMs": 1100,
 	"bowlVoiceMs": 60,

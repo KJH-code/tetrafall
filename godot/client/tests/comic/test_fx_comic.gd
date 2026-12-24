@@ -549,6 +549,35 @@ func _shown_by(e: Dictionary) -> int:
 	return n
 
 
+# 맞힌 뚫어뻥이 부풂 (글자·소리가 같은 때) · 갈고리 공중 평타 = 초승달 하나가 돌다 사라짐
+func test_cup_swells_and_air_spin() -> void:
+	var snd: Array = preload("res://audio/sfx.gd").comic_table().swell
+	check(is_equal_approx(float(snd[0]), float(FXC.ROPE.swell_wait)), "부푸는 소리와 글자가 같은 때")
+	_open(1)
+	Store.state.comic = true
+	for p in Store.state.players:
+		p.yaw = 0.0
+	var hk := HookFx.new()
+	hk._ready()
+	hk.fx_node = fx
+	hk.effects = fx.effects
+	hk.bodies = {"nodes": {}, "shown": {2: Vector3(5, 5, 0)}}
+	hk.on_event({"type": "reload", "who": 2, "ammo": 3})
+	hk.on_event({"type": "reload", "who": 2})
+	check(_words().is_empty(), "붙은 글자 뒤에 나옴")
+	_step(float(FXC.ROPE.swell_wait) + float(FXC.OTHERS_MS) + 40.0)
+	check(_words() == [FXC.WORDS.swell], "부푸는 글자 하나 %s" % [_words()])
+	hk.on_event({"type": "attack", "who": 2, "name": "갈고리 스핀", "windup": 150.0})
+	hk.on_event({"type": "swing", "who": 2})
+	hk.step()
+	check(hk.spins.size() == 1 and hk.spins[0].arc.mesh == hk._spin_mesh and not hk.spins[0].has("mat"), "만화 판은 먹선 초승달")
+	hk.spins[0].t0 -= C.SPIN_ARC_MS + 60.0
+	hk.step()
+	check(hk.spins.is_empty(), "한 바퀴 뒤 사라짐")
+	hk.free()
+	_close()
+
+
 # 화면이 앞질러 그리는 값이 서버와 같음 (godot/server ConfigCrew.cs) — 물건 빠르기·돌리기·집 크기
 func test_crew_numbers_match_server() -> void:
 	var cs := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../server/src/Tetrafall.Core/ConfigCrew.cs"))
@@ -579,6 +608,22 @@ func test_house_falls_on_time() -> void:
 	# 넘어간 집의 창문 구멍이 그 칸 위에 옴 (구멍 가운데 = 바닥에서 셋째 칸)
 	var hole: Vector3 = SlabView.house_xf(5, 5, 0.0, 1, 0, PI / 2) * Vector3(0, 0, float(FXC.HOUSE.win) - 0.5)
 	check(Vector2(hole.x, hole.y).distance_to(Vector2(8.5, 5.5)) < 0.01, "창문 구멍 자리 %s" % hole)
+
+
+# 소품·난간 위에 세운 집은 끝이 낮은 바닥에 닿게 더 기울고, 눈이 집·벽 속에 있으면 그동안 안 그림 (1인칭이 새까매지지 않게)
+func test_house_sags_and_hides_around_the_eye() -> void:
+	check(SlabView.sag_of([0.0, 0.0, 0.0, 0.0, 0.0]) == 0.0, "같은 높이면 그대로 누움")
+	check(is_equal_approx(SlabView.sag_of([1.0, 1.0, 1.0, 1.0, 1.0]), atan2(1.0, 5.0)), "한 칸 높으면 끝이 바닥에 닿음")
+	check(is_equal_approx(SlabView.sag_of([2.0, 0.0, 2.0, 2.0, null]), 0.0), "가운데가 받치면 안 기욺")
+	check(is_equal_approx(SlabView.sag_of([1.0, null, null, null, null]), atan2(1.0, 1.0)) and SlabView.sag_of([null, null]) == 0.0, "판 밖은 안 셈")
+	var K: Dictionary = FXC.HOUSE
+	var up := SlabView.house_xf(4, 6, 0.0, 1, 0, 0.0)
+	var lo := Vector3(-float(K.w) / 2.0, -float(K.t) / 2.0, 0)
+	var hi := Vector3(float(K.w) / 2.0, float(K.t) / 2.0, K.h)
+	check(SlabView.eye_in(Vector3(4.5, 6.5, 1.5), up, lo, hi) and not SlabView.eye_in(Vector3(5.6, 6.5, 1.5), up, lo, hi), "선 집: 그 칸 안에서만")
+	var down := SlabView.house_xf(4, 6, 1.0, 1, 0, PI / 2)
+	check(SlabView.eye_in(Vector3(7.5, 6.5, 1.1), down, lo, hi) and not SlabView.eye_in(Vector3(7.5, 6.5, 1.0 + C.EYE_HEIGHT), down, lo, hi), "누운 집은 바닥에 납작 — 그 위에 선 눈은 밖")
+	check(not SlabView.eye_in(null, up, lo, hi), "카메라가 없으면 그림")
 
 
 # 날아가는 물건: 스냅샷 사이를 서버 빠르기로 앞지르되 늦으면 멈춤, 넓은 면이 나는 쪽과 직각, 벽은 판자 부품으로

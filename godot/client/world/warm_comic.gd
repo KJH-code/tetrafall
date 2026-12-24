@@ -105,6 +105,7 @@ static func events(g3) -> Array:
 		entry(WarmScan.std_material(WarmScan.SKIN_KEYS[0]), "skin"), entry(g3.basic_material(PR.INK), "skin"), # 잔상 · 메아리 먹 그림자
 		entry(Marks.flat_mat(0xffffff, 1.0), "mesh"), entry(Marks.dot_mat(0xffffff, 0.35), "mesh"), # 예고 원·칸
 		entry(Shots._flat(0xffffff), "mesh"), # 표창
+		entry(Marks.flat_mat(0xffffff, 0.5), "multi"), # 블록 출렁 (판자에 부딪힘·솟는 땅)
 		entry(g3.print_piece_material({"transparent": true}), "multi+col"), # 하늘에서 기다리는 블록
 		entry(Labels.paper_material(), "mesh"), label(BaseMaterial3D.BILLBOARD_ENABLED, true, true), # 이름표 딱지·글자
 	]
