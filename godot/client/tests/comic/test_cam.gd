@@ -1,4 +1,4 @@
-# 3인칭 카메라 (N1, world/cam_math.gd TP · cam_rig.gd third_person), 매치 판 끝 카메라 (world/victory.gd), 시점 설정 옮기기 (core/view.gd)
+# 3인칭 카메라 (N1, world/cam_math.gd TP · cam_rig.gd third_person), 구경 카메라 (C2, world/spec_cam.gd), 매치 판 끝 카메라 (world/victory.gd), 시점 설정 옮기기 (core/view.gd)
 extends RefCounted
 
 const C := preload("res://core/config.gd")
@@ -346,6 +346,175 @@ func test_cam_third_cut() -> void:
 	check(absf(rig.eye.x - (11 - cos(float(Cam.TP.tilt)) * float(Cam.TP.dist))) < 0.02, "카메라도 바로 %.2f" % rig.eye.x)
 	rig.cam.free()
 	rig.free()
+
+# ---- C2 구경 카메라: 대상 뒤가 벽·모퉁이·쌓인 블록이면 머리 속까지 당기지 않고 돌아감 (world/spec_cam.gd SWING·step) ----
+const SpecCam := preload("res://world/spec_cam.gd")
+const HEAD_MIN := 1.6 # 대상 머리에서 이보다 가까우면 화면이 머리 하나로 덮임
+
+
+# 나 (id 1) 는 죽었고 id 2 를 구경함. body: Callable(rig, shown) 을 부르고 전역 상태를 되돌림
+func _watch(pieces: Array, body: Callable) -> void:
+	var keep := [Store.state, Store._players_by_id, Store.my_id, View.spectate_target, PlayerInput.yaw, PlayerInput.pitch, View.victory_stage, View.victory_id]
+	var ps := [{"id": 1, "slot": 0, "alive": false, "yaw": 0.0}, {"id": 2, "slot": 1, "alive": true, "yaw": 0.0}]
+	Store.my_id = 1
+	Store._players_by_id = {1: ps[0], 2: ps[1]}
+	Store.state = {"phase": "playing", "round": {"n": 1}, "field": {"w": N, "d": N}, "players": ps, "pieces": pieces}
+	View.spectate_target = 2
+	View.victory_stage = "play"
+	View.victory_id = null
+	PlayerInput.yaw = 0.0
+	PlayerInput.pitch = 0.0
+	var rig = CamRig.new()
+	body.call(rig)
+	rig.cam.free()
+	rig.free()
+	Store.state = keep[0]
+	Store._players_by_id = keep[1]
+	Store.my_id = keep[2]
+	View.spectate_target = keep[3]
+	PlayerInput.yaw = keep[4]
+	PlayerInput.pitch = keep[5]
+	View.victory_stage = keep[6]
+	View.victory_id = keep[7]
+
+
+static func _eye(rig) -> Vector3:
+	return Vector3(rig.eye.x, rig.eye.y, rig.eye.z)
+
+
+static func _head(s: Vector3) -> Vector3:
+	return s + Vector3(0, 0, float(SpecCam.SPEC.look_up))
+
+
+static func _sees(eye: Vector3, at: Vector3, solid: Callable) -> bool:
+	var v := eye - at
+	return Cam.ray(at, v.normalized(), v.length(), solid) >= v.length()
+
+
+# 가려졌으면 1: 무릎·가슴·머리 가운데 둘 넘게 안 보임
+static func _hidden(eye: Vector3, s: Vector3, solid: Callable) -> int:
+	var n := 0
+	for z in [0.4, 0.9, float(SpecCam.SPEC.look_up)]:
+		n += 0 if _sees(eye, s + Vector3(0, 0, z), solid) else 1
+	return 1 if n >= 2 else 0
+
+
+static func _empty() -> Sim.Field:
+	var f := Sim.Field.new()
+	f.w = N
+	f.d = N
+	f.h = H
+	f.grid.resize(N * N * H)
+	return f
+
+
+# 벽 앞·모퉁이·좁은 틈·우물에 선 대상: 처음부터 머리와 가슴이 보이고 가깝지 않음. 벽이 사라지면 제자리로 천천히 돌아오고, 마우스를 돌린 만큼은 늦지 않게 돎
+func test_spec_cam_beside_walls() -> void:
+	var spots := {
+		"벽 앞": [[-1, -1, 3], [-1, 0, 3], [-1, 1, 3], [-1, -2, 3], [-1, 2, 3]],
+		"모퉁이": [[-1, -1, 3], [-1, 0, 3], [-1, 1, 3], [0, 1, 3], [1, 1, 3]],
+		"쌓인 블록 사이": [[-1, 0, 4], [-2, 0, 4], [0, 1, 2], [0, -1, 3], [1, 0, 2], [-1, 1, 4], [-1, -1, 2]],
+		"우물": [[-1, 0, 6], [1, 0, 6], [0, 1, 6], [0, -1, 6], [-1, 1, 6], [-1, -1, 6], [1, 1, 6], [1, -1, 6]],
+	}
+	for name in spots:
+		var f := _empty()
+		for c in spots[name]:
+			_fill(f, 7 + c[0], 7 + c[1], c[2])
+		var s := Vector3(7.31, 7.5, 0) # 뒤 (−x) 칸에 붙어 섬
+		var walls := func(x: float, y: float, z: float) -> bool: return f.solid(floori(x), floori(y), floori(z))
+		_watch([], func(rig) -> void:
+			rig.place(DT, {2: s}, walls)
+			var e := _eye(rig)
+			var d := e.distance_to(_head(s))
+			check(d >= float(SpecCam.SWING.min) - 1e-6 and d > HEAD_MIN, "%s: 머리까지 %.2f칸" % [name, d])
+			check(_sees(e, _head(s), walls) and _sees(e, s + Vector3(0, 0, 0.9), walls), "%s: 머리·가슴이 보임 %s" % [name, e])
+			check(rig.spec_cam.off.length() > 0.1, "%s: 돌아감 %s" % [name, rig.spec_cam.off])
+			if name == "우물": # 벽이 없어지면 제자리로
+				f.grid.fill(0)
+				var last := e
+				var most := 0.0
+				for i in 240:
+					rig.place(DT, {2: s}, walls)
+					most = maxf(most, _eye(rig).distance_to(last))
+					last = _eye(rig)
+				var home := _head(s) + Cam.orbit_dir(0.0, SpecCam.orbit_pitch(0.0)) * C.SPECTATE_DIST
+				check(last.distance_to(home) < 0.05, "벽이 없어지면 제자리 %s (기대 %s)" % [last, home])
+				check(most < 0.3, "돌아올 때 한 프레임에 %.2f칸" % most)
+				PlayerInput.yaw = 0.5
+				rig.place(DT, {2: s}, walls)
+				check(_eye(rig).distance_to(_head(s) + Cam.orbit_dir(0.5, SpecCam.orbit_pitch(0.0)) * C.SPECTATE_DIST) < 0.05, "마우스는 늦지 않음"))
+
+
+# 난간·계단실·쌓인 블록이 있는 판을 걸어 다니는 대상 200자리 (떨어지는 칸도 섞음): 머리에서 1.6칸 안으로 안 들어가고, 칸 속에 안 들어가고, 한 프레임에 튀지 않고, 거의 늘 보임.
+# 처음부터 다 막힌 자리 (떨어지는 칸이 바로 머리 위 등) 도 그대로
+func test_spec_cam_walking_among_blocks() -> void:
+	var m := _roof()
+	var f: Sim.Field = m.f
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var cells := {}
+	var solid := func(x: float, y: float, z: float) -> bool: return f.solid(floori(x), floori(y), floori(z))
+	var all := func(x: float, y: float, z: float) -> bool: return solid.call(x, y, z) or cells.has(Vector3i(floori(x), floori(y), floori(z)))
+	var got := {"n": 0, "near": 99.0, "inside": 0, "jump": 0.0, "hid": 0, "swung": 0, "old_near": 0, "old_hid": 0, "old_jump": 0.0}
+	var spots := 0
+	while spots < 200:
+		var c: Vector2i = m.props[rng.randi() % m.props.size()] + [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][rng.randi() % 4]
+		if c.x < 0 or c.y < 0 or c.x >= N or c.y >= N or f.solid(c.x, c.y, 0):
+			continue
+		spots += 1
+		var b := Sim.Body.new()
+		b.x = c.x + 0.5
+		b.y = c.y + 0.5
+		var go := {"fwd": 1, "strafe": rng.randi_range(-1, 1), "jump": rng.randf() < 0.3, "yaw": rng.randf() * TAU, "acts": []}
+		var fall := Vector2i(c.x + rng.randi_range(-2, 2), c.y + rng.randi_range(-2, 2))
+		var pc := {"id": 1, "cells": []}
+		var old_d := [null, null] # 당기기만 하던 옛 식의 [거리, 지난 자리]
+		_watch([pc], func(rig) -> void:
+			PlayerInput.yaw = rng.randf() * TAU
+			PlayerInput.pitch = rng.randf_range(-0.6, 0.5)
+			var turn := rng.randf_range(-1.0, 1.0) if spots % 2 == 0 else 0.0
+			var last = null
+			for i in 60:
+				go.yaw += 0.02
+				PlayerInput.yaw += turn * DT
+				Sim.step(b, go, DT * 1000.0, f)
+				if b.z < -0.5:
+					break # 구멍으로 떨어짐
+				pc.cells = []
+				cells.clear()
+				var z := 9 - i / 6 # 초당 10칸으로 내려오는 네모 조각
+				for q in 4:
+					var v := Vector3i(fall.x + q % 2, fall.y + q / 2, z)
+					if v.z >= 0 and not f.solid(v.x, v.y, v.z):
+						pc.cells.append([v.x, v.y, v.z])
+						cells[v] = true
+				var s: Vector3 = b.pos()
+				rig.place(DT, {2: s}, solid)
+				var e := _eye(rig)
+				got.n += 1
+				got.near = minf(got.near, e.distance_to(_head(s)))
+				got.inside += 1 if all.call(e.x, e.y, e.z) else 0
+				got.hid += _hidden(e, s, all)
+				got.swung += 1 if rig.spec_cam.off.length() > 0.1 else 0
+				if last != null:
+					got.jump = maxf(got.jump, (e - s).distance_to(last))
+				last = e - s
+				var orbit := SpecCam.orbit_pitch(PlayerInput.pitch)
+				var h := {"x": _head(s).x, "y": _head(s).y, "z": _head(s).z}
+				old_d[0] = Cam.follow_dist(old_d[0], Cam.orbit_eye(h, PlayerInput.yaw, orbit, C.SPECTATE_DIST, all, 0.1, C.SPECTATE_CAM_MARGIN).dist, DT, float(SpecCam.SPEC.ease))
+				var o := _head(s) + Cam.orbit_dir(PlayerInput.yaw, orbit) * float(old_d[0])
+				got.old_near += 1 if o.distance_to(_head(s)) < HEAD_MIN else 0
+				got.old_hid += _hidden(o, s, all)
+				if old_d[1] != null:
+					got.old_jump = maxf(got.old_jump, (o - s).distance_to(old_d[1]))
+				old_d[1] = o - s)
+	print("   [카메라] 구경: 걷는 대상 200자리 %d프레임 · 돌아간 %d%% · 머리까지 가장 가까움 %.2f칸 (옛 식 1.6칸 안 %d프레임) · 칸 속 %d · 한 프레임 튐 최대 %.2f칸 (옛 %.2f) · 가려짐 %.1f%% (옛 %.1f%%)"
+		% [got.n, got.swung * 100 / got.n, got.near, got.old_near, got.inside, got.jump, got.old_jump, 100.0 * got.hid / got.n, 100.0 * got.old_hid / got.n])
+	check(got.n > 5000 and got.swung > got.n / 10, "막힌 자리를 실제로 지남")
+	check(got.near >= float(SpecCam.SWING.min) - 1e-6 and got.near > HEAD_MIN, "머리까지 %.2f칸" % got.near)
+	check(got.inside == 0, "칸 속에 들어간 프레임 %d" % got.inside)
+	check(got.jump < got.old_jump and got.jump < 2.0, "한 프레임에 %.2f칸 튐 (옛 식 %.2f)" % [got.jump, got.old_jump])
+	check(got.hid <= got.old_hid, "가려진 프레임 %d (옛 식 %d)" % [got.hid, got.old_hid])
 
 
 # 매치 판 끝 단계 (서버 match.stage → View.victory_stage) 와 표지에 설 사람

@@ -326,6 +326,7 @@ func _spec_restore(keep: Array, rig) -> void:
 
 const SPEC_SHOWN := {1: Vector3(1, 1, 0), 2: Vector3(5.5, 5.5, 0), 3: Vector3(5.5, 8.5, 0)}
 const SPEC_BLOCK := [{"shape": "O", "cells": [[3, 5, 2]]}] # 대상 (id 2) 에서 카메라로 가는 시선 (yaw 0, 내려다봄 0.45) 위의 떨어지는 칸
+const SPEC_FAR := [{"shape": "O", "cells": [[1, 5, 3]]}] # 그 시선의 먼 쪽 (3.9 m) — 돌아가지 않고 그냥 당기는 칸
 
 
 func _no_grid(_x, _y, _z) -> bool:
@@ -353,7 +354,7 @@ func test_c10_spec_pitch() -> void:
 	_spec_restore(keep, rig)
 
 
-# 시선 위에 떨어지는 칸이 있으면 그 칸 앞 (margin) 으로 당김, 없으면 SPECTATE_DIST 그대로
+# 시선 먼 쪽에 떨어지는 칸이 있으면 그 칸 앞 (margin) 으로 당김, 가까우면 머리 속까지 당기는 대신 돌아감 (C2), 없으면 SPECTATE_DIST 그대로
 func test_c10_spec_falling_cell_blocks() -> void:
 	var cells: Dictionary = SpecCam.cells_of(SPEC_BLOCK + [{"shape": "I", "cells": [[1.0, 2.0, 7.0], [1, 2, 8]]}])
 	check(cells.size() == 3 and cells.has(Vector3i(3, 5, 2)) and cells.has(Vector3i(1, 2, 7)) and cells.has(Vector3i(1, 2, 8)), "칸 모음 %s" % [cells])
@@ -368,18 +369,24 @@ func test_c10_spec_falling_cell_blocks() -> void:
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
 	check(rig.spec_dist != null and absf(float(rig.spec_dist) - 4.5) < 1e-9 and absf(C.SPECTATE_DIST - 4.5) < 1e-9, "막는 것이 없으면 4.5 (%s)" % [rig.spec_dist])
 	_spec_restore(keep, rig)
+	keep = _spec_setup(SPEC_FAR)
+	rig = CamRig.new()
+	root().add_child(rig)
+	rig.place(0.016, SPEC_SHOWN, _no_grid)
+	# 시선이 칸 [1,5,3] 에 들어가는 자리 = 3.5 / cos(0.45) = 3.89 m → 그 앞 margin 0.25 (굵은 길이라 조금 더 앞)
+	check(rig.spec_dist != null and float(rig.spec_dist) < 3.65 and float(rig.spec_dist) > 3.4 and rig.spec_cam.off == Vector2.ZERO, "먼 칸: 그 앞으로 당김 (%s, 기대 3.6)" % [rig.spec_dist])
+	var e: Dictionary = CamM.orbit_eye({"x": 5.5, "y": 5.5, "z": 1.4}, 0.0, -0.45, float(rig.spec_dist))
+	check(absf(rig.eye.x - e.x) < 1e-6 and absf(rig.eye.z - e.z) < 1e-6 and not cells.has(Vector3i(floori(rig.eye.x), floori(rig.eye.y), floori(rig.eye.z))), "카메라가 칸 앞 (칸 속이 아님) %s" % [rig.eye])
+	_spec_restore(keep, rig)
 	keep = _spec_setup(SPEC_BLOCK)
 	rig = CamRig.new()
 	root().add_child(rig)
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
-	# 시선이 칸 [3,5,2] 에 들어가는 첫 걸음 = 1.7 m (x = 5.5 - cos(0.45) × t < 4) → 그 앞 margin 0.3
-	check(rig.spec_dist != null and float(rig.spec_dist) < 4.5 and absf(float(rig.spec_dist) - (1.7 - C.SPECTATE_CAM_MARGIN)) < 1e-6, "떨어지는 칸 앞 margin 으로 당김 (%s, 기대 1.4)" % [rig.spec_dist])
-	var e: Dictionary = CamM.orbit_eye({"x": 5.5, "y": 5.5, "z": 1.4}, 0.0, -0.45, float(rig.spec_dist))
-	check(absf(rig.eye.x - e.x) < 1e-6 and absf(rig.eye.z - e.z) < 1e-6 and not cells.has(Vector3i(floori(rig.eye.x), floori(rig.eye.y), floori(rig.eye.z))), "카메라가 칸 앞 (칸 속이 아님) %s" % [rig.eye])
+	check(rig.spec_cam.off.length() > 0.1 and float(rig.spec_dist) >= SpecCam.near_dist(C.SPECTATE_DIST), "가까운 칸: 당기지 않고 돌아감 (각 %s · 거리 %s)" % [rig.spec_cam.off, rig.spec_dist])
 	_spec_restore(keep, rig)
 
 
-# 거리: 막히면 한 프레임에 당기고, 풀리면 ease 로 천천히. 대상·판이 바뀌거나 따라가기를 그만두면 처음부터
+# 거리: 막히면 곧바로 당기고 (칸 속이면 그 프레임에), 풀리면 ease 로 천천히. 대상·판이 바뀌거나 따라가기를 그만두면 처음부터
 func test_c10_spec_dist_eases() -> void:
 	var keep := _spec_setup([])
 	var rig = CamRig.new()
@@ -387,14 +394,14 @@ func test_c10_spec_dist_eases() -> void:
 	rig.spec.round = 1
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
 	check(absf(float(rig.spec_dist) - 4.5) < 1e-9, "처음 4.5")
-	Store.state.pieces = SPEC_BLOCK
+	Store.state.pieces = SPEC_FAR
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
 	var near: float = float(rig.spec_dist)
-	check(absf(near - 1.4) < 1e-6, "막히면 한 프레임에 당김 (%s)" % near)
+	check(near < 3.65 and near > 3.4, "있던 자리가 칸 속: 한 프레임에 당김 (%s)" % near)
 	Store.state.pieces = []
 	rig.place(0.1, SPEC_SHOWN, _no_grid)
 	var want: float = near + (4.5 - near) * (1.0 - exp(-float(SpecCam.SPEC.ease) * 0.1))
-	check(absf(float(rig.spec_dist) - want) < 1e-9 and float(rig.spec_dist) > near + 0.5 and float(rig.spec_dist) < 4.5 - 1.0, "풀리면 ease 4 로 천천히 (%s, 기대 %s)" % [rig.spec_dist, want])
+	check(absf(float(rig.spec_dist) - want) < 1e-9 and float(rig.spec_dist) > near + 0.2 and float(rig.spec_dist) < 4.5 - 0.4, "풀리면 ease 4 로 천천히 (%s, 기대 %s)" % [rig.spec_dist, want])
 	var prev: float = float(rig.spec_dist)
 	for i in 40:
 		rig.place(0.1, SPEC_SHOWN, _no_grid)
@@ -402,9 +409,9 @@ func test_c10_spec_dist_eases() -> void:
 		prev = float(rig.spec_dist)
 	check(absf(prev - 4.5) < 1e-3, "4초 뒤엔 다시 4.5 (%s)" % prev)
 	# 대상이 바뀌면 지난 거리를 잊음 (당겨진 채에서 새 대상은 바로 4.5)
-	Store.state.pieces = SPEC_BLOCK
+	Store.state.pieces = SPEC_FAR
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
-	check(absf(float(rig.spec_dist) - 1.4) < 1e-6, "다시 당김")
+	check(absf(float(rig.spec_dist) - near) < 0.05, "다시 당김 (%s)" % [rig.spec_dist])
 	View.spectate_target = 3
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
 	check(absf(float(rig.spec_dist) - 4.5) < 1e-9, "대상이 바뀌면 처음부터 (%s)" % [rig.spec_dist])
@@ -418,7 +425,7 @@ func test_c10_spec_dist_eases() -> void:
 	# 전체 보기 (따라가는 대상 없음) 로 가면 잊음
 	View.spectate_target = null
 	rig.place(0.016, SPEC_SHOWN, _no_grid)
-	check(rig.spec_dist == null, "따라가기가 아니면 거리를 잊음")
+	check(rig.spec_dist == null and rig.spec_cam == null, "따라가기가 아니면 거리를 잊음")
 	_spec_restore(keep, rig)
 
 

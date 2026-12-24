@@ -25,8 +25,9 @@ var tp_vel := Vector3.ZERO # 몸 빠르기 (칸/초)
 var tp_turn := 0.0 # 시점 도는 빠르기 (라디안/초)
 var tp_yaw := 0.0
 var tp_pitch := 0.0
-var spec_dist = null # c10 관전 따라가기 실제 거리 (격자·떨어지는 칸에 막히면 바로 줄고, 풀리면 SpecCam.SPEC.ease 로 천천히)
-var _spec_key = null # 그 거리를 잰 [대상 id, 판 번호] — 바뀌면 처음부터
+var spec_dist = null # c10 관전 따라가기 실제 거리 (따라가기가 아니면 null)
+var spec_cam = null # C2 그 카메라의 상태 (SpecCam 하나 — 벽·쌓인 블록에 막히면 위·옆으로 돌아감)
+var _spec_key = null # 그 상태의 [대상 id, 판 번호] — 바뀌면 처음부터
 var overview_z = null
 var spec := {"target": null, "overview": false, "round": null, "dist": C.SPECTATE_DIST, "overview_dist": C.SPECTATE_OVERVIEW_DIST}
 var eye := {"x": 0.0, "y": 0.0, "z": 0.0} # 이번 프레임 카메라 (게임 좌표) — 확인용
@@ -240,7 +241,8 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	var look := {}
 	var fov: float = float(View.settings.get("fov", C.FOV_DEFAULT))
 	var pieces := SpecCam.cells_of(st.get("pieces", []))
-	var block := Cam.blocker(solid, pieces, wires(st)) # 카메라를 막는 칸 (비치는 칸은 뺌)
+	var see := wires(st)
+	var block := Cam.blocker(solid, pieces, see) # 카메라를 막는 칸 (비치는 칸은 뺌)
 	var mine = shown.get(Store.my_id) if Store.my_id != null else null
 	var following := false # c10: 이번 프레임이 관전 따라가기 갈래인가 (아니면 spec_dist 를 잊음)
 	if force == "over":
@@ -255,18 +257,17 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		var cp := cos(pitch)
 		look = {"x": eye.x + cp * cos(yaw), "y": eye.y + cp * sin(yaw), "z": eye.z + sin(pitch)}
 	elif force != "over" and View.spectate_target != null and shown.has(int(View.spectate_target)):
-		# c10: 조금 내려다보고 (SpecCam.orbit_pitch), 시선 위의 떨어지는 칸 앞으로도 당김. 거리는 3인칭처럼 당길 땐 바로·풀 땐 천천히 (world/spec_cam.gd)
+		# c10: 조금 내려다봄 (SpecCam.orbit_pitch). C2: 대상 뒤가 막히면 머리 속까지 당기는 대신 위·옆으로 돌아감 (world/spec_cam.gd step)
 		var s: Vector3 = shown[int(View.spectate_target)]
 		following = true
 		var key := [int(View.spectate_target), spec.round]
 		if key != _spec_key:
 			_spec_key = key
-			spec_dist = null
+			spec_cam = SpecCam.new()
 		look = {"x": s.x, "y": s.y, "z": s.z + float(SpecCam.SPEC.look_up)}
-		var orbit := SpecCam.orbit_pitch(pitch)
-		var want: float = Cam.orbit_eye(look, yaw, orbit, spec.dist, block, 0.1, C.SPECTATE_CAM_MARGIN).dist
-		spec_dist = Cam.follow_dist(spec_dist, want, dt, float(SpecCam.SPEC.ease))
-		eye = Cam.orbit_eye(look, yaw, orbit, spec_dist)
+		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist, solid, pieces, see)
+		spec_dist = spec_cam.dist
+		eye = {"x": e.x, "y": e.y, "z": e.z}
 	else:
 		# 전체 보기: 필드 가운데, 살아 있는 사람들 높이로 천천히 따라 올라감
 		var sum := 0.0
@@ -288,6 +289,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		fov *= float(Cam.TP.fov_k)
 	if not following:
 		_spec_key = null
+		spec_cam = null
 		spec_dist = null
 	if ghost_aim != null:
 		ghost_aim.follow = shown[int(View.spectate_target)] if following else null # c11: 조준 상자 면이 화면에서 이 대상을 덮으면 지움 (world/ghost_aim.gd)
