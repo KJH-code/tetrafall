@@ -279,7 +279,7 @@ public class ComicCombatTests
         var g = new Game(null, characters: true, comic: true) { rng = new Mulberry32(2).AsFunc() };
         for (int i = 1; i <= 4; i++) g.AddPlayer(i);
         g.StartRound();
-        Assert.Equal((14, 1), (g.W, g.PlayMargin()));
+        Assert.Equal((16, 1), (g.W, g.PlayMargin()));
         for (int k = 0; k < 2; k++)
         {
             g.edge = k * 3;
@@ -296,7 +296,7 @@ public class ComicCombatTests
                 g.LandPiece(pc);
             }
         }
-        g.edge = 7; // 안쪽이 없어도 예외 없이
+        g.edge = 8; // 안쪽이 없어도 예외 없이
         Assert.Null(g.SpawnAuto());
     }
 

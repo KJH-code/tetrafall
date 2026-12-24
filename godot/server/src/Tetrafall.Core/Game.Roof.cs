@@ -65,6 +65,7 @@ public sealed partial class Game
 
     void RoofBuild()
     {
+        PileReset();
         crumbleWarned = -1;
         sinkVersion = -1;
         lateSinkAt = 0;
@@ -177,10 +178,10 @@ public sealed partial class Game
     // min 칸보다 좁아지지 않게 무너뜨릴 수 있는 줄 수
     int RowsTo(int min) => Math.Max(0, (Math.Min(W, D) - min) / 2);
 
-    // ring 번째 줄이 무너지는 판 시각: CRUMBLE_MIN 까지는 CRUMBLE_EVERY_MS 마다, 그 뒤는 CRUMBLE_LATE_EVERY_MS 마다
+    // ring 번째 줄이 무너지는 판 시각: CRUMBLE_MIN_BY_COUNT 까지는 CRUMBLE_EVERY_MS 마다, 그 뒤는 CRUMBLE_LATE_EVERY_MS 마다
     public double CrumbleAt(int ring)
     {
-        int late = Math.Max(0, ring + 1 - RowsTo(C.CRUMBLE_MIN));
+        int late = Math.Max(0, ring + 1 - RowsTo(ByCount(C.CRUMBLE_MIN_BY_COUNT, roundPlayerCount)));
         return ByCount(C.CRUMBLE_START_BY_COUNT, roundPlayerCount) + (ring - late) * C.CRUMBLE_EVERY_MS + late * C.CRUMBLE_LATE_EVERY_MS;
     }
 

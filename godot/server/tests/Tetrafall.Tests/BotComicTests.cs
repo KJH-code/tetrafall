@@ -158,13 +158,13 @@ public class BotComicTests
         }
     }
 
-    // 5×5 에서 3×3 으로 줄어들 때도 바깥 칸에 서 있던 봇은 안으로 들어옴
+    // 7×7 에서 5×5 로 줄어들 때도 바깥 칸에 서 있던 봇은 안으로 들어옴
     [Fact]
-    public void Bots_step_into_the_last_three_by_three()
+    public void Bots_step_into_the_last_ring()
     {
         for (uint seed = 1; seed <= 12; seed++)
         {
-            var g = Bots(seed, "ninja", "tank", "ninja", "tank", "ninja", "tank");
+            var g = Bots(seed, "ninja", "tank", "ninja", "tank", "ninja"); // 홀수 판 (17칸): 7×7 → 5×5
             g.StartRound();
             g.nextSpawnAt = double.PositiveInfinity;
             var ps = g.Players().ToList();
@@ -173,19 +173,20 @@ public class BotComicTests
             double at = g.CrumbleAt(last) - C.CRUMBLE_WARN_MS;
             var (p, o) = (ps[0], ps[1]);
             o.shieldUntil = double.PositiveInfinity;
-            while (g.Elapsed() < at) // 그때까지 5×5 의 바깥 줄에 세워 둠
+            while (g.Elapsed() < at) // 그때까지 7×7 의 바깥 줄에 세워 둠
             {
-                Place(p, last + 0.5, last + 0.5 + seed % 5);
+                Place(p, last + 0.5, last + 0.5 + seed % 7);
                 Place(o, g.W / 2.0, g.D / 2.0);
                 g.Tick(TICK);
             }
-            Assert.Equal(5, g.W - 2 * g.edge);
+            Assert.Equal(7, g.W - 2 * g.edge);
             for (double t = 0; t < C.CRUMBLE_WARN_MS + 1000; t += TICK)
             {
                 Place(o, g.W / 2.0, g.D / 2.0);
+                o.stunUntil = g.time + 100; // 들어온 봇을 도로 쳐내지 않게
                 g.Tick(TICK);
             }
-            Assert.Equal(3, g.W - 2 * g.edge);
+            Assert.Equal(5, g.W - 2 * g.edge);
             Assert.True(p.alive && g.InXY((int)p.x, (int)p.y), $"시드 {seed}: ({p.x:F1}, {p.y:F1})");
         }
     }
@@ -271,15 +272,16 @@ public class ComicHashTests
         var rows = Fixtures.Load("comic-hash.json").EnumerateArray().ToDictionary(r => r[0].GetString()!, r => (hash: r[1].GetString()!, ticks: r[2].GetInt32()));
         Assert.Equal(Scenarios.COMIC.Select(s => s.name), rows.Keys);
         var seen = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
-        string[] want = { "launch", "cardPicked", "cardUse", "railCrack", "railBreak", "bowl", "crumbleWarn", "crumble", "matchStart", "matchEnd", "stomp", "fart", "echo", "balloon" };
+        string[] want = { "launch", "cardPicked", "cardUse", "railCrack", "railBreak", "bowl", "crumbleWarn", "crumble", "matchStart", "matchEnd", "stomp", "fart", "echo", "balloon", "pieceCrack", "pieceBreak" };
         var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.ForEach(Scenarios.COMIC, new ParallelOptions { MaxDegreeOfParallelism = 4 }, sc =>
+        var look = new Scenarios.ComicScenario("둘러보기", 4, 107); // 다섯 매치의 카드 운에 방귀 대시가 안 나와서, 해시는 안 재고 이벤트만 보는 매치
+        Parallel.ForEach(Scenarios.COMIC.Append(look), new ParallelOptions { MaxDegreeOfParallelism = 4 }, sc =>
         {
             string hx = Scenarios.HashComic(sc, out int ticks, out string phase, snap =>
             {
                 foreach (var k in want) if (!seen.ContainsKey(k) && snap.Contains($"\"type\":\"{k}\"")) seen[k] = true;
             });
-            if ((hx, ticks) != rows[sc.name]) bad.Add($"{sc.name}: 기준선과 다름 (해시 {hx[..16]} / 고정 {rows[sc.name].hash[..16]}, 틱 {ticks} / {rows[sc.name].ticks}) — {REFIX}");
+            if (sc != look && (hx, ticks) != rows[sc.name]) bad.Add($"{sc.name}: 기준선과 다름 (해시 {hx[..16]} / 고정 {rows[sc.name].hash[..16]}, 틱 {ticks} / {rows[sc.name].ticks}) — {REFIX}");
         });
         Assert.True(bad.IsEmpty, string.Join("\n", bad));
         Assert.Empty(want.Except(seen.Keys));

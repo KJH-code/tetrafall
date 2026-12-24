@@ -22,9 +22,10 @@ public static partial class C
     public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_DEALT_BY_COUNT = new() { ["2"] = new() { ["ninja"] = 1, ["tank"] = 1 } };
     public static readonly Dictionary<string, Dictionary<string, double>> COMIC_KB_TAKEN_BY_COUNT = new()
     {
-        ["2"] = new() { ["ninja"] = 1.05, ["tank"] = 0.93 },
+        ["2"] = new() { ["ninja"] = 1, ["tank"] = 0.88 }, // 둘이면 한 번 떨어져서 판이 끝남: 조금 덜 날아가야 블록에 깔릴 틈이 있음
+        ["3"] = new() { ["ninja"] = 1.05, ["tank"] = 0.93 },
         ["4"] = new() { ["ninja"] = 1, ["tank"] = 0.93, ["hook"] = 1.05 },
-        ["6"] = new() { ["ninja"] = 0.9, ["tank"] = 0.9, ["hook"] = 1.05, ["builder"] = 0.95 }, // 여럿이 섞이면 닌자의 이어치기는 자주 끊기고 갈고리의 빙글빙글은 볼링이 됨
+        ["6"] = new() { ["ninja"] = 0.87, ["tank"] = 0.9, ["hook"] = 1.1, ["builder"] = 0.95 }, // 여럿이 섞이면 닌자의 이어치기는 자주 끊기고 갈고리의 빙글빙글은 볼링이 됨
     };
 
     // ---------- 매치 + 카드 ----------

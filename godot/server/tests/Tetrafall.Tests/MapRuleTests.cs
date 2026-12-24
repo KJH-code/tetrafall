@@ -59,10 +59,10 @@ public class MapRuleTests
         var e = Assert.Single(Events(g, "railBreak"));
         Assert.Equal((0.0, 2.0, 2.0, -1.0, 0.0), (e.Num("x"), e.Num("y"), e.Num("who"), e.Num("dx"), e.Num("dy"))); // 방향을 안 주면 바깥쪽
         Assert.False(g.BreakRail(0, 2, 2)); // 이미 구멍
-        Assert.False(g.BreakRail(4, 0, 2)); // 처음부터 구멍 (10칸 판 변 가운데)
+        Assert.False(g.BreakRail(5, 0, 2)); // 처음부터 구멍 (12칸 판 변 가운데)
         Assert.False(g.BreakRail(3, 3, 2)); // 난간 줄이 아님
         Assert.Empty(g.DrainEvents());
-        Assert.True(g.BreakRail(9, 9, 1, 0.6, 0.8)); // 모퉁이, 방향을 주면 그대로
+        Assert.True(g.BreakRail(11, 11, 1, 0.6, 0.8)); // 모퉁이, 방향을 주면 그대로
         e = Assert.Single(Events(g, "railBreak"));
         Assert.Equal((0.6, 0.8), (e.Num("dx"), e.Num("dy")));
     }
@@ -117,5 +117,34 @@ public class MapRuleTests
             Assert.Equal(Game.MAP_RULES[map].name, st.GetProperty("map").Str("name"));
             Assert.Equal(st.GetProperty("field").Num("w") * st.GetProperty("field").Num("d") * st.GetProperty("field").Num("h"), st.GetProperty("grid").GetArrayLength());
         }
+    }
+
+    // 넓은 판: 만화 판 매치만 COMIC_FIELD_SIZES, 연습 방은 혼자여도 16칸. 예전 판과 튜토리얼 (만화 방에서도 예전 판으로 엶) 은 그대로
+    [Fact]
+    public void Field_size_follows_the_players()
+    {
+        Assert.Equal(new[] { 12, 14, 16, 17, 18, 19, 20 }, Enumerable.Range(2, 7).Select(n => SubwayTests.Open("roof", n).W));
+        int[] old = { 10, 12, 14, 16, 17, 18, 19 };
+        for (int n = 1; n <= 8; n++)
+        {
+            var g = new Game(null, characters: true);
+            for (int i = 1; i <= n; i++) g.AddPlayer(i);
+            Assert.Equal(old[Math.Max(0, n - 2)], g.FieldSizeFor(n));
+            if (n > 1) Assert.True(g.StartRound());
+            Assert.Equal(old[Math.Max(0, n - 2)], g.W);
+        }
+        foreach (var map in C.COMIC_MAPS)
+        {
+            var g = new Game(null, characters: true, comic: true);
+            g.AddPlayer(1);
+            Assert.True(g.StartPractice());
+            Assert.True(g.SetMap(map));
+            Assert.Equal((16, 16), (g.W, g.D));
+            SubwayTests.SpawnsAreFine(g);
+        }
+        var t = new Game(null, characters: true);
+        t.AddPlayer(1);
+        Assert.True(t.StartTutorial(1));
+        Assert.Equal(10, t.W);
     }
 }

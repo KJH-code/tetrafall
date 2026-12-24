@@ -89,13 +89,13 @@ public class SubwayTests
     }
 
     [Theory]
-    [InlineData(2, 10, "4-5")]
-    [InlineData(3, 12, "5-6")]
-    [InlineData(4, 14, "5-6 7-8")]
-    [InlineData(5, 16, "6-7 8-9")]
-    [InlineData(6, 17, "6-7 9-10")]
-    [InlineData(7, 18, "7-8 9-10")]
-    [InlineData(8, 19, "7-8 10-11")]
+    [InlineData(2, 12, "5-6")]
+    [InlineData(3, 14, "5-6 7-8")]
+    [InlineData(4, 16, "6-7 8-9")]
+    [InlineData(5, 17, "6-7 9-10")]
+    [InlineData(6, 18, "7-8 9-10")]
+    [InlineData(7, 19, "7-8 10-11")]
+    [InlineData(8, 20, "8-9 10-11")]
     public void Layout_for_every_size(int n, int size, string lanes)
     {
         var g = Open("subway", n);
@@ -108,29 +108,29 @@ public class SubwayTests
         // 높이: 선로 0, 승강장 1, 바깥 벽 3, 소품은 그 위
         var props = Snap(g).GetProperty("roof").GetProperty("props").EnumerateArray().Select(q => $"{q.Str("k")} {q.Num("x")},{q.Num("y")} {q.Num("w")}x{q.Num("d")}x{q.Num("h")}").ToArray();
         int mid = size / 2 - 1, r = size - 2;
-        Assert.Equal(size < 12 ? Array.Empty<string>() : new[] { $"bench 1,{mid} 1x2x1", $"bench {r},{mid} 1x2x1", $"vend {r},3 1x1x2" }, props);
+        Assert.Equal(size < 14 ? Array.Empty<string>() : new[] { $"bench 1,{mid} 1x2x1", $"bench {r},{mid} 1x2x1", $"vend {r},3 1x1x2" }, props);
         for (int x = 0; x < size; x++)
             for (int y = 0; y < size; y++)
             {
                 int want = g.OnTrack(x) ? 0 : x == 0 || y == 0 || x == size - 1 || y == size - 1 ? 3 : 1;
-                if (size >= 12 && (x == 1 || x == r) && (y == mid || y == mid + 1)) want = 2;
-                if (size >= 12 && x == r && y == 3) want = 3;
+                if (size >= 14 && (x == 1 || x == r) && (y == mid || y == mid + 1)) want = 2;
+                if (size >= 14 && x == r && y == 3) want = 3;
                 Assert.True(want == g.ColumnTop(x, y), $"({x},{y}) {g.ColumnTop(x, y)} ≠ {want}");
             }
 
         SpawnsAreFine(g);
         foreach (var sp in g.spawnPoints) foreach (var l in g.lanes) Assert.True(sp.x + C.PLAYER_HALF <= l[0] || sp.x - C.PLAYER_HALF >= l[1] + 1, $"{size}칸 시작 자리 {sp.x} 가 선로에 걸침");
-        Assert.Equal((size - 2) * (size - 2) - (size >= 12 ? 1 : 0), Reach(g, g.lanes[0][0], size / 2)); // 자판기 (2칸) 만 2단 점프
+        Assert.Equal((size - 2) * (size - 2) - (size >= 14 ? 1 : 0), Reach(g, g.lanes[0][0], size / 2)); // 자판기 (2칸) 만 2단 점프
     }
 
     [Fact]
-    public void Example_snapshot_has_the_same_layout() => SameAsExample(Open("subway", 4), "subway");
+    public void Example_snapshot_has_the_same_layout() => SameAsExample(Open("subway", 3), "subway");
 
     [Fact]
     public void Timetable()
     {
         var g = Open("subway", 4);
-        double pass = (14 + 2 * C.SUB_OUT + C.SUB_LEN) / C.SUB_SPEED * 1000, second = 7000 + pass + 9000;
+        double pass = (g.D + 2 * C.SUB_OUT + C.SUB_LEN) / C.SUB_SPEED * 1000, second = 7000 + pass + C.SUB_EVERY_MS;
         var ev = Until(g, second + 100).Where(e => e.e.Str("type")!.StartsWith("train")).ToList();
         Assert.Equal(new[] { "trainWarn 1", "trainGo 1", "trainEnd 1", "trainWarn 2", "trainGo 2" }, ev.Select(e => $"{e.e.Str("type")} {e.e.Num("n")}"));
         foreach (var (at, want) in ev.Select(e => e.at).Zip(new[] { 4500, 7000, 7000 + pass, second - 2500, second })) Assert.InRange(at, want - 1e-6, want + 2 * TICK);
@@ -144,19 +144,19 @@ public class SubwayTests
         Until(g, second + pass + 100);
         sub = Snap(g).GetProperty("sub");
         Assert.Equal((JsonValueKind.Null, 3.0), (sub.GetProperty("on").ValueKind, sub.Num("n")));
-        Assert.InRange(sub.Num("in"), 8800, 9000);
+        Assert.InRange(sub.Num("in"), C.SUB_EVERY_MS - 200, C.SUB_EVERY_MS);
     }
 
-    // 바깥 줄이 무너지면 6초, 마지막 한 줄 전부터 4초
+    // 바깥 줄이 무너지면 조금 자주, 마지막 한 줄 전 (6×6) 부터 4초
     [Theory]
-    [InlineData(1, 6000)]
-    [InlineData(4, 4000)] // 14칸은 다섯 줄까지
+    [InlineData(1, C.SUB_CRUMBLE_EVERY_MS)]
+    [InlineData(5, C.SUB_LAST_EVERY_MS)] // 16칸은 여섯 줄까지
     public void Trains_come_faster_as_the_roof_shrinks(int edge, double gap)
     {
         var g = Open("subway", 4);
         Until(g, 7500);
         g.edge = edge;
-        foreach (var p in g.Players()) Place(p, p.slot % 2 == 0 ? 4.5 : 9.5, p.slot < 2 ? 5.5 : 8.5, 0, 1);
+        foreach (var p in g.Players()) Place(p, p.slot % 2 == 0 ? 5.5 : 10.5, p.slot < 2 ? 6.5 : 9.5, 0, 1);
         TickTo(g, "trainEnd");
         Assert.InRange(Snap(g).GetProperty("sub").Num("in"), gap - 2 * TICK, gap);
     }
@@ -189,20 +189,20 @@ public class SubwayTests
         var g = Open("subway", 4);
         Until(g, 6950);
         g.players[1].z = 1;
-        Place(g.players[1], 5 - C.PLAYER_HALF + 0.09, 7, 0, 1); // 승강장 끝에서 0.09칸 걸침
-        Place(g.players[2], 6, 4, 0, 1);
-        g.grid[g.Idx(5, 4, 0)] = g.grid[g.Idx(6, 4, 0)] = Pieces.CELL.SHAPE_BASE; // 블록 위 (발 1칸) 라도 치임
-        Place(g.players[3], 8, 7, 0);
+        Place(g.players[1], 6 - C.PLAYER_HALF + 0.09, 7, 0, 1); // 승강장 끝에서 0.09칸 걸침
+        Place(g.players[2], 7, 4, 0, 1);
+        g.grid[g.Idx(6, 4, 0)] = g.grid[g.Idx(7, 4, 0)] = Pieces.CELL.SHAPE_BASE; // 블록 위 (발 1칸) 라도 치임
+        Place(g.players[3], 9, 7, 0);
         var ev = Until(g, 8000).Where(e => e.e.IsType("death")).ToList();
         Assert.Equal(new[] { (2.0, 1.0, 0.0), (3.0, -1.0, 1.0) }, ev.Select(e => (e.e.Num("who"), e.e.Num("dir"), e.e.Num("lane"))));
         Assert.True(g.players[1].alive);
-        Assert.Equal(0, g.ColumnTop(5, 4)); // 선로 블록도 치워짐
+        Assert.Equal(0, g.ColumnTop(6, 4)); // 선로 블록도 치워짐
 
         g = Open("subway", 4);
         TickTo(g, "trainGo");
         for (int i = 0; i < 45; i++) // 지붕 위 (2.2 넘게) 에 떠 있는 동안
         {
-            Place(g.players[1], 6, 7, 0, 2.5);
+            Place(g.players[1], 7, 7, 0, 2.5);
             g.Tick(TICK);
         }
         Assert.True(g.players[1].alive);
@@ -214,7 +214,7 @@ public class SubwayTests
         var g = Open("subway", 4);
         g.GiveCard(g.players[1], "duck");
         Until(g, 6950);
-        Place(g.players[1], 6, 7, 0);
+        Place(g.players[1], 7, 7, 0);
         var ev = Until(g, 8500);
         Assert.Equal(1, Assert.Single(ev, e => e.e.IsType("trainSave")).e.Num("who"));
         Assert.DoesNotContain(ev, e => e.e.IsType("death"));
@@ -223,7 +223,7 @@ public class SubwayTests
         g = Open("subway", 4);
         g.GiveCard(g.players[1], "swap");
         Until(g, 6950);
-        Place(g.players[1], 6, 7, 0);
+        Place(g.players[1], 7, 7, 0);
         Place(g.players[2], 3.5, 7, 0, 1);
         g.players[1].lastHit = new LastHit { by = 2, kind = "push", name = "나" };
         g.players[1].hitAt = g.time;
@@ -239,12 +239,12 @@ public class SubwayTests
     public void Train_clears_the_track()
     {
         var g = Open("subway", 4);
-        for (int z = 0; z < 5; z++) g.grid[g.Idx(5, 7, z)] = g.grid[g.Idx(8, 3, z)] = g.grid[g.Idx(4, 7, 1 + z)] = Pieces.CELL.SHAPE_BASE;
-        for (int z = 0; z < 2; z++) Assert.True(g.PlaceBBlock(g.players[1], 6, 9, z, "wall", 77));
+        for (int z = 0; z < 5; z++) g.grid[g.Idx(6, 7, z)] = g.grid[g.Idx(9, 3, z)] = g.grid[g.Idx(5, 7, 1 + z)] = Pieces.CELL.SHAPE_BASE;
+        for (int z = 0; z < 2; z++) Assert.True(g.PlaceBBlock(g.players[1], 7, 9, z, "wall", 77));
         Until(g, 9000);
-        for (int y = 0; y < 14; y++) for (int x = 5; x <= 8; x++) Assert.Equal(0, g.ColumnTop(x, y));
+        for (int y = 0; y < g.D; y++) for (int x = 6; x <= 9; x++) Assert.Equal(0, g.ColumnTop(x, y));
         Assert.DoesNotContain(g.bblocks.Values, b => g.OnTrack(b.x));
-        Assert.Equal(6, g.ColumnTop(4, 7));
+        Assert.Equal(6, g.ColumnTop(5, 7));
     }
 
     // 승강장 층 (z 0) 은 선로가 메워져 꽉 차도 안 지워짐. 그 위층은 지워짐
@@ -254,15 +254,15 @@ public class SubwayTests
         var g = Open("subway", 4);
         void Fill(int z)
         {
-            for (int x = 1; x < 13; x++) for (int y = 1; y < 13; y++) if (g.grid[g.Idx(x, y, z)] == 0) g.grid[g.Idx(x, y, z)] = Pieces.CELL.SHAPE_BASE;
+            for (int x = 1; x < g.W - 1; x++) for (int y = 1; y < g.D - 1; y++) if (g.grid[g.Idx(x, y, z)] == 0) g.grid[g.Idx(x, y, z)] = Pieces.CELL.SHAPE_BASE;
         }
         void Clear() => typeof(Game).GetMethod("ClearPlayLayers", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(g, null);
         Fill(0);
         Clear();
-        Assert.Equal((1, 1), (g.ColumnTop(3, 3), g.ColumnTop(5, 5)));
+        Assert.Equal((1, 1), (g.ColumnTop(3, 3), g.ColumnTop(6, 5)));
         Fill(1);
         Clear();
-        Assert.Equal((1, 1, 3), (g.ColumnTop(3, 3), g.ColumnTop(5, 5), g.ColumnTop(0, 3)));
+        Assert.Equal((1, 1, 3), (g.ColumnTop(3, 3), g.ColumnTop(6, 5), g.ColumnTop(0, 3)));
     }
 
     // 다른 맵으로 바꾸면 전철도 없음

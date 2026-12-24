@@ -40,10 +40,9 @@ public sealed partial class Game
                 if (!OnTrack(x)) FillColumn(x, y, 0, RailIndex(x, y) >= 0 ? C.SUB_FLOOR_H + C.SUB_WALL_H : C.SUB_FLOOR_H);
         if (W % 2 == 0) // 홀수 판의 가운데는 승강장 섬이라 그대로
         {
-            double side = W < C.MAP_PROPS_FROM ? C.SUB_SPAWN_SIDE : 0;
             var (a, b) = (spawnPoints[4], spawnPoints[5]);
-            spawnPoints[4] = a with { x = lanes[0][0] - C.SUB_SPAWN_OUT, y = a.y + side };
-            spawnPoints[5] = b with { x = lanes[^1][1] + 1 + C.SUB_SPAWN_OUT, y = b.y - side };
+            spawnPoints[4] = a with { x = lanes[0][0] - C.SUB_SPAWN_OUT };
+            spawnPoints[5] = b with { x = lanes[^1][1] + 1 + C.SUB_SPAWN_OUT };
         }
         if (W >= C.MAP_PROPS_FROM)
         {

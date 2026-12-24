@@ -11,12 +11,12 @@ public static partial class C
     public const int ROOF_GAP_EVEN = 2, ROOF_GAP_ODD = 3; // 네 변 가운데 구멍 폭 (짝수 판·홀수 판)
 
     // ---------- 붕괴 (용암 대신 바깥 줄부터) ----------
-    public static readonly Dictionary<string, double> CRUMBLE_START_BY_COUNT = new() { ["2"] = 25000, ["4"] = 22000, ["6"] = 20000 };
+    public static readonly Dictionary<string, double> CRUMBLE_START_BY_COUNT = new() { ["2"] = 25000, ["4"] = 24000, ["6"] = 20000 };
     public const double CRUMBLE_EVERY_MS = 5000;
     public const double CRUMBLE_WARN_MS = 3000;
-    public const int CRUMBLE_MIN = 4; // 이만큼 (홀수 판은 +1) 남을 때까지는 CRUMBLE_EVERY_MS 마다
-    public const double CRUMBLE_LATE_EVERY_MS = 25000; // 그 뒤로는 이만큼에 한 줄씩 CRUMBLE_LATE_MIN 까지 (5×5 → 3×3, 4×4 는 그대로)
-    public const int CRUMBLE_LATE_MIN = 3;
+    public static readonly Dictionary<string, int> CRUMBLE_MIN_BY_COUNT = new() { ["2"] = 5, ["4"] = 6 }; // 이보다 좁아지지 않을 때까지 (짝수 판 6×6, 홀수 판 7×7) CRUMBLE_EVERY_MS 마다
+    public const double CRUMBLE_LATE_EVERY_MS = 15000; // 그 뒤로는 이만큼에 한 줄씩 CRUMBLE_LATE_MIN 까지 (6×6 → 4×4, 7×7 → 5×5)
+    public const int CRUMBLE_LATE_MIN = 4;
     public const double LATE_KB_PER_SEC = 0.05; // 더 무너질 줄이 없으면, 다음 줄이 무너질 차례였던 때부터 초마다 넉백 배율이 이만큼씩 커짐 (안 끝나는 판 막기). 연타 중간 타는 빼고
     public const double ROOF_SINK_H = 6; // 무너지기 시작한 뒤 기둥이 이만큼 쌓이면 맨 아래 층을 지움 (구덩이에 갇혀 안 끝나는 판 막기)
     public const double ROOF_SINK_LATE_H = 3, ROOF_SINK_LATE_MS = 1000; // 넉백이 커지기 시작한 뒤에는 (LATE_KB_PER_SEC) 이 높이부터, 이 간격으로 한 층씩 — 4×4 에 쌓인 벽 사이에 갇혀 서로 못 때리지 않게
@@ -36,13 +36,13 @@ public static partial class C
     public const int ROOF_AC_H = 1, ROOF_BOX_H = 2, ROOF_STEP_H = 1, ROOF_BOX_W = 2;
     public static readonly Dictionary<string, RoofPlan> ROOF_PLANS = new()
     {
-        ["10"] = new(new[] { 1, 3, 2, 1 }),
         ["12"] = new(new[] { 3, 3, 1, 2 }),
-        ["14"] = new(new[] { 4, 4, 1, 2 }, new[] { 10, 3 }),
-        ["16"] = new(new[] { 4, 5, 2, 1 }, new[] { 11, 4 }, true),
+        ["14"] = new(new[] { 4, 4, 1, 2 }),
+        ["16"] = new(new[] { 4, 5, 2, 1 }, new[] { 11, 4 }),
         ["17"] = new(new[] { 4, 5, 2, 1 }, new[] { 12, 4 }, true),
         ["18"] = new(new[] { 5, 6, 2, 1 }, new[] { 13, 4 }, true),
         ["19"] = new(new[] { 5, 6, 2, 1 }, new[] { 14, 4 }, true),
+        ["20"] = new(new[] { 6, 7, 2, 1 }, new[] { 15, 4 }, true),
     };
 
     // ---------- 카드 12장 ([1단, 2단]) ----------

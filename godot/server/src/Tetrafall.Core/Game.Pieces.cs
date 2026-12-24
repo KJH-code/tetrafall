@@ -598,6 +598,10 @@ public sealed partial class Game
         foreach (var q in quakes) q.cells = q.cells.Where(c => !inside(c[0], c[1]) || !full.Contains(c[2])).Select(c => inside(c[0], c[1]) ? new[] { c[0], c[1], c[2] - Down(c[2]) } : c).ToList();
         holes = holes.Where(h => !inside(h.x, h.y) || !full.Contains(h.z)).ToList();
         foreach (var h in holes) if (inside(h.x, h.y)) h.z -= Down(h.z);
+        if (!comic) return;
+        foreach (var pc in pieces) // 벽·집 앞면 사이로 내려오던 블록: 둘레가 내려앉아 칸이 겹치면 같이 내려감
+            if (pc.pz > 0 && pc.cells.Any(c => GridAt(pc.px + c[0], pc.py + c[1], pc.pz) != 0)) pc.pz -= Down(pc.pz);
+        RefreshPieceCells();
     }
 
     // ---------- 용암 ----------
