@@ -162,7 +162,9 @@ static func _sole(b, i: int, ch: String) -> float:
 
 
 func test_walk_no_slip() -> void:
+	var most := {} # 캐릭터마다 가장 크게 밀린 m
 	for ch in CK.CHARS:
+		most[ch] = 0.0
 		for sp in [1.5, 3.0, 4.5]:
 			for dir in [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]:
 				var bp: Array = _make(ch)
@@ -194,9 +196,15 @@ func test_walk_no_slip() -> void:
 							start[k] = null
 				check(seen > 30, "%s %.1fm/s 디딘 프레임 %d" % [ch, sp, seen])
 				check(worst < SLIP_MAX * (1.0 + sp * 0.35), "%s %.1fm/s %s 디딘 발 밀림 %.3f" % [ch, sp, dir, worst])
+				most[ch] = maxf(most[ch], worst)
 				if sp > 4.0:
 					check(high - low > 0.05, "%s 통통 튐 %.3f" % [ch, high - low])
 				b.free()
+	# 새 두 캐릭터는 닌자·탱크 중 더 밀리는 쪽을 넘지 않음
+	var lim := maxf(most.ninja, most.tank)
+	print("       디딘 발 밀림 최대 m: %s" % ", ".join(most.keys().map(func(ch): return "%s %.4f" % [ch, most[ch]])))
+	for ch in ["builder", "hook"]:
+		check(most[ch] <= lim, "%s 디딘 발 밀림 %.4f > 닌자·탱크 %.4f" % [ch, most[ch], lim])
 
 
 # 멈칫: 때린 쪽·맞은 쪽 둘만, 그동안 자세가 멈춤. 맞은 쪽은 떨림
