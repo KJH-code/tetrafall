@@ -50,6 +50,7 @@ const TP := {
 	"cut": 6.0, # 칸. 한 프레임에 이보다 멀리 옮겨지면 (부활·새 판) 바로
 	"r": 0.12, # 카메라 굵기 (가까운 자름 면 모서리가 칸 속에 안 들어가게)
 	"margin": 0.25, # 막힌 칸 앞 여백
+	"lens": 0.09, # 칸 면에서 적어도 이만큼 (가까운 자름 면의 모서리까지 거리): 낮은 천장·지나가는 블록 옆에 바짝 붙으면 화면 한쪽이 그 칸 속 (까만 먹선 껍질) 이었음
 	"min": 0.02, # 가장 가까운 거리 (벽에 등을 붙임)
 	"hide": 0.9, # 이보다 가까우면 내 몸을 숨김 (머리 속)
 	"side_margin": [0.2, 0.06], # 옆 벽에서 피벗까지 여백 [원하는, 적어도]
@@ -79,6 +80,9 @@ const TP := {
 	"raise_gain": 0.8, # 올려서 이만큼 (칸) 은 멀어질 때만
 	"raise_keep": 0.4, # 이미 올라가 있으면 이만큼 덜 멀어져도 그대로 (오르락내리락 막기)
 	"chest": 1.0, # 올라간 카메라에서 늘 보여야 하는 내 몸 자리 (발에서 칸)
+	"head_gap": 0.2, # 머리 위가 낮으면 피벗을 천장에서 이만큼 아래로 — 뛰어서 머리를 박으면 피벗이 그 칸 속이 됨
+	"free_step": 0.25, # 몸이 블록 속에 끼였으면 (이긴 뒤 떨어진 블록 등) 위로 이 걸음씩 올라가며 트인 자리를 찾음
+	"free_max": 9.0, # 그 한도 (칸)
 	"raise_in": 5.0, # 올리는 빠르기 (칸/초)
 	"raise_out": 1.6, # 내리는 빠르기
 	"out": 4.0, # 멀어지는 빠르기 (1/초)
@@ -302,6 +306,84 @@ static func arc(from: Vector3, to: Vector3, center: Vector3, t: float) -> Vector
 	return Vector3(center.x + v.x, center.y + v.y, lerpf(from.z, to.z, t))
 
 
+# ---------- 남의 몸이 화면을 덮을 때 (X3, 3인칭·관전 따라가기 — cam_rig.gd veil_step 이 부름) ----------
+# 벽은 카메라를 당겨 피하지만 사람은 못 피함 (당기면 렌즈가 몸에 닿음) → 화면을 넓게 덮는 만큼만 점점이 비치게 (body.gd set_see_thru).
+# 몸 = 세로로 늘어선 공 → 화면 네모. 덮는 넓이는 화면 전체에 대한 비율 (0~1), 길이는 칸
+const VEIL := {
+	"far": 5.0, # 이보다 먼 몸은 안 봄 (혼자서는 화면의 몇 % 도 못 덮음)
+	"balls": [[0.35, 0.4], [0.95, 0.45], [1.45, 0.4]], # 몸을 모를 때의 공 [발에서 높이, 반지름]. 새 몸은 관절 자리에서 (body.gd veil_balls)
+	"body": [1.3, 0.72], # 새 몸의 공 반지름: [어깨·가슴 굵기의 몇 배 (팔·든 물건 몫), 머리 폭의 몇 배 (모자 몫)]
+	"fill": 0.95, # 네모 가운데 몸이 채우는 비율 (tools/cam_probe.gd 의 raw 와 맞춤)
+	"most": 0.24, # 여럿을 다 합쳐 화면의 이만큼까지는 그대로 둠. 넘으면 남는 화소가 이만큼이 되게 옅게
+	"small": [0.05, 0.13], # 이보다 작게 덮는 몸은 안 건드림 (앞 값부터 천천히)
+	"near": [0.9, 1.9], # 카메라에서 이 거리 (가까움, 멂) 사이로 가까울수록
+	"near_k": 0.7, # 가까운 몸은 이 배만큼 더 비침
+	"min": 0.15, # 아무리 덮어도 이만큼은 남김 (거기 누가 있는지·무엇을 하는지)
+	"in_s": 0.09, # 1 만큼 옅어지는 데 걸리는 시간 (초) — 달려드는 몸은 금방 덮음
+	"out_s": 0.45, # 되돌아올 때
+}
+
+
+# 몸 하나가 덮는 화면 비율. ci 세계 → 카메라 (고도 좌표), tan_ 시야 절반의 (가로, 세로) 탄젠트, balls 몸의 공 [[가운데 (고도 좌표), 반지름]]
+static func veil_cover(ci: Transform3D, tan_: Vector2, balls: Array, cfg: Dictionary = VEIL) -> float:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for b: Array in balls:
+		var r: float = b[1]
+		var c: Vector3 = ci * (b[0] as Vector3)
+		var d := -c.z
+		if d < -r * 0.5: # 카메라 뒤
+			continue
+		d = maxf(d, r) # 렌즈에 닿은 공은 그 자리에 둔 것으로 (가까운 몸 깎기 near_cut 이 그 안을 지움)
+		var at := Vector2(c.x, c.y) / d / tan_
+		var e := Vector2(r, r) / d / tan_
+		lo = lo.min(at - e)
+		hi = hi.max(at + e)
+	if lo.x > hi.x:
+		return 0.0
+	lo = lo.clampf(-1.0, 1.0)
+	hi = hi.clampf(-1.0, 1.0)
+	return (hi.x - lo.x) * (hi.y - lo.y) / 4.0 * float(cfg.fill)
+
+
+static func veil_balls(foot: Vector3, cfg: Dictionary = VEIL) -> Array:
+	return cfg.balls.map(func(b): return [foot + Vector3(0, b[0], 0), b[1]])
+
+
+# 덮는 몸들 {id: [비율, 카메라에서 거리]} → {id: 남길 화소 비율} (그대로 둘 몸은 빠짐)
+static func veil_want(covers: Dictionary, cfg: Dictionary = VEIL) -> Dictionary:
+	var sum := 0.0
+	for id in covers:
+		sum += covers[id][0]
+	var out := {}
+	if sum <= float(cfg.most):
+		return out
+	for id in covers:
+		var c: float = covers[id][0]
+		var w := smoothstep(float(cfg.small[0]), float(cfg.small[1]), c)
+		if w <= 0.0:
+			continue
+		var k := float(cfg.most) / sum
+		# 가까운 몸은 더. 막 넘긴 때 (k 가 1 근처) 뚝 바뀌지 않게 넘긴 만큼만
+		k *= lerpf(1.0, lerpf(float(cfg.near_k), 1.0, smoothstep(float(cfg.near[0]), float(cfg.near[1]), covers[id][1])), minf(1.0, (1.0 - k) * 3.0))
+		out[id] = lerpf(1.0, maxf(k, float(cfg.min)), w)
+	return out
+
+
+# 지금 남긴 비율 {id: k} 를 원하는 쪽으로 한 프레임. 다 돌아온 몸은 빠짐
+static func veil_step(prev: Dictionary, want: Dictionary, dt: float, cfg: Dictionary = VEIL) -> Dictionary:
+	var out := {}
+	for id in want.keys() + prev.keys():
+		if out.has(id):
+			continue
+		var was: float = prev.get(id, 1.0)
+		var to: float = want.get(id, 1.0)
+		var k := move_toward(was, to, dt / float(cfg.in_s if to < was else cfg.out_s))
+		if k < 1.0:
+			out[id] = k
+	return out
+
+
 # 카메라 상자 (굵기 r) 가 단단한 칸에 안 걸리는가
 static func is_free(at: Vector3, solid: Callable, cfg: Dictionary = TP) -> bool:
 	var r: float = float(cfg.r) * 0.5
@@ -326,6 +408,49 @@ static func slip(from: Vector3, to: Vector3, dt: float, swing: float, solid: Cal
 			if is_free(from + v * k, solid, cfg):
 				return from + v * k
 	return to
+
+
+# 칸 면에 렌즈가 닿지 않게 그 면에서 lens 만큼 떨어뜨림 (양쪽이 다 막혔으면 그대로)
+static func off_walls(e: Vector3, solid: Callable, cfg: Dictionary = TP) -> Vector3:
+	var r := float(cfg.lens)
+	for a in 3:
+		var d := Vector3.ZERO
+		d[a] = r
+		var hi: bool = solid.call(e.x + d.x, e.y + d.y, e.z + d.z)
+		if hi != solid.call(e.x - d.x, e.y - d.y, e.z - d.z):
+			e[a] = floorf(e[a] + r) - r - 1e-4 if hi else floorf(e[a] - r) + 1.0 + r + 1e-4
+	return e
+
+
+# 흔들려서 from → to 로 밀린 렌즈: 칸 면 앞 lens 까지만
+static func shaken(from: Vector3, to: Vector3, solid: Callable, cfg: Dictionary = TP) -> Vector3:
+	var far := from.distance_to(to)
+	if far < 1e-6:
+		return to
+	var dir := (to - from) / far
+	var open := far + float(cfg.lens)
+	var t := ray(from, dir, open, solid)
+	return off_walls(to if t >= open else from + dir * maxf(0.0, t - float(cfg.lens)), solid, cfg)
+
+
+# 피벗 (머리 위) 높이, 발에서 칸: 보통 up. 천장이 낮으면 그 아래로, 몸이 칸 속에 끼였으면 그 위 트인 데까지 올림
+static func pivot_up(s: Vector3, block: Callable, cfg: Dictionary = TP) -> float:
+	var up := float(cfg.up)
+	var chest := float(cfg.chest)
+	var gap := float(cfg.head_gap)
+	if not block.call(s.x, s.y, s.z + chest):
+		var need := up - chest + gap
+		var open := ray(s + Vector3(0, 0, chest), Vector3(0, 0, 1), need, block)
+		if open >= need:
+			return up
+		if open >= gap:
+			return chest + open - gap
+	var h := up
+	while h < float(cfg.free_max):
+		if is_free(s + Vector3(0, 0, h), block, cfg) and is_free(s + Vector3(0, 0, h - gap), block, cfg):
+			return h
+		h += float(cfg.free_step)
+	return up
 
 
 # 카메라가 따라가는 몸 자리: 짧게 부드럽게, 멀리 옮겨졌으면 바로
@@ -373,6 +498,47 @@ static func wall_tops(bblocks: Array) -> Dictionary:
 		if t != null and str(b.get("kind", "")) == "wall" and t[1] > t[0] and int(b.z) == t[1]:
 			out[Vector3i(int(b.x), int(b.y), int(b.z))] = true
 	return out
+
+
+# ---------- 비치는 칸의 틀 (난간·안전망 기둥, 유리문 살) ----------
+# 그 칸은 카메라가 지나가고 멈춰 서기도 함 → 렌즈가 기둥 속에 들면 화면이 먹선 껍질의 까만 뒷면으로 덮임 (공사장 모서리 기둥). 틀 재질만 눈앞에서 지움 (몸과 같은 near_cut)
+const FRAME := {
+	"cut": Vector2(0.35, 0.8), # 카메라에서 [안 그림, 다 그림] (칸)
+	"shell": 0.1, # 틀 굵기 어림: 반대편 먹선도 같이 지워지게 (outline.gdshader near_shell)
+	"air_shell": 0.6, # 판 위에 걸친 배경 (공사장 크레인의 고리와 짐) 의 굵기 어림
+	"sample": 48, # 메시마다 살펴볼 점 수
+	"in": 0.5, "all": 0.95, # 그 가운데 비치는 칸 안에 든 비율 · 그 아랫칸까지 합친 비율이 이만큼이면 틀
+	"over": 0.12, # 칸 위·옆으로 이만큼 삐져나온 것까지
+}
+
+
+# 이 점들 (게임 좌표) 이 비치는 칸의 틀인가: 반 넘게 비치는 칸 안, 나머지도 바로 그 아랫칸 (유리문 기둥은 아랫벽부터 섬)
+static func in_wires(points: PackedVector3Array, wires: Dictionary, cfg: Dictionary = FRAME) -> bool:
+	if points.is_empty() or wires.is_empty():
+		return false
+	var hit := 0
+	var under := 0
+	var o := float(cfg.over)
+	for v in points:
+		var at := 0
+		for q in [Vector3(o, o, 0), Vector3(-o, o, 0), Vector3(o, -o, 0), Vector3(-o, -o, 0)]:
+			if wires.has(Vector3i((v + q).floor())) or wires.has(Vector3i((v + q - Vector3(0, 0, o)).floor())):
+				at = 2
+				break
+			if wires.has(Vector3i((v + q + Vector3(0, 0, 1)).floor())):
+				at = 1
+		hit += int(at == 2)
+		under += int(at == 1)
+	return hit >= points.size() * float(cfg["in"]) and hit + under >= points.size() * float(cfg["all"])
+
+
+# 방 (역): 네 벽과 천장 밖도 막힌 것으로 — 벽은 격자에 없어서, 판 밖으로 날아가는 동안 카메라가 벽 뒤의 어둠으로 나갔음. 보는 사람이 이미 방 밖이면 그대로 (벽에 붙어 갇히지 않게)
+const ROOM_SIDE_IN := 2.0 # 옆벽 앞에 늘어선 기둥 (subway_city.gd _side) 앞까지만: 옆벽에서 이만큼 안쪽
+static func roomed(solid: Callable, lo: Vector3, hi: Vector3, who: Vector3) -> Callable:
+	if not AABB(lo, hi - lo).has_point(who):
+		return solid
+	return func(x: float, y: float, z: float) -> bool:
+		return x < lo.x or y < lo.y or x >= hi.x or y >= hi.y or z >= hi.z or solid.call(x, y, z)
 
 
 # 카메라를 막는 칸: 격자 (solid) 와 떨어지는 칸 (pieces), 비치는 칸 (wires — 철망·스크린도어·벽 윗칸) 은 뺌. solid 는 (x, y, z) → bool

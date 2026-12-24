@@ -11,6 +11,8 @@ const SkyV := preload("res://world/sky_view.gd")
 const WC := preload("res://world/world_config.gd")
 const Vic := preload("res://world/victory.gd")
 const SpecCam := preload("res://world/spec_cam.gd")
+const G3 := preload("res://shaders/g3.gd")
+const SubC := preload("res://world/subway_config.gd")
 
 var cam := Camera3D.new()
 var sky_blend := 0.0 # 0 = 1·3인칭, 1 = 하늘 (SKY_TRANSITION_MS 동안 섞임)
@@ -179,7 +181,7 @@ func pre(dt: float) -> void:
 func update_victory() -> void:
 	var st := Store.state
 	var ph := Store.phase()
-	var now := Time.get_ticks_msec() * 1.0
+	var now := Net.now_ms() # 재연이면 가상 시계 (실제 시계면 느린 기계의 재연에서 느린 그림 단계를 건너뜀)
 	if last_phase == "playing" and ph == "over" and st.get("practice") == null:
 		over_at = now
 		View.victory_id = Vic.star_of(st)
@@ -242,8 +244,16 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	var fov: float = float(View.settings.get("fov", C.FOV_DEFAULT))
 	var pieces := SpecCam.cells_of(st.get("pieces", []))
 	var see := wires(st)
-	var block := Cam.blocker(solid, pieces, see) # 카메라를 막는 칸 (비치는 칸은 뺌)
 	var mine = shown.get(Store.my_id) if Store.my_id != null else null
+	var who = mine if not me.is_empty() and me.alive else shown.get(int(View.spectate_target)) if View.spectate_target != null else null
+	var walls := solid
+	var room := AABB() # 지하철: 역의 벽 (subway_city.gd)
+	if st.get("sub") is Dictionary and who != null:
+		var R: Dictionary = SubC.CITY
+		var sx: float = R.side - Cam.ROOM_SIDE_IN
+		room = AABB(Vector3(-sx, -R.end, R.pit - R.dark), Vector3(w + 2.0 * sx, d + 2.0 * R.end, R.ceil - R.pit + R.dark))
+		walls = Cam.roomed(solid, room.position, room.end, who)
+	var block := Cam.blocker(walls, pieces, see) # 카메라를 막는 칸 (비치는 칸은 뺌)
 	var following := false # c10: 이번 프레임이 관전 따라가기 갈래인가 (아니면 spec_dist 를 잊음)
 	if force == "over":
 		me = {}
@@ -265,7 +275,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 			_spec_key = key
 			spec_cam = SpecCam.new()
 		look = {"x": s.x, "y": s.y, "z": s.z + float(SpecCam.SPEC.look_up)}
-		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist, solid, pieces, see)
+		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist, walls, pieces, see)
 		spec_dist = spec_cam.dist
 		eye = {"x": e.x, "y": e.y, "z": e.z}
 	else:
@@ -283,6 +293,13 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		look = {"x": w / 2.0, "y": d / 2.0, "z": overview_z}
 		var e := Cam.orbit_eye(look, yaw, pitch, spec.overview_dist * Cam.overview_scale(maxf(w, d), C.GRID_W))
 		eye = {"x": e.x, "y": e.y, "z": maxf(0.5, e.z)}
+	if room.size.x > 0.0 and not room.has_point(who): # 벽 너머까지 날아감: 카메라는 벽 안에 남음
+		var e := Vector3(eye.x, eye.y, eye.z)
+		var q := e.clamp(room.position + Vector3.ONE * float(Cam.TP.hide), room.end - Vector3.ONE * float(Cam.TP.hide)) - e
+		for v in [eye, look]:
+			v.x += q.x
+			v.y += q.y
+			v.z += q.z
 	if not (not me.is_empty() and me.alive and third()):
 		third_reset()
 	else:
@@ -293,7 +310,9 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		spec_dist = null
 	if ghost_aim != null:
 		ghost_aim.follow = shown[int(View.spectate_target)] if following else null # c11: 조준 상자 면이 화면에서 이 대상을 덮으면 지움 (world/ghost_aim.gd)
-	spec_thin(dt, shown, look, following and close_id() == null and View.victory_stage != "pick") # c10-fix F1 (victory_camera 가 eye 를 바꾸기 전 — 관전 카메라 자리로 봄)
+	var watch := close_id() == null and View.victory_stage != "pick"
+	var mine3: bool = not following and not me.is_empty() and me.alive and third() and mine != null and sky_blend == 0.0
+	spec_thin(dt, shown, look, following and watch, fov if (following or mine3) and watch else 0.0) # victory_camera 가 eye 를 바꾸기 전 — 관전·3인칭 카메라 자리로 봄
 	slow_camera(shown, look, Cam.blocker(solid, pieces, {}))
 	victory_camera(dt, shown, look, solid)
 	_last_shot = [Vector3(eye.x, eye.y, eye.z), Vector3(look.x, look.y, look.z)]
@@ -315,6 +334,9 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	# 흔들림·마지막 킬 줌·화면 끝 KO 빛 (render.js: 승자 클로즈업·셀카 중에도 camHook). 하늘 시점이면 fx 가 안 함
 	if hook != null:
 		hook.call(cam)
+		if following or mine3: # 흔들림이 카메라를 옆 칸 속으로 밀지 않게
+			var q := Cam.shaken(Co.game(at), Co.game(cam.position), block)
+			cam.position = Co.gxyz(q.x, q.y, q.z)
 	if _slow_at != null: # KO 난 쪽을 보느라 승자가 화면 밖으로 나가지 않게
 		Cam.keep_in(cam, Co.gxyz(_slow_at.x, _slow_at.y, _slow_at.z), float(Vic.MATCH.slow.keep))
 
@@ -327,6 +349,7 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	if block.call(tp_at.x, tp_at.y, tp_at.z + float(T.up)): # 순간 베기로 벽을 넘는 중 등: 몸 자리에서 바로
 		tp_at = mine
 	var s: Vector3 = tp_at
+	var head_up := Cam.pivot_up(s, block)
 	# 지금 빠르기 (미리 다가가기용)
 	var smooth: bool = was != null and (was as Vector3).distance_to(s) <= 1.0 and dt > 0.0
 	if not smooth:
@@ -343,7 +366,7 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	var orbit := Cam.orbit_pitch(pitch)
 	var floor_z := s.z + float(T.min_z)
 	var drop := 0.0 if tp_vel.z > -0.5 else Cam.ray(s + Vector3(0, 0, 0.05), Vector3(0, 0, -1), 8.0, block)
-	var head := s + Vector3(0, 0, float(T.up))
+	var head := s + Vector3(0, 0, head_up)
 	var wall := Cam.ray(head, right, float(T.side) + float(T.side_margin[0]), block)
 	var side := clampf(wall - float(T.side_margin[0]), 0.0, float(T.side))
 	for a in T.side_diag: # 오른쪽 뒤 모퉁이: 피벗이 그 바로 앞으로 비키면 카메라가 한꺼번에 당겨지므로 덜 비킴
@@ -378,6 +401,7 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	var e := pivot + Cam.orbit_dir(yaw, orbit) * float(tp_dist)
 	if smooth and tp_eye != null:
 		e = Cam.slip(tp_eye, e, dt, swing * float(T.dist), block)
+	e = Cam.off_walls(e, block)
 	tp_eye = e
 	eye = {"x": e.x, "y": e.y, "z": e.z}
 	var vp := Cam.keep_waist(Cam.view_pitch(pitch, tp_up), e, s, yaw, float(tp_dist), float(View.settings.get("fov", C.FOV_DEFAULT)) * float(T.fov_k))
@@ -408,6 +432,7 @@ var map_view = null # 지금 맵 뷰 (world.gd 가 바꿔 줌, 없으면 null)
 
 func wires(st: Dictionary) -> Dictionary:
 	var out: Dictionary = map_view.wire_cells(st) if is_instance_valid(map_view) else {}
+	soften_frames(out)
 	var bb = st.get("bblocks")
 	var tops: Dictionary = Cam.wall_tops(bb) if bb is Array and not bb.is_empty() else {}
 	if tops.is_empty():
@@ -416,27 +441,120 @@ func wires(st: Dictionary) -> Dictionary:
 	return tops
 
 
-# c10-fix F1: 관전 따라가기에서 대상을 가리는 남의 몸 (눈 → 바라볼 점·눈 → 대상 발 선분이 그 몸 상자를 지남) 을 디더로 옅게 (body.set_see_thru).
-# on 거짓 (1·3인칭·전체 보기·하늘 시점·승자 클로즈업·대상 없음) 이면 옅게 한 몸을 다 되돌림 — 그때는 남의 몸이 예전 그대로. 순수 계산은 SpecCam.sight_blockers·thin_step
+# 비치는 칸의 틀 (기둥·살) 과 판 위에 걸친 배경 (공사장 크레인 고리, 맵 뷰의 town) 은 눈앞에서 지움 (Cam.FRAME): 지금 맵 뷰의 메시 가운데 점이 다 비치는 칸 안에 든 것을 찾아, 그 노드의 재질만 near_cut 을 넣은 사본으로 (그리기 수 그대로).
+# 맵·메시가 바뀔 때만 훑음
+var _frame_seen := {} # 노드 id → 살펴본 [메시 id, 조각 수]
+var _frame_done := {} # 노드 id → true (틀로 정해 재질을 바꾼 것)
+var _frame_verts := {} # [메시 id, 표면] → 꼭짓점
+var _frame_ink := {} # [원래 먹선 id, 굵기 어림] → 눈앞에서 지워지는 사본
+var _frame_wires := {} # 지난번 비치는 칸
+
+
+func soften_frames(cells: Dictionary) -> void:
+	if cells.is_empty() or is_same(cells, _frame_wires) or not map_view is Node3D:
+		return
+	_frame_wires = cells
+	var town = map_view.get("town")
+	for n: Node in map_view.get_children():
+		var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh if n is MultiMeshInstance3D else null
+		var mesh: Mesh = mm.mesh if mm != null else (n as MeshInstance3D).mesh if n is MeshInstance3D else null
+		var id: int = n.get_instance_id()
+		var count := 1 if mm == null else mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
+		if mesh == null or count == 0:
+			continue
+		var key := [mesh.get_instance_id(), count]
+		if _frame_done.has(id) or _frame_seen.get(id) == key:
+			continue
+		_frame_seen[id] = key
+		for i in mesh.get_surface_count():
+			var own: Material = (n as GeometryInstance3D).material_override
+			var m := (own if own != null else mesh.surface_get_material(i)) as ShaderMaterial
+			var air := is_same(n, town)
+			if m == null or not (m.shader == G3.TOON) or not (air or Cam.in_wires(_frame_points(n, mm, mesh, i, count), cells)):
+				continue
+			var d := m.duplicate() as ShaderMaterial
+			d.set_shader_parameter("near_cut", Cam.FRAME.cut)
+			var ink := _ink_of(m, float(Cam.FRAME.air_shell if air else Cam.FRAME.shell))
+			if ink != null:
+				G3.attach_outline(d, ink)
+			_frame_done[id] = true
+			if own != null:
+				(n as GeometryInstance3D).material_override = d
+			elif mm != null:
+				mesh.surface_set_material(i, d)
+			else:
+				(n as MeshInstance3D).set_surface_override_material(i, d)
+
+
+# 그 표면의 점 몇 개 (게임 좌표)
+func _frame_points(n: Node3D, mm: MultiMesh, mesh: Mesh, i: int, count: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var key := [mesh.get_instance_id(), i]
+	if not _frame_verts.has(key): # 그래픽 카드에서 되읽으므로 (웹에서 느림) 메시마다 한 번만
+		var arr := mesh.surface_get_arrays(i)
+		_frame_verts[key] = arr[Mesh.ARRAY_VERTEX] if not arr.is_empty() and arr[Mesh.ARRAY_VERTEX] != null else PackedVector3Array()
+	var v: PackedVector3Array = _frame_verts[key]
+	var many := int(Cam.FRAME.sample)
+	for k in mini(many, v.size() * count):
+		var at := v[k * v.size() / many if v.size() > many else k % v.size()]
+		var p: Vector3 = map_view.transform * n.transform * (at if mm == null else mm.get_instance_transform(k % count) * at)
+		out.append(Vector3(p.x, -p.z, p.y))
+	return out
+
+
+# 이 재질의 먹선 (설정에서 꺼져 있어도) 을 눈앞에서 같이 지워지는 사본으로
+func _ink_of(m: Material, shell: float) -> Material:
+	var o: Material = m.next_pass
+	for e in G3._outlined:
+		if o == null and e[0].get_ref() == m:
+			o = e[1]
+	if o == null:
+		return null
+	var key := [o.get_instance_id(), shell]
+	if not _frame_ink.has(key):
+		var d := o.duplicate() as ShaderMaterial
+		d.set_shader_parameter("near_cut", Cam.FRAME.cut)
+		d.set_shader_parameter("near_shell", shell)
+		_frame_ink[key] = d
+	return _frame_ink[key]
+
+
+# 남의 몸을 디더로 옅게 (body.set_see_thru). 두 까닭 가운데 더 옅은 쪽:
+#   on = 관전 따라가기 (c10-fix F1): 대상을 가리는 몸 (눈 → 바라볼 점·눈 → 대상 발 선분이 그 몸 상자를 지남) — SpecCam.sight_blockers·thin_step
+#   veil_fov > 0 = 관전 따라가기·내 3인칭 (X3): 화면을 넓게 덮는 몸 — Cam.veil_cover·veil_want·veil_step. 값은 세로 시야각 (도)
+# 둘 다 끄면 (1인칭·전체 보기·하늘 시점·승자 클로즈업·대상 없음) 옅게 한 몸을 다 되돌림
 var thin := {} # id → {"k": 남길 비율, "at": 마지막으로 막은 시각 ms} (확인용으로도 봄)
+var _sight := {} # 그중 관전 시선 쪽 상태 (SpecCam.thin_step)
+var _veil := {} # 그중 화면을 덮는 쪽 상태: id → 남길 비율
+var veil_sum := 0.0 # 이번 프레임에 남의 몸들이 덮는 화면 비율 어림 (확인용: tools/cam_probe.gd)
 var _thin_bodies := {} # id → 옅게 한 몸 (WeakRef)
 
 
-func spec_thin(dt: float, shown: Dictionary, look: Dictionary, on: bool) -> void:
-	if not on and thin.is_empty() and _thin_bodies.is_empty():
+func spec_thin(dt: float, shown: Dictionary, look: Dictionary, on: bool, veil_fov := 0.0) -> void:
+	if not on and veil_fov <= 0.0 and thin.is_empty() and _thin_bodies.is_empty():
 		return
-	var next := {}
-	if on:
-		var tid := int(View.spectate_target)
+	if on or veil_fov > 0.0:
+		var tid := int(View.spectate_target) if on else int(Store.my_id)
 		var others := {}
 		for p in Store.state.get("players", []):
 			if p.alive and int(p.id) != tid and shown.has(int(p.id)):
 				others[int(p.id)] = shown[int(p.id)]
 		var e := Vector3(eye.x, eye.y, eye.z)
-		var ends := [Vector3(look.x, look.y, look.z), shown[tid]]
-		var pad: Array = SpecCam.SPEC.thin_pad
-		next = SpecCam.thin_step(thin, SpecCam.sight_blockers(e, ends, others, float(pad[0]), C.PLAYER_HALF, C.PLAYER_HEIGHT),
-			SpecCam.sight_blockers(e, ends, others, float(pad[1]), C.PLAYER_HALF, C.PLAYER_HEIGHT), Net.now_ms(), dt)
+		if on:
+			var ends := [Vector3(look.x, look.y, look.z), shown[tid]]
+			var pad: Array = SpecCam.SPEC.thin_pad
+			_sight = SpecCam.thin_step(_sight, SpecCam.sight_blockers(e, ends, others, float(pad[0]), C.PLAYER_HALF, C.PLAYER_HEIGHT),
+				SpecCam.sight_blockers(e, ends, others, float(pad[1]), C.PLAYER_HALF, C.PLAYER_HEIGHT), Net.now_ms(), dt)
+		else:
+			_sight = {}
+		_veil = Cam.veil_step(_veil, _veil_want(e, Vector3(look.x, look.y, look.z), others, tid, veil_fov) if veil_fov > 0.0 else {}, dt)
+	else:
+		_sight = {}
+		_veil = {}
+	var next := _sight.duplicate()
+	for id in _veil:
+		if not next.has(id) or float(next[id].k) > float(_veil[id]):
+			next[id] = {"k": _veil[id], "at": next[id].at if next.has(id) else Net.now_ms()}
 	thin = next
 	for id in _thin_bodies.keys():
 		if not next.has(id):
@@ -461,6 +579,45 @@ func spec_thin(dt: float, shown: Dictionary, look: Dictionary, on: bool) -> void
 			_thin_bodies[id] = weakref(body)
 		else:
 			_thin_bodies.erase(id)
+
+
+# 이번 프레임에 화면을 덮는 몸들 → id → 남길 비율. e 눈, to 바라볼 점 (게임 좌표), others 살아 있는 남 id → 발 자리, tid 보는 대상 (안 봄)
+func _veil_want(e: Vector3, to: Vector3, others: Dictionary, tid: int, veil_fov: float) -> Dictionary:
+	var at := Co.gxyz(e.x, e.y, e.z)
+	var d := Co.gxyz(to.x, to.y, to.z) - at
+	if d.length_squared() < 1e-8:
+		return {}
+	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(16, 9)
+	var ty := tan(deg_to_rad(veil_fov) / 2.0)
+	var tan_ := Vector2(ty * vp.x / maxf(1.0, vp.y), ty)
+	var ci := Transform3D(Basis.looking_at(d, Vector3.UP if absf(d.normalized().y) < 0.999 else Vector3.FORWARD), at).affine_inverse()
+	var covers := {}
+	var feet := {}
+	for id in others:
+		feet[id] = Co.gpos(others[id])
+	if bodies != null:
+		for id in bodies.nodes: # 져서 날아가는 (그려지고 있는) 몸도
+			var r = bodies.nodes[id].get("root") if bodies.nodes[id] is Dictionary else null
+			if r != null and r.visible and r.is_inside_tree() and int(id) != tid:
+				feet[int(id)] = r.global_position
+	for id in feet:
+		var foot: Vector3 = feet[id]
+		var far := at.distance_to(foot)
+		if far > float(Cam.VEIL.far):
+			continue
+		var n = bodies.nodes.get(id) if bodies != null else null
+		var balls: Array = n.body.veil_balls() if n != null and n.get("body") != null and n.body.has_method("veil_balls") else []
+		if balls.is_empty():
+			balls = Cam.veil_balls(foot)
+		var c := Cam.veil_cover(ci, tan_, balls)
+		if c > 0.0:
+			for b in balls:
+				far = minf(far, at.distance_to(b[0]))
+			covers[id] = [c, far]
+	veil_sum = 0.0
+	for id in covers:
+		veil_sum += covers[id][0]
+	return Cam.veil_want(covers)
 
 
 # 클로즈업 대상: 판 끝 승자 (closeup 동안) 또는 내 이모트 셀카 (살아서 이모트 중, 하늘 시점 아님)
@@ -501,8 +658,13 @@ var _ko_at = null # 마지막 KO 자리 (게임 Vector3)
 func slow_camera(shown: Dictionary, look: Dictionary, block: Callable) -> void:
 	_slow_at = null
 	var p := Store.player(View.victory_id)
-	if View.victory_stage != "slow" or View.time_scale >= 1.0 or p.is_empty() or not shown.has(int(p.id)) or bool(Store.me().get("alive", false)):
+	if View.victory_stage != "slow" or View.time_scale >= 1.0 or p.is_empty() or not shown.has(int(p.id)):
 		return
+	var cramped := false # 내가 이겼고 살아 있으면 내 시점 그대로. 다만 블록 사이에 끼여 3인칭이 머리까지 당겨졌으면 (화면이 벽뿐) 승자 카메라로
+	if bool(Store.me().get("alive", false)):
+		cramped = third() and tp_dist != null and int(p.id) == Store.my_id and (float(tp_dist) < float(Cam.STAR.min) or not Cam.is_free(Vector3(eye.x, eye.y, eye.z), block))
+		if not cramped and _slow == null:
+			return
 	var K: Dictionary = Vic.MATCH.slow
 	var s: Vector3 = shown[int(p.id)]
 	var at := s + Vector3(0, 0, float(K.look))
@@ -511,7 +673,10 @@ func slow_camera(shown: Dictionary, look: Dictionary, block: Callable) -> void:
 	var yaw := flat.angle() + float(K.turn) if flat.length() > 0.1 else float(p.yaw)
 	var lift := clampf(atan2(away.z, maxf(flat.length(), 0.1)), K.lift[0], K.lift[1]) # KO 난 쪽이 아래면 더 위에서
 	var shot := Cam.star_angle(at, yaw, lift, float(K.dist), s.z + float(Cam.STAR.floor), block, _slow)
-	if shot.z < float(Cam.STAR.min):
+	if shot.z < float(Cam.STAR.min): # 사방이 막힘
+		if cramped:
+			_see_all(look)
+			_slow_shot = [Vector3(eye.x, eye.y, eye.z), Vector3(look.x, look.y, look.z)]
 		return
 	_slow = Vector2(shot.x, shot.y)
 	_slow_at = at
@@ -519,6 +684,14 @@ func slow_camera(shown: Dictionary, look: Dictionary, block: Callable) -> void:
 	eye = {"x": e.x, "y": e.y, "z": e.z}
 	look.merge({"x": at.x, "y": at.y, "z": at.z}, true)
 	_slow_shot = [e, at]
+
+
+# 승자가 블록 속에 끼어 어디서도 안 보임: 판 전체
+func _see_all(look: Dictionary) -> void:
+	var f: Dictionary = Store.state.get("field", {})
+	var all := Vic.pick_shot(0.0, float(f.get("w", C.GRID_W)), float(f.get("d", C.GRID_D)))
+	eye = {"x": all.eye.x, "y": all.eye.y, "z": all.eye.z}
+	look.merge({"x": all.look.x, "y": all.look.y, "z": all.look.z}, true)
 
 
 # 승자를 보는 자리: 앞에서 dist 만큼, 앞이 막혔으면 (블록·소품·난간) 옆·위로 돌아가 트인 쪽 (Cam.star_angle). 다 막혀 몸에 닿을 만큼이면 null.
@@ -570,15 +743,17 @@ func victory_camera(dt: float, shown: Dictionary, look: Dictionary, solid: Calla
 	var e = star_eye(at, float(p.yaw), front.angle(), front.length(), s.z + float(Cam.STAR.floor), block, dt)
 	if e == null: # 사방이 막힘: 있던 카메라 그대로. 그 자리도 블록 속이면 (승자가 떨어진 블록에 끼임) 판 전체를 봄
 		if not Cam.is_free(Vector3(eye.x, eye.y, eye.z), block):
-			var f: Dictionary = Store.state.get("field", {})
-			var all := Vic.pick_shot(0.0, float(f.get("w", C.GRID_W)), float(f.get("d", C.GRID_D)))
-			eye = {"x": all.eye.x, "y": all.eye.y, "z": all.eye.z}
-			look.merge({"x": all.look.x, "y": all.look.y, "z": all.look.z}, true)
+			_see_all(look)
 		return
 	var lava: Dictionary = Store.state.get("lava", {})
 	if lava.get("active", false): # 위험이 차오른 판: 카메라가 표면 아래로 들어가지 않게 (표면 판 밑이면 화면이 한 색)
 		e.z = maxf(e.z, float(lava.z) + WC.CAM_ABOVE_HAZARD)
+	if vic_t == 0.0: # 구경하던 사람이 마지막 KO 로 지면 카메라 자리가 판 전체 보기로 뛰어 있음 → 지난 프레임에 보던 자리에서 날아감
+		_fly_from = _last_shot if not _last_shot.is_empty() and (_last_shot[0] as Vector3).distance_to(Vector3(eye.x, eye.y, eye.z)) > float(Cam.TP.cut) else []
 	vic_t += dt
+	if not _fly_from.is_empty() and _slow_shot.is_empty():
+		eye = {"x": _fly_from[0].x, "y": _fly_from[0].y, "z": _fly_from[0].z}
+		look.merge({"x": _fly_from[1].x, "y": _fly_from[1].y, "z": _fly_from[1].z}, true)
 	if not _slow_shot.is_empty():
 		eye = {"x": _slow_shot[0].x, "y": _slow_shot[0].y, "z": _slow_shot[0].z}
 		look.merge({"x": _slow_shot[1].x, "y": _slow_shot[1].y, "z": _slow_shot[1].z}, true)
@@ -600,6 +775,7 @@ func victory_camera(dt: float, shown: Dictionary, look: Dictionary, solid: Calla
 var _vic_shot := "" # "pick" | "cover"
 var _vic_t := 0.0 # 그 장면이 이어진 초
 var _vic_from: Array = [] # 앞 장면의 [눈, 바라볼 점]
+var _fly_from: Array = [] # 클로즈업이 날아가기 시작한 [눈, 바라볼 점] (비었으면 지금 자리에서 이어서)
 var _last_shot: Array = [] # 지난 프레임의 [눈, 바라볼 점] (게임 좌표)
 
 

@@ -270,7 +270,7 @@ func test_star_camera_in_blocks() -> void:
 				View.time_scale = 0.3 if stage[1] == "show" and i > 0 and i < 20 else 1.0 # 앞은 느린 화면 (서버 단계가 한 프레임 먼저 옴)
 				rig.update_victory()
 				rig.place(DT, shown, solid)
-				if stage[0] == "over" and hit.call(rig.eye.x, rig.eye.y, rig.eye.z) and not (i < 20 and star == 1): # 느린 화면 동안의 내 3인칭 (철망은 지나감) 은 위 테스트가 봄
+				if stage[0] == "over" and hit.call(rig.eye.x, rig.eye.y, rig.eye.z): # 느린 화면 동안의 내 3인칭도
 					inside += 1
 				if star == 2 and stage[1] == "show" and i > 0: # 내가 진 판: 느린 화면부터 끝까지 승자 곁
 					far = maxf(far, (Vector3(rig.eye.x, rig.eye.y, rig.eye.z) - me).length())

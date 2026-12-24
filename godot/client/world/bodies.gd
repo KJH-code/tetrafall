@@ -39,7 +39,7 @@ var _last_now = null
 var sun_node: DirectionalLight3D = null # W32: 해 (몸 그림자가 떨어지는 쪽 계산) — World 아래 G3Env/Sun, 처음 쓸 때 찾음
 var foot_rings: FootRings = null # c7-u1 발밑 색 고리 (MultiMesh 하나, _ready 가 만듦 — 트리 밖 (테스트) 이면 없음)
 var held_view: HeldView = null # c11-u2 든 아이템 (어깨 옆 모델 — 종류마다 MultiMesh 하나, _ready 가 만듦)
-var held_thin := {} # c11-fix F7: 관전에서 시선을 막아 옅어진 몸 (world/cam_rig.gd spec_thin 이 넣음: id → {k, at}, 1·3인칭에서는 빔) — 그 사람의 든 아이템은 안 그림 (카메라를 놓은 뒤에 정해져 한 프레임 늦음)
+var held_thin := {} # c11-fix F7: 관전·3인칭에서 화면을 가려 옅어진 몸 (world/cam_rig.gd spec_thin 이 넣음: id → {k, at}, 1인칭·전체 보기에서는 빔) — 그 사람의 든 아이템은 안 그림 (카메라를 놓은 뒤에 정해져 한 프레임 늦음)
 
 
 func _ready() -> void:

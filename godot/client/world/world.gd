@@ -22,6 +22,7 @@ const GhostAim := preload("res://world/ghost_aim.gd")
 const Scenery := preload("res://world/scenery.gd")
 const Labels := preload("res://world/labels.gd")
 const SlabView := preload("res://world/slab_view.gd") # 날아가는 벽·난간·소품·블록
+const Train := preload("res://world/train.gd") # 전철
 const COMIC_MAPS := ["roof", "subway", "site"] # 만화 판 맵 id. 모습은 저마다 world/<id>_view.gd (docs/remake/interfaces-2.md H), 파일이 없으면 바닥·블록만 그림
 const LP := preload("res://world/lobby_preview.gd")
 const Prof := preload("res://core/prof.gd") # 성능 구간 재기 (--perf-log 만)
@@ -1092,6 +1093,7 @@ func _process(dt: float) -> void:
 	sky_aids.update(sky_on, my_piece, people, now)
 	Prof.lap("world 하늘 도우미")
 	rig.place(dt, bodies.shown, solid_at)
+	_clear_lens()
 	View.world_ready = bodies.nodes.size() >= st.players.size() # 다 지었고 (몸은 프레임마다 하나씩) 카메라도 놓임
 	Prof.lap("world 카메라")
 	bodies.thin_labels(rig.cam, sky_on)
@@ -1103,6 +1105,35 @@ func _process(dt: float) -> void:
 	var gcd = me.get("ghostCd") if not me.is_empty() else null
 	ghost_aim.update(rig.spectating() and gcd != null and rig.sky_blend == 0.0, rig.cam, Bodies.player_color(me, st) if not me.is_empty() else 0xffffff, gcd != null and float(gcd) == 0.0, field.x, field.y, solid_at, column_top, now)
 	Prof.lap("world 1인칭 팔·유령 조준")
+
+
+# 카메라를 놓은 뒤: 카메라가 막 들어간 전철·날아가는 물건을 이번 프레임부터 안 그림. 두 뷰 (subway_view·slab_view) 는 앞에서 지난 프레임의 카메라로 가리므로 한 프레임 늦음 → 그 한 프레임은 속의 까만 먹선 껍질이 화면을 덮었음
+func _clear_lens() -> void:
+	var at: Vector3 = rig.cam.position
+	var train = map_view.get("train") if map_view != null else null
+	if train is MultiMeshInstance3D and train.visible:
+		var list := []
+		var hide := false
+		for i in map_view.lanes.size(): # subway_view._train 과 같은 자리
+			var xf = Train.place(map_view.lanes[i], map_view._dir(i), map_view.clock, map_view.field.y, map_view._speed, map_view._train_len)
+			if xf != null and Train.inside(xf, at, map_view._train_len):
+				hide = true
+			elif xf != null:
+				list.append(xf)
+		if hide and list.size() < train.multimesh.instance_count:
+			SlabView.RV._put(train, list)
+	for q: Dictionary in slab_view.things.values() + slab_view.held.values() + slab_view.houses.values() + slab_view.fallen:
+		var n = q.get("node")
+		if n != null and n.visible:
+			var box: AABB = n.mesh.get_aabb()
+			n.visible = not SlabView.eye_in(at, n.transform, box.position, box.end)
+	if bblocks != null and not bblocks.flying.is_empty(): # 날아가는 벽은 판자 칸마다 (world/bblocks.gd 가 같은 MultiMesh 로 그림)
+		var g := Co.game(at)
+		var t: float = SlabView.FXC.PLANK.t / 2.0
+		var left: Array = bblocks.flying.filter(func(q): return not SlabView.eye_in(g, q.xf, Vector3(-0.5, -t, 0), Vector3(0.5, t, 1)))
+		if left.size() < bblocks.flying.size():
+			bblocks.flying = left
+			bblocks.update(Store.state)
 
 
 # 입장 쪼개기: 이번 프레임에 이 큰 일 차례가 아님 → 나머지는 다음 프레임에 (그동안 판 노드는 숨은 채 / 맵 바꿈이면 옛 장면이 잠깐 그대로)
