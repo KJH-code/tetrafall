@@ -220,7 +220,7 @@ arm64 묶음, 설치·올리기·점검 스크립트, /health·ETag·접속 상�
 - [ ] 전철 앞머리 자리가 약속 식과 같음, 두 줄 방향 반대(테스트)
 - [ ] 평소·예고·지나가는 중 세 장을 docs/remake/look-fight.jpg 와 나란히 놓은 스크린샷. 예고 장면은 흑백으로 바꿔도 선로가 구별됨
 - [ ] 벽 바로 앞에 사람을 세우고 3인칭 카메라 네 방향 사진에서 내 몸이 가려지지 않음
-- [ ] 맵 메시 묶음 6개 이하, 8명 그리기 160번 이하 — 숫자를 적음
+- [ ] 맵 메시 묶음 6개 이하, 8명 그리기 160번 이하(프레임 99% 값) — 숫자를 적음
 - [ ] run_tests.gd 실패 0
 
 ## W2 · 공사장 화면 (M)
@@ -241,7 +241,7 @@ arm64 묶음, 설치·올리기·점검 스크립트, /health·ETag·접속 상�
 - [ ] 평소·예고·반쯤 잠김 세 장을 docs/remake/look-fight.jpg 와 나란히 놓은 스크린샷
 - [ ] 잠긴 몸이 시멘트 색에 묻히지 않고 머리와 이름표가 보임(사진)
 - [ ] 셰이더가 GL Compatibility 웹 빌드에서 오류 없이 켜짐
-- [ ] 맵 메시 묶음 6개 이하, 8명 그리기 160번 이하, run_tests.gd 실패 0
+- [ ] 맵 메시 묶음 6개 이하, 8명 그리기 160번 이하(프레임 99% 값), run_tests.gd 실패 0
 
 ## B2 · 동작·표정·누른 프레임 (L)
 - 기댐: B1, S2
@@ -266,7 +266,7 @@ arm64 묶음, 설치·올리기·점검 스크립트, /health·ETag·접속 상�
 - [ ] 기술 여섯의 준비·맞음·끝 동작을 이어 붙인 그림과 docs/remake/look-fight.jpg 를 나란히 놓은 스크린샷
 - [ ] 붙들린 몸이 갈고리 둘레를 돌고 풀리면 날아가는 자세로 이어짐, 굳은 동상·납작 붙은 몸 사진
 - [ ] 발이 미끄러지는 양이 닌자·탱크 기준 안(tools/foot_slide.gd 숫자)
-- [ ] run_tests.gd 실패 0, 8명 그리기 160번 이하
+- [ ] run_tests.gd 실패 0, 8명 그리기 160번 이하(프레임 99% 값)
 
 ## F1 · 효과·만화 글자·소리 (L)
 - 기댐: S1, S2, W1, W2
@@ -291,15 +291,17 @@ arm64 묶음, 설치·올리기·점검 스크립트, /health·ETag·접속 상�
 - godot/client/tools/prep-comic-sfx.mjs
 - godot/client/assets/CREDITS.md
 - godot/client/tests/comic/test_fx_comic.gd
+- godot/client/tests/test_complete.gd
 - godot/client/tests/test_audio.gd
 - godot/client/tests/test_bblocks.gd
 
 완료 기준:
 - [ ] 약속 D 의 새 이벤트마다 소리·글자·효과가 하나 이상 연결됨을 표로 보는 테스트(빠진 이벤트 0)
+- [ ] tests/test_complete.gd 의 SOON 표를 비우고 지움 (서버 이벤트가 모두 화면 처리기에 있음)
 - [ ] 새 소리 파일마다 CREDITS.md 에 출처와 CC0 표시, 새 소리 합 600KB 이하이고 첫 화면 pck 에 안 들어감
 - [ ] 벽 날아감·집 쓰러짐(창문 칸 보임)·빙글빙글·전철 충돌·굳음 다섯 장을 docs/remake/look-fight.jpg 와 나란히 놓은 스크린샷
 - [ ] 8명이 한꺼번에 기술을 쓰는 장면에서 만화 글자가 동시에 6개를 넘지 않고 내 캐릭터가 보임(사진)
-- [ ] 첫 사용 때 셰이더 때문에 멈추는 일 없음(warm_comic 목록 테스트), 그리기 160번 이하, run_tests.gd 실패 0
+- [ ] 첫 사용 때 셰이더 때문에 멈추는 일 없음(warm_comic 목록 테스트), 그리기 160번 이하(프레임 99% 값), run_tests.gd 실패 0
 
 ## U1 · 대기실 네 칸·맵 알림·화면 글 (M)
 - 기댐: B1, S1, S2

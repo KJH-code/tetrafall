@@ -27,6 +27,11 @@ const HANDLERS := [
 ]
 # 처리기에 없어도 되는 type → 이유
 const UNHANDLED_OK := {"state": "스냅샷 메시지 자체 — core/store.gd 가 받음, 이벤트 아님"}
+# 둘째 조각에서 서버가 먼저 보내고 화면은 F1 단위가 잇는 이벤트 (docs/remake/interfaces-2.md D 절). F1 이 이 표를 비움
+const SOON := [
+	"trainWarn", "trainGo", "trainEnd", "trainSave", "mudWarn", "mudRise", "mudIn", "mudOut", "mudSave", "lastStand",
+	"slab", "slabCatch", "slabEnd", "facade", "facadeTurn", "facadeFall", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "crown", "nextMap",
+]
 
 var errors: Array = []
 
@@ -78,7 +83,7 @@ func _handler_texts() -> Array:
 
 
 func _types() -> Array:
-	return server_types(ProjectSettings.globalize_path("res://").path_join(SERVER_DIR))
+	return server_types(ProjectSettings.globalize_path("res://").path_join(SERVER_DIR)).filter(func(t): return not SOON.has(t))
 
 
 func test_server_events_all_handled() -> void:

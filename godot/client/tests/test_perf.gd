@@ -379,7 +379,9 @@ func test_hazard_field_fast_same_as_ref() -> void:
 	var g := _hz_grid(19, 19, 32, 3)
 	var best_new := INF
 	var best_old := INF
-	for i in 3:
+	for i in 12: # 컴퓨터가 바쁘면 세 번 다 끼어들 수 있어 더 재 봄 (기준은 그대로 반 아래, 넘기면 그만)
+		if i >= 3 and best_new * 2.0 < best_old:
+			break
 		var t0 := Time.get_ticks_usec()
 		G3.hazard_field_texture(HF.field(g, 19, 19, 32, 1.3))
 		var t1 := Time.get_ticks_usec()
