@@ -2,6 +2,8 @@
 // 크로미움 (Mesa GL) 캐시 끔 + 네트워크 흉내 (기본 10Mbps 내려받기·40ms 지연). 잼: 받은 바이트 (압축), 문서·wasm·pck 다 받은 때,
 // 첫 화면 (고도 로딩 막 #status 가 사라진 때), 그 뒤 N 초 동안 프레임 틈 (셰이더 만들기 멈춤 = 긴 프레임)
 // 실행: xvfb-run -a node godot/client/tools/web_first.cjs <웹 빌드 폴더> [Mbps=10] [뒤에 잴 초=12] ["?주소 뒤"]
+//   크기만 (브라우저 없이): node … web_first.cjs <웹 빌드 폴더> --size  → 첫 화면에 받는 br 크기 표 (엔진·pck·나머지)와 뒤에 받는 것
+//   로딩 화면 모양만 (게임 없이, 가짜 엔진): node … web_first.cjs --shell <찍을 폴더>  → 0%·50%·먹 마르는 중·실패·크기 모름·멈춤 여섯 장 × 1280·390·844 폭
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
@@ -9,14 +11,64 @@ const path = require('path');
 const zlib = require('zlib');
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png' };
-(async () => {
-  const [dir, mbps = '10', secs = '12', query = ''] = process.argv.slice(2);
-  // .br 미리 만들기 (tools/package.mjs 와 같은 설정)
+// .br 미리 만들기 (server/tools/package.mjs 와 같은 설정)
+function precompress(dir) {
   for (const f of fs.readdirSync(dir)) {
-    if (fs.statSync(path.join(dir, f)).isDirectory() || /\.(br|gz|import)$/.test(f) || fs.existsSync(path.join(dir, f + '.br')) && fs.statSync(path.join(dir, f + '.br')).mtimeMs >= fs.statSync(path.join(dir, f)).mtimeMs) continue;
-    const d = fs.readFileSync(path.join(dir, f));
-    fs.writeFileSync(path.join(dir, f + '.br'), zlib.brotliCompressSync(d, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: d.length } }));
+    const p = path.join(dir, f);
+    if (fs.statSync(p).isDirectory() || /\.(br|gz|import)$/.test(f) || (fs.existsSync(p + '.br') && fs.statSync(p + '.br').mtimeMs >= fs.statSync(p).mtimeMs)) continue;
+    const d = fs.readFileSync(p);
+    fs.writeFileSync(p + '.br', zlib.brotliCompressSync(d, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: d.length } }));
   }
+}
+
+// 첫 화면까지 받는 것 = index.* 전부 (html·js·wasm·pck·아이콘·worklet), 뒤에 받는 것 = sfx.pck. 압축이 더 크면 날것으로 감 (package.mjs 와 같음)
+function sizes(dir) {
+  const sum = { '엔진 (wasm)': 0, pck: 0, 나머지: 0, '합계 (첫 화면)': 0, '뒤에 받는 소리': 0 };
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f);
+    if (fs.statSync(p).isDirectory() || /\.(br|gz|import)$/.test(f)) continue;
+    const n = Math.min(fs.statSync(p).size, fs.statSync(p + '.br').size);
+    if (!f.startsWith('index.')) { sum['뒤에 받는 소리'] += n; continue; }
+    sum[f.endsWith('.wasm') ? '엔진 (wasm)' : f.endsWith('.pck') ? 'pck' : '나머지'] += n;
+    sum['합계 (첫 화면)'] += n;
+  }
+  return sum;
+}
+
+// 로딩 화면만 찍기: index.js 자리에 받는 양을 마음대로 정하는 가짜 Engine
+const FAKE = `window.Engine = class { constructor(c) {} startGame(o) { window.tfProgress = o.onProgress; return new Promise((ok, no) => { window.tfDone = ok; window.tfFail = no; }); } static getMissingFeatures() { return []; } };`;
+const STATES = {
+  0: 'tfProgress(0, 1000)', 50: 'tfProgress(500, 1000)', dry: 'tfProgress(500, 1000); tfProgress(1000, 1000)',
+  fail: "tfProgress(620, 1000); tfFail(new Error(\"Failed loading file 'index.pck'\"))", unknown: 'tfProgress(300, 0)', stall: 'tfProgress(340, 1000)',
+};
+async function shellShots(out) {
+  fs.mkdirSync(out, { recursive: true });
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'shell.html'), 'utf8')
+    .replace('$GODOT_PROJECT_NAME', 'Tetrafall').replace('$GODOT_HEAD_INCLUDE', '').replace('$GODOT_URL', 'index.js').replace('$GODOT_CONFIG', '{}').replace('$GODOT_THREADS_ENABLED', 'false');
+  const browser = await chromium.launch();
+  for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) {
+    for (const [name, code] of Object.entries(STATES)) {
+      const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: w < 1000 ? 2 : 1 });
+      page.on('pageerror', (e) => console.log('화면 오류', name, e.message));
+      if (name === 'stall') await page.clock.install();
+      await page.route('**/*', (r) => (r.request().url().endsWith('index.js') ? r.fulfill({ contentType: 'text/javascript', body: FAKE }) : r.fulfill({ contentType: 'text/html', body: html })));
+      await page.goto('http://shell.test/');
+      await page.evaluate(code);
+      if (name === 'stall') await page.clock.runFor(21000);
+      else await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(out, `shell-${w}-${name}.png`) });
+      await page.close();
+    }
+  }
+  await browser.close();
+}
+
+(async () => {
+  if (process.argv[2] === '--shell') return shellShots(process.argv[3] || '.');
+  const [dir, mbps = '10', secs = '12', query = ''] = process.argv.slice(2);
+  precompress(dir);
+  console.table(Object.fromEntries(Object.entries(sizes(dir)).map(([k, v]) => [k, { 'br MB': +(v / 1e6).toFixed(2) }])));
+  if (mbps === '--size') return;
   let sent = 0; // 보낸 바이트 (압축) — 서버 쪽에서 셈 (CDP 는 fetch 로 받는 wasm·pck 를 놓침)
   const done = {}; // 파일 → 다 보낸 때 (ms, 열기부터)
   let t0 = Date.now();

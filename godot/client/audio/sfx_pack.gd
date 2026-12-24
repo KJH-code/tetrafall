@@ -2,6 +2,7 @@
 # 여기서 받아 user://<묶음>.pck 로 저장 → ProjectSettings.load_resource_pack 으로 붙임 (웹 첫 받기 br ~3.6MB 줄임).
 # 묶음 = 'sfx' (공통 효과음 wav, sfx.pck) + 테마마다 't_<테마>' (타이틀 착지·빛 터짐·빠져나가기 + 앰비언트 핑, sfx_t_<테마>.pck 약 0.3MB — 한 번 켜면 한 테마만 쓰니 나머지는 뒤에).
 # 받는 순서: 이번 메뉴 테마 (타이틀이 바로 씀) → 공통 → 다른 테마 (music.gd 가 필요한 테마를 want 로 앞에 올림). 받는 동안 그 소리는 조용히 넘어감 (sfx.gd stream 이 null — 캐시 안 함).
+# E1 (2026-12-24): 만화판 소리 (audio/comic 의 wav·ogg) 와 옛 위험 지속음 (hazard.*.ogg) 도 공통 묶음으로 — 첫 화면에서 바로 나는 셋 (KEEP) 만 첫 pck 에 남김.
 # PC·옛 웹 빌드·묶음이 없는 빌드는 pck 안 그대로라 아무 일 없음. 끄기: 웹 주소 ?no-sfx-pack (묶음 안 받음 = 효과음 없음, 확인용). 실패하면 RETRY_MS 뒤 다시 (묶음마다 최대 TRIES)
 extends Node
 
@@ -9,6 +10,8 @@ const Opts := preload("res://core/opts.gd")
 const C := preload("res://core/config.gd")
 
 const PROBE := "res://audio/baked/swing.none.0.wav" # 이게 첫 pck 안에 있으면 쪼개지 않은 빌드 (PC·옛 웹)
+const COMIC := "comic/" # 만화판 소리 이름 앞머리 (sfx.gd COMIC 과 같음)
+const KEEP := ["comic/paper_0.wav", "comic/card_flip_0.wav", "comic/stamp_0.wav"] # 첫 pck 에 남는 만화판 소리: 메뉴·표지에서 묶음이 오기 전에 날 수 있는 것
 const RETRY_MS := 15000
 const TRIES := 4
 const START_FRAMES := 30 # 첫 화면 뒤 이만큼 프레임 지나서 받기 시작 (켜는 프레임에 겹치지 않게)
@@ -27,8 +30,12 @@ var frames := 0
 var first_ms := -1
 
 
-# 순수 계산: 이 파일이 어느 묶음인가 ("" = 묶음이 아님 = 첫 pck 안, wav 만 묶음에 들어감). 내보내기 플러그인 (addons/web_music/export.gd group_of) 과 같은 규칙 — 그건 편집기 전용이라 여기 따로, 테스트가 둘이 같은지 봄
+# 순수 계산: 이 파일이 어느 묶음인가 ("" = 묶음이 아님 = 첫 pck 안). 파일 이름은 sfx.gd stream 이 받는 모양 (구운 것 = 이름만, 만화판 = comic/이름). 내보내기 플러그인 (addons/web_music/export.gd group_of) 과 같은 규칙 — 그건 편집기 전용이라 여기 따로, 테스트가 둘이 같은지 봄
 static func group_of(file: String) -> String:
+	if file.begins_with(COMIC):
+		return "" if KEEP.has(file) or not (file.ends_with(".wav") or file.ends_with(".ogg")) else "sfx"
+	if file.begins_with("hazard.") and file.ends_with(".ogg"):
+		return "sfx"
 	if not file.ends_with(".wav"):
 		return ""
 	var p := file.split(".")
@@ -131,6 +138,8 @@ func _on_done(result: int, code: int, _headers: PackedStringArray, body: PackedB
 		return
 	done[g] = true
 	busy = ""
+	if sfx != null and g == "sfx":
+		sfx.pack_ready()
 	print("[효과음 묶음] %s 붙임 %.1f초 (%d바이트, 남은 %d)" % [g, (Time.get_ticks_msec() - started_ms) / 1000.0, body.size(), queue.size()])
 	if queue.is_empty():
 		print("[효과음 묶음] 전부 붙임 (%.1f초 동안, %s 열림 %s)" % [(Time.get_ticks_msec() - first_ms) / 1000.0, PROBE.get_file(), load(PROBE) != null])

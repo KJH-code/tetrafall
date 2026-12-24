@@ -177,25 +177,30 @@ func test_sfx_pack_split_rule() -> void:
 	check(SfxPack.is_split(true, false), "웹 + 첫 pck 에 wav 없음 = 쪼갠 빌드")
 	check(SfxPack.group_of("title.crystal.land.0.wav") == "t_crystal" and SfxPack.group_of("title.meadow.burst.wav") == "t_meadow" and SfxPack.group_of("ambientPing.castle.3.wav") == "t_castle", "타이틀·앰비언트 핑은 테마 묶음")
 	check(SfxPack.group_of("hit.none.1.0.wav") == "sfx" and SfxPack.group_of("swing.none.0.wav") == "sfx", "나머지 효과음은 공통 묶음")
-	check(SfxPack.group_of("music.lobby.ogg") == "" and SfxPack.group_of("ambient.castle.ogg") == "" and SfxPack.group_of("hazard.lava.loop.ogg") == "", "ogg 는 묶음이 아님 (첫 pck·곡 따로)")
+	check(SfxPack.group_of("music.lobby.ogg") == "" and SfxPack.group_of("ambient.castle.ogg") == "", "곡·앰비언트 ogg 는 묶음이 아님 (첫 pck·곡 따로)")
+	check(SfxPack.group_of("hazard.lava.ogg") == "sfx" and SfxPack.group_of("comic/hit_can_heavy_0.wav") == "sfx" and SfxPack.group_of("comic/voice_fall_0.ogg") == "sfx", "위험 지속음·만화판 소리도 공통 묶음 (E1)")
+	check(SfxPack.group_of("comic/paper_0.wav") == "" and SfxPack.group_of("comic/card_flip_0.wav") == "" and SfxPack.group_of("comic/stamp_0.wav") == "" and SfxPack.KEEP.size() == 3, "첫 화면 소리 셋만 첫 pck 안")
+	check(SfxPack.group_of("comic/comic.json") == "", "소리 표는 첫 pck 안")
 	check(SfxPack.pack_name("sfx") == "sfx.pck" and SfxPack.pack_name("t_castle") == "sfx_t_castle.pck", "묶음 파일 이름")
 	var themes := ["castle", "crystal", "desert"]
 	check(SfxPack.order(themes, "crystal") == ["t_crystal", "sfx", "t_castle", "t_desert"], "받을 순서: 메뉴 테마 → 공통 → 나머지 (%s)" % str(SfxPack.order(themes, "crystal")))
 	check(SfxPack.order(themes, "") == ["sfx", "t_castle", "t_crystal", "t_desert"] and SfxPack.order(themes, "zzz") == SfxPack.order(themes, ""), "메뉴 테마를 모르면 공통부터")
 
 
-# 내보내기 플러그인 규칙 (편집기 전용 스크립트) 과 런타임 규칙이 audio/baked 의 모든 파일에서 같음 — 어긋나면 효과음이 어느 쪽에도 없어짐
+# 내보내기 플러그인 규칙 (편집기 전용 스크립트) 과 런타임 규칙이 audio/baked·audio/comic 의 모든 파일에서 같음 — 어긋나면 효과음이 어느 쪽에도 없어짐
 func test_sfx_pack_rule_matches_plugin() -> void:
 	var P = load("res://addons/web_music/export.gd")
 	var n := 0
 	var lazy := 0
 	var groups := {}
-	for f in DirAccess.get_files_at("res://audio/baked/"):
+	var all: Array = Array(DirAccess.get_files_at("res://audio/baked/")).map(func(x): return ["res://audio/baked/" + x, x]) + Array(DirAccess.get_files_at("res://audio/comic/")).map(func(x): return ["res://audio/comic/" + x, "comic/" + x])
+	for row in all:
+		var f: String = str(row[0]).get_file()
 		if f.ends_with(".import"):
 			continue
 		n += 1
-		var in_pack: bool = P.is_lazy_sfx("res://audio/baked/" + f)
-		var rg: String = SfxPack.group_of(f)
+		var in_pack: bool = P.is_lazy_sfx(row[0])
+		var rg: String = SfxPack.group_of(row[1])
 		if in_pack != (rg != ""):
 			check(false, "묶음 여부 어긋남: %s 플러그인 %s 런타임 '%s'" % [f, in_pack, rg])
 		if in_pack:
@@ -224,8 +229,23 @@ func test_sfx_stream_waits_for_pack() -> void:
 	check(s.stream("title.crystal.burst.wav") != null, "그 테마 묶음이 붙으면 읽힘")
 	check(s.stream("title.meadow.burst.wav") == null, "다른 테마 묶음은 아직")
 	check(s.stream("swing.none.0.wav") == null, "공통은 아직")
+	# 만화판 (E1): 남긴 셋만 바로 읽힘, 나머지는 묶음 뒤. 소리를 부르는 쪽은 그 사이 있는 녹음만 고름
+	s.comic = SfxNode.comic_table()
+	check(s.stream("comic/paper_0.wav") != null and s.stream("comic/hit_can_heavy_0.wav") == null and s.stream("comic/voice_hit_0.wav") == null and not s.streams.has("comic/hit_can_heavy_0.wav"), "만화판: 첫 화면 소리만 먼저")
+	for i in 12:
+		s.play("card.flip")
+	check(s.recent.size() == 12 and int(s.last_pick["card.flip"]) == 0, "묶음 전: 카드 넘김은 있는 녹음 (0번) 만")
+	s.recent.clear()
+	for key in s.comic.sfx:
+		if not ["card.flip", "paper", "stamp"].has(key):
+			s.play(key)
+	check(s.recent.is_empty(), "묶음 전: 나머지 만화판 소리는 조용히 넘어감 (%s)" % str(s.recent))
+	s._warm_comic()
+	check(s.warm.size() == 3, "미리 읽기도 있는 것만 (%d)" % s.warm.size())
 	pk.done["sfx"] = true
 	check(s.stream("swing.none.0.wav") != null, "공통 묶음 뒤: 읽힘")
+	s.pack_ready()
+	check(s.stream("comic/hit_can_heavy_0.wav") != null and s.stream("hazard.lava.ogg") != null and s.warm.size() > 60, "만화판·위험 지속음도 읽힘, 만화판은 미리 읽기 줄에 (%d)" % s.warm.size())
 	pk.want("t_meadow") # split 이지만 queue 에 없음 → 아무 일 없음
 	pk.queue = ["sfx", "t_castle", "t_meadow"]
 	pk.want("t_meadow")
