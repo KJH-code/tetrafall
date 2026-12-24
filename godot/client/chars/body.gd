@@ -9,6 +9,7 @@ const Opts := preload("res://core/opts.gd")
 
 const C := preload("res://core/config.gd")
 const G3 := preload("res://shaders/g3.gd")
+const G3K := preload("res://shaders/g3_config.gd")
 const Pose := preload("res://chars/figure_pose.gd")
 const Motion := preload("res://chars/figure_motion.gd")
 const Moves := preload("res://chars/moves.gd")
@@ -26,6 +27,7 @@ const SM := preload("res://audio/sound_math.gd")
 const Cast := preload("res://chars/cast.gd") # B1 닌자·탱크 새 몸
 const Hats := preload("res://chars/hats.gd") # K1 꾸미기 모자·종이왕관
 const CK := preload("res://chars/cast_config.gd")
+const CamMath := preload("res://world/cam_math.gd")
 const CM := preload("res://chars/cast_moves.gd")
 const Face := preload("res://chars/face.gd")
 const Launch := preload("res://chars/launch_pose.gd")
@@ -2462,6 +2464,7 @@ var _thin_mats := {} # 재질 id → near_keep 을 넣은 재질
 var _thin_ol := {} # 원래 외곽선 (나눠 쓰는 사본) id → 이 몸만의 사본
 var _thin_mis: Array = [] # 이 몸 아래 메시 노드 (옅게 시작할 때 한 번 모음)
 var _thin_ext = null # 모을 때의 외부 모델 (나중에 붙으면 다시 모음)
+var _thin_drawn := -1 # 모을 때의 그리는 메시 수 (drawn — 옅은 동안 풍선·왕관·카드 소품이 새로 붙으면 다시 모음)
 
 
 func set_see_thru(keep: float) -> void:
@@ -2494,10 +2497,24 @@ func see_thru() -> float:
 	return _thin
 
 
+# 지금 자세의 몸을 공 셋으로 (골반·가슴·머리) [[자리 (고도 좌표), 반지름]] — 카메라가 화면을 얼마나 덮는지 어림 (world/cam_math.gd veil_cover). 트리 밖이거나 새 몸이 아니면 빈 목록
+func veil_balls() -> Array:
+	if not cast or hips == null or neck == null or not is_inside_tree():
+		return []
+	var S: Dictionary = CK.SHAPE[char_id]
+	var a := hips.global_position
+	var b := neck.global_position
+	var k := float(S.scale) * scale.y
+	var r := maxf(float(S.shoulderY), float(S.chestR)) * k * float(CamMath.VEIL.body[0])
+	var up := (b - a).normalized() if a.distance_to(b) > 0.01 else Vector3.UP
+	return [[a, r], [a.lerp(b, 0.6), r], [b + up * float(S.headZ) * k, float(S.headW) * k * float(CamMath.VEIL.body[1])]]
+
+
 func _thin_sweep() -> void:
-	if _thin_mis.is_empty() or _thin_ext != ext:
+	if _thin_mis.is_empty() or _thin_ext != ext or _thin_drawn != drawn.size():
 		_thin_mis = find_children("*", "MeshInstance3D", true, false)
 		_thin_ext = ext
+		_thin_drawn = drawn.size()
 	for mi in _thin_mis:
 		if not is_instance_valid(mi):
 			continue
@@ -2617,6 +2634,7 @@ var _echo = null # 메아리 주먹의 먹 그림자 몸
 # 새 몸 재질: 정점 색 × 플레이어 색 (UV2.x = 1 인 정점만), 먹선은 처음부터 사람 굵기
 static func cast_material(color: Color) -> ShaderMaterial:
 	var m := G3.toon_material(Color.WHITE, {"vertex_color": true, "ink": PR.INK_PX.person})
+	m.set_shader_parameter("near_cut", G3K.NEAR_CUT) # 눈앞을 지나는 남의 몸은 그 화소만 빠짐 (먹선 사본 G3.far_outline 과 같은 값). 제 빛을 가진 몸 (초상·1인칭 팔) 은 셰이더가 뺌
 	m.set_shader_parameter("skin_multiply", true)
 	m.set_shader_parameter("skin_tint", Color(color.r, color.g, color.b, 1.0))
 	return m
