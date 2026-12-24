@@ -18,7 +18,7 @@ public class MatchTests
         return g;
     }
 
-    // winners 만 남기고 다 떨어뜨려 이번 판을 끝냄 (winners 가 없으면 무승부)
+    // winners 만 남기고 다 떨어뜨려 이번 판을 끝냄 (winners 가 없으면 마지막 한 명이 남음)
     static void WinRound(Game g, params int[] winners)
     {
         while (g.phase == "countdown") g.Tick(TICK);
@@ -154,14 +154,14 @@ public class MatchTests
     }
 
     [Fact]
-    public void Draw_gives_no_win_and_everyone_picks()
+    public void Everyone_down_at_once_still_has_a_winner()
     {
         var g = NewGame(3);
         g.StartMatch();
         WinRound(g);
-        Assert.All(g.Players(), p => Assert.Equal(0, p.wins));
+        Assert.Equal(new double[] { 0, 0, 1 }, g.Players().Select(p => p.wins));
         To(g, "pick");
-        Assert.Equal(new[] { 1, 2, 3 }, g.match!.offers.Select(o => o.id));
+        Assert.Equal(new[] { 1, 2 }, g.match!.offers.Select(o => o.id));
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public class MatchTests
         Assert.Equal("none", s.GetProperty("match").GetProperty("stage").GetString());
         Assert.Equal("{\"n\":0,\"stage\":\"none\",\"left\":null,\"goal\":5,\"winner\":null,\"winnerTeam\":null,\"offers\":[]}", s.GetProperty("match").GetRawText());
         Assert.Equal("roof", s.GetProperty("map").GetProperty("id").GetString());
-        Assert.Equal("roof", s.GetProperty("map").GetProperty("choice").GetString());
+        Assert.Equal("mix", s.GetProperty("map").GetProperty("choice").GetString());
         Assert.Equal("옥상", s.GetProperty("map").GetProperty("name").GetString());
         Assert.Equal("survival", s.GetProperty("mode").GetString());
         Assert.False(s.GetProperty("skyStairs").GetBoolean());
@@ -598,7 +598,7 @@ public class MatchTests
         var (rooms, host, _, g) = Room();
         foreach (var m in new[] { "\"setMode\",\"mode\":\"kills\"", "\"setMap\",\"map\":\"pyramid\"", "\"skyStairs\",\"on\":true", "\"hpMode\",\"on\":true", "\"roundEvents\",\"on\":true", "\"fieldItems\",\"on\":true", "\"setChar\",\"char\":\"bard\"" })
             rooms.MessageText(host, $"{{\"type\":{m}}}");
-        Assert.Equal(("survival", "roof", false, false, false, false, "tank"), (g.mode, g.mapChoice, g.skyStairs, g.hpMode, g.roundEvents, g.fieldItems, g.players[host.id].@char));
+        Assert.Equal(("survival", "mix", false, false, false, false, "tank"), (g.mode, g.mapChoice, g.skyStairs, g.hpMode, g.roundEvents, g.fieldItems, g.players[host.id].@char));
         rooms.MessageText(host, "{\"type\":\"setChar\",\"char\":\"ninja\"}");
         Assert.Equal("ninja", g.players[host.id].@char);
     }
