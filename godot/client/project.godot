@@ -117,7 +117,7 @@ g3_hole_a={
 }
 g3_hole_b={
 "type": "vec4",
-"value": Vector4(0.9, 8, 1.2, 2.3)
+"value": Vector4(0.9, 8, 1.8, 3.4)
 }
 g3_hole_c={
 "type": "vec4",

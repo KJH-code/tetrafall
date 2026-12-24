@@ -1,6 +1,7 @@
 # 둥근 구멍 (Y2, shaders/hole.gdshaderinc · world/cam_math.gd HOLE) 과 후반에 다가가기 (SHRINK): 전역 값, 뚫는 칸·안 뚫는 칸, 뚫리는 재질의 먹선, 남은 땅
 extends RefCounted
 
+const C := preload("res://core/config.gd")
 const Cam := preload("res://world/cam_math.gd")
 const CamRig := preload("res://world/cam_rig.gd")
 const G3 := preload("res://shaders/g3.gd")
@@ -22,6 +23,9 @@ func test_hole_globals_match_project() -> void:
 	for k in want:
 		var have = ProjectSettings.get_setting("shader_globals/%s" % k, {}).get("value")
 		check(have is Vector4 and (have as Vector4).is_equal_approx(want[k]), "%s = %s (cam_math.gd HOLE 은 %s)" % [k, have, want[k]])
+	# 렌즈 코앞을 지우는 거리는 카메라가 가장 다가왔을 때도 내 몸 앞까지만 — 몸 뒤의 칸이 비치면 안 됨
+	for d in [float(Cam.TP.dist) * float(Cam.SHRINK.mine), float(C.SPECTATE_DIST) * float(Cam.SHRINK.watch), float(Cam.TP.near_ok)]:
+		check(float(Cam.HOLE.near[1]) < d, "렌즈 코앞 %.1f칸 < 카메라 거리 %.2f" % [Cam.HOLE.near[1], d])
 
 
 # 내 등 뒤 벽·머리 위 블록은 뚫고, 발밑·딛고 선 칸·내 앞의 벽·옆 벽은 그대로
@@ -54,6 +58,7 @@ func test_hole_inks() -> void:
 	check(a.next_pass == b.next_pass and int(a.next_pass.get_shader_parameter("hole")) == 1, "블록 먹선은 칸마다")
 	check(int(map.next_pass.get_shader_parameter("hole")) == 2 and map.get_shader_parameter("holed") == true, "맵 먹선은 화소마다")
 	check(man.next_pass == G3.shared_ink(PR.INK_PX.stack) and man.next_pass.get_shader_parameter("hole") == null and man.get_shader_parameter("holed") == false, "사람·물건은 안 뚫림")
+	check(G3.OUTLINE.code.contains("hole_entry(v_hp"), "맵 먹선은 뚫린 앞면의 자리로 봄 (까만 속이 안 남게)")
 	check(a.next_pass.shader == G3.OUTLINE and map.next_pass.shader == G3.OUTLINE, "셰이더는 하나 그대로")
 	G3.set_holed(man)
 	check(man.get_shader_parameter("holed") == true and man.next_pass == map.next_pass, "나중에 켜도 같은 먹선")

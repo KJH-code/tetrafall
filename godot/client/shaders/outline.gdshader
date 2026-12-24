@@ -14,7 +14,7 @@ uniform vec2 near_cut = vec2(0.0); // c8-u3 가까운 몸 깎기 (toon_common ne
 uniform float near_keep = 1.0; // c10-fix F1 몸 옅게 (toon_common near_keep 과 같은 값·같은 화소 난수): 몸 화소가 빠진 자리에서 껍질도 같이 빠짐. 이 몸만의 외곽선 사본에만 (chars/body.gd set_see_thru)
 uniform float near_shell = 0.0; // c8-u3: 몸 두께 어림 (m, g3_config NEAR_CUT_SHELL). 몸 앞면이 빠진 화소 뒤로 보이는 것은 몸 반대편 껍질 (속에서 본 면) — 앞면보다 몸 두께만큼 멀어 near_cut 거리 밖에 남음 → 껍질은 이만큼 가깝게 쳐서 같이 버림
 uniform int hole = 0; // 둥근 구멍 (hole.gdshaderinc): 0 안 뚫림 · 1 칸마다 (블록) · 2 화소마다 (맵 메시) — 면과 같이 빠지게 G3.hole_ink 가 넣음
-uniform float hole_shell = 0.35; // 껍질은 뒤쪽 면이라 이만큼 (칸) 앞으로 친 자리로 봄
+uniform vec4 hole_shade : source_color = vec4(0.231, 0.188, 0.408, 1.0); // 뚫린 큰 덩이 (승강장) 속으로 저편 껍질이 보이면 먹 대신 이 그늘색
 uniform float push = 0.0; // c7-u1·c7-fix F1: 0 보다 크면 껍질의 깊이만 눈에서 멀어지는 쪽으로 push m (뷰 공간 거리) 뒤로 (화면 xy 밀기·굵기는 그대로) — 양면 천 (toon_double) 안쪽 면 위로 껍질이 비치지 않게. 0 = 예전 식 그대로
 
 varying vec3 v_hp;
@@ -54,6 +54,7 @@ void fragment() {
 	// → 껍질은 near_shell (몸 두께 어림) 만큼 가깝게 친 거리로 뺌: 두께가 그 안인 몸은 앞면이 빠진 화소에서 껍질도 늘 빠짐 (같은 난수, 문턱이 더 낮지 않음).
 	// 화소를 버리지 않고 알파 0 으로 (껍질은 원래 알파로 그림): 버리기를 넣으면 소프트웨어 렌더에서 구운 몸 8명 장면 프레임이 ~160 → ~180 ms (tools/shadow_meas.gd --no-ext 5번씩 중앙값) 로 느려졌음
 	float keep = 1.0;
+	vec3 ink = line_color.rgb;
 	// 1인칭에서 몸은 더 가까이까지 그리지만 (g3_near_in) 껍질은 예전 거리 그대로 — 같이 당기면 겹친 몸의 반대편 껍질이 까맣게 남음
 	if (near_cut.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
 		float nk = clamp((length(VERTEX) - near_shell - near_cut.x) / (near_cut.y - near_cut.x), 0.0, 1.0);
@@ -63,10 +64,14 @@ void fragment() {
 	if (near_keep < 1.0 && PROJECTION_MATRIX[3][3] < 0.5 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) >= near_keep) keep = 0.0;
 	if (hole > 0 && g3_hole.w > 0.0) {
 		vec2 h = v_hole;
-		if (hole == 2) h = vec2(hole_front(v_hp - normalize(g3_hole.xyz - CAMERA_POSITION_WORLD) * hole_shell, v_hp.y, CAMERA_POSITION_WORLD), hole_near(length(VERTEX) - hole_shell, v_hp.y));
+		if (hole == 2) {
+			vec3 e = hole_entry(v_hp, CAMERA_POSITION_WORLD);
+			h = vec2(hole_front(e, e.y, CAMERA_POSITION_WORLD), hole_near(distance(e, CAMERA_POSITION_WORLD), e.y));
+			ink = mix(ink, hole_shade.rgb, hole_inside(v_hp.y, FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX));
+		}
 		if (hole == 2) h.x = max(h.x, hole_split(v_hp, cross(dFdx(v_hp), dFdy(v_hp)), CAMERA_POSITION_WORLD));
 		if (hole_cut(h.x, h.y, FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX)) keep = 0.0;
 	}
-	ALBEDO = line_color.rgb;
+	ALBEDO = ink;
 	ALPHA = line_color.a * keep;
 }
