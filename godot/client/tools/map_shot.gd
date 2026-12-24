@@ -3,7 +3,7 @@
 #   godot --headless --path godot/client -s res://tools/map_shot.gd -- --write     → tests/fixtures/map_subway.json·map_site.json 을 다시 씀
 #   godot --headless --path godot/client -s res://tools/map_shot.gd -- --check     → 뷰 파일이 없는 맵이 와도 판이 한 바퀴를 다 도는지 (옥상 → 뷰 없는 지하철·공사장 → 옥상). 틀리면 종료 코드 1
 # --at    calm 평소 · warn 예고 중 · run 전철이 지나가는·시멘트가 오르는 중 (기본) · all 셋 다 (<이름>-calm.png …)
-# --size  판 크기 10·12·14·16·17·18·19 (기본 14). --fixture 를 주면 그 파일의 14칸 스냅샷을 그대로 씀
+# --size  판 크기 12·14·16·17·18·19·20 (기본 14). --fixture 를 주면 그 파일의 14칸 스냅샷을 그대로 씀
 # --men   사람 수 (기본 그 크기의 인원, 최대 8)
 # 다른 단위의 테스트는 이 파일을 preload 해서 snap(맵, 크기, 순간, …) 을 바로 부르면 됨. 끝 줄 '화풍 사진: …', 스크립트 오류가 있으면 종료 코드 1
 extends "res://tools/print_shot.gd"
@@ -42,12 +42,12 @@ static func subway_h(n: int, x: int, y: int) -> int:
 	return 0 if on_lane(n, x) else (3 if rim(n, x, y) == 0 else 1)
 
 
-static func site_peak(n: int) -> int:
-	return 2 if n <= 10 else 3
+static func site_peak(_n: int) -> int:
+	return 3
 
 
 static func site_top_w(n: int) -> int: # 꼭대기 폭
-	return 2 if n <= 14 else (5 if n % 2 == 1 else 4)
+	return 4 if n <= 14 else (7 if n % 2 == 1 else 6) # 서버 ConfigMaps.cs SITE_HILL
 
 
 static func site_rim(step: int) -> int: # 거푸집 벽 높이. step = 지금까지 오르기 시작한 번수
@@ -62,9 +62,9 @@ static func site_h(n: int, x: int, y: int, step := 0) -> int:
 	return maxi(0, site_peak(n) - maxi(0, roundi(r - (site_top_w(n) - 1) / 2.0)))
 
 
-# 소품 (12칸 이상). 옥상 소품과 같은 모양 {k, x, y, w, d, h}, 놓인 칸의 맵 지형 위에 섬
+# 소품 (14칸 이상). 옥상 소품과 같은 모양 {k, x, y, w, d, h}, 놓인 칸의 맵 지형 위에 섬
 static func props(map: String, n: int, edge := 0) -> Array:
-	if n < 12:
+	if n < 14:
 		return []
 	var out := [{"k": "bench", "x": 1, "y": n / 2 - 1, "w": 1, "d": 2, "h": 1}, {"k": "bench", "x": n - 2, "y": n / 2 - 1, "w": 1, "d": 2, "h": 1}, {"k": "vend", "x": n - 2, "y": 3, "w": 1, "d": 1, "h": 2}] if map == "subway" \
 		else [{"k": "drum", "x": 1, "y": 4, "w": 1, "d": 1, "h": 1}, {"k": "drum", "x": n - 2, "y": n - 5, "w": 1, "d": 1, "h": 1}]
@@ -84,9 +84,6 @@ static func spawns(map: String, n: int) -> Array:
 	if map == "subway" and n % 2 == 0:
 		out[4][0] = lanes(n)[0][0] - 1.5
 		out[5][0] = lanes(n)[-1][1] + 2.5
-		if n < 12: # 10칸은 1·2번째 자리와 겹쳐서 가운데 쪽으로
-			out[4][1] += 1.25
-			out[5][1] -= 1.25
 	return out
 
 

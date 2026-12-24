@@ -298,12 +298,12 @@ func test_map_view_contract() -> void:
 # 예시 스냅샷: 파일 = 식 (14칸), 일곱 크기에서 배치 식 (docs/remake/design-2.md) 이 맞음
 func test_map_examples() -> void:
 	check(MapShot.lanes(10) == [[4, 5]] and MapShot.lanes(12) == [[5, 6]] and MapShot.lanes(14) == [[5, 6], [7, 8]] and MapShot.lanes(16) == [[6, 7], [8, 9]] and MapShot.lanes(18) == [[7, 8], [9, 10]]
-		and MapShot.lanes(17) == [[6, 7], [9, 10]] and MapShot.lanes(19) == [[7, 8], [10, 11]], "선로 줄")
+		and MapShot.lanes(17) == [[6, 7], [9, 10]] and MapShot.lanes(19) == [[7, 8], [10, 11]] and MapShot.lanes(20) == [[8, 9], [10, 11]], "선로 줄")
 	for map: String in MapShot.MAPS:
 		var file = JSON.parse_string(FileAccess.get_file_as_string(MapShot.fixture_path(map)))
 		check(file is Dictionary and file.keys() == MapShot.MOMENTS, "%s 예시 셋" % map)
 		check(FileAccess.get_file_as_string(MapShot.fixture_path(map)) == MapShot.fixture_text(map), "%s 예시 파일이 식과 다름 (tools/map_shot.gd --write)" % map)
-		for n: int in [10, 12, 14, 16, 17, 18, 19]:
+		for n: int in [12, 14, 16, 17, 18, 19, 20]:
 			for at: String in MapShot.MOMENTS:
 				var st := MapShot.snap(map, n, at, 8)
 				var where := "%s %d칸 %s" % [map, n, at]
@@ -320,7 +320,7 @@ func test_map_examples() -> void:
 		while st.grid[(h * 14 + y) * 14 + x] != 0:
 			h += 1
 		return h
-	check(col.call(s, 6, 6) == 3 and col.call(s, 5, 6) == 2 and col.call(s, 4, 6) == 1 and col.call(s, 2, 2) == 0 and col.call(s, 0, 6) == 4, "공사장 단 3·2·1, 오르는 중 벽 4칸")
+	check(col.call(s, 6, 6) == 3 and col.call(s, 4, 6) == 2 and col.call(s, 3, 3) == 1 and col.call(s, 2, 2) == 0 and col.call(s, 0, 6) == 4, "공사장 단 3·2·1, 오르는 중 벽 4칸")
 	var t := MapShot.snap("subway", 14, "warn")
 	check(col.call(t, 0, 3) == 3 and col.call(t, 3, 3) == 1 and col.call(t, 6, 0) == 0 and col.call(t, 7, 13) == 0, "지하철 벽 3 · 승강장 1 · 터널은 뚫림")
 	check(col.call(MapShot.snap("subway", 14, "calm", 0, 1), 0, 3) == 0, "한 줄 무너지면 벽도 없음")
