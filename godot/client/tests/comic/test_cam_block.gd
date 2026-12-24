@@ -164,6 +164,26 @@ func test_cast_near_cut() -> void:
 	check(m.get_shader_parameter("near_cut") == G3K.NEAR_CUT, "몸 재질 near_cut %s" % [m.get_shader_parameter("near_cut")])
 
 
+# 나중에 붙은 카드 소품: 면과 먹선이 몸과 같은 값으로 옅어지고 되돌아옴 (먹선만 까맣게 남았음). 소품을 갈아도 외곽선 목록이 안 늘어남
+func test_card_props_thin_with_body() -> void:
+	var b = BodyScript.new()
+	b.build("builder", Color.ORANGE)
+	b.set_outline_far(false) # 몸 외곽선을 모음
+	var n0: int = b._ol.size()
+	for cards in [[["plant", 1, -1]], [["pot", 1, -1]], [["plant", 2, -1], ["pot", 1, -1]]]:
+		b.set_cards(cards)
+		var mat: ShaderMaterial = b.cparts[0].node.material_override
+		b.set_see_thru(0.3)
+		check(mat.get_shader_parameter("near_keep") == 0.3 and mat.get_shader_parameter("near_cut") == G3K.NEAR_CUT, "소품 면 %s" % [cards])
+		if G3.outline_on:
+			var o := mat.next_pass as ShaderMaterial
+			check(o != null and o.get_shader_parameter("near_keep") == 0.3 and o.get_shader_parameter("near_cut") == G3K.NEAR_CUT, "소품 먹선 %s" % [cards])
+		b.set_see_thru(1.0)
+		check(mat.get_shader_parameter("near_keep") == null, "되돌림")
+	check(b._ol.size() <= n0 + 1, "외곽선 목록 %d → %d" % [n0, b._ol.size()])
+	b.free()
+
+
 # 틀: 비치는 칸 안의 메시만 눈앞에서 지워지는 재질 사본을 받고, 같은 재질을 쓰는 다른 메시는 그대로. 노드·표면 수는 그대로
 func test_wire_frames_soften() -> void:
 	var cells := {}

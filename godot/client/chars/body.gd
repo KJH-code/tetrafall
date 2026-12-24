@@ -902,6 +902,19 @@ func outline_far() -> bool:
 	return _ol_far
 
 
+# 외곽선을 모은 뒤에 붙은 재질 (카드 소품·풍선) 도 몸과 같은 사본으로: 안 그러면 눈앞에서 소품 면만 빠지고 먹선 껍질이 까맣게 남음
+# old = 갈아 끼우기 앞의 재질 (버림)
+func _ol_add(m: Material, old: Material = null) -> void:
+	if old != null:
+		_ol = _ol.filter(func(e): return e[0] != old)
+	var np := m.next_pass as ShaderMaterial
+	if not _ol_built or np == null:
+		return
+	var e := [m, G3.far_outline(np), np]
+	_ol.append(e)
+	m.next_pass = null if _ol_far else _ol_pass(e)
+
+
 # ---- 그림자 거리 (W32, world/bodies.gd 가 부름): 너무 멀거나 (shadow_calc.far_off) 몸도 그림자 자리도 시야 밖인 몸은 해 그림자를 끔 (그림자 패스 삼각형이 몸마다 줄음).
 # 처음 부를 때 이 몸의 해 그림자를 던지는 메시 (SHADOWS 켬·그림자 전용) 를 모아 원래 설정을 기억, 켜면 그대로 되돌림. 이후에 붙은 메시는 안 건드림 (계속 던짐)
 var _sh: Array = [] # [[MeshInstance3D, 원래 cast_shadow]]
@@ -2925,6 +2938,8 @@ func card_mask(c: Color) -> void:
 		(cprop_batch.mi.material_override as ShaderMaterial).set_shader_parameter("skin_tint", Color(c.r, c.g, c.b, 1.0))
 
 
+var _card_mat: Material = null # 카드 소품의 재질
+
 func _card_build() -> void:
 	for n in cparts:
 		n.node.free()
@@ -2936,6 +2951,8 @@ func _card_build() -> void:
 	var list: Array = Props.parts(char_id, clv)
 	if not list.is_empty():
 		var mat := cast_material(cmask)
+		_ol_add(mat, _card_mat)
+		_card_mat = mat
 		cparts = _hang(list, mat)
 		if batch != null: # 안 묶는 몸 (1인칭) 은 조각 그대로
 			cprop_batch = _prop_batch("G3Props", "", mat, cparts)
@@ -3000,6 +3017,7 @@ func _balloon_build() -> void:
 	if _balloon_meshes.is_empty():
 		_balloon_meshes = Props.balloons(BALLOONS).map(func(e): return {"at": e.at, "mesh": e.kit.mesh(), "tag": e.tag, "p": e.p, "left": []})
 	var mat := cast_material(cmask)
+	_ol_add(mat)
 	cbals = _hang(_balloon_meshes, mat)
 	if batch != null:
 		cbal_batch = _prop_batch("G3Balloons", "cast/balloons", mat, cbals)
