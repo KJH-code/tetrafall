@@ -407,7 +407,13 @@ public class ServerProcessTests
     public async Task Connection_13_from_one_address_is_503()
     {
         using var srv = Comic(("TF_TRUST_PROXY", "1"));
-        for (int i = 0; i < Tetrafall.Server.ConnGate.MAX_IP; i++) Assert.Null((await Knock("127.0.0.1", srv.port, "203.0.113.7")).refused);
+        var open = new List<ClientWebSocket>(); // 붙들어 둠 (안 그러면 쓰레기 수거가 소켓을 닫아 자리가 빔)
+        for (int i = 0; i < Tetrafall.Server.ConnGate.MAX_IP; i++)
+        {
+            var (ws, no) = await Knock("127.0.0.1", srv.port, "203.0.113.7");
+            Assert.Null(no);
+            open.Add(ws);
+        }
         Assert.Equal(503, (await Knock("127.0.0.1", srv.port, "203.0.113.7")).refused);
         Assert.Equal(503, (await Knock("127.0.0.1", srv.port, "1.2.3.4, 203.0.113.7")).refused); // 손님이 앞에 지어 붙인 주소는 안 봄 (맨 뒤 = Caddy 가 붙인 것)
         Assert.Null((await Knock("127.0.0.1", srv.port, "203.0.113.8")).refused); // 다른 사람은 됨
@@ -419,6 +425,7 @@ public class ServerProcessTests
         foreach (var (k, v) in new[] { ("Connection", "Upgrade"), ("Upgrade", "websocket"), ("Sec-WebSocket-Version", "13"), ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="), ("X-Forwarded-For", "203.0.113.7") }) q.Headers.TryAddWithoutValidation(k, v);
         var res = await http.SendAsync(q);
         Assert.Equal((503, "{\"error\":\"full\"}"), ((int)res.StatusCode, await res.Content.ReadAsStringAsync()));
+        Assert.All(open, ws => Assert.Equal(WebSocketState.Open, ws.State));
     }
 
     // X-Forwarded-For 는 이 PC 의 프록시가 붙인 것만: 밖에서 바로 온 접속이 지어 보내도 진짜 주소로 셈
@@ -445,8 +452,11 @@ public class ServerProcessTests
             .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a));
         if (nic == null) return; // 바깥쪽 주소가 없는 환경
         using var srv = Comic(("TF_TRUST_PROXY", "1"), ("TF_MAX_CONN_IP", "2"));
-        for (int i = 0; i < 2; i++) Assert.Null((await Knock(nic.ToString(), srv.port, $"203.0.113.{i}")).refused);
+        var one = await Knock(nic.ToString(), srv.port, "203.0.113.0");
+        var two = await Knock(nic.ToString(), srv.port, "203.0.113.1");
+        Assert.Equal((null, null), (one.refused, two.refused));
         Assert.Equal(503, (await Knock(nic.ToString(), srv.port, "203.0.113.9")).refused);
+        Assert.Equal((WebSocketState.Open, WebSocketState.Open), (one.ws.State, two.ws.State)); // (둘을 끝까지 붙들어 둠)
     }
 
     [Fact]
