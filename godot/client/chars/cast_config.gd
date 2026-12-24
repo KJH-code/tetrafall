@@ -1,10 +1,10 @@
-# 닌자·탱크 새 몸 수치 (B1, docs/remake/design.md 5절). 길이는 몸 단위 (SHAPE.scale 을 곱하면 m), 각은 도, 시간은 초.
+# 네 캐릭터 새 몸 수치 (B1, docs/remake/design.md 5절 · design-2.md '두 몸'). 길이는 몸 단위 (SHAPE.scale 을 곱하면 m), 각은 도, 시간은 초.
 # 좌표 = 게임 몸 좌표: 앞 +x, 왼쪽 +y, 위 +z. [오른쪽, 왼쪽] 순서
 extends RefCounted
 
 const PR := preload("res://core/print_config.gd")
 
-const CHARS := ["ninja", "tank"]
+const CHARS := ["ninja", "tank", "builder", "hook"]
 const BUCKET_PLAYER_COLOR := true # 탱크 양동이도 플레이어 색 (2026-12-23 재혁)
 
 # 색 (정점 색). player = 플레이어 색 그대로, dark = 플레이어 색에 PLAYER_DARK 를 곱한 어두운 톤 (목도리·망토·옷깃)
@@ -13,6 +13,8 @@ const COL := {
 	"skin": PR.SKIN, "white": PR.PAPER, "ink": Color("15101f"), "navy": Color("2b3570"), "navy2": Color("1d2450"), "slip": PR.BLUE,
 	"tin": Color("b4c1c8"), "tin2": Color("8d9ba6"), "boot": Color("f6c21c"), "boot2": Color("d99a12"), "pants": Color("5a4a86"),
 	"red": PR.RED, "orange": PR.ORANGE, "yellow": PR.YELLOW, "green": PR.GREEN, "sky": PR.SKY, "blue": PR.BLUE, "pink": PR.PINK,
+	"hard": Color("f2c230"), "hard2": Color("cf9a1c"), "vest": Color("f07a2a"), "glow": Color("f6ef9a"), "vestin": Color("b9bcc6"), "jeans": Color("4a5f8a"), "work": Color("a8794a"), "work2": Color("6d4a33"), "stache": Color("2a2440"),
+	"news": Color("e9e1cd"), "robe": Color("6fb0a8"), "robe2": Color("f3e7d2"), "cup": Color("d8483a"), "cup2": Color("8f2430"), "stick": Color("c89a5c"), "rope": Color("f08aa8"),
 	"brass": Color("d9b13b"), "wood": Color("a8703a"), "iron": Color("3f3a55"), "leaf": Color("3fae5a"), "clay": Color("c8623a"), "mouth": Color("6e1430"), "tongue": Color("f0708a"),
 }
 
@@ -28,12 +30,26 @@ const SHAPE := {
 		"upper": 0.26, "lower": 0.24, "hand": 0.16, "head": 0.6, "headZ": 0.19, "headR": [0.265, 0.275, 0.235],
 		"armR": 0.115, "foreR": 0.1, "legR": 0.15, "waistR": 0.4, "chestR": 0.47, "headW": 0.7, "depth": 1.0, "hunch": 0.0, "spread": 0.4, "bend": 0.2,
 	},
+	"builder": { # 넓은 역삼각형: 어깨 = 닌자의 1.35배, 짧고 굵은 다리 (키의 28%), 넓고 납작한 머리
+		"scale": 1.13, "foot": 0.11, "shin": 0.185, "thigh": 0.2, "hipY": 0.145, "waistUp": 0.02, "torso": 0.52, "shoulderZ": 0.4, "shoulderY": 0.304,
+		"upper": 0.25, "lower": 0.225, "hand": 0.15, "head": 0.62, "headZ": 0.24, "headR": [0.3, 0.335, 0.265],
+		"armR": 0.1, "foreR": 0.088, "legR": 0.135, "waistR": 0.23, "chestR": 0.34, "headW": 0.7, "depth": 0.85, "hunch": 0.05, "spread": 0.35, "bend": 0.3,
+	},
+	"hook": { # 마르고 길쭉: 어깨 = 닌자의 0.95배, 가운이 무릎까지 퍼짐
+		"scale": 1.13, "foot": 0.08, "shin": 0.265, "thigh": 0.275, "hipY": 0.095, "waistUp": 0.03, "torso": 0.4, "shoulderZ": 0.33, "shoulderY": 0.214,
+		"upper": 0.25, "lower": 0.24, "hand": 0.125, "head": 0.54, "headZ": 0.26, "headR": [0.265, 0.25, 0.285],
+		"armR": 0.08, "foreR": 0.065, "legR": 0.08, "waistR": 0.16, "chestR": 0.22, "headW": 0.55, "depth": 0.7, "hunch": 0.2, "spread": 0.28, "bend": 0.3,
+	},
 }
 
-# 눈: [앞, 옆, 위] 머리 노드 기준 자리 · r 흰자 · pupil 눈동자 (흰자 배율) · uneven 왼눈 배율 (일부러 어긋나게)
+# 오른손에 쥔 무기의 각 (손 기준, 도 [x, y, z] — cast.gd _quat): 밑 자세에서 자루가 어깨 바깥 위로, 머리·얼굴을 안 가리게
+const HOLD := {"builder": Vector3(-140, -37, -82), "hook": Vector3(157, -8, -95)}
+# 눈: [앞, 옆, 위] 머리 노드 기준 자리 · r 흰자 · pupil 눈동자 (흰자 배율) · uneven 왼눈 배율 (일부러 어긋나게) · right 오른눈 배율 · back 오른눈을 안으로 (안대 밑) · lid 눈꺼풀 색 · shut 감은 눈 [색, 굵기]
 const EYE := {
-	"ninja": {"at": [0.265, 0.12, 0.345], "r": 0.112, "pupil": 0.46, "uneven": 1.1},
-	"tank": {"at": [0.335, 0.125, 0.42], "r": 0.118, "pupil": 0.44, "uneven": 0.9},
+	"ninja": {"at": [0.265, 0.12, 0.345], "r": 0.112, "pupil": 0.46, "uneven": 1.1, "lid": "player", "shut": ["ink", 0.012]},
+	"tank": {"at": [0.335, 0.125, 0.42], "r": 0.118, "pupil": 0.44, "uneven": 0.9, "lid": "player" if BUCKET_PLAYER_COLOR else "red", "shut": ["white", 0.022]}, # 검은 눈구멍 위에선 흰 줄
+	"builder": {"at": [0.262, 0.122, 0.275], "r": 0.1, "pupil": 0.46, "uneven": 1.08, "lid": "skin", "shut": ["ink", 0.014]},
+	"hook": {"at": [0.225, 0.108, 0.3], "r": 0.11, "pupil": 0.44, "uneven": 1.12, "right": 0.62, "back": 0.03, "lid": "skin", "shut": ["ink", 0.013]}, # 오른눈은 안대 밑 콩알 눈
 }
 
 # 동작
@@ -45,7 +61,7 @@ const SPRING := {"pel": [24.0, 0.62], "pr": [22.0, 0.7], "ch": [20.0, 0.62], "hd
 	"fR": [26.0, 0.9], "fL": [26.0, 0.9], "tR": [26.0, 0.9], "tL": [26.0, 0.9], "rig": [18.0, 1.0], "sh": [17.0, 0.55], "sz": [40.0, 0.8], "st": [40.0, 1.0], "sq": [30.0, 0.4]}
 const WALK_BLEND := 14.0 # 걷기 발로 섞이는 빠르기 (/초)
 const FLIP_S := 0.42 # 2단 점프 공중제비
-const TOE := {"ninja": [0.17, 0.09], "tank": [0.2, 0.1]} # 발목에서 앞꿈치·뒤꿈치까지 (뒤꿈치를 들 때 돌아가는 점)
+const TOE := {"ninja": [0.17, 0.09], "tank": [0.2, 0.1], "builder": [0.19, 0.1], "hook": [0.17, 0.09]} # 발목에서 앞꿈치·뒤꿈치까지 (뒤꿈치를 들 때 돌아가는 점)
 # 멈칫 (ConfigComic.cs COMIC_STOP_MS 와 같은 값)
 const STOP_MS := {"light": 60.0, "single": 100.0, "launch": 150.0}
 const HIT_WHITE_MS := 50.0 # 맞은 몸이 하얀 시간
@@ -61,11 +77,21 @@ const ECHO_S := 0.34 # 메아리 그림자가 보이는 시간
 const VM := {
 	"ninja": {"cam": [0.06, 0.2], "scale": 0.6, "fwd": 0.46, "rest": [[0.12, -0.08, -0.02], [-0.02, 0.18, -0.05]], "hide": 0.24, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.02},
 	"tank": {"cam": [0.06, 0.3], "scale": 0.5, "fwd": 0.62, "rest": [[0.1, 0.16, -0.03], [0.0, 0.14, -0.06]], "hide": 0.3, "shield": 0.72, "kick": [0.4, 0.12], "bob": 0.028},
+	"builder": {"cam": [0.06, 0.27], "scale": 0.55, "fwd": 0.5, "rest": [[0.14, -0.06, -0.12], [-0.02, 0.16, -0.05]], "hide": 0.26, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.026},
+	"hook": {"cam": [0.06, 0.2], "scale": 0.6, "fwd": 0.46, "rest": [[0.12, -0.1, -0.06], [-0.02, 0.18, -0.05]], "hide": 0.24, "shield": 1.0, "kick": [0.3, 0.12], "bob": 0.02},
 }
 const VM_STRETCH := 2.4 # 1인칭 팔·차는 다리가 늘어나는 한계
 const VM_LOW := -0.24 # 1인칭 손은 가슴에서 이보다 아래로 안 내려감 (내려치기도 화면 안)
 const VM_LEG := [0.34, 0.58] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이
 const VM_REST_BLEND := 12.0 # 쉬는 손 ↔ 동작 섞이는 빠르기 (/초)
+# 카드 소품이 몸마다 붙는 치수 (card_props.gd). spring 코일 반지름 · weight 추 자리 · butt 빵빵한 엉덩이 [반지름, 앞뒤, 색] · can 가스통 앞뒤 · duck 튜브 [반지름, 굵기 배율] ·
+# pot 냄비 [반지름, 높이 자리] · echo 확성기 둘 사이 · pump 펌프 자리 · plant 화분 자리 · swap 가면 [앞으로, 반너비, 반높이]
+const FIT := {
+	"ninja": {"spring": 0.12, "weight": Vector3.ZERO, "butt": [0.17, 0.0, "navy"], "can": -0.17, "duck": [0.3, 1.0], "pot": [0.33, -0.115], "echo": 0.34, "pump": Vector3(0.06, -0.33, -0.02), "plant": Vector3(-0.2, 0, -0.12), "swap": [0.12, 0.32, 0.27]},
+	"tank": {"spring": 0.15, "weight": Vector3(-0.14, 0, 0.04), "butt": [0.23, -0.08, "pants"], "can": -0.34, "duck": [0.52, 1.12], "pot": [0.31, -0.02], "echo": 0.46, "pump": Vector3(0.34, -0.42, 0.02), "plant": Vector3(-0.24, 0, 0), "swap": [0.09, 0.31, 0.24]},
+	"builder": {"spring": 0.135, "weight": Vector3(-0.08, 0, 0.02), "butt": [0.2, -0.04, "jeans"], "can": -0.22, "duck": [0.36, 1.05], "pot": [0.37, -0.14], "echo": 0.42, "pump": Vector3(0.08, -0.4, -0.02), "plant": Vector3(-0.2, 0, -0.04), "swap": [0.12, 0.34, 0.25]},
+	"hook": {"spring": 0.115, "weight": Vector3(-0.12, 0, -0.04), "butt": [0.17, -0.08, "robe"], "can": -0.24, "duck": [0.32, 1.0], "pot": [0.31, -0.2], "echo": 0.32, "pump": Vector3(0.08, -0.34, -0.02), "plant": Vector3(-0.2, 0, -0.1), "swap": [0.12, 0.3, 0.27]},
+}
 # 카드가 바꾸는 몸 (docs/remake/design.md 카드 표) — [1단, 2단] 배율. 보이는 크기만, 부딪히는 상자는 그대로
 const CARD_FIST := [1.8, 2.4]
 const CARD_SHIELD := 1.3
