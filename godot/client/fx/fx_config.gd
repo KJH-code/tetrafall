@@ -112,7 +112,7 @@ const TRAIN := {"scrap": [7, 5.0, 0.3], "hit": [1.6, 10], "word_ms": 700.0, "wor
 #   in·out·splash = [방울 수, 빠르기, 크기] 튀는 방울 · ring 퍼지는 자국 반지름 · rise = [자리 수, 늦춤 ms] 차오를 때 벽을 따라 · set 굳음 [금 크기, 조각 수]
 const MUD := {"col": 0xa9a3c4, "dark": 0x6f688f, "in": [10, 5.4, 0.36], "out": [6, 4.2, 0.3], "ring": 1.1, "rise": [11, 1100.0], "splash": [5, 4.6, 0.4], "set": [2.2, 8], "word_near": 7.0}
 const LAST := {"lines": [12, 1.1, 260.0], "after": 720.0, "z": 2.1, "ms": 900.0} # 마지막 한 명: after = 마지막 킬 글자 (OTHERS_MS + TEXT.ko.ms) 가 지나간 뒤 (느린 그림이면 글자처럼 느리게 셈)
-const CROWN := {"bits": [8, 5.0, 0.26]}
+const CROWN := {"bits": [8, 5.0, 0.26], "z": 2.1} # z = 글자 높이 (승자 클로즈업에서 위 점수 띠에 안 걸리게)
 
 # 화질별 그림 수 배율 (글자·별은 그대로)
 const LEVELS := {"high": {"mult": 1.0}, "medium": {"mult": 0.8}, "low": {"mult": 0.5}}

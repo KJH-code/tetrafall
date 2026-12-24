@@ -529,7 +529,7 @@ func _stage(e: Dictionary, t: String) -> bool:
 			fx.star(_at(to, 2.1), 1.0, 160.0, FXC.COL.yellow)
 			fx.bits("chip", _at(to, 2.1), null, FXC.count(FXC.CROWN.bits[0], fx.lv), FXC.CROWN.bits[1], FXC.CROWN.bits[2], FXC.COL.yellow)
 			if e.get("from") != null:
-				word("crown", _at(to, 2.7), "big", _mine(e, "to") or _mine(e, "from"), {"ms": 900.0})
+				word("crown", _at(to, FXC.CROWN.z), "big", _mine(e, "to") or _mine(e, "from"), {"ms": 900.0})
 		_:
 			return false
 	return true
