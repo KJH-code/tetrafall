@@ -120,6 +120,21 @@ public class GuardTests
         Assert.False(box.Post(heavy, size, () => { }));
     }
 
+    // 도배로 끊은 주소만 잠깐 새 접속을 안 받음. 다른 주소와 이 PC (주소 null) 는 그대로
+    [Fact]
+    public void Kicked_address_cannot_come_back_right_away()
+    {
+        var gate = new ConnGate(64, 12);
+        Assert.True(gate.Enter("8.8.8.8"));
+        gate.Ban("8.8.8.8");
+        gate.Ban(null);
+        Assert.False(gate.Enter("8.8.8.8"));
+        Assert.True(gate.Banned("8.8.8.8"));
+        Assert.True(gate.Enter("9.9.9.9") && gate.Enter(null));
+        Assert.Equal(3, gate.Total); // 이미 붙어 있던 같은 주소의 접속은 그대로
+        Assert.InRange(Guard.KICK_BAN_MS, 1, C.RECONNECT_GRACE_MS - 1); // 혹시 잘못 끊겨도 자리가 남아 있을 때 다시 붙음
+    }
+
     // ---------- 방 수 ----------
     sealed class Sock : ISocket
     {

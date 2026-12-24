@@ -75,7 +75,7 @@ app.Run(async ctx =>
         var ip = ConnGate.ClientIp(ctx.Connection.RemoteIpAddress, ctx.Request.Headers["X-Forwarded-For"], trustProxy);
         if (!gate.Enter(ip))
         {
-            Console.WriteLine($"[{Stamp()}] 접속 한도를 넘어 거절 (지금 {gate.Total}개)"); // 주소는 안 남김
+            if (!gate.Banned(ip)) Console.WriteLine($"[{Stamp()}] 접속 한도를 넘어 거절 (지금 {gate.Total}개)"); // 주소는 안 남김. 도배로 끊은 주소가 자꾸 두드리는 것은 안 적음
             await Json(ctx, 503, "{\"error\":\"full\"}");
             return;
         }
@@ -425,11 +425,14 @@ namespace Tetrafall.Server
             if (ip != null) lock (byIp) banned[ip] = Environment.TickCount64 + (long)Guard.KICK_BAN_MS;
         }
 
-        bool Banned(string? ip)
+        public bool Banned(string? ip)
         {
-            long now = Environment.TickCount64;
-            foreach (var old in banned.Where(b => b.Value <= now).Select(b => b.Key).ToList()) banned.Remove(old);
-            return ip != null && banned.ContainsKey(ip);
+            lock (byIp)
+            {
+                long now = Environment.TickCount64;
+                foreach (var old in banned.Where(b => b.Value <= now).Select(b => b.Key).ToList()) banned.Remove(old);
+                return ip != null && banned.ContainsKey(ip);
+            }
         }
 
         // 접속한 사람의 주소. X-Forwarded-For 는 이 PC (127.0.0.1 — Caddy·cloudflared) 에서 왔고 trustProxy 일 때만 믿고, 맨 뒤 것 (바로 앞 프록시가 붙인 것) 을 씀.
