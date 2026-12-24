@@ -8,9 +8,13 @@ const S := preload("res://ui/ui_style.gd")
 const P := preload("res://ui/paper_config.gd")
 const Kit := preload("res://ui/paper_kit.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
+const Opts := preload("res://core/opts.gd")
 const Lobby := preload("res://ui/lobby.gd")
 
 const OFFLINE_TEXT := "서버에 연결되지 않았습니다 — 다시 연결 중" # 연결 없이 눌렀을 때 (보내도 아무 일도 안 일어남)
+const DOWN_TEXT := "서버가 꺼져 있어요" # 3초 안에 못 붙음 (Net.down)
+const DOWN_SELF := "서버가 꺼져 있어요 — start-lan 을 먼저 켜 주세요" # 이 PC 서버인데 옆에 서버 프로그램이 없음 (소스에서 돌릴 때)
+const HERE_TEXT := "내 PC 서버를 켜는 중…"
 const BTNS := [["create", "방 만들기", "go"], ["code", "코드로 들어가기", "big"], ["list", "공개 방", "big"], ["practice", "연습", "big"], ["settings", "설정", "big"]]
 
 signal open_settings
@@ -19,6 +23,8 @@ var nick: LineEdit
 var nick_box: PanelContainer
 var msg: Label
 var msg_box: PanelContainer
+var here_btn: Button # '내 PC에서 열기' (서버가 꺼져 있을 때만)
+var down_msg := false # 지금 글이 접속 글인가 (붙으면 저절로 지움 — 다른 글은 안 건드림)
 var room_code: LineEdit
 var join_btn: Button
 var list_box: VBoxContainer
@@ -70,8 +76,14 @@ func _ready() -> void:
 	add_child(nick_box)
 
 	msg_box = _panel("danger", 6, P.SMALL, 12, 6)
+	var mr := HBoxContainer.new()
+	mr.add_theme_constant_override("separation", 20)
 	msg = S.note("", P.FS_BODY, P.PAPER)
-	msg_box.add_child(msg)
+	mr.add_child(msg)
+	here_btn = S.button("내 PC에서 열기", _open_here, "ghost", P.FS_S)
+	here_btn.visible = false
+	mr.add_child(here_btn)
+	msg_box.add_child(mr)
 	msg_box.visible = false
 	add_child(msg_box)
 
@@ -113,6 +125,7 @@ func _ready() -> void:
 	Store.rooms_changed.connect(func(_l): _render_list())
 	Store.join_error.connect(func(r): _msg(str(r)))
 	Store.left_room.connect(func(r): _msg(str(r)))
+	Net.outdated.connect(func(t): _msg(t))
 	_render_list()
 	layout(get_viewport_rect().size if is_inside_tree() else P.BASE)
 
@@ -194,8 +207,10 @@ func open(which) -> void:
 		room_code.grab_focus()
 
 
-func _msg(t: String) -> void:
+func _msg(t: String, about_down := false, here := false) -> void:
 	msg.text = t
+	down_msg = about_down
+	here_btn.visible = here
 	msg_box.visible = t != ""
 	msg_box.reset_size()
 
@@ -204,10 +219,34 @@ func _nick() -> String:
 	return nick.text.strip_edges()
 
 
+func _process(_d: float) -> void:
+	if is_visible_in_tree():
+		_show_down(Net.down(), Net.is_open())
+
+
+# 서버에 못 붙은 지 3초: 글 + '내 PC에서 열기'. 붙으면 지움
+func _show_down(is_down: bool, open_now: bool) -> void:
+	if is_down:
+		var here: bool = not Opts.web() and (Net.url != Net.local_url() or Net.server_file() != "")
+		var t := DOWN_TEXT if here or Opts.web() else DOWN_SELF
+		if msg.text != t or here_btn.visible != here:
+			_msg(t, true, here)
+	elif open_now and (down_msg or msg.text == OFFLINE_TEXT):
+		_msg("")
+
+
+func _open_here() -> void:
+	Net.open_here()
+	_msg(HERE_TEXT, true)
+
+
 # 버튼·Enter 가 지나는 문: 서버에 붙어 있을 때만 action. 아니면 (끊김·다시 붙는 중·포기) 글로 알리고 다시 붙어 봄
 func _online_do(action: Callable) -> void:
 	if Net.is_open():
 		action.call()
+		return
+	if Net.stopped != "": # 약속 번호가 달라 멈춘 서버
+		_msg(Net.stopped)
 		return
 	_msg(OFFLINE_TEXT)
 	Net.retry()

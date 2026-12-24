@@ -1,0 +1,229 @@
+# 재혁에게: 늘 켜진 서버 만들기
+
+내 PC 를 켜 두지 않아도 친구들이 언제든 들어오는 서버를 만드는 법이다. 오라클이라는 회사가 공짜로 빌려주는 작은 컴퓨터(= 서버)에 게임을 깔아 둔다. 처음이면 한 시간쯤 잡는다. 한 번 해 두면 새 판 올리기는 명령 한 줄이다.
+
+## 먼저: 열쇠는 아무에게도 안 보여 줌
+
+3단계에서 받는 **열쇠 파일(`.key`)** 을 가진 사람은 누구나 내 서버를 마음대로 쓸 수 있다.
+
+- 열쇠 파일과 오라클 비밀번호는 GitHub 에도, 채팅에도, AI 대화창에도 넣지 않는다. 화면 사진에도 안 나오게 한다.
+- 레포는 누구나 볼 수 있다. 서버 IP(숫자 주소)도 레포에 적지 않는다. 친구에게 주는 `https://…` 주소는 괜찮다.
+- 열쇠를 잃어버리면 그 서버에는 못 들어간다. 서버를 지우고 2단계부터 다시 하면 된다. 게임 기록 말고는 잃을 게 없다.
+
+## 알아 둘 것
+
+- **돈**: 'Always Free'(늘 무료)라고 적힌 것만 쓰면 0원이다. 화면에 `Upgrade` 나 `Pay As You Go`(쓴 만큼 냄) 가 나와도 누르지 않는다.
+- **버튼 이름**: 오라클 공식 안내에 나온 이름을 적었다(2026-12-24 확인). 직접 눌러 보고 쓴 것은 아니라 화면이 조금 다를 수 있다. 한국어 화면이면 괄호 안 영어와 견줘 본다.
+- **자리가 없을 수 있음**: 무료 서버는 인기가 많아 2단계에서 막히는 일이 흔하다. 며칠 동안 다시 눌러 보고, 그동안은 내 PC 에서 연다([안 될 때](#안-될-때) 첫 줄).
+- 아직 확인 못 한 것: 진짜 오라클 서버에서 끝까지 해 보지는 못했다. 같은 우분투 24.04 를 흉내 낸 컴퓨터에서 설치·새 판·되돌리기를 해 봤다.
+
+낱말 셋만 알면 된다.
+
+| 낱말 | 뜻 |
+|---|---|
+| 인스턴스 (Instance) | 오라클이 빌려주는 컴퓨터 한 대. 내 서버 |
+| 공용 IP (Public IP) | 그 컴퓨터의 인터넷 주소. `203.0.113.7` 같은 숫자 |
+| 포트 (Port) | 컴퓨터에 달린 문 번호. 게임은 80 과 443 번 문을 쓴다 |
+
+## 1단계. 오라클 가입
+
+1. 브라우저로 `https://www.oracle.com/cloud/free/` 를 연다.
+2. `Start for free` 를 누른다.
+3. 나라·이름·이메일을 넣고 메일로 온 확인 링크를 누른다.
+4. **Home Region**(내 서버가 놓일 곳)은 `South Korea Central (Seoul)` 이나 `South Korea North (Chuncheon)` 을 고른다. **나중에 못 바꾼다.** 무료 서버는 여기서 고른 곳에만 만들 수 있다.
+5. 카드 번호를 넣는다. 본인 확인용이다. 신용카드나 신용카드처럼 쓰는 체크카드만 되고 선불·일회용 카드는 안 된다. 내 카드가 없으면 부모님께 먼저 여쭤본다.
+6. 계정은 한 사람에 하나만 된다. 여러 개 만들면 막힐 수 있다.
+
+**이렇게 나오면 됨**: 로그인하면 왼쪽 위에 줄 세 개(☰) 메뉴가 있는 오라클 화면이 나온다. 계정 준비에 몇 분에서 몇 시간 걸릴 수 있다.
+
+## 2단계. 서버 만들기
+
+1. 왼쪽 위 ☰ → `Compute` → `Instances` 를 누른다.
+2. `Create instance` 를 누른다.
+3. 이름 칸에 `tetrafall` 을 적는다.
+4. 이미지(깔려 있을 운영체제) 칸에서 `Change image` → `Ubuntu` → **Canonical Ubuntu 24.04** → `Select image`. 이름에 `Minimal` 이 붙은 것은 고르지 않는다.
+5. 모양(컴퓨터 크기) 칸에서 `Change shape` → `Virtual machine` → `Ampere` → **VM.Standard.A1.Flex** 를 고른다. 옆에 `Always Free-eligible` 이 붙어 있어야 한다.
+6. 크기를 **OCPU 1개, 메모리 1GB** 로 줄이고 `Select shape`. 작아 보여도 이 게임에는 넉넉하다. 일부러 작게 한다: 메모리를 크게 잡고 거의 안 쓰면 오라클이 '노는 서버' 로 보고 멈출 수 있다.
+7. 다음 칸들로 넘어가 `Networking`(인터넷 연결)에서 `Create new virtual cloud network` 와 `Create new public subnet` 을 고른다. 공용 IPv4 주소를 준다는 칸(`public IPv4 address`)이 켜져 있는지 본다.
+8. SSH 키(서버에 들어갈 열쇠) 칸에서 `Generate a key pair for me` 를 고르고 **`Save Private Key`** 를 누른다. 다운로드 폴더에 `ssh-key-날짜.key` 가 생긴다. **지금 안 받으면 다시 못 받는다.**
+9. 저장 공간(`Storage`)은 그대로 둔다.
+10. `Create` 를 누른다.
+
+**이렇게 나오면 됨**: 1~2분 뒤 상태가 초록색 `Running` 이 된다. 그 화면의 `Public IP address` 숫자를 메모장에 적어 둔다. 아래에서 `서버IP` 라고 쓴 자리에 이 숫자를 넣는다.
+
+**`Out of host capacity` 가 나오면**: 지금 빈 무료 서버가 없다는 뜻이고 내 잘못이 아니다. 다른 `Availability domain` 이 있으면 바꿔 보고, 없으면 몇 시간 뒤나 다음 날 다시 만든다. 며칠 걸리기도 한다. 유료로 바꾸면 된다는 안내가 나와도 따라 하지 않는다.
+
+## 3단계. 열쇠를 제자리에
+
+1. 윈도 시작 버튼 → `powershell` 을 치고 `Windows PowerShell` 을 연다.
+2. 아래 두 줄을 한 줄씩 붙여 넣고 Enter. (붙여 넣기는 마우스 오른쪽 버튼)
+
+```powershell
+mkdir $HOME\.ssh -Force
+move $HOME\Downloads\ssh-key-*.key $HOME\.ssh\tetrafall.key
+```
+
+**이렇게 나오면 됨**: `dir $HOME\.ssh` 를 치면 목록에 `tetrafall.key` 가 있다.
+
+## 4단계. 오라클에서 80·443 열기
+
+문이 두 겹이다. 컴퓨터 안쪽 문은 설치 명령이 열고, 바깥쪽 문은 오라클 화면에서 직접 연다. **가장 많이 빠뜨리는 단계다.**
+
+1. ☰ → `Networking` → `Virtual cloud networks` 를 누른다.
+2. 2단계에서 생긴 네트워크(`vcn-…`)를 누른다.
+3. `Security` 탭을 누른다. 옛 화면이면 왼쪽 `Resources` 아래 `Security Lists` 를 누른다.
+4. `Default Security List for …` 를 누른다.
+5. `Security rules` 탭이 있으면 누르고, `Add Ingress Rules`(들어오는 길 더하기)를 누른다.
+6. 이렇게 채운다. 나머지는 그대로 둔다.
+
+| 칸 | 넣을 것 |
+|---|---|
+| Source Type | CIDR |
+| Source CIDR | `0.0.0.0/0` |
+| IP Protocol | TCP |
+| Destination Port Range | `80,443` |
+
+7. 아래쪽 `Add Ingress Rules` 를 눌러 저장한다.
+
+**이렇게 나오면 됨**: 목록에 Destination Port 가 `80` 인 줄과 `443` 인 줄이 생긴다. 원래 있던 `22` 줄은 지우지 않는다. 내가 서버에 들어가는 문이다.
+
+## 5단계. 주소 고정하기 (예약 IP)
+
+처음 받은 IP 는 서버를 껐다 켜도 그대로지만, 서버를 지우고 다시 만들면 바뀐다. 예약 IP(`Reserved public IP`)로 바꿔 두면 새 서버에도 같은 주소를 붙일 수 있다. 어려우면 건너뛰고 나중에 해도 된다.
+
+1. ☰ → `Networking` → `IP management` 아래 `Reserved public IPs` → `Reserve public IP address` 를 누른다.
+2. 이름에 `tetrafall` 을 적고 저장한다. 새 숫자 주소가 하나 생긴다.
+3. ☰ → `Compute` → `Instances` → `tetrafall` → `Networking` 탭 → `Attached VNICs` 의 이름을 누른다.
+4. `IP administration` 탭에서 한 줄 있는 주소의 점 세 개(⋯) → `Edit`.
+5. 먼저 `No public IP` 를 골라 저장한다. 옛 주소를 떼는 것이다.
+6. 다시 ⋯ → `Edit` → `Reserved public IP` → `Select Existing Reserved IP Address` 에서 `tetrafall` 을 고르고 저장한다.
+
+**이렇게 나오면 됨**: 서버 화면의 `Public IP address` 가 새 숫자로 바뀐다. 메모장의 `서버IP` 도 고친다.
+
+## 6단계. 서버에 들어가기
+
+PowerShell 에 친다. `서버IP` 자리에는 적어 둔 숫자를 넣는다.
+
+```powershell
+ssh -i $HOME\.ssh\tetrafall.key ubuntu@서버IP
+```
+
+처음 한 번은 `Are you sure you want to continue connecting` 이라고 묻는다. `yes` 를 치고 Enter.
+
+**이렇게 나오면 됨**: 줄 앞이 `ubuntu@tetrafall:~$` 로 바뀐다. 이제부터 치는 글은 내 PC 가 아니라 서버에서 움직인다. 나올 때는 `exit`.
+
+## 7단계. 설치: 명령 한 줄
+
+서버에 들어간 채로 아래를 통째로 붙여 넣고 Enter. 5~10분 걸린다.
+
+```bash
+url=$(curl -fsSL https://api.github.com/repos/KJH-code/tetrafall/releases | grep -om1 'https://[^"]*/install\.sh') && curl -fsSLo install.sh "$url" && sudo bash install.sh
+```
+
+`[1/7]` 부터 `[7/7]` 까지 차례로 나온다. 받은 게임 묶음이 GitHub 에 올린 것과 같은지는 스스로 확인한다.
+
+**이렇게 나오면 됨**:
+
+```
+[7/7] 끝
+
+  친구에게 줄 주소 (브라우저로 열면 바로 됨):   https://203-0-113-7.sslip.io
+  PC 판 설정 창 [서버 주소] 칸에 넣을 글:       wss://203-0-113-7.sslip.io
+```
+
+- 숫자는 내 서버 IP 로 나온다. `sslip.io` 는 IP 를 주소 이름으로 바꿔 주는 공짜 서비스다.
+- 주소가 `trycloudflare.com` 으로 끝나고 '임시 주소' 라고 나오면 4단계가 안 된 것이다. 4단계를 보고 `sudo bash install.sh` 를 한 번 더 친다. 몇 번을 다시 돌려도 괜찮다.
+- 명령을 붙여 넣었는데 아무 말 없이 끝나면 아직 서버용 묶음이 든 릴리스가 없는 것이다. 다음 시험판이 올라온 뒤에 한다.
+
+## 8단계. 잘 되는지 보기
+
+```bash
+sudo tetrafall-doctor
+```
+
+한 줄에 하나씩 게임 서버·https 인증서·80·443·메모리·디스크를 알려 준다. 문제가 있는 줄에는 고치는 명령이 같이 적혀 있다.
+
+그다음 휴대폰의 와이파이를 끄고(데이터로) 친구에게 줄 `https://…` 주소를 연다.
+
+**이렇게 나오면 됨**: 휴대폰에 게임 첫 화면이 뜬다. 놀기는 PC 에서 한다.
+
+## 9단계. 게임에 주소 넣기
+
+1. PC 판 `tetrafall.exe` 를 켠다.
+2. `설정` → `서버 주소` 칸에 `wss://…` 를 붙여 넣는다. `https://…` 를 넣어도 알아서 바꾼다.
+3. `접속` 을 누른다.
+
+**이렇게 나오면 됨**: 칸 아래에 `지금: … · 연결됨` 이라고 나온다. 한 번 넣으면 기억한다. 칸을 비우고 `접속` 을 누르면 다시 내 PC 서버로 돌아간다.
+
+브라우저로 노는 친구는 `https://…` 주소만 열면 된다. 방을 만들고 `링크 복사` 를 눌러 보내면 바로 그 방으로 들어온다.
+
+## 새 판 올리기
+
+GitHub 에 새 릴리스가 올라온 뒤, 서버에 들어가(6단계) 친다.
+
+```bash
+sudo tetrafall-update
+```
+
+- 누가 놀고 있으면 멈추고 알려 준다. 그래도 하려면 `sudo tetrafall-update --now`.
+- 새 판이 20초 안에 제대로 안 켜지면 **저절로 앞 판으로 돌아간다.**
+- 앞 판으로 직접 되돌리기: `sudo tetrafall-update 태그이름`. 예: `sudo tetrafall-update v0.2.0`.
+- PC 판에 '새 판이 나왔어요' 가 뜨면 서버와 게임의 판이 다른 것이다. '게임을 새로 받아 주세요' 면 PC 판을, '서버를 새로 올려야 해요' 면 서버를 올린다.
+
+## 친구 목소리 넣기
+
+맞을 때와 떨어질 때 친구의 진짜 비명을 튼다. **녹음한 친구에게 먼저 물어본다. 서버 주소를 아는 사람은 누구나 이 소리를 들을 수 있다.**
+
+1. 한 사람마다 이만큼 녹음한다. 윈도는 `녹음기`(Sound Recorder), 아이폰은 `음성 메모` 면 된다. 파일 형식은 뭐든 괜찮다.
+   - 맞을 때: '으악!' 1초쯤, 3개
+   - 떨어질 때: '으아아아—' 3초쯤, 2개 (4초를 넘으면 뒤를 자른다)
+2. 바탕 화면에 `voice` 폴더를 만들고 이렇게 넣는다. 폴더 이름은 게임에서 쓰는 닉네임과 똑같이 짓는다.
+
+```
+voice
+├─ 두부            ← 닉네임이 '두부' 인 사람만
+│  ├─ hit          ← 맞을 때
+│  └─ fall         ← 떨어질 때
+├─ hit             ← 누구나 (자기 녹음이 없는 사람)
+└─ fall
+```
+
+3. PowerShell 에서 서버로 보낸다. 바탕 화면이 OneDrive 안에 있으면 `$HOME\OneDrive\바탕 화면\voice` 처럼 고친다.
+
+```powershell
+scp -i $HOME\.ssh\tetrafall.key -r $HOME\Desktop\voice ubuntu@서버IP:
+```
+
+4. 서버에 들어가(6단계) 친다.
+
+```bash
+sudo tetrafall-voice voice
+```
+
+**이렇게 나오면 됨**: 파일마다 `넣음: 두부/hit/….wav` 가 나온다. 서버를 다시 켤 필요는 없다.
+
+- 지금 들어 있는 것 보기: `sudo tetrafall-voice`
+- 두부 목소리 지우기: `sudo rm -r /var/lib/tetrafall/voice/두부`. 지워 달라고 하면 바로 지운다.
+- 내 귀에만 안 들리게: 게임 `설정` → `친구 목소리` 를 끔으로.
+
+## 안 될 때
+
+먼저 서버에서 `sudo tetrafall-doctor` 를 친다. 대개 거기에 고치는 법이 나온다.
+
+| 이런 일이 | 이렇게 |
+|---|---|
+| `Out of host capacity` (자리 없음) | 며칠 동안 하루 몇 번 다시 만든다. 그동안은 PC 에서 `start-online.bat` 을 켜고 나오는 `https://….trycloudflare.com` 주소를 친구에게 준다. 내 PC 가 켜져 있는 동안만 되고 켤 때마다 주소가 바뀐다 |
+| 주소를 열어도 아무것도 안 뜸 | 4단계(80·443)를 다시 본 뒤 `sudo bash install.sh`. 휴대폰 데이터로도 열어 본다. 학교·회사 와이파이가 막는 일도 있다 |
+| 임시 주소(`trycloudflare.com`)가 나옴 | 4단계를 한 뒤 `sudo bash install.sh` 를 한 번 더 |
+| `Connection timed out` (ssh 가 안 됨) | 서버IP 숫자를 다시 본다. 오라클 화면에서 서버가 `Running` 인지, 보안 목록에 `22` 줄이 있는지 본다 |
+| `Permission denied (publickey)` | `ubuntu@` 를 빠뜨렸거나 다른 열쇠를 쓴 것이다 |
+| `UNPROTECTED PRIVATE KEY FILE` | PowerShell 에서 `icacls $HOME\.ssh\tetrafall.key /inheritance:r /grant:r "${env:USERNAME}:R"` 을 치고 다시 |
+| 게임 메뉴에 '서버가 꺼져 있어요' | `설정` 의 서버 주소를 다시 본다. 급하면 `내 PC에서 열기` 를 누른다. 그때는 내 PC 서버라 친구에게는 안 보인다 |
+| 어제까지 되다가 서버가 멈춤 | 오라클은 7일 동안 CPU·네트워크·메모리를 모두 20%보다 적게 쓴 무료 서버를 멈출 수 있다. `Compute` → `Instances` 에서 `Start` 를 누르면 게임은 저절로 켜진다. 메모리를 1GB 로 잡은 까닭이 이것이다 |
+| 서버 IP 가 바뀜 | `sudo bash install.sh` 를 다시. 새 주소를 친구에게 알려 준다 |
+| 그래도 안 됨 | `sudo journalctl -u tetrafall -n 50` 에 나온 글을 보여 준다. 열쇠 파일은 보내지 않는다 |
+
+## 그만 쓰고 싶을 때
+
+- 잠깐 끄기: 서버에서 `sudo systemctl stop tetrafall`. 다시 켜기는 `stop` 을 `start` 로.
+- 아주 없애기: 오라클 화면 `Compute` → `Instances` → `tetrafall` → `Terminate`. `Permanently delete the attached boot volume` 도 켠다. 5단계를 했으면 예약 IP 도 지운다.

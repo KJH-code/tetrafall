@@ -1,0 +1,61 @@
+#!/bin/bash
+# https 인증서가 끝내 안 나올 때 쓰는 임시 주소 (Cloudflare 터널).  sudo tetrafall-tunnel on | off | url
+# 서버가 cloudflared 를 직접 켜고 지킴 (--online 과 같음, 설정 TF_ONLINE=1). 80·443 을 안 열어도 되지만 서버를 껐다 켜면 주소가 바뀜
+set -euo pipefail
+
+ENV_FILE=/etc/tetrafall.env
+LOG=/var/log/tetrafall-install.log
+WAIT=90
+
+die() { printf '안 됨: %s\n' "$*" >&2; exit 1; }
+apt_get() { DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 "$@" < /dev/null >> "$LOG" 2>&1; }
+env_set() {
+  sed -i "/^$1=/d" "$ENV_FILE"
+  [ -z "$2" ] || echo "$1=$2" >> "$ENV_FILE"
+}
+# 서버를 켠 뒤 기록에 나온 마지막 터널 주소
+url() {
+  local since
+  since=$(systemctl show tetrafall -p ActiveEnterTimestamp --value)
+  journalctl -u tetrafall --since "${since:-today}" --no-pager -o cat 2> /dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1
+}
+
+on() {
+  if ! command -v cloudflared > /dev/null; then
+    echo "cloudflared 까는 중"
+    curl -fsSL --retry 3 https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
+    chmod 644 /usr/share/keyrings/cloudflare-main.gpg
+    echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' > /etc/apt/sources.list.d/cloudflared.list
+    { apt_get update && apt_get install cloudflared; } || die "cloudflared 를 못 깔았어요 (기록 $LOG)"
+  fi
+  env_set TF_ONLINE 1
+  env_set TF_PUBLIC_URL ''
+  systemctl restart tetrafall
+  local end=$((SECONDS + WAIT)) u=''
+  while [ $SECONDS -lt $end ]; do
+    u=$(url || true)
+    if [ -n "$u" ] && [[ $(curl -fsS -m 5 "$u/health" 2> /dev/null) == *'"ok":true'* ]]; then
+      echo "됨: 친구에게 줄 주소 $u"
+      echo "    PC 판 설정 창 [서버 주소] 칸: wss://${u#https://}"
+      return 0
+    fi
+    sleep 2
+  done
+  die "터널이 ${WAIT}초 안에 안 열렸어요. 잠시 뒤 다시: sudo tetrafall-tunnel on"
+}
+
+main() {
+  case ${1:-} in
+    url) url ;;
+    on | off)
+      [ "$(id -u)" = 0 ] || die "앞에 sudo 를 붙여 주세요"
+      if [ "$1" = on ]; then on; return; fi
+      env_set TF_ONLINE ''
+      systemctl restart tetrafall
+      echo "됨: 터널을 껐어요. https 주소를 다시 받으려면: sudo bash install.sh"
+      ;;
+    *) echo "쓰는 법: sudo tetrafall-tunnel on | off | url"; exit 1 ;;
+  esac
+}
+
+main "$@"

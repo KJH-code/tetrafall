@@ -1,0 +1,83 @@
+#!/bin/bash
+# 친구 목소리 넣기.  sudo tetrafall-voice <폴더>   그 폴더의 녹음을 게임에 쓸 모양으로 바꿔 넣음 (원래 파일은 그대로 둠)
+#                    sudo tetrafall-voice          지금 들어 있는 것 보기 (폴더에 직접 넣은 m4a 도 이때 바꿈 — 원본은 voice-original/ 로 옮김)
+# 폴더 모양: hit/ (맞을 때) · fall/ (떨어질 때) 는 누구나의 비명, <닉네임>/hit/ · <닉네임>/fall/ 은 그 사람만.
+# 무슨 형식이든 (m4a·mp3·wav …) 한 채널 wav 4초까지로 바꾸고 앞의 조용한 부분은 자름. 지우기: 아래 폴더의 파일을 지우면 5초 뒤 게임에서 사라짐
+set -euo pipefail
+
+VOICE=${TF_VOICE_DIR:-/var/lib/tetrafall/voice}
+KEEP=$(dirname "$VOICE")/voice-original
+ENV_FILE=/etc/tetrafall.env
+LOG=/var/log/tetrafall-install.log
+MAX_SEC=4
+HZ=32000
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf -- "${TMP_DIR:?}"' EXIT
+
+die() { printf '안 됨: %s\n' "$*" >&2; exit 1; }
+
+need_ffmpeg() {
+  command -v ffmpeg > /dev/null && return 0
+  echo "소리 바꾸는 프로그램 (ffmpeg) 까는 중"
+  DEBIAN_FRONTEND=noninteractive apt-get -y -qq update < /dev/null >> "$LOG" 2>&1
+  DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --no-install-recommends ffmpeg < /dev/null >> "$LOG" 2>&1 || die "ffmpeg 를 못 깔았어요 (기록 $LOG)"
+}
+
+# to_wav <들어온 파일> <나갈 wav>: 임시 폴더에서 바꾸고 다 됐을 때만 옮김 (반쪽 파일이 안 남게)
+to_wav() {
+  ffmpeg -nostdin -v error -y -i "$1" -af 'silenceremove=start_periods=1:start_threshold=-45dB' -ac 1 -ar $HZ -c:a pcm_s16le -t $MAX_SEC "$TMP_DIR/one.wav" 2> /dev/null || return 1
+  mv -f "$TMP_DIR/one.wav" "$2"
+}
+
+# 폴더 하나 (hit 또는 fall) 를 옮겨 담음
+bring() {
+  local from=$1 to=$2 f name
+  [ -d "$from" ] || return 0
+  mkdir -p "$to"
+  for f in "$from"/*; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    name=${name%.*}
+    # shellcheck disable=SC1003  # 역슬래시 하나를 빼는 것
+    name=$(printf '%s' "$name" | tr -d '%\\' | sed 's/\.\.*/./g; s/^\.*//')
+    if to_wav "$f" "$to/${name:-소리}.wav"; then echo "넣음: ${to#"$VOICE"/}/${name:-소리}.wav"
+    else echo "못 읽음 (소리 파일이 아닌가요?): $f"; fi
+  done
+}
+
+main() {
+  local src=${1:-} d k f port
+  [ "$(id -u)" = 0 ] || [ -n "${TF_VOICE_DIR:-}" ] || die "앞에 sudo 를 붙여 주세요"
+  mkdir -p "$VOICE/hit" "$VOICE/fall"
+  if [ -n "$src" ]; then
+    [ -d "$src" ] || die "그런 폴더가 없어요: $src"
+    need_ffmpeg
+    for k in hit fall; do bring "$src/$k" "$VOICE/$k"; done
+    for d in "$src"/*/; do
+      d=${d%/}
+      case $(basename "$d") in hit | fall | '*' | .*) continue ;; esac
+      for k in hit fall; do bring "$d/$k" "$VOICE/$(basename "$d")/$k"; done
+    done
+  fi
+  # 폴더에 직접 넣은 아이폰·윈도 녹음 (m4a 등) 도 바꿈
+  while IFS= read -r -d '' f; do
+    need_ffmpeg
+    if to_wav "$f" "${f%.*}.wav"; then
+      mkdir -p "$KEEP"
+      mv --backup=numbered "$f" "$KEEP/"
+      echo "바꿈: ${f#"$VOICE"/} → wav"
+    else echo "못 읽음: ${f#"$VOICE"/}"; fi
+  done < <(find "$VOICE" -type f \( -iname '*.m4a' -o -iname '*.aac' -o -iname '*.mp4' -o -iname '*.3gp' -o -iname '*.amr' -o -iname '*.wma' -o -iname '*.flac' -o -iname '*.webm' -o -iname '*.opus' \) -print0)
+  if id tetrafall > /dev/null 2>&1; then chown -R tetrafall:tetrafall "$VOICE"; fi
+  chmod -R u=rwX,go=rX "$VOICE"
+
+  echo
+  echo "폴더: $VOICE"
+  port=$(sed -n 's/^PORT=//p' "$ENV_FILE" 2> /dev/null | tail -1)
+  sleep 5 # 서버가 폴더를 다시 훑는 간격
+  if curl -fsS --noproxy '*' -m 3 "http://127.0.0.1:${port:-3000}/voice/list.json" 2> /dev/null | jq -r '.voices | "게임이 읽은 목소리 \(length)개", (group_by(.who)[] | "  \(if .[0].who == "" then "누구나" else .[0].who end): 맞을 때 \(map(select(.kind == "hit")) | length)개 · 떨어질 때 \(map(select(.kind == "fall")) | length)개")'; then
+    echo "여기 안 보이는 파일이 있으면 까닭: sudo journalctl -u tetrafall | grep '목소리 뺌'"
+  else echo "서버가 꺼져 있어서 목록은 못 봤어요"; fi
+}
+
+main "$@"

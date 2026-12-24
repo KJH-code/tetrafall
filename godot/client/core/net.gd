@@ -3,6 +3,9 @@
 # 끊기면 NET_RECONNECT_MS 마다 다시 붙어 보고 (NET_RECONNECT_TRIES 번), 붙으면 reconnected → Store 가 자리 토큰으로 rejoin
 # 열려 있는데 SILENCE_MS 넘게 아무것도 안 오면 (멈춘 서버·죽은 길) 그 소켓을 버리고 같은 길로 다시 붙음. 붙어 보기가 CONNECT_MS 넘게 매달려도 버리고 다음 시도로.
 # 다 써도 못 붙으면 gave_up (Store 가 방을 비우고 메뉴로), 그 뒤엔 retry() 로 다시 (붙어 보는 중이면 NET_RECONNECT_MS 넘게 매달린 것만 버리고 다시, 젊으면 횟수만)
+# 붙을 주소 (default_url): --server > 설정 창 '서버 주소' (ui.json server) > 묶을 때 넣은 기본 주소 (build_info.gd SERVER) > 이 PC 서버 (ws://127.0.0.1:3000).
+# DOWN_MS 안에 안 열리면 down() → 메뉴가 '서버가 꺼져 있어요' + '내 PC에서 열기' (open_here: 게임 옆의 서버 프로그램을 켜고 그리로)
+# 약속 번호 (PROTO): 만화 판 방의 welcome.proto 와 다르면 접속을 멈추고 outdated ('새 판이 나왔어요')
 # PC 판은 주소에 ?pack=gzip 을 붙여 접속 → C# 서버가 큰 메시지 (스냅샷) 를 gzip 바이너리로 보냄 (고도 WebSocketPeer 는 permessage-deflate 를 못 씀:
 # 8명 판 13.9KB × 30Hz 가 그대로 옴). 웹 판은 브라우저가 압축을 풀어 주니 그대로, JS 서버는 쿼리를 무시하고 글자로 보냄 — 글자 패킷은 예전처럼 읽음
 extends Node
@@ -12,6 +15,12 @@ const Prof := preload("res://core/prof.gd")
 
 const C := preload("res://core/config.gd")
 const NetMeter := preload("res://core/net_meter.gd")
+const Prefs := preload("res://ui/ui_prefs.gd")
+const BuildInfo := preload("res://core/build_info.gd")
+
+const PROTO := 2 # 서버와의 약속 번호 (C# Rooms.PROTO 와 같은 값 — tests/comic/test_net_addr.gd 가 서버 소스와 맞춰 봄)
+const DOWN_MS := 3000.0 # 붙어 보기 시작해 (또는 끊겨) 이만큼 못 붙으면 '서버가 꺼져 있어요'
+const SERVER_FILE := "Tetrafall.Server" # 배포 묶음에서 게임 옆에 있는 서버 프로그램
 
 # 받는 패킷 크기 상한 (8명 스냅샷 + 격자): WebSocket 받는 버퍼 (누른 크기) 이자 gzip 을 푼 크기 상한 — 작은 패킷 하나가 수백 MB 로 풀리는 것 막기.
 # config NET_MAX_PAYLOAD_BYTES (서버가 받는 메시지 상한 64KB) 와는 다른 값: 그걸 쓰면 큰 스냅샷이 잘림
@@ -39,6 +48,7 @@ signal closed # 끊김 (다시 붙어 보는 중이면 status 로)
 signal message(msg: Dictionary) # 받은 메시지 하나 (msg.recvAt = 받은 로컬 시각 ms)
 signal status_changed(text: String) # 접속 상태 글 (화면 아래 줄 등)
 signal gave_up # 다시 붙기를 NET_RECONNECT_TRIES 번 다 씀 (Store: 방 안이면 방을 비우고 메뉴로). retry() 로 다시 시작
+signal outdated(text: String) # 약속 번호가 달라 접속을 멈춤 (메뉴가 글을 보임)
 signal server_shutdown # 서버를 끈 닫기 (is_shutdown) 로 끊김 — closed 다음. Store: 방 안이면 (left 를 못 읽음) 방을 비우고 메뉴로. 다시 붙기는 그대로
 
 var url := ""
@@ -54,6 +64,10 @@ var last_recv_at = null # 이 연결에서 마지막으로 뭔가 받은 시각 
 var connect_at = null # 지금 붙어 보기를 시작한 시각 ms (CONNECTING 동안만 뜻 있음, 붙거나 버리면 null)
 var lost := LOST_CLOSED # 지금 다시 붙는 까닭 (상태 글)
 var status := ""
+var off_since = null # 못 붙어 있기 시작한 시각 ms (붙어 있으면 null)
+var stopped := "" # 약속 번호가 달라 멈춘 까닭 글 (빈 글자면 평소)
+var proto = null # 이 접속에서 마지막 welcome 의 proto (예전 방은 안 보냄 → null)
+var local_pid := -1 # '내 PC에서 열기' 로 켠 서버 (게임을 끄면 같이 끔)
 var recv_bytes := 0 # 받은 패킷 바이트 합 (누른 그대로 = 실제로 받은 양)
 var recv_states := 0 # 받은 스냅샷 수
 var recv_packed := 0 # 그중 gzip 바이너리로 온 패킷 수
@@ -70,14 +84,60 @@ static func now_ms() -> float:
 	return virt if virt != null else Time.get_ticks_usec() / 1000.0
 
 
-# 서버 주소: 명령줄 --server ws://… > 웹이면 페이지 주소 (?server= 또는 같은 호스트) > ws://127.0.0.1:PORT
+# 서버 주소: 웹이면 페이지 주소 (?server= 또는 같은 호스트), PC 는 네 단계 (pick_url)
 static func default_url(args: Dictionary) -> String:
-	if args.has("server"):
-		return str(args.server)
-	if Opts.web():
+	if Opts.web() and not args.has("server"):
 		var u = JavaScriptBridge.eval("new URLSearchParams(location.search).get('server') || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)", true)
 		return str(u)
+	return pick_url(args, str(Prefs.get_value("server", "")), BuildInfo.SERVER)
+
+
+# PC 주소 순서: ① 명령줄 --server (적은 그대로) ② 설정 창에 적은 주소 ③ 묶을 때 넣은 기본 주소 ④ 이 PC 서버
+static func pick_url(args: Dictionary, saved: String, baked: String) -> String:
+	if args.has("server"):
+		return str(args.server)
+	for u in [clean_url(saved), clean_url(baked)]:
+		if u != "":
+			return u
+	return local_url()
+
+
+static func local_url() -> String:
 	return "ws://127.0.0.1:%d" % int(C.PORT)
+
+
+# 사람이 붙여 넣은 주소 → ws(s)://주소[:포트]. 브라우저 주소 (https://…/play/?room=…) 를 그대로 붙여도 되게. 앞머리가 없으면 집 안 주소·포트가 있는 것은 ws, 나머지는 wss.
+# 비었거나 주소 모양이 아니면 빈 글자
+static func clean_url(raw: String) -> String:
+	var t := raw.strip_edges().to_lower()
+	var scheme := ""
+	for it in [["wss://", "wss://"], ["https://", "wss://"], ["ws://", "ws://"], ["http://", "ws://"]]:
+		if t.begins_with(it[0]):
+			scheme = it[1]
+			t = t.substr(it[0].length())
+			break
+	t = t.get_slice("/", 0).get_slice("?", 0).get_slice("#", 0)
+	var re := RegEx.create_from_string("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$")
+	if re.search(t) == null or (scheme == "" and not t.contains(".") and not t.begins_with("localhost")):
+		return ""
+	if scheme == "":
+		var home := RegEx.create_from_string("^(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)")
+		scheme = "ws://" if home.search(t) != null or t.contains(":") else "wss://"
+	return scheme + t
+
+
+# 화면에 적을 서버 이름: 이 PC 서버면 그 말로, 아니면 앞머리 뺀 주소
+static func server_name(u: String) -> String:
+	return "이 PC 서버" if u == local_url() else u.get_slice("://", 1).get_slice("/", 0)
+
+
+# 약속 번호가 다를 때 글 (같으면 빈 글자). 서버가 더 새 것이면 내 게임을, 서버가 옛것이면 서버를 새로
+static func proto_text(server_proto: int, web: bool) -> String:
+	if server_proto == PROTO:
+		return ""
+	if server_proto < PROTO:
+		return "새 판이 나왔어요 — 서버가 아직 옛 판이라 서버를 새로 올려야 해요"
+	return "새 판이 나왔어요 — " + ("새로 고침 (Ctrl+F5) 해 주세요" if web else "게임을 새로 받아 주세요")
 
 
 # PC 판 접속 주소: 쿼리 pack=gzip 을 붙임 (경로가 없으면 / 부터)
@@ -139,6 +199,7 @@ func _connect_url() -> String:
 
 func start(server_url: String) -> void:
 	url = server_url
+	off_since = now_ms()
 	recv_log = OS.get_cmdline_user_args().has("--auto")
 	var err := _dial(now_ms())
 	_set_status("연결 중… %s" % url if err == OK else "연결 실패 %s (%d)" % [url, err])
@@ -150,6 +211,52 @@ func _dial(now: float) -> Error:
 	ws.inbound_buffer_size = INBOUND_MAX_BYTES
 	connect_at = now
 	return ws.connect_to_url(_connect_url())
+
+
+# 다른 서버로 (설정 창 '서버 주소'·'내 PC에서 열기'): 지금 접속을 버리고 처음 켤 때처럼. 방 안에서는 안 부름
+func switch_to(server_url: String) -> void:
+	ws.close()
+	was_open = false
+	ever_open = false
+	reconnecting = false
+	tries = 0
+	last_recv_at = null
+	stopped = ""
+	proto = null
+	lost = LOST_CLOSED
+	start(server_url)
+
+
+# 못 붙은 지 DOWN_MS 넘었나 (메뉴 '서버가 꺼져 있어요'). 약속 번호 때문에 멈춘 것은 아님
+func down() -> bool:
+	return url != "" and stopped == "" and off_since != null and not is_open() and now_ms() - float(off_since) >= DOWN_MS
+
+
+# 게임 옆의 서버 프로그램 (배포 묶음). 소스에서 돌리거나 웹이면 없음 → 빈 글자
+static func server_file() -> String:
+	if Opts.web():
+		return ""
+	var f := OS.get_executable_path().get_base_dir().path_join(SERVER_FILE + (".exe" if OS.has_feature("windows") else ""))
+	return f if FileAccess.file_exists(f) else ""
+
+
+# '내 PC에서 열기': 서버 프로그램을 켜고 (이미 켜져 있으면 새로 켠 것은 포트가 겹쳐 스스로 꺼짐) 이 PC 서버로 붙음. 설정에 적은 주소는 그대로 둠
+func open_here() -> void:
+	var f := server_file()
+	if f != "" and not (local_pid > 0 and OS.is_process_running(local_pid)):
+		local_pid = OS.create_process(f, [], true)
+	switch_to(local_url())
+
+
+# 약속 번호가 다름 → 접속을 멈춤 (다시 안 붙음, 다른 서버로 바꾸면 풀림). 방 안이면 gave_up 으로 방도 비움
+func _stop_outdated(server_proto: int) -> void:
+	stopped = proto_text(server_proto, Opts.web())
+	ws.close()
+	was_open = false
+	reconnecting = false
+	_set_status(stopped)
+	gave_up.emit()
+	outdated.emit(stopped)
 
 
 func is_open() -> bool:
@@ -182,7 +289,7 @@ func _prof_process(_delta: float) -> void:
 			replay_i += 1
 		_flush(pending)
 		return
-	if url == "":
+	if url == "" or stopped != "":
 		return
 	ws.poll()
 	var st := ws.get_ready_state()
@@ -194,6 +301,8 @@ func _prof_process(_delta: float) -> void:
 			reconnecting = false
 			tries = 0
 			connect_at = null
+			off_since = null
+			proto = null
 			ping_at = now
 			last_recv_at = now # 붙은 순간부터 잼 (붙었는데 아무 말도 없는 서버도 잡음 — 첫 핑의 pong 이 바로 옴)
 			_set_status("연결됨")
@@ -214,6 +323,8 @@ func _prof_process(_delta: float) -> void:
 			if rec != null:
 				rec.store_line("%.1f\t%s" % [now, text])
 			pending = _take(text, now, pending)
+			if stopped != "":
+				return
 		_flush(pending)
 		if now >= ping_at:
 			send(meter.ping(now))
@@ -250,6 +361,8 @@ func _prof_process(_delta: float) -> void:
 # 끊김 → 다시 붙기 시작 (why: 끊긴 까닭 글 LOST_*)
 func _lost(now: float, why: String) -> void:
 	was_open = false
+	if off_since == null:
+		off_since = now
 	reconnecting = true
 	retry_at = now + C.NET_RECONNECT_MS
 	last_recv_at = null
@@ -286,7 +399,7 @@ func _drop_stuck(now: float) -> void:
 # (NET_RECONNECT_MS 넘게 CONNECTING — retry_drops, 그 소켓은 버림) 바로 다시 시작. 그보다 젊은 붙어 보기는 그대로 두고 횟수만
 # (CONNECT_MS 넘게 매달리면 어차피 프레임의 connect_stuck 이 버림)
 func retry() -> void:
-	if url == "" or is_open():
+	if url == "" or stopped != "" or is_open():
 		return
 	tries = 0
 	var now := now_ms()
@@ -307,6 +420,8 @@ func recv_line() -> String:
 
 
 func _exit_tree() -> void:
+	if local_pid > 0 and OS.is_process_running(local_pid): # '내 PC에서 열기' 로 켠 서버는 게임과 같이 끔
+		OS.kill(local_pid)
 	if recv_log:
 		print(recv_line())
 
@@ -319,6 +434,12 @@ func _take(text: String, now: float, pending: Array) -> Array:
 	if typeof(m) != TYPE_DICTIONARY:
 		return pending
 	m["recvAt"] = now
+	if replay.is_empty(): # 약속 번호: welcome 에 적힌 번호가 다르거나, 만화 판인데 번호가 없으면 (번호가 생기기 전 서버) 멈춤
+		if m.get("type") == "welcome":
+			proto = m.get("proto")
+		if (proto != null and int(proto) != PROTO) or (proto == null and m.get("type") == "state" and m.get("comic", false) == true):
+			_stop_outdated(int(proto) if proto != null else 0)
+			return []
 	if m.get("type") == "pong":
 		meter.on_pong(m, now)
 		_emit(m)

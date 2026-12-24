@@ -1,0 +1,79 @@
+#!/bin/bash
+# 서버가 잘 도는지 한 줄씩.  sudo tetrafall-doctor     줄 앞: [좋음] [주의] [나쁨]. 나쁨이 있으면 종료 코드 1
+set -uo pipefail
+
+ENV_FILE=/etc/tetrafall.env
+BAD=0
+
+ok() { echo "[좋음] $*"; }
+warn() { echo "[주의] $*"; }
+bad() { echo "[나쁨] $*"; BAD=1; }
+env_get() { sed -n "s/^$1=//p" "$ENV_FILE" 2> /dev/null | tail -1; }
+
+game() {
+  local port h
+  port=$(env_get PORT)
+  if h=$(curl -fsS --noproxy '*' -m 3 "http://127.0.0.1:${port:-3000}/health" 2> /dev/null); then
+    ok "게임 서버: 켜짐 — $(jq -r '"판 \(.tag) · 방 \(.rooms)개 · 사람 \(.players)명 · 켜진 지 \(.upSec / 3600 | floor)시간"' <<< "$h")"
+  else
+    bad "게임 서버: 꺼짐 — 다시 켜기: sudo systemctl restart tetrafall   까닭 보기: sudo journalctl -u tetrafall -n 30"
+  fi
+  if systemctl is-enabled --quiet tetrafall 2> /dev/null; then ok "컴퓨터를 껐다 켜도 저절로 켜짐"
+  else bad "껐다 켜면 안 켜짐 — 고치기: sudo systemctl enable tetrafall"; fi
+}
+
+# 우분투 방화벽: 80·443 허용이 막는 줄 (REJECT·DROP) 보다 앞에 있나
+ports_open() {
+  local rules
+  rules=$(iptables -S INPUT 2> /dev/null) || return 0
+  grep -qE -- '-j (REJECT|DROP)|-P INPUT DROP' <<< "$rules" || return 0
+  awk '/-j (REJECT|DROP)/ { exit } /--dport (80|443) .*-j ACCEPT/ { n++ } END { exit n >= 2 ? 0 : 1 }' <<< "$rules"
+}
+
+address() {
+  local url host ip end days p closed=()
+  url=$(env_get TF_PUBLIC_URL)
+  if [ "$(env_get TF_ONLINE)" = 1 ]; then
+    url=$(tetrafall-tunnel url || true)
+    if [ -n "$url" ] && curl -fsS -m 8 "$url/health" > /dev/null 2>&1; then warn "주소: $url (임시 터널 — 서버를 껐다 켜면 바뀜)"
+    else bad "임시 터널이 안 열림 — 다시: sudo tetrafall-tunnel on"; fi
+    return
+  fi
+  if [ -z "$url" ]; then bad "https 주소를 아직 못 받음 — 오라클 화면에서 80·443 을 연 뒤: sudo bash install.sh"; return; fi
+  host=${url#https://}
+  if curl -fsS -m 8 --noproxy '*' --connect-to "$host:443:127.0.0.1:443" "$url/health" > /dev/null 2>&1; then
+    end=$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$host" 2> /dev/null | openssl x509 -noout -enddate 2> /dev/null | cut -d= -f2)
+    days=$((($(date -d "${end:-now}" +%s) - $(date +%s)) / 86400))
+    ok "https 인증서: $url (앞으로 ${days}일, 저절로 갱신됨)"
+  else
+    bad "https 인증서가 안 맞거나 Caddy 가 꺼짐 — 고치기: sudo bash install.sh   까닭 보기: sudo journalctl -u caddy -n 30"
+  fi
+  if ports_open; then ok "이 컴퓨터의 80·443: 열림"; else bad "이 컴퓨터의 80·443: 막힘 — 고치기: sudo bash install.sh"; fi
+  # 공용 IP 로 나갔다 들어와 봄 (오라클 보안 목록까지 지나감)
+  ip=$(curl -4 -fsS -m 8 https://api.ipify.org 2> /dev/null || true)
+  if [ -n "$ip" ]; then
+    if [[ $host != *"${ip//./-}"* && $host != "$ip" ]]; then bad "공용 IP 가 바뀜 (주소가 안 맞음) — 다시 받기: sudo bash install.sh"; return; fi
+    for p in 80 443; do timeout 6 bash -c "exec 3<>/dev/tcp/$ip/$p" 2> /dev/null || closed+=("$p"); done
+    if [ ${#closed[@]} = 0 ]; then ok "밖에서 80·443: 열림"
+    else warn "밖에서 ${closed[*]} 확인 못 함 — 휴대폰 데이터로 $url 을 열어 보세요. 안 열리면 오라클 보안 목록 (server.md 4단계)"; fi
+  fi
+}
+
+machine() {
+  local total avail used disk
+  read -r total avail < <(awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 } END { print t, a }' /proc/meminfo)
+  used=$(((total - avail) * 100 / total))
+  if [ $used -lt 90 ]; then ok "메모리: $(((total - avail) / 1024))MB / $((total / 1024))MB 씀 (${used}%)"; else warn "메모리가 거의 참 (${used}%) — sudo systemctl restart tetrafall"; fi
+  disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+  if [ "$disk" -lt 85 ]; then ok "디스크: ${disk}% 씀"; else warn "디스크: ${disk}% 참 — 오래된 게임 기록이 쌓였으면 /var/lib/tetrafall/logs 를 비우기"; fi
+  # 오라클 무료 서버 회수: 7일 동안 CPU (95퍼센타일)·네트워크·메모리가 '모두' 20% 아래일 때만 → 메모리 하나만 넘어도 괜찮음
+  if [ $used -ge 25 ]; then ok "무료 서버 회수: 메모리가 20% 를 넘어서 대상이 아닐 것 (지금 ${used}%)"
+  else warn "무료 서버 회수: 메모리 ${used}% — 20% 아래로 7일 이어지고 노는 사람도 없으면 오라클이 서버를 멈출 수 있음 (server.md '안 될 때')"; fi
+}
+
+[ -f "$ENV_FILE" ] || { echo "아직 안 깔렸어요. 먼저: sudo bash install.sh"; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "앞에 sudo 를 붙여 주세요: sudo tetrafall-doctor"; exit 1; }
+game
+address
+machine
+exit $BAD

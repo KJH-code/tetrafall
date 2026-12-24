@@ -1,4 +1,5 @@
 # G4 화면이 기억하는 것 (JS localStorage tf-name·tf-color·tf-char·tf-tutorial 자리): user://ui.json
+# 열쇠: name·color·char … + server (서버 주소, core/net.gd) · voiceOff (친구 목소리 끔, audio/voice.gd) — interfaces-2.md I
 extends RefCounted
 
 const PATH := "user://ui.json"

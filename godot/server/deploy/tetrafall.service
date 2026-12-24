@@ -1,0 +1,28 @@
+# Tetrafall 서버 (늘 켜 둠). install.sh·tetrafall-update 가 /etc/systemd/system/ 에 놓음. 설정은 /etc/tetrafall.env
+[Unit]
+Description=Tetrafall server
+Wants=network-online.target
+After=network-online.target
+# 자꾸 꺼져도 포기하지 않고 계속 다시 켬
+StartLimitIntervalSec=0
+
+[Service]
+User=tetrafall
+Group=tetrafall
+EnvironmentFile=/etc/tetrafall.env
+WorkingDirectory=/var/lib/tetrafall
+ExecStart=/opt/tetrafall/current/Tetrafall.Server
+Restart=always
+RestartSec=2
+# 끄기: 방 사람들에게 '서버를 껐습니다' 를 보내고 약 3초 안에 꺼짐
+KillSignal=SIGTERM
+TimeoutStopSec=10
+# 서버 프로그램이 쓸 수 있는 곳은 /var/lib/tetrafall 뿐
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tetrafall
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

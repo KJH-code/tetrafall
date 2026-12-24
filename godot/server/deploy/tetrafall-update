@@ -1,0 +1,155 @@
+#!/bin/bash
+# 새 판 올리기.  sudo tetrafall-update            가장 새 판 (시험판 포함)
+#                sudo tetrafall-update <태그>     그 판으로 (앞 판으로 되돌릴 때도)
+#                --now                            누가 놀고 있어도 바로
+# 하는 일: 릴리스 묶음 받기 → SHA256 확인 → /opt/tetrafall/releases/<태그> → current 를 바꾸고 다시 켬 → 20초 안에 /health 가 그 판으로 ok 가 아니면 앞 판으로 저절로 되돌림.
+# 앞 판은 3개까지 남겨 둠. 지우는 것은 이 스크립트가 만든 임시 폴더 하나뿐 (깨진 판·오래된 판은 그 안으로 옮김).
+# 시험용 환경 변수: TF_PREFIX (/opt·/etc 앞에 붙는 폴더), TF_UPDATE_API·TF_UPDATE_DL (받는 곳), TF_NO_SYSTEMD=1 (켜고 끄기·/health 건너뜀), TF_HEALTH_SEC
+set -euo pipefail
+
+P=${TF_PREFIX:-}
+REPO=${TF_REPO:-KJH-code/tetrafall}
+API=${TF_UPDATE_API:-https://api.github.com/repos/$REPO/releases?per_page=30}
+DL=${TF_UPDATE_DL:-https://github.com/$REPO/releases/download}
+BASE=$P/opt/tetrafall
+ENV_FILE=$P/etc/tetrafall.env
+UNIT=$P/etc/systemd/system/tetrafall.service
+KEEP=3
+HEALTH_SEC=${TF_HEALTH_SEC:-20}
+TMP_DIR=''
+
+say() { printf '%s\n' "$*"; }
+die() { printf '안 됨: %s\n' "$*" >&2; exit 1; }
+get() { curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 -o "$2" "$1"; }
+no_systemd() { [ "${TF_NO_SYSTEMD:-}" = 1 ]; }
+cleanup() { [ -z "$TMP_DIR" ] || rm -rf -- "${TMP_DIR:?}"; }
+
+platform() {
+  case $(uname -m) in
+    aarch64 | arm64) echo linux-arm64 ;;
+    x86_64) echo linux-x64 ;;
+    *) die "이 컴퓨터 종류 ($(uname -m)) 의 묶음은 없어요" ;;
+  esac
+}
+
+port() { sed -n 's/^PORT=//p' "$ENV_FILE" 2>/dev/null | tail -1 | grep -E '^[0-9]+$' || echo 3000; }
+health() { curl -fsS --noproxy '*' -m 3 "http://127.0.0.1:$(port)/health" 2>/dev/null; }
+tag_of() { jq -r '.tag // empty' "$1/version.json" 2>/dev/null || true; }
+
+# 20초 안에 그 폴더의 판이 살아나나 (앞 판이 아직 답하는 것과 안 헷갈리게 판 이름까지 봄)
+healthy() {
+  no_systemd && return 0
+  local want end
+  want=$(tag_of "$1")
+  end=$((SECONDS + HEALTH_SEC))
+  while [ $SECONDS -lt $end ]; do
+    if health | jq -e --arg t "$want" '.ok == true and .tag == $t' > /dev/null 2>&1; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+
+# current 를 그 폴더로 바꾸고 다시 켬
+switch_to() {
+  ln -sfn "$1" "$BASE/current.new"
+  mv -Tf "$BASE/current.new" "$BASE/current"
+  touch "$1"
+  if [ -f "$1/deploy/tetrafall.service" ] && ! cmp -s "$1/deploy/tetrafall.service" "$UNIT"; then
+    install -D -m 644 "$1/deploy/tetrafall.service" "$UNIT"
+    no_systemd || systemctl daemon-reload
+  fi
+  no_systemd || systemctl restart tetrafall || true
+}
+
+main() {
+  local tag='' now=0 zip='' sums='' plat file json sum dest prev players box d old=()
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --now) now=1 ;;
+      --zip) zip=$2; shift ;;
+      --sums) sums=$2; shift ;;
+      -h | --help) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 0 ;;
+      -*) die "모르는 옵션: $1" ;;
+      *) tag=$1 ;;
+    esac
+    shift
+  done
+  [ -n "$P" ] || [ "$(id -u)" = 0 ] || die "앞에 sudo 를 붙여 주세요: sudo tetrafall-update"
+  mkdir -p "$BASE/releases"
+  exec 9> "$BASE/.lock"
+  flock -n 9 || die "다른 올리기가 돌고 있어요. 끝난 뒤 다시 해 주세요"
+  trap '' HUP # SSH 가 끊겨도 확인·되돌리기까지 마저
+
+  plat=$(platform)
+  file=tetrafall-$plat.zip
+  if [ -z "$tag" ]; then
+    json=$(curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 "$API") || die "릴리스 목록을 못 받았어요 (인터넷 확인)"
+    tag=$(jq -r --arg f "$file" 'first(.[] | select(.draft | not) | select(any(.assets[]; .name == $f)) | .tag_name) // empty' <<< "$json")
+    [ -n "$tag" ] || die "$file 이 든 릴리스가 없어요"
+  fi
+  [[ $tag =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$ ]] || die "이상한 태그 이름: $tag"
+
+  TMP_DIR=$(mktemp -d "$BASE/tmp.XXXXXX")
+  trap cleanup EXIT
+  if [ -z "$sums" ]; then
+    sums=$TMP_DIR/SHA256SUMS
+    get "$DL/$tag/SHA256SUMS" "$sums" || die "$tag 의 SHA256SUMS 를 못 받았어요 (태그 이름 확인)"
+  fi
+  sum=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1; exit }' "$sums")
+  [[ $sum =~ ^[0-9a-f]{64}$ ]] || die "SHA256SUMS 에 $file 줄이 없어요"
+
+  prev=$(readlink -f "$BASE/current" 2>/dev/null || true)
+  [ -n "$prev" ] && [ -d "$prev" ] || prev=''
+  dest=$BASE/releases/$tag
+  # 같은 태그를 다시 만들어 올린 것이면 (글자가 다름) 옆에 따로
+  if [ -d "$dest" ] && [ "$(cat "$dest/.sha256" 2>/dev/null)" != "$sum" ]; then dest=$dest~${sum:0:8}; fi
+
+  if [ -n "$prev" ] && [ "$prev" = "$(readlink -f "$dest")" ] && { no_systemd || health | jq -e '.ok' > /dev/null 2>&1; }; then
+    say "이미 $tag 판이 켜져 있어요. 바꾼 것 없음"
+    return 0
+  fi
+  if [ $now = 0 ] && ! no_systemd; then
+    players=$(health | jq -r '.players // 0' 2>/dev/null || true)
+    if [ "${players:-0}" -gt 0 ]; then
+      say "지금 ${players}명이 놀고 있어서 안 올렸어요. 그래도 올리려면: sudo tetrafall-update --now $tag"
+      return 3
+    fi
+  fi
+
+  if [ ! -d "$dest" ]; then
+    if [ -z "$zip" ]; then
+      zip=$TMP_DIR/$file
+      say "받는 중: $tag ($file)"
+      get "$DL/$tag/$file" "$zip" || die "묶음을 못 받았어요"
+    fi
+    echo "$sum  $zip" | sha256sum -c --status || die "받은 묶음이 깨졌어요 (SHA256 이 다름). 다시 해 주세요"
+    unzip -q "$zip" -d "$TMP_DIR/x" || die "묶음을 못 풀었어요"
+    box=$TMP_DIR/x/tetrafall-$plat
+    [ -f "$box/Tetrafall.Server" ] && [ -f "$box/version.json" ] || die "묶음 안에 서버가 없어요"
+    chmod -R u=rwX,go=rX "$box"
+    chmod 755 "$box/Tetrafall.Server"
+    echo "$sum" > "$box/.sha256"
+    mv "$box" "$dest"
+  fi
+
+  switch_to "$dest"
+  if ! healthy "$dest"; then
+    say "새 판 $tag 이 ${HEALTH_SEC}초 안에 안 켜졌어요. 마지막 기록:"
+    journalctl -u tetrafall -n 5 --no-pager -o cat 2>/dev/null | sed 's/^/  /' || true
+    if [ -z "$prev" ] || [ "$prev" = "$(readlink -f "$dest")" ]; then
+      die "돌아갈 앞 판이 없어요. 위 글을 그대로 보내 주세요"
+    fi
+    switch_to "$prev"
+    mv "$dest" "$TMP_DIR/bad" # 다음에 같은 태그를 다시 받게
+    healthy "$prev" || die "앞 판 $(tag_of "$prev") 으로 되돌렸는데 그것도 안 켜져요. sudo tetrafall-doctor 결과를 보내 주세요"
+    die "앞 판 $(tag_of "$prev") 으로 되돌렸어요. 게임은 앞 판 그대로 돼요"
+  fi
+
+  # 앞 판은 최근에 쓴 것부터 KEEP 개만
+  while IFS= read -r d; do old+=("$d"); done < <(find "$BASE/releases" -mindepth 1 -maxdepth 1 -type d ! -path "$dest" -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-)
+  mkdir -p "$TMP_DIR/old"
+  for d in "${old[@]:$KEEP}"; do mv "$d" "$TMP_DIR/old/"; done
+  say "됨: 지금 켜진 판은 $tag"
+}
+
+main "$@"

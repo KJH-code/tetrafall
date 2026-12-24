@@ -155,7 +155,7 @@ func test_settings_row() -> void:
 	check(s.scale_btns["자동"].get_meta("kind") == "on" and s.scale_btns["125%"].get_meta("kind") == "ghost", "자동으로 바꾸면 그 칸")
 	check(_src("res://ui/settings.gd").contains("[\"uiScale\", \"auto\"]"), "기본값 = 자동")
 	# W49: 세 탭 (일반·모션·조작 키) — 한 번에 하나만 보여 가장 큰 탭 높이만 차지 (예전엔 한 화면에 다 있어 실제 글꼴로 960×540 에서 35px 넘쳤음)
-	check(s.TABS.map(func(t): return t[0]) == ["general", "motion", "keys"] and s.TAB_NAT == 356.0, "탭 셋·탭 내용 높이 356")
+	check(s.TABS.map(func(t): return t[0]) == ["general", "motion", "keys"] and s.TAB_NAT == 416.0, "탭 셋·탭 내용 높이 416 (서버 주소 두 줄이 더해짐)")
 	s._fit_tabs()
 	var h_small: float = s.box.get_combined_minimum_size().y
 	check(h_small <= 540.0 - s.CHROME_PAD, "설정 창 최소 높이 %.0f (540 높이 창 안 — 탭 내용은 창에 맞춰 줄임 + 제목·탭 줄·버튼 줄)" % h_small)

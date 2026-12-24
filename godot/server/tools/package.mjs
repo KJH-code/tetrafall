@@ -1,5 +1,5 @@
 // 배포 묶음 (G7): C# 서버 + 고도 웹 빌드 + 고도 PC 클라를 한 폴더로 → zip. 받는 PC 에는 .NET·node·고도 필요 없음.
-// 실행 (레포 뿌리에서): node godot/server/tools/package.mjs [--godot <고도 4.7.2 실행 파일>] [--targets win,linux] [--cloudflared] [--no-godot] [--web-template <zip>]
+// 실행 (레포 뿌리에서): node godot/server/tools/package.mjs [--godot <고도 4.7.2 실행 파일>] [--targets win,linux,linux-arm64] [--cloudflared] [--no-godot] [--web-template <zip>]
 //   --godot       : 고도 실행 파일 (없으면 환경 변수 GODOT). 웹·PC 클라를 내보냄 (템플릿: godot/client/README.md G7)
 //   --web-template: 웹 내보내기에 쓸 직접 빌드한 템플릿 zip (godot/client/tools/build-web-template.sh 결과, 없으면 환경 변수 GODOT_WEB_TEMPLATE).
 //                   내보내는 동안만 export_presets.cfg 웹 custom_template/release 를 그 경로로 바꾸고 끝나면 (실패해도) 되돌림. 안 주면 공식 템플릿
@@ -9,15 +9,22 @@
 //   --cloudflared-cache <폴더> : 받은 cloudflared 를 <폴더>/<플랫폼>/<이름> 에 보관 — 있으면 네트워크를 안 씀 (환경 변수 CLOUDFLARED_CACHE). 최신이 아니라 정한 태그면 CLOUDFLARED_TAG
 //   --cloudflared-budget <초>  : cloudflared 받기 전체(모든 플랫폼) 시간 상한, 기본 600 (한 번 시도 최대 60초, 3번까지, 간격 2·4초)
 //   --require-cloudflared      : cloudflared 를 못 받으면 묶기를 실패로 (기본은 경고하고 계속)
+//   --server <wss 주소> : PC 판에 기본 서버 주소를 넣음 (내보내는 동안만 build_info.gd SERVER 를 바꿈). 안 주면 빈 값 = 이 PC 서버
 //   --out <폴더>  : 기본 dist/
-// 결과: dist/tetrafall-win-x64/ (+ .zip), dist/tetrafall-linux-x64/ (+ .zip)
+//   --smoke <zip> : 묶지 않고, 그 묶음을 풀어 서버를 켜 보고 (/health) 봇들과 한 판을 끝까지 돌림 (release.yml 의 arm64 확인)
+// 결과: dist/tetrafall-win-x64/ (+ .zip), dist/tetrafall-linux-x64/ (+ .zip), dist/tetrafall-linux-arm64/ (+ .zip — 늘 켜진 서버용: 서버 + 웹만, PC 클라 없음)
+//       dist/SHA256SUMS (zip 들 + install.sh), dist/install.sh (늘 켜진 서버 설치, godot/server/deploy/)
+//   version.json             {"tag","commit"} → 서버 /health 가 말하는 판 이름
+//   deploy/                  늘 켜진 서버 도구 (리눅스 묶음만 — tetrafall-update·doctor·voice·tunnel, docs/remake/server.md)
 //   Tetrafall.Server(.exe)   서버 (자기 완결형 한 파일)
 //   web/                     고도 웹 빌드 (+ 파일마다 .br·.gz 미리 압축) → 서버가 /play/ 로, / 는 /play/ 로 넘겨줌
 //   tetrafall(.exe / .x86_64) 고도 PC 클라 (기본 ws://127.0.0.1:3000 = 이 PC 서버)
 //   보고서-복사.bat (+ report.bat, report-copy.ps1) / report.sh (W48)  게임이 꺼져 있어도 저장 폴더의 last_report.txt·hitches.txt 앞 30줄·motion_qa.txt 를 하나로 합쳐 클립보드에 (개인정보 지움)
 //   start-lan / start-online (.bat / .sh — 윈도우 .bat 은 처음에 tetrafall.exe 를 고성능 GPU 로 등록), README.txt, cloudflared(.exe) (--cloudflared 일 때)
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
 const clientDir = path.join(root, 'godot', 'client');
+const deployDir = path.join(root, 'godot', 'server', 'deploy');
 const serverProject = path.join(root, 'godot', 'server', 'src', 'Tetrafall.Server');
 
 // 하이브리드 그래픽 노트북 (W6 2026-11-02, 재혁 PC: Core Ultra 내장 + RTX 5070 에서 tetrafall.exe 가 내장으로 돌아 랙): Windows 는 exe 마다 GPU 를 고름.
@@ -157,11 +165,17 @@ export function reportSh() {
 // 내보내는 동안만 core/build_info.gd 의 TAG·COMMIT 을 이 묶음 버전으로 (보고서 첫 줄에 나옴). 끝나면 (실패해도) 되돌림 — 끊기면 다음 실행이 .orig 로 되돌림.
 export const BUILD_INFO_FILE = path.join('core', 'build_info.gd');
 export const TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
-export function stampBuildInfo(src, tag, commit) {
+export const SERVER_RE = /^wss?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
+export function stampBuildInfo(src, tag, commit, server = '') {
   if (tag && !TAG_RE.test(tag)) throw new Error(`버전 태그에 쓸 수 없는 글자: ${tag}`);
   if (commit && !/^[0-9a-f]{4,40}$/.test(commit)) throw new Error(`커밋 글자가 이상함: ${commit}`);
-  const out = src.replace(/^const TAG := ".*"$/m, `const TAG := "${tag || 'dev'}"`).replace(/^const COMMIT := ".*"$/m, `const COMMIT := "${commit || ''}"`);
+  if (server && !SERVER_RE.test(server)) throw new Error(`서버 주소 모양이 이상함 (wss://주소): ${server}`);
+  let out = src.replace(/^const TAG := ".*"$/m, `const TAG := "${tag || 'dev'}"`).replace(/^const COMMIT := ".*"$/m, `const COMMIT := "${commit || ''}"`);
   if (out === src && (tag || commit)) throw new Error('build_info.gd 에 TAG·COMMIT 줄이 없음');
+  if (server) {
+    if (!/^const SERVER := ".*"$/m.test(out)) throw new Error('build_info.gd 에 SERVER 줄이 없음');
+    out = out.replace(/^const SERVER := ".*"$/m, `const SERVER := "${server}"`);
+  }
   return out;
 }
 // 태그 이름 찾기: 환경 변수 TETRAFALL_TAG → 태그 푸시 (GITHUB_REF) → 마지막 커밋 글의 [release 태그] (release.yml 과 같은 규칙) → 가장 가까운 git 태그 → 'dev'
@@ -175,7 +189,7 @@ export function findTag(env = process.env, gitFn = (args) => spawnSync('git', ar
   const d = gitFn(['describe', '--tags', '--abbrev=0']).trim();
   return ok(d) || 'dev';
 }
-export function withBuildInfo(file, tag, commit, fn) {
+export function withBuildInfo(file, tag, commit, fn, server = '') {
   const orig = file + PRESETS_ORIG;
   if (fs.existsSync(orig)) {
     fs.writeFileSync(file, fs.readFileSync(orig));
@@ -183,7 +197,7 @@ export function withBuildInfo(file, tag, commit, fn) {
   }
   const before = fs.readFileSync(file, 'utf8');
   fs.writeFileSync(orig, before);
-  fs.writeFileSync(file, stampBuildInfo(before, tag, commit));
+  fs.writeFileSync(file, stampBuildInfo(before, tag, commit, server));
   try {
     return fn();
   } finally {
@@ -219,10 +233,35 @@ export const TARGETS = {
       'start-online.sh': '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./Tetrafall.Server --online\n',
       'report.sh': reportSh(),
     },
+    deploy: true,
+  },
+  // 늘 켜진 서버 (오라클 클라우드 A1): 서버 + 웹만. 설치는 install.sh, 올리기는 tetrafall-update
+  'linux-arm64': {
+    rid: 'linux-arm64',
+    server: 'Tetrafall.Server',
+    preset: null,
+    client: [],
+    cloudflared: { url: 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64', name: 'cloudflared' },
+    scripts: { 'start.sh': '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./Tetrafall.Server\n' },
+    deploy: true,
+    serverOnly: true,
   },
 };
 
 export function readme(t, { cloudflared = true } = {}) {
+  if (t.serverOnly) {
+    return [
+      'Tetrafall 서버 묶음 (늘 켜진 서버용, 리눅스 ARM 64비트)',
+      '',
+      '이 묶음은 게임 서버 + 웹 화면만 들어 있음 (PC 판 게임은 tetrafall-win-x64 · tetrafall-linux-x64).',
+      '직접 풀 필요 없이 서버에서 install.sh 하나면 됨 — 화면을 따라 하는 안내: docs/remake/server.md',
+      '',
+      '새 판 올리기:  sudo tetrafall-update      잘 도는지 보기:  sudo tetrafall-doctor',
+      '친구 목소리:   sudo tetrafall-voice <폴더>  임시 주소:      sudo tetrafall-tunnel on',
+      '그냥 켜 보기:  ./start.sh  → http://<이 컴퓨터 주소>:3000  (포트: 환경 변수 PORT)',
+      '',
+    ].join('\n');
+  }
   const win = t.rid.startsWith('win');
   const ext = win ? 'bat' : 'sh';
   const pc = path.basename(t.client[0]);
@@ -517,7 +556,7 @@ export function releaseNotes(missingCloudflared) {
 }
 
 export function parseArgs(argv) {
-  const o = { targets: ['win', 'linux'], out: path.join(root, 'dist'), godot: process.env.GODOT || null, exportGodot: true, cloudflared: false, webTemplate: process.env.GODOT_WEB_TEMPLATE || null, cloudflaredCache: process.env.CLOUDFLARED_CACHE ? path.resolve(process.env.CLOUDFLARED_CACHE) : null, cloudflaredBudgetSec: DL_BUDGET_SEC, requireCloudflared: false };
+  const o = { targets: ['win', 'linux'], out: path.join(root, 'dist'), godot: process.env.GODOT || null, exportGodot: true, cloudflared: false, webTemplate: process.env.GODOT_WEB_TEMPLATE || null, cloudflaredCache: process.env.CLOUDFLARED_CACHE ? path.resolve(process.env.CLOUDFLARED_CACHE) : null, cloudflaredBudgetSec: DL_BUDGET_SEC, requireCloudflared: false, server: '', smoke: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--godot') o.godot = argv[++i];
@@ -529,29 +568,100 @@ export function parseArgs(argv) {
     else if (a === '--cloudflared-cache') o.cloudflaredCache = path.resolve(argv[++i]);
     else if (a === '--cloudflared-budget') o.cloudflaredBudgetSec = Number(argv[++i]);
     else if (a === '--require-cloudflared') o.requireCloudflared = true;
+    else if (a === '--server') o.server = argv[++i] ?? '';
+    else if (a === '--smoke') o.smoke = path.resolve(argv[++i]);
     else throw new Error(`모르는 옵션: ${a}`);
   }
-  for (const t of o.targets) if (!TARGETS[t]) throw new Error(`모르는 대상: ${t} (win, linux)`);
+  for (const t of o.targets) if (!TARGETS[t]) throw new Error(`모르는 대상: ${t} (${Object.keys(TARGETS).join(', ')})`);
+  if (o.server && !SERVER_RE.test(o.server)) throw new Error(`--server 는 wss://주소 모양: ${o.server}`);
+  if (o.smoke) return o;
   if (o.exportGodot && !o.godot) throw new Error('고도 실행 파일을 --godot 또는 GODOT 로 알려 주세요 (이미 내보냈으면 --no-godot)');
   if (o.webTemplate) o.webTemplate = path.resolve(o.webTemplate);
   if (!(o.cloudflaredBudgetSec > 0)) throw new Error('--cloudflared-budget 은 0 보다 큰 초');
   return o;
 }
 
+// SHA256SUMS 글 (sha256sum 과 같은 모양: 해시 + 빈칸 둘 + 파일 이름). install.sh·tetrafall-update 가 받은 묶음을 이것으로 확인
+export function sha256Sums(files) {
+  return files.map((f) => `${crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')}  ${path.basename(f)}\n`).join('');
+}
+
+// 묶음이 정말 도나: 풀어서 켜고 /health 를 본 뒤, 방을 만들어 (봇 3명이 저절로) 한 판이 끝날 때까지. 실패하면 throw. 서버 기록은 그대로 찍음
+export const SMOKE_START_MS = 30_000;
+export const SMOKE_ROUND_MS = 240_000;
+export async function smoke(zip, { log = console.log, roundMs = SMOKE_ROUND_MS } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-smoke-'));
+  let proc = null;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    run('unzip', ['-q', zip, '-d', dir]);
+    const app = path.join(dir, fs.readdirSync(dir)[0]);
+    const want = JSON.parse(fs.readFileSync(path.join(app, 'version.json'), 'utf8'));
+    proc = spawn(path.join(app, 'Tetrafall.Server'), [], { env: { ...process.env, PORT: '0', TF_BIND: '127.0.0.1', TF_LOG_DIR: path.join(dir, 'logs') } });
+    let port = 0;
+    let out = '';
+    const take = (d) => {
+      out += d;
+      process.stdout.write(d);
+      port ||= Number(/실행 중 \(포트 (\d+),/.exec(out)?.[1] ?? 0);
+    };
+    proc.stdout.setEncoding('utf8').on('data', take);
+    proc.stderr.setEncoding('utf8').on('data', take);
+    for (let t = 0; !port; t += 100) {
+      if (proc.exitCode !== null || t > SMOKE_START_MS) throw new Error(`서버가 안 켜짐 (종료 코드 ${proc.exitCode})`);
+      await wait(100);
+    }
+    const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
+    log(`/health → ${JSON.stringify(health)}`);
+    if (!health.ok || health.tag !== want.tag) throw new Error(`/health 가 이상함 (판 이름 ${want.tag} 이어야 함)`);
+    const page = await fetch(`http://127.0.0.1:${port}/play/`);
+    log(`/play/ → ${page.status}`);
+    if (fs.existsSync(path.join(app, 'web', 'index.html')) && page.status !== 200) throw new Error('웹 화면이 안 나옴');
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    await new Promise((ok, no) => {
+      const late = setTimeout(() => no(new Error(`${roundMs / 1000}초 안에 한 판이 안 끝남`)), roundMs);
+      let was = '';
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'create', nick: 'smoke' }));
+      ws.onerror = () => no(new Error('웹소켓이 안 붙음'));
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        if (m.type === 'welcome') {
+          if (m.proto !== health.proto) return no(new Error(`welcome proto ${m.proto} ≠ /health ${health.proto}`));
+          ws.send(JSON.stringify({ type: 'start' }));
+        }
+        if (m.type !== 'state' || m.phase === was) return;
+        log(`판 단계: ${was || '-'} → ${m.phase} (사람 ${m.players.length}명)`);
+        if (was === 'playing') {
+          clearTimeout(late);
+          ok();
+        }
+        was = m.phase;
+      };
+    });
+    ws.close();
+    log(`됨: ${path.basename(zip)} 가 켜지고 봇들과 한 판이 끝까지 돎`);
+  } finally {
+    proc?.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
+  if (o.smoke) return smoke(o.smoke);
+  const tag = findTag();
+  const head = (spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout || '').trim();
+  const commit = /^[0-9a-f]{4,40}$/.test(head) ? head : '';
   if (o.exportGodot) {
     if (o.webTemplate) {
       checkWebTemplate(o.webTemplate);
       console.log(`웹 템플릿: ${o.webTemplate} (${(fs.statSync(o.webTemplate).size / 1e6).toFixed(1)}MB)`);
     } else console.log('웹 템플릿: 공식 (export_templates)');
     run(o.godot, ['--headless', '--path', clientDir, '--import']);
-    const presets = ['Web', ...o.targets.map((t) => TARGETS[t].preset)];
-    const tag = findTag();
-    const commit = (spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout || '').trim();
+    const presets = ['Web', ...o.targets.map((t) => TARGETS[t].preset).filter(Boolean)];
     console.log(`버전 표기 (보고서 첫 줄): ${tag}${commit ? ` (${commit})` : ''}`);
     // 내보내는 동안만 build_info.gd 에 버전을 적음 (끝나면 되돌림)
-    withBuildInfo(path.join(clientDir, BUILD_INFO_FILE), tag, /^[0-9a-f]{4,40}$/.test(commit) ? commit : '', () => {
+    withBuildInfo(path.join(clientDir, BUILD_INFO_FILE), tag, commit, () => {
       for (const p of presets) {
         const target = { Web: 'build/web', Windows: 'build/windows', Linux: 'build/linux' }[p];
         fs.mkdirSync(path.join(clientDir, target), { recursive: true });
@@ -559,11 +669,12 @@ async function main() {
         if (p === 'Web') withPresetTemplate(path.join(clientDir, 'export_presets.cfg'), 'Web', o.webTemplate, exp);
         else exp();
       }
-    });
+    }, o.server);
   }
   fs.mkdirSync(o.out, { recursive: true });
   const missing = [];
   const missingCf = [];
+  const zips = [];
   const cfDeadline = Date.now() + o.cloudflaredBudgetSec * 1000;
   for (const name of o.targets) {
     const t = TARGETS[name];
@@ -585,8 +696,10 @@ async function main() {
       else missing.push(`${name}: PC 클라 (${c})`);
     }
     for (const [file, text] of Object.entries(t.scripts)) fs.writeFileSync(path.join(dir, file), text, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'version.json'), `${JSON.stringify({ tag, commit })}\n`);
+    if (t.deploy) fs.cpSync(deployDir, path.join(dir, 'deploy'), { recursive: true });
     let hasCf = false;
-    if (o.cloudflared) {
+    if (o.cloudflared && !t.serverOnly) { // 늘 켜진 서버는 tetrafall-tunnel 이 필요할 때 깔음
       const r = await fetchCloudflared(t, path.join(dir, t.cloudflared.name), { cache: o.cloudflaredCache, required: o.requireCloudflared, deadline: cfDeadline });
       hasCf = r.ok;
       if (!r.ok) {
@@ -598,8 +711,11 @@ async function main() {
     fs.writeFileSync(path.join(dir, 'README.txt'), readme(t, { cloudflared: hasCf || !o.cloudflared }));
     const zip = `${dir}.zip`;
     const n = writeZip(dir, zip);
+    zips.push(zip);
     console.log(`묶음: ${path.relative(root, zip)} (파일 ${n}개, ${(fs.statSync(zip).size / 1e6).toFixed(1)}MB)`);
   }
+  fs.copyFileSync(path.join(deployDir, 'install.sh'), path.join(o.out, 'install.sh'));
+  fs.writeFileSync(path.join(o.out, 'SHA256SUMS'), sha256Sums([...zips, path.join(o.out, 'install.sh')]));
   // 릴리스 노트에 덧붙일 글 (워크플로가 있으면 body_path 로 씀) + Actions 요약
   const notes = releaseNotes(missingCf);
   fs.writeFileSync(path.join(o.out, 'release-notes.md'), notes);
