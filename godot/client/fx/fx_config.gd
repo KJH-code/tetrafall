@@ -41,7 +41,7 @@ const WORDS := {
 	"skill": {"charge": "쾅!", "slam": "쾅!", "quake": "쾅!", "blink": "뻑!", "slab": "퍽!", "facade": "벌떡!", "hook": "영차!", "zip": "뻥!", "swing": "슈우웅!", "swingBump": "쿵!"},
 	"crush": "납작!", "rail": "와장창!", "fall": "으아아~", "bowl": "쿵!", "land": "꽈당!", "wall": "쿵!",
 	"fart": "뿌웅!", "stomp": "쿵!", "duck": "꽥!", "pot": "텅!", "swap": "바꿔!", "plant": "쨍그랑!", "pop": "펑!",
-	"wall_up": "벌떡!", "slab": "부웅!", "slab_catch": "텅!", "slab_break": "우지끈!", "fac_up": "짠!", "fac_turn": "끼이익~", "fac_fall": "콰당!", "window": "쏙!",
+	"wall_up": "벌떡!", "slab": "부웅!", "slab_catch": "텅!", "slab_break": "우지끈!", "piece": "빠직!", "fac_up": "짠!", "fac_turn": "끼이익~", "fac_fall": "콰당!", "window": "쏙!",
 	"stick": "뽁!", "swell": "부우욱!", "zip": "슈웅~", "spin": "빙글빙글~", "train_warn": "땡땡땡!", "train_go": "빠아앙!", "train": "쾅!", "saved": "휴~",
 	"mud_warn": "삐- 삐-", "mud_rise": "꿀렁~", "mud_in": "철퍼덕!", "mud_out": "뽁!", "mud": "딱!", "last": "버텼다!", "crown": "왕관 내놔!",
 }
@@ -82,6 +82,18 @@ const KO := {"final": [1200.0, 0.25], "star_ms": 1100.0, "star": [4.6, 420.0], "
 
 # 난간·붕괴·볼링·카드
 const RAIL := {"bricks": [7, 6.0, 0.2], "wires": [5, 5.0, 0.4], "puffs": [5, 0.7], "crack_ms": 260.0, "near": 7.0}
+# 쌓인 블록이 넘쳐서 부서짐 (world/pile_view.gd): 금이 단계로 번지고 떨리고 바래다가 끝에 번쩍. 떨어질 자리 (조각 색 점)·전철 화살 (빨강·흰 빗금) 과 다른 말투로
+#   stages = [지난 몫, 금 크기 (칸 배)] · beat 이 간격 (ms) 으로 떨림이 바뀜 · shake·tilt = [처음, 끝] 칸·라디안 · loose 끝에 칸 사이가 벌어지는 양 · pale 바래는 몫 · blink = [이 몫부터, 한 번 (ms — 1초에 3번을 넘지 않게), 바래는 몫]
+#   off 면에서 띄움 (칸) · late 부서졌다는 말이 이만큼 (ms) 늦으면 금을 지움 · foot 그 위에 서 있다고 보는 여유 (칸) · crumb·puff·line = 부스러기 [수, 빠르기, 크기]·먼지 [수, 크기]·튀는 줄 [수, 길이, ms]·덩어리 [칸마다 수, 빠르기, 크기] · shards 칸마다 판자 조각, light 조각 색을 밝게
+#   word_near·word_gap = 내가 안 밟은 것은 이만큼 가까울 때 (칸), 이 간격 (ms) 으로만 글자
+#   main·twig = 금 줄기·잔가지 (칸 가운데 원점, 줄기 끝 = 변 가운데), *_w 점마다 폭, core 가운데 팬 자리, edge = 종이색 턱 [옆으로, 아래로, 폭 배], lift 먹 줄이 턱보다 위로
+const PILE := {"stages": [[0.0, 0.55], [0.2, 0.8], [0.42, 1.0]], "beat": 42.0, "shake": [0.012, 0.045], "tilt": [0.008, 0.045], "loose": 0.09, "pale": 0.22, "blink": [0.5, 340.0, 0.68],
+	"off": 0.008, "late": 900.0, "foot": 0.3, "crumb": [2, 2.6, 0.17], "puff": [2, 0.95], "line": [8, 1.0, 180.0], "chunk": [2, 4.6, 0.2], "shards": 4, "light": 0.5, "speed": 4.6, "word_near": 5.0, "word_gap": 12000.0,
+	"main": [[Vector2(0.05, -0.03), Vector2(-0.08, 0.15), Vector2(0.07, 0.31), Vector2(0.0, 0.5)], [Vector2(0.05, -0.03), Vector2(0.2, 0.08), Vector2(0.33, -0.07), Vector2(0.5, 0.0)],
+		[Vector2(0.05, -0.03), Vector2(0.11, -0.2), Vector2(-0.06, -0.34), Vector2(0.0, -0.5)], [Vector2(0.05, -0.03), Vector2(-0.15, 0.03), Vector2(-0.3, -0.09), Vector2(-0.5, 0.0)]],
+	"main_w": [0.12, 0.085, 0.065, 0.05],
+	"twig": [[Vector2(-0.08, 0.15), Vector2(-0.24, 0.27), Vector2(-0.29, 0.41)], [Vector2(0.2, 0.08), Vector2(0.3, 0.22), Vector2(0.42, 0.27)], [Vector2(0.11, -0.2), Vector2(0.27, -0.27), Vector2(0.33, -0.41)], [Vector2(-0.3, -0.09), Vector2(-0.31, -0.24), Vector2(-0.42, -0.36)]],
+	"twig_w": [0.06, 0.04, 0.008], "core": [Vector2(-0.04, -0.06), Vector2(0.06, -0.12), Vector2(0.14, -0.03), Vector2(0.08, 0.06), Vector2(-0.02, 0.05)], "edge": [0.032, -0.032, 0.8], "lift": 0.004}
 const CRUMBLE := {"every": 1.3, "size": 1.5, "ms": 700.0, "z": 0.5} # 무너진 줄을 따라 이 간격 (칸) 으로 먼지, z 높이
 const CARD := {"fart": [8, 1.35, 700.0], "stomp": [7, 0.6], "echo": [0.9, 420.0], "duck": [6, 5.0, 0.22], "pot": [9, 6.0, 0.17], "swap": [6, 0.7], "pop": [1.1, 150.0, 3, 5.5, 0.34, 8, 0.8, 170.0]} # pop = [별 크기, ms, 색마다 조각 수, 빠르기, 크기, 튀는 줄 수, 길이, ms]
 const POT_WAIT_MS := 2500 # 화분이 떨어지길 이만큼만 기다림 (소리 표 plantWaitMs 와 같음)

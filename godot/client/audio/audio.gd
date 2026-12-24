@@ -418,6 +418,17 @@ func _on_event(e: Dictionary) -> void:
 		"slab", "slabEnd": # 물건 자리에서
 			var z := float(e.get("z", 1.0))
 			sfx.play(SM.comic_event(table, e), 0.0 if _mine(e, "by") else _dist(e.x, e.y, z), Vector3(e.x, e.y, z))
+		"pieceCrack", "pieceBreak": # 자주 나니 가까운 것만, 작게 (빈 cells = 금만 지움)
+			var cs: Array = e.get("cells", [])
+			if cs.is_empty():
+				return
+			var P: Dictionary = table.pile
+			var mid := Vector3.ZERO
+			for c in cs:
+				mid += (Vector3(c[0], c[1], c[2]) + Vector3.ONE * 0.5) / cs.size()
+			var d = _dist(mid.x, mid.y, mid.z)
+			if d != null and d <= float(P.near):
+				sfx.play(SM.comic_event(table, e), d, mid, float(P.vol[t]), 0.0, false, float(P.rate[t]))
 		"facadeTurn", "facadeFall":
 			var f := _fac(int(e.id))
 			var pos = Vector3(f.x + 0.5, f.y + 0.5, float(f.z) + 1.0) if not f.is_empty() else null

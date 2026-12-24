@@ -6,6 +6,7 @@ extends RefCounted
 const C := preload("res://core/config.gd")
 const Cells := preload("res://world/cells.gd")
 const COLUMNS := "res://world/map_columns.json"
+const COMIC_SIZES := {"2": 12, "3": 14, "4": 16, "5": 17, "6": 18, "7": 19, "8": 20} # 만화 판 크기 (서버 ConfigMaps.cs COMIC_FIELD_SIZES 와 같음 — 테스트). 판 중에는 스냅샷 field 만 믿음
 
 static var _cols = null
 
@@ -22,17 +23,18 @@ static func lobby_theme(st: Dictionary, fallback = null):
 	return id if id != null and C.TITLE_THEMES.has(id) else null
 
 
-# 판 크기 표 (FIELD_SIZES): n 이하 가장 큰 칸, 없으면 가장 작은 칸
-static func field_size_for(n: int) -> int:
+# 판 크기 표 (FIELD_SIZES, 만화 판은 COMIC_SIZES): n 이하 가장 큰 칸, 없으면 가장 작은 칸
+static func field_size_for(n: int, comic := false) -> int:
+	var table: Dictionary = COMIC_SIZES if comic else C.FIELD_SIZES
 	var keys := []
-	for k in C.FIELD_SIZES:
+	for k in table:
 		keys.append(int(k))
 	keys.sort()
 	var best: int = keys[0]
 	for k in keys:
 		if k <= n:
 			best = k
-	return int(C.FIELD_SIZES[str(best)])
+	return int(table[str(best)])
 
 
 # 지금 인원으로 판을 시작하면 될 크기 (관전 빼고, 블록 마스터는 마스터 빼고)
@@ -43,7 +45,7 @@ static func lobby_field_size(st: Dictionary) -> int:
 			n += 1
 	if str(st.get("mode", "")) == "master":
 		n -= 1
-	return field_size_for(n)
+	return field_size_for(n, bool(st.get("comic", false)))
 
 
 # 미리볼 맵 id (대기실·테마 있음·무작위 아님), 없으면 null
