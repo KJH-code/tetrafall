@@ -1,4 +1,4 @@
-# 만화 화면이 같이 쓰는 그리기 함수 (노드 없음): 외침 글자 · 칭찬 도장 · 카드 딱지 · 집중선 · '이거!' 도장 · 손가락, 이름·색·조사 도움 함수.
+# 만화 화면이 같이 쓰는 그리기 함수 (노드 없음): 외침 글자 · 칭찬 도장 · 카드 딱지 · 집중선 · '이걸로!' 도장 · 손가락, 이름·색 도움 함수.
 # 수치는 match_config.gd, 색은 paper_config.gd
 extends RefCounted
 
@@ -9,9 +9,9 @@ const P := preload("res://ui/paper_config.gd")
 const Box := preload("res://ui/paper_box.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const M := preload("res://ui/match_config.gd")
-const Calc := preload("res://ui/ui_calc.gd")
 const FONT := preload("res://assets/fonts/ui_font.tres")
 const BODY := preload("res://assets/fonts/body_font.tres")
+const PICK_WORD := "이걸로!" # 고른 카드 도장
 
 
 # ---------- 한 번에 그리기 ----------
@@ -335,11 +335,6 @@ static func name_of(p: Dictionary) -> String:
 	return str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", "?"))
 
 
-# 이름 뒤 조사 (P1 → 이): ui_calc.gd josa
-static func josa(word: String, a: String, b: String) -> String:
-	return Calc.josa(word, a, b)
-
-
 # 폭 w 안에 들어가게 뒤를 잘라 …
 static func fit_text(font: Font, text: String, fs: int, w: float) -> String:
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w:
@@ -514,17 +509,28 @@ static func tag_strip(pen: Pen, r: Rect2, tag: float, col: Color, seed_n: int) -
 	Box.poly(RID(), box.outline(r), Color(0, 0, 0, 0), P.INK, box.ink_w, pen)
 
 
-# '이거!' 도장 (고른 카드 위): 두꺼운 겹테 동그라미
+# 낱말 도장: 겹테 네모 (방 코드 도장과 같은 말투 — 동그라미는 두 글자가 넘으면 글이 테 밖으로 나감). at = 가운데
+static func word_stamp(pen: Pen, text: String, at: Vector2, fs: int, grow := 1.0, tilt := -0.22) -> void:
+	var was := pen.at
+	pen.at = was * Transform2D(tilt, Vector2.ONE * grow, 0.0, at)
+	var r := word_box(text, fs)
+	var w := fs * float(M.WORD_STAMP.ink)
+	pen.box(r, P.PAPER)
+	pen.frame(r.grow(-w * 0.8), P.RED, w)
+	pen.frame(r.grow(-w * 2.3), P.RED, maxf(1.0, w * 0.35))
+	pen.say(FONT, text, Vector2(-FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.36), fs, P.RED, 0, 1)
+	pen.at = was
+
+
+static func word_box(text: String, fs: int) -> Rect2:
+	var z := Vector2(FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, fs) + (M.WORD_STAMP.pad as Vector2) * fs * 2.0
+	return Rect2(z * -0.5, z)
+
+
+# '이걸로!' 도장 (고른 카드 위). px = 도장이 덮는 크기
 static func pick_stamp(ci: CanvasItem, at: Vector2, px: float, grow: float, pen: Pen = null) -> void:
 	var n := _pen(ci, pen)
-	var was := n.at
-	n.at = was * Transform2D(-0.24, Vector2.ONE * grow, 0.0, at)
-	n.disc(Vector2.ZERO, px * 0.5, P.PAPER)
-	n.ring(Vector2.ZERO, px * 0.46, P.RED, px * 0.075)
-	n.ring(Vector2.ZERO, px * 0.375, P.RED, px * 0.022)
-	var fs := maxi(1, roundi(px * 0.33)) # 칸이 아직 폭 0 인 첫 프레임
-	n.say(FONT, "이걸로!", Vector2(-FONT.get_string_size("이거!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.36), fs, P.RED, 0, 1)
-	n.at = was
+	word_stamp(n, PICK_WORD, at, maxi(1, roundi(px * float(M.WORD_STAMP.pick))), grow, -0.24) # (칸이 아직 폭 0 인 첫 프레임)
 	if pen == null:
 		n.done()
 

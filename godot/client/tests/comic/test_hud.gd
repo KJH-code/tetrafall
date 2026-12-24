@@ -83,13 +83,14 @@ func test_win_rows() -> void:
 
 
 func test_feed_words() -> void:
-	var said := func(w: Array) -> String: return " ".join(w.map(func(x): return str(x[0]) + str(x[2])))
-	check(said.call(Hud.feed_words("범준", "재혁", "fall")) == "재혁이 범준 날려 버림", "낙사 킬")
-	check(said.call(Hud.feed_words("P1", "봇 호떡", "fall")) == "봇 호떡이 P1 날려 버림", "조사는 이름에 붙음")
-	check(said.call(Hud.feed_words("범준", "봇 만두", "crush")) == "봇 만두가 범준 깔아뭉갬", "압사 킬 (받침 없는 이름)")
+	var said := func(w: Array) -> String: return " ".join(w.map(func(x): return str(x[0])))
+	check(said.call(Hud.feed_words("범준", "재혁", "fall")) == "재혁 ▸ 범준 추락!", "낙사 킬")
+	check(said.call(Hud.feed_words("범준", "봇 만두", "crush")) == "봇 만두 ▸ 범준 납작!", "압사 킬")
+	check(Hud.feed_words("범준", "재혁", "fall").filter(func(x): return x[1]).map(func(x): return x[0]) == ["재혁", "범준"], "이름 둘 (앞에 색 칸)")
 	for q in [["P1", "이"], ["P2", "가"], ["P4", "가"], ["P8", "이"], ["Kim", "이"], ["Jay", "가"], ["", "가"]]:
 		check(U.josa(q[0], "이", "가") == q[1], "%s → %s" % q)
-	check(said.call(Hud.feed_words("범준", "", "fall")) == "범준 혼자 떨어짐", "혼자 떨어짐")
+	check(said.call(Hud.feed_words("범준", "", "fall")) == "범준 혼자 추락!", "혼자 떨어짐")
+	check(said.call(Hud.feed_words("범준", "", "crush")) == "범준 블록에 납작!", "블록에 깔림")
 
 
 # 하얀 사람의 색 칸도 종이 위에서 보임 (먹 테)
@@ -121,9 +122,9 @@ func test_new_deaths_have_words_everywhere() -> void:
 			for i in n:
 				A.match_add(t, {"type": "death", "who": 2, "cause": c, "by": 1})
 			var lines := A.match_lines(t, {1: "재혁", 2: "범준"})
-			check(lines.any(func(x): return x.begins_with("범준") and ok.call(x)), "%s %d번 상 %s" % [c, n, lines])
+			check(lines.any(func(x): return x.contains(" · 범준 (") and ok.call(x)), "%s %d번 상 %s" % [c, n, lines])
 			check(t[1].throw == n, "민 사람은 날려 보낸 것으로도")
-	check(Hud.CAUSE_KO.train == "전철에 실려 감" and Hud.CAUSE_KO.mud == "굳어 버림", "약속한 글")
+	check(Hud.CAUSE_KO.train == "전철에 쾅" and Hud.CAUSE_KO.mud == "시멘트에 꽁꽁", "약속한 글")
 	for w in ["slab", "facade", "swing", "swingBump", "zip"]:
 		check(ok.call(U.weapon_ko(w)), "무기 이름 %s = %s" % [w, U.weapon_ko(w)])
 	check(Extra.ULT_FAIL_TEXT.get("none") == "잡을 것 없음", "빙글빙글 헛손질")
@@ -237,7 +238,7 @@ func test_cover_awards() -> void:
 		A.match_add(t, {"type": "death", "who": 3, "cause": "crush", "by": 1})
 	A.match_add(t, {"type": "launch", "who": 1})
 	var lines := A.match_lines(t, {1: "재혁", 2: "범준", 3: "봇 만두"})
-	check(lines == ["범준, 혼자 3번 떨어짐", "봇 만두, 2번 납작해짐", "재혁, 그래도 1번밖에 안 날아감"], "세 줄 %s" % [lines])
+	check(lines == ["추락왕 · 범준 (혼자 3번)", "인간 쥐포 · 봇 만두 (2번 깔림)", "초보 비행사 · 재혁 (1번 날아감)"], "세 줄 %s" % [lines])
 	A.match_add(t, {"type": "matchStart"})
 	check(A.match_lines(t, {1: "재혁"}).is_empty(), "새 매치면 처음부터")
 	for i in 5:
@@ -245,7 +246,77 @@ func test_cover_awards() -> void:
 		A.match_add(t, {"type": "railBreak", "x": 1, "y": 0, "who": 2})
 		A.match_add(t, {"type": "launch", "who": 1})
 	var two := A.match_lines(t, {1: "재혁", 2: "범준"})
-	check(two.size() == 3 and two.filter(func(x): return x.begins_with("범준")).size() == 2, "둘이면 한 사람이 두 줄 %s" % [two])
+	check(two.size() == 3 and two.filter(func(x): return x.contains("범준")).size() == 2, "둘이면 한 사람이 두 줄 %s" % [two])
+
+
+# 칭호는 진짜 1등에게만: 1등이 이미 다른 칭호를 받았어도 2등에게 넘기지 않음 (넘기면 '난간 파괴왕' 이 거짓말)
+func test_cover_titles_are_true() -> void:
+	var A := preload("res://ui/awards_calc.gd")
+	var names := {1: "가", 2: "나", 3: "다"}
+	var lines := A.match_lines({1: {"selfie": 3, "rail": 6}, 2: {"rail": 2}}, names)
+	check(lines == ["추락왕 · 가 (혼자 3번)", "난간 파괴왕 · 가 (6개)"], "난간 1등은 가 %s" % [lines])
+	# 줄이 남으면 둘째 바퀴에서 같은 1등에게, 그 전에 다른 1등이 먼저
+	lines = A.match_lines({1: {"selfie": 3, "rail": 6}, 2: {"rail": 2, "fart": 4}, 3: {"fart": 3}}, names)
+	check(lines == ["추락왕 · 가 (혼자 3번)", "방귀 대장 · 나 (4번 뀜)", "난간 파괴왕 · 가 (6개)"], "모자란 줄만 두 번째 칭호 %s" % [lines])
+	# 같은 수면 아직 안 받은 사람
+	lines = A.match_lines({1: {"selfie": 2, "rail": 2}, 2: {"rail": 2}}, names)
+	check(lines == ["추락왕 · 가 (혼자 2번)", "난간 파괴왕 · 나 (2개)"], "같으면 안 받은 사람 %s" % [lines])
+	# 1번짜리 상도: 혼자 떨어진 1등이 따로 있으면 1번 떨어진 사람에게 '미끄럼 주의' 를 안 줌
+	lines = A.match_lines({1: {"rail": 3, "selfie": 1}, 2: {"rail": 1}, 3: {"train": 1}}, names)
+	check(lines == ["난간 파괴왕 · 가 (3개)", "무임승차 · 다 (전철에 치임)", "미끄럼 주의 · 가 (혼자 떨어짐)"], "1번짜리 %s" % [lines])
+	# 아무 매치나: 뜬 수가 늘 그 일의 최댓값
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for n in 300:
+		var t := {}
+		for id in names:
+			t[id] = {}
+			for a in A.MATCH_AWARDS:
+				t[id][a[0]] = rng.randi_range(0, 5)
+		for line in A.match_lines(t, names):
+			var ok := false
+			for a in A.MATCH_AWARDS:
+				var top: int = names.keys().map(func(id): return int(t[id][a[0]])).max()
+				for id in names:
+					var said: String = str(a[2]) % ([names[id], top] if str(a[2]).contains("%d") else [names[id]])
+					ok = ok or line == said and int(t[id][a[0]]) == top
+			check(ok, "1등이 아닌 사람의 칭호 '%s' %s" % [line, t])
+
+
+# 화면 글 말투 (docs/remake/text.md): 설명·한 줄·칭호·받는 법 표에 안 쓰기로 한 말과 음슴체 끝이 다시 안 들어옴
+func test_words_follow_the_text_rules() -> void:
+	var A := preload("res://ui/awards_calc.gd")
+	var Table := preload("res://core/cards.gd")
+	var Hats := preload("res://chars/hats.gd")
+	var full := {} # 문장으로 끝나야 하는 글 (~다. ~세요!)
+	var all := {}
+	for id in Table.CARDS:
+		for lv in 2:
+			full["카드 %s %d단" % [id, lv + 1]] = Table.CARDS[id].desc[lv]
+	for ch in M.SKILLS:
+		for row in M.SKILLS[ch]:
+			full["기술 %s %s" % [ch, row[2]]] = row[3]
+	for id in M.MAPS:
+		full["맵 " + id] = M.MAPS[id].rule
+	all.merge(full)
+	for a in A.MATCH_AWARDS:
+		all["칭호 %s %d" % [a[0], a[1]]] = a[2]
+		check(RegEx.create_from_string("^\\S+( \\S+)? · %s \\(.+\\)$").search(a[2]) != null, "칭호 · 이름 (한 일) 꼴: %s" % a[2])
+	for id in Hats.HATS:
+		all["모자 " + id] = Hats.HATS[id].how
+	for t in [Hats.NEXT_HOW, Hats.LATER_HOW]:
+		all["차례 " + t] = t
+	check(full.size() >= 24 + 11 + 3 and all.size() >= full.size() + 15 + 10, "표를 다 봄 %d·%d" % [full.size(), all.size()])
+	var bad := RegEx.create_from_string("먼저 (\\d|%d|N)+승|구경|평타|쿨|판마다|이번 판|다음 판|[\\d%dN한두세](번|개|명|핀)부터|사용 불가|장착|달성|변경 가능|호스트|접속")
+	for k in all:
+		var hit := bad.search(all[k])
+		check(hit == null, "%s: 안 쓸 말 '%s' — %s" % [k, hit.get_string() if hit != null else "", all[k]])
+	var ends := RegEx.create_from_string("(니다|세요)[.!]$|번\\.$") # '라운드마다 한 번.' 은 덧붙인 토막
+	for k in full:
+		for s in str(full[k]).replace("1.6초", "").replace("꽥!", "").replace("텅!", "").replace("! ", "!|").replace(". ", ".|").split("|"):
+			check(ends.search(s) != null, "%s: 음슴체이거나 안 끝난 문장 '%s'" % [k, s])
+	for t in ["맞은 사람만 날아감.", "주먹이 커짐.", "대신 느림.", "밖으로 날려라!"]:
+		check(ends.search(t) == null, "음슴체를 알아봄: " + t)
 
 
 # 표지: 콩알 카드로 작아져도 우승자는 크게 (몸이 준 만큼 당김), 커지는 카드로는 안 물러남

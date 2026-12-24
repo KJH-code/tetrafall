@@ -49,7 +49,7 @@ func test_clean_url() -> void:
 		["", ""], ["   ", ""], ["안녕", ""], ["wss://", ""], ["wss://a b.com", ""], ["abcd", ""], ["https://a.com:99x", ""],
 	]:
 		check(NetScript.clean_url(row[0]) == row[1], "'%s' → '%s' (%s)" % [row[0], NetScript.clean_url(row[0]), row[1]])
-	check(NetScript.server_name("ws://127.0.0.1:3000") == "이 PC 서버" and NetScript.server_name("wss://a.test") == "a.test", "화면에 적을 이름")
+	check(NetScript.server_name("ws://127.0.0.1:3000") == "내 PC 서버" and NetScript.server_name("wss://a.test") == "a.test", "화면에 적을 이름")
 
 
 # 3초 (DOWN_MS) 넘게 못 붙었을 때만 down. 붙으면 풀리고, 끊기면 그때부터 다시 셈
@@ -107,9 +107,9 @@ func test_proto() -> void:
 	for row in [
 		[[{"type": "welcome", "proto": 2.0}, {"type": "state", "comic": true}], "", 2],
 		[[{"type": "welcome"}, {"type": "state"}], "", 2],
-		[[{"type": "welcome", "proto": 3.0}, {"type": "state", "comic": true}], "새 판이 나왔어요 — 게임을 새로 받아 주세요", 0],
-		[[{"type": "welcome", "proto": 1.0}], "서버를 새로 올려야", 0],
-		[[{"type": "welcome"}, {"type": "state", "comic": true}], "서버를 새로 올려야", 1],
+		[[{"type": "welcome", "proto": 3.0}, {"type": "state", "comic": true}], "새 버전이 나왔습니다. 게임을 새로 받으세요.", 0],
+		[[{"type": "welcome", "proto": 1.0}], "새 버전으로 업데이트해야 합니다", 0],
+		[[{"type": "welcome"}, {"type": "state", "comic": true}], "새 버전으로 업데이트해야 합니다", 1],
 	]:
 		var n = NetScript.new()
 		n.url = "wss://a.test"
@@ -145,7 +145,7 @@ func test_settings_server_and_voice() -> void:
 	var was = Prefs.get_value("server", "")
 	s.server_edit.text = "이상한 글"
 	s._save_server()
-	check(Prefs.get_value("server", "") == was and s.server_note.text.contains("이상해요"), "이상한 주소는 저장 안 함: '%s'" % s.server_note.text)
+	check(Prefs.get_value("server", "") == was and s.server_note.text.contains("올바르지 않습니다"), "이상한 주소는 저장 안 함: '%s'" % s.server_note.text)
 	s.free()
 	Opts.web_override = true
 	var w = Settings.new()

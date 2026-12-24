@@ -214,7 +214,7 @@ func test_team_win_is_not_a_draw() -> void:
 	st.teamMode = true
 	st.round = {"winnerIds": [], "winnerId": null, "winnerTeam": "blue"}
 	var o := _page(st)
-	check(o[0].title == "졌다! 하나 골라", "진 팀의 제목: %s" % o[0].title)
+	check(o[0].title == "카드 1장을 고르세요", "진 팀의 제목: %s" % o[0].title)
 	_done(o[0])
 	st = _st("show")
 	st.teamMode = true
@@ -223,7 +223,7 @@ func test_team_win_is_not_a_draw() -> void:
 	st = _st("pick")
 	st.round = {"winnerIds": [], "winnerId": null}
 	o = _page(st)
-	check(o[0].title == "비겼으니 하나씩!", "비긴 판의 제목: %s" % o[0].title)
+	check(o[0].title == "모두 카드 1장씩 고르세요", "비긴 판의 제목: %s" % o[0].title)
 	_done(o[0])
 
 
@@ -238,7 +238,7 @@ func test_team_round_goes_like_solo() -> void:
 	st.match.next = "site"
 	for me in [1, 2]:
 		var o := _page(st, me)
-		check(o[0].faces.size() == 3 and o[0].cells.is_empty() and o[0].title == "졌다! 하나 골라" and o[0].next == "site", "진 팀 %d번: 카드 세 장" % me)
+		check(o[0].faces.size() == 3 and o[0].cells.is_empty() and o[0].title == "카드 1장을 고르세요" and o[0].next == "site", "진 팀 %d번: 카드 세 장" % me)
 		o[0].choose(1)
 		check(o[1] == [{"type": "cardPick", "i": 1}], "고르기 %s" % str(o[1]))
 		_done(o[0])
@@ -252,7 +252,7 @@ func test_team_round_goes_like_solo() -> void:
 	Store.state = {}
 
 
-# '다음 판' 말칸: 섞는 방 (서버가 match.next 를 실음) 에서 세 맵 모두, 맵을 정한 방·모르는 맵이면 안 나옴
+# '다음 맵' 말칸: 섞는 방 (서버가 match.next 를 실음) 에서 세 맵 모두, 맵을 정한 방·모르는 맵이면 안 나옴
 func test_next_map_note() -> void:
 	for id in ["roof", "subway", "site"]:
 		var st := _st()
@@ -272,7 +272,7 @@ func test_next_map_note() -> void:
 	for vp in [Vector2(960, 540), Vector2(1280, 720)]: # 가장 긴 제목 + 가장 긴 맵 이름이 심지 앞에서 끝남
 		var k: float = U.P.fit(vp)
 		var fs: int = U.P.fs(M.NEXT.fs, k)
-		var right: float = (44.0 + M.NEXT.x + M.NEXT.pad * 2.5) * k + Ink.FONT.get_string_size("비겼으니 하나씩!", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x + Ink.FONT.get_string_size("다음 판:지하철", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var right: float = (44.0 + M.NEXT.x + M.NEXT.pad * 2.5) * k + Ink.FONT.get_string_size("모두 카드 1장씩 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(M.PAGE.title * k)).x + Ink.FONT.get_string_size("다음 판:지하철", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		check(right < vp.x - (66.0 + 27.0 + M.PAGE.fuse.x) * k, "%s 말칸 오른쪽 끝 %d" % [vp, right])
 
 

@@ -79,7 +79,7 @@ public class ShutdownTests
         {
             var left = Assert.Single(s.Of("left"));
             Assert.Equal(Rooms.SHUTDOWN_REASON, left.GetProperty("reason").GetString());
-            Assert.Equal("서버를 껐습니다 — 호스트가 다시 켜면 새로 들어오세요", Rooms.SHUTDOWN_REASON);
+            Assert.Equal("서버가 꺼졌습니다. 서버가 켜지면 다시 들어오세요.", Rooms.SHUTDOWN_REASON);
         }
         Assert.Empty(menu.msgs);
         Assert.All(new[] { ca, ca2, cb, cm }, c => Assert.Null(c.room));

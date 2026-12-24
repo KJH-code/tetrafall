@@ -1,5 +1,5 @@
 # 꾸미기 종이 (K1, docs/remake/design-2.md '꾸미기'): 대기실 위에 덮는 넓은 종이 한 장 — 왼쪽 큰 내 몸 (쓴 모자로 폴짝), 오른쪽 도장판 (모자 10 · 승리 자세 4).
-# 받은 것은 물건 그림 + 이름, 누르면 '씀' 도장. 안 받은 것은 먹 실루엣 + 받는 법 한 줄. 고르면 곧바로 기억하고 (ui_prefs) 서버에 보냄 (setLook).
+# 받은 것은 물건 그림 + 이름, 누르면 '쓰는 중' 도장. 안 받은 것은 먹 실루엣 + 받는 법 한 줄. 고르면 곧바로 기억하고 (ui_prefs) 서버에 보냄 (setLook).
 # 대기실 (lobby.gd) 이 자기 칸보다 넓은 종이라 따로 된 CanvasLayer 에 얹음. 자리 수치는 아래 표 (1280×720 기준 × 배율)
 extends Control
 
@@ -24,7 +24,7 @@ const GAP := 9.0
 const PIC := {"hat": 84.0, "pose": 96.0} # 그림 크기 · 받은 것은 이름이 한 줄이라 PIC_OWN 배
 const PIC_OWN := 1.2
 const FS_NAME := 15
-const STAMP_PX := 46.0 # '씀' 도장
+const STAMP := {"fs": 15.0, "at": Vector2(27, 13), "tilt": 0.12} # '쓰는 중' 도장: 글자, 칸 오른쪽 위 모서리에서 안으로, 기울기
 const CLOSE := Vector2(66, 30)
 const ROOM := 1.5 # 그림 칸을 몸보다 이만큼 넉넉히 (긴 모자·폴짝·번쩍 든 트로피가 안 잘리게)
 const HOP := [2, 0.42, 0.62] # 모자를 바꾸면 폴짝: 번 · 높이 (m) · 한 번 (초)
@@ -250,6 +250,12 @@ func _draw_board() -> void:
 	pen.done()
 
 
+# 받는 법을 칸 폭에 맞춘 줄들. 괄호 (몇 번 이상) 는 따로 한 줄 — '(3번' 과 '이상)' 이 안 갈라지게
+static func how_rows(how: String, fs: int, w: float) -> Array:
+	var cut := how.find(" (")
+	return Ink.wrap(S.BODY, how, fs, w) if cut < 0 else Ink.wrap(S.BODY, how.left(cut), fs, w) + [how.substr(cut + 1)]
+
+
 func _draw_cell(pen: Ink.Pen, i: int, hats: Array, poses: Array) -> void:
 	var c: Dictionary = cells[i]
 	var r: Rect2 = c.r
@@ -263,7 +269,7 @@ func _draw_cell(pen: Ink.Pen, i: int, hats: Array, poses: Array) -> void:
 	var px: float = PIC[c.kind] * k * (PIC_OWN if own and c.kind == "hat" else 1.0)
 	var how := "" if own else Hats.how_of(c.kind, c.id, hats, poses)
 	var fb := P.fs(P.FS_MIN, k)
-	var rows := [] if own else Ink.wrap(S.BODY, how, fb, w)
+	var rows := [] if own else how_rows(how, fb, w)
 	var text_y := r.end.y - 9.0 * k - (rows.size() - 1) * fb * 1.22 # 받는 법 첫 줄 바닥
 	if not own: # 작은 창은 글이 세 줄까지 → 그림이 글 위에서 끝나게 줄임
 		px = minf(px, text_y - fb - r.position.y - 5.0 * k)
@@ -283,16 +289,4 @@ func _draw_cell(pen: Ink.Pen, i: int, hats: Array, poses: Array) -> void:
 		var grow := 1.0
 		if slam >= 0.0 and slam_at == [c.kind, c.id]:
 			grow = lerpf(float(SLAM[0]), 1.0, clampf(slam / float(SLAM[1]), 0.0, 1.0))
-		word_stamp(pen, "쓰는 중", Vector2(r.end.x - 20.0 * k, r.position.y + 20.0 * k), STAMP_PX * k, grow)
-
-
-# 겹테 동그라미 도장 + 글 (빨강)
-static func word_stamp(pen: Ink.Pen, text: String, at: Vector2, px: float, grow := 1.0, tilt := -0.22) -> void:
-	var was := pen.at
-	pen.at = was * Transform2D(tilt, Vector2.ONE * grow, 0.0, at)
-	pen.disc(Vector2.ZERO, px * 0.5, P.PAPER)
-	pen.ring(Vector2.ZERO, px * 0.46, P.RED, px * 0.08)
-	pen.ring(Vector2.ZERO, px * 0.37, P.RED, px * 0.03)
-	var fs := roundi(px * (0.52 if text.length() < 2 else 0.33))
-	pen.say(Ink.FONT, text, Vector2(-Ink.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.36), fs, P.RED, 0, 1)
-	pen.at = was
+		Ink.word_stamp(pen, "쓰는 중", Vector2(r.end.x, r.position.y) + Vector2(-STAMP.at.x, STAMP.at.y) * k, P.fs(STAMP.fs, k), grow, STAMP.tilt)
