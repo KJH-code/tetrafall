@@ -305,14 +305,16 @@ class Card extends Control:
 		if crumple > 0.0:
 			_draw_ball()
 			return
-		box.draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
+		var pen := Ink.Pen.new(self)
+		box.put(get_canvas_item(), Rect2(Vector2.ZERO, size), pen)
 		var c: Dictionary = M.CARD.get(id, M.CARD.fist)
 		var a := art()
 		var bg: Color = c.bg
-		draw_rect(a, bg)
-		Ink.rays(self, a.get_center() + Vector2(0, a.size.y * 0.1), a.size.x * 0.3, a.size.x * 0.52, 16, bg.lerp(Color.WHITE, 0.32), 0.09, idx * 31, PackedVector2Array([a.position, Vector2(a.end.x, a.position.y), a.end, Vector2(a.position.x, a.end.y)]))
-		Box.dot_field(get_canvas_item(), Rect2(a.position + Vector2(5.0 * k, a.size.y * 0.5), Vector2(a.size.x - 13.0 * k, a.size.y * 0.5 - 4.0 * k)), bg.darkened(0.42), 9.0 * k, 0.6 * k, 4.4 * k)
-		draw_rect(a, P.INK, false, 4.0 * k, true)
+		pen.box(a, bg)
+		Ink.rays(self, a.get_center() + Vector2(0, a.size.y * 0.1), a.size.x * 0.3, a.size.x * 0.52, 16, bg.lerp(Color.WHITE, 0.32), 0.09, idx * 31, PackedVector2Array([a.position, Vector2(a.end.x, a.position.y), a.end, Vector2(a.position.x, a.end.y)]), pen)
+		Box.dot_field(get_canvas_item(), Rect2(a.position + Vector2(5.0 * k, a.size.y * 0.5), Vector2(a.size.x - 13.0 * k, a.size.y * 0.5 - 4.0 * k)), bg.darkened(0.42), 9.0 * k, 0.6 * k, 4.4 * k, PackedVector2Array(), pen)
+		pen.outline(PackedVector2Array([a.position, Vector2(a.end.x, a.position.y), a.end, Vector2(a.position.x, a.end.y)]), P.INK, 4.0 * k)
+		pen.done()
 
 	func _draw_over() -> void:
 		var f := M.FACE
@@ -367,22 +369,17 @@ class Card extends Control:
 
 
 # ---------- 손가락 커서 ----------
-# 가리키는 손 (끝 = 이 노드 자리). 소매가 그 사람 색
-class Hand extends Control:
+# 가리키는 손 (끝 = position, 칸 좌표). 소매가 그 사람 색. 그리기는 칸들의 손을 모아 한 번에 (round_page.gd _draw_hands)
+class Hand extends RefCounted:
 	var color := P.RED
 	var px: float = M.HAND.px
+	var position := Vector2.ZERO
 	var to := Vector2.ZERO
 	var press := 0.0 # 고르는 순간 콕
 
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _process(dt: float) -> void:
+	func step(dt: float) -> void:
 		position = position.lerp(to, 1.0 - exp(-M.HAND.ease * dt))
 		press = move_toward(press, 0.0, dt * 4.0)
-		queue_redraw()
 
-	func _draw() -> void:
-		Ink.draw_hand(self, Vector2(0, -press * 10.0 + sin(Time.get_ticks_msec() * 0.005) * 2.0), px, color)
-
-
+	func put(ci: CanvasItem, pen: Ink.Pen) -> void:
+		Ink.draw_hand(ci, position + Vector2(0, -press * 10.0 + sin(Time.get_ticks_msec() * 0.005) * 2.0), px, color, pen)

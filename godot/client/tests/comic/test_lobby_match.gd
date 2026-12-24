@@ -78,7 +78,7 @@ func test_lobby_is_locked_while_cover_runs() -> void:
 	l.refresh(st)
 	h.build(st, 1.0)
 	check(l.status.text == "3명 모임" and not l.card_btns.ninja.disabled and not l.card_btns.tank.disabled and not l.bot_minus.disabled and not l.team_btn.disabled and not l.swatch_btns[5].disabled, "대기실로 돌아오면 풀림")
-	check(l.card_btns.has("builder") and l.card_btns.builder.disabled and not h.shuffle.disabled, "'준비 중' 은 그대로 잠김")
+	check(not l.card_btns.builder.disabled and not l.card_btns.hook.disabled and not h.shuffle.disabled, "네 캐릭터 다 풀림")
 	l.free()
 	h.free()
 	_clean()
@@ -101,6 +101,42 @@ func test_status_note_stays_in_its_cell() -> void:
 		check(l.status.clip_text and l.status.size_flags_vertical & Control.SIZE_FILL != 0, "글이 칸을 못 늘리고, 칸 높이를 다 씀 (아니면 줄이 안 보임)")
 		l.free()
 	_clean()
+
+
+# 기술 설명 여섯 줄 (건축가·갈고리): 글 속 수치가 서버 수치와 같고, 종이 칸 안에 다 들어감 (스크롤 없이)
+func test_skill_sheet_matches_the_rules() -> void:
+	var M := preload("res://ui/match_config.gd")
+	var cs := FileAccess.get_file_as_string("res://../server/src/Tetrafall.Core/ConfigCrew.cs") + FileAccess.get_file_as_string("res://../server/src/Tetrafall.Core/Config.g.cs")
+	var num := func(id: String) -> float:
+		var r := RegEx.create_from_string("\\b%s\\s*=\\s*(-?[\\d.]+)" % id).search(cs)
+		return float(r.get_string(1)) if r != null else -999.0
+	var want := {"builder": [["가로 %d칸" % num.call("BUILDER_WALL_WIDTH"), "높이 %d칸" % num.call("CREW_WALL_H")], ["%d칸 기둥" % num.call("BUILDER_PAD_HEIGHT")], ["%s초" % String.num(num.call("FAC_MS") / 1000.0, 1)]],
+		"hook": [["%d칸" % num.call("HOOK_RANGE")], [], ["한 바퀴 반"]]}
+	check(num.call("SWING_TURNS") == 1.5, "한 바퀴 반 = %s" % num.call("SWING_TURNS"))
+	var keep: Dictionary = PlayerInput.binds
+	PlayerInput.binds = Keys.default_binds()
+	for vp in [Vector2(960, 540), Vector2(1280, 720)]:
+		var l = Lobby.new()
+		l._ready()
+		l.layout(vp)
+		for ch in want:
+			var rows: Array = Lobby.skills_of(ch)
+			check(rows.size() == 3 and rows.map(func(r): return r[0]) == ["skill", "skill", "ult"], "%s 세 줄" % ch)
+			var bb: String = l.skill_bb(ch, l.k)
+			var head: Font = load("res://ui/ui_style.gd").FONT
+			var h: float = head.get_height(P.fs(P.FS_XL, l.k))
+			var w: float = P.LOBBY_SKILL.size.x * l.k - l.skill_card.get_theme_stylebox("panel").get_minimum_size().x
+			for i in 3:
+				for t in want[ch][i]:
+					check(rows[i][3].contains(t), "%s '%s': '%s' 가 없음 — %s" % [ch, rows[i][2], t, rows[i][3]])
+				check(bb.contains(rows[i][2]) and bb.contains(rows[i][3]), "종이에 %s" % rows[i][2])
+				h += l.skill_text.get_theme_font("normal_font").get_height(P.fs(P.LOBBY_SKILL_GAP, l.k)) + maxf(head.get_height(P.fs(P.FS_L, l.k)), l.skill_text.get_theme_font("normal_font").get_height(l.skill_text.get_theme_font_size("normal_font_size")))
+				h += l.skill_text.get_theme_font("normal_font").get_multiline_string_size(rows[i][3], HORIZONTAL_ALIGNMENT_LEFT, w, l.skill_text.get_theme_font_size("normal_font_size")).y
+			check(h <= P.LOBBY_SKILL.size.y * l.k - l.skill_card.get_theme_stylebox("panel").get_minimum_size().y, "%s %s: 설명 %d 이 종이 %d 를 넘음" % [vp, ch, h, P.LOBBY_SKILL.size.y * l.k])
+		var all := " ".join(l.find_children("*", "", true, false).filter(func(n): return n is Label or n is Button).map(func(n): return n.text))
+		check(not all.contains("준비 중"), "'준비 중' 없음")
+		l.free()
+	PlayerInput.binds = keep
 
 
 func test_host_can_kick_people_during_the_match() -> void:

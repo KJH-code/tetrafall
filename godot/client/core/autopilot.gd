@@ -2,6 +2,7 @@
 # 판 중에는 가장 가까운 상대 쪽으로 걸으며 평타 (PlayerInput.override). --drop-at 초에 연결을 일부러 끊어 재접속(같은 자리) 확인.
 # 끝에 한 줄 요약을 찍고 종료 코드 0 (확인 실패면 2)
 # 매치 화면 (U2): --shot-at card [--card-as lose|win] | show | between | cover (단계가 되고 --shot-after 초 뒤. show 는 슬로모션이 끝나 도장판이 뜬 뒤부터 셈 — 1.4초쯤 떠 있어 더 길게 주면 끝나기 직전), --pick 0~2 --pick-after 초 (자동으로 고르기), 연습 방 --cards fist,duck:2, --bots N = 봇을 딱 N 명으로
+#   count = 카운트다운 (이기는 법 한 줄, --shot-after 기본 0.5). --seen-maps none 이면 맵을 처음 보는 것으로 (그림 한 칸), all 이면 다 본 것으로
 # 매치 끝까지 (Z1): --at-stage "pick:1=drop,pick:2=leave,cover=start" (cover=lobby 는 표지의 '대기실로', 아래 _stage_act), 두 클라 시험은 tools/e2e_match.sh
 # 화면 확인 (G4): --shot <png> --shot-at menu|lobby|game|tab|settings|results (기본 game). menu = 방 안 만듦, lobby·settings = 시작 안 함,
 #   --ui-open code|list|skill|help|keys|motion|settings|practice|wipe: 찍기 1초 전에 그 말풍선·종이·설정 탭·설정 창·연습 창을 폄 (wipe = 화면 전환 중간, --wipe-at 0~)
@@ -57,6 +58,7 @@ var perf_peak := [0, 0, 0, 0, 0] # 판 중 최대: 그리기 · 삼각형 · 그
 var perf_sum := [0.0, 0] # 판 중 그리기 합 · 프레임 수
 var shot_at := "game"
 var over_ms := -1.0
+var count_ms := -1.0 # --shot-at count: 카운트다운이 시작된 때
 var left_ms := -1.0 # W35 --leave-after: 방 나간 시각
 var vis_last := "" # W35 --vis-log: 마지막으로 찍은 화면 판 보임 상태
 var restart_for := -1 # 이 판 끝 (rounds) 에 다음 판 시작을 보냈는지
@@ -81,6 +83,8 @@ func _ready() -> void:
 	role = str(args.get("auto", "host"))
 	shot_at = str(args.get("shot-at", "game"))
 	start_ms = Net.now_ms()
+	if args.has("seen-maps"):
+		preload("res://ui/ui_prefs.gd").set_value("seenMaps", [] if str(args["seen-maps"]) == "none" else preload("res://ui/match_config.gd").MAPS.keys())
 	if args.has("view"):
 		View.settings["third"] = str(args["view"]) == "third"
 	if args.has("perf-log"):
@@ -434,6 +438,12 @@ func _process(_d: float) -> void:
 		_log("방 나감 (--leave-after)")
 	if shot_at in ["card", "show", "between", "cover"]:
 		shot_time = _match_shot(Store.state)
+	if shot_at == "count": # --shot-round 도 같이 주면 그 판의 카운트다운
+		if Store.phase() != "countdown":
+			count_ms = -1.0
+		elif count_ms < 0.0:
+			count_ms = now
+		shot_time = count_ms >= 0.0 and now - count_ms >= float(args.get("shot-after", 0.5)) * 1000.0 and (not args.has("shot-round") or int(Store.state.get("round", {}).get("n", 0)) == int(args["shot-round"]))
 	if shot_at == "leave":
 		shot_time = left_ms >= 0.0 and now - left_ms >= float(args.get("shot-after", 2)) * 1000.0
 	if args.has("vis-log"):

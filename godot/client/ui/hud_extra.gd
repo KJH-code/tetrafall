@@ -14,7 +14,7 @@ const BoltAlert := preload("res://ui/bolt_alert.gd") # c9 리뷰 F2: 번개 예�
 const BombAlert := preload("res://ui/bomb_alert.gd") # c11: 남이 놓은 폭탄 범위 안이면 같은 자리 판
 
 const ITEM_KO := {"control": "조종권", "knockback": "투사체", "jump": "점프력 상승", "ghost": "유령화", "brick": "설치 블록", "bomb": "폭탄", "speed": "이속 증가", "counter": "반격"}
-const ULT_FAIL_TEXT := {"noBlock": "블록 없음", "noSpace": "자리 없음", "busy": "사용 중", "noTarget": "대상 없음"}
+const ULT_FAIL_TEXT := {"noBlock": "블록 없음", "noSpace": "자리 없음", "busy": "사용 중", "noTarget": "대상 없음", "none": "잡을 것 없음"}
 # 아래 판이 없을 때 (연습) 내 % 자리: 왼쪽 아래 구석 (hud.gd 가 읽음)
 const STACK := {"corner_x": 22.0, "corner_bottom": 18.0}
 

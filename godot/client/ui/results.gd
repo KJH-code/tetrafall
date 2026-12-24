@@ -12,7 +12,7 @@ const Coords := preload("res://core/coords.gd")
 const Awards := preload("res://ui/awards_calc.gd")
 const R := preload("res://core/report.gd")
 
-const CAUSE_KO := {"crush": "압사", "fall": "낙사", "lava": "용암", "hp": "체력"}
+const CAUSE_KO := {"crush": "압사", "fall": "낙사", "lava": "용암", "hp": "체력", "train": "전철", "mud": "굳음"}
 const TEAM_KO := {"red": "빨강", "blue": "파랑"}
 
 var title: Label

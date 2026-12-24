@@ -6,6 +6,7 @@ const Opts := preload("res://core/opts.gd")
 const C := preload("res://core/config.gd")
 const S := preload("res://ui/ui_style.gd")
 const P := preload("res://ui/paper_config.gd")
+const M := preload("res://ui/match_config.gd")
 const Keys := preload("res://core/keys.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 
@@ -23,6 +24,8 @@ var win := PanelContainer.new()
 var checks := {}
 var my_dmg := SpinBox.new()
 var char_sel := OptionButton.new()
+var map_sel := OptionButton.new()
+var map_row: Control
 var add_btn: Button
 var close_btn: Button
 var dummies_box := VBoxContainer.new()
@@ -84,6 +87,13 @@ func _ready() -> void:
 		Store.send_room({"type": "setChar", "char": ch}))
 	S.style_option(char_sel, P.FS_S)
 	v.add_child(_row("캐릭터", char_sel))
+	for id in M.MAPS: # 맵은 연습에서만 고름 (매치는 섞기)
+		map_sel.add_item(str(M.MAPS[id].name))
+		map_sel.set_item_metadata(map_sel.item_count - 1, id)
+	map_sel.item_selected.connect(func(i): send.call({"type": "setMap", "map": map_sel.get_item_metadata(i)}))
+	S.style_option(map_sel, P.FS_S)
+	map_row = _row("맵", map_sel)
+	v.add_child(map_row)
 	add_btn = S.button("추가", func(): Store.send_room({"type": "dummyAdd"}), "ghost", P.FS_S)
 	v.add_child(_row("허수아비", add_btn))
 	v.add_child(dummies_box)
@@ -257,6 +267,8 @@ func _process(_dt: float) -> void:
 		if not my_dmg.get_line_edit().has_focus():
 			my_dmg.value = roundi(float(me.get("damage", 0)))
 		_select(char_sel, me.get("char"))
+		map_row.visible = bool(st.get("comic", true)) # 예전 판 맵 일곱 개는 여기 표에 없음
+		_select(map_sel, st.map.get("id") if st.get("map") is Dictionary else null)
 		syncing = false
 		add_btn.disabled = dummies.size() >= C.PRACTICE_DUMMY_MAX
 		close_btn.text = "닫기 (%s)" % Keys.key_label(str(PlayerInput.binds.get("practice", "Tab")))

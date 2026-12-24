@@ -1,4 +1,4 @@
-# 대기실 (판 사이): 화면 오른쪽 한 쪽. 위에서부터 방 코드 도장 + 도구 버튼 → 캐릭터 칸 (고른 칸이 크고 사이가 사선, 아래 얇은 두 칸은 '준비 중' 도장)
+# 대기실 (판 사이): 화면 오른쪽 한 쪽. 위에서부터 방 코드 도장 + 도구 버튼 → 캐릭터 네 칸 (두 줄, 고른 칸이 넓고 높음, 칸 사이가 사선)
 # → 이름·색 → 봇·난이도·팀전 (방장) → 상황 해설 칸 + 시작. 모드·맵·체크 상자는 없음 (2026-12-23 재혁: 생존 매치 하나로).
 # 자리는 1280×720 기준 (paper_config LOBBY_*) × P.fit(화면), 컨테이너 없이 직접 놓음 (layout) → 스크롤 없음. 방 메시지는 Store.send_room
 extends Control
@@ -9,6 +9,7 @@ const S := preload("res://ui/ui_style.gd")
 const P := preload("res://ui/paper_config.gd")
 const Kit := preload("res://ui/paper_kit.gd")
 const Keys := preload("res://core/keys.gd")
+const M := preload("res://ui/match_config.gd")
 const Portrait := preload("res://ui/portrait.gd")
 const Coords := preload("res://core/coords.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
@@ -34,10 +35,9 @@ var code_stamp: Control
 var copy_btn: Button
 var public_btn: Button
 var tools: Array = [] # 도구 버튼 (줄마다 [버튼 …])
-var card_btns := {} # char id → Cell (고를 수 있는 것 + 준비 중)
+var card_btns := {} # char id → Cell
 var arts := {} # char id → 초상 TextureRect
-var caps := {} # char id → 이름 Label (안 고른 칸·준비 중 칸)
-var stamps := {} # 준비 중 도장
+var caps := {} # char id → 이름 Label (안 고른 칸)
 var stage_3d: Control # 고른 칸 안 도는 3D 몸 (char_stage.gd). 그래픽 낮춤이면 초상
 var cap_box: PanelContainer # 고른 캐릭터 이름 + 기술 이름
 var cap_name: Label
@@ -89,8 +89,8 @@ func _ready() -> void:
 	public_btn = _tool("공개로", func(): send_room.call({"type": "setPublic", "on": not Store.room.get("public", false)}))
 	tools = [[copy_btn, public_btn], [_tool("설정", func(): open_settings.emit()), _tool("조작법", func(): _sheet(null if help_card.visible else help_card)), _tool("나가기", func(): Store.leave(), "leave")]]
 
-	for id in P.PLAYABLE + P.SOON:
-		_cell(id, P.SOON.has(id))
+	for id in P.PLAYABLE:
+		_cell(id)
 	stage_3d = load("res://ui/char_stage.gd").new()
 	stage_3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(stage_3d)
@@ -186,6 +186,7 @@ func _ready() -> void:
 	help_card.add_child(hv)
 	for c in [skill_card, help_card]:
 		c.visible = false
+		c.z_index = 2 # 내 색 칸 (z 1) 도 덮음
 		c.gui_input.connect(func(e): # 종이를 누르면 닫힘
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_sheet(null))
@@ -207,35 +208,26 @@ func _tool(text: String, cb: Callable, kind := "ghost") -> Button:
 	return b
 
 
-func _cell(id: String, soon: bool) -> void:
+func _cell(id: String) -> void:
 	var b := Cell.new()
-	b.box = S.paper("off" if soon else "pane", hash(id) % 97, P.MID)
-	b.box.ink = P.INK_SOFT if soon else P.INK
+	b.box = S.paper("pane", hash(id) % 97, P.MID)
 	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, b.box)
 	b.focus_mode = Control.FOCUS_NONE
-	b.disabled = soon
 	b.pressed.connect(func(): _choose(id))
 	add_child(b)
 	card_btns[id] = b
-	if not soon:
-		var t := TextureRect.new()
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(t)
-		arts[id] = t
-	var l := S.title(C.CHAR_NAMES[id], P.FS_L, P.INK_SOFT if soon else P.INK)
-	if not soon: # 이름표 종이 (망점 위에 글을 바로 안 얹음)
-		l.add_theme_stylebox_override("normal", S.paper("pane", 17, P.SMALL).pad(12, 2))
+	var t := TextureRect.new()
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(t)
+	arts[id] = t
+	var l := S.title(C.CHAR_NAMES[id], P.FS_L)
+	l.add_theme_stylebox_override("normal", S.paper("pane", 17, P.SMALL).pad(12, 2)) # 이름표 종이 (망점 위에 글을 바로 안 얹음)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(l)
 	caps[id] = l
-	if soon:
-		var s := S.stamp("준비 중", P.BLUE)
-		s.back = P.GREY
-		b.add_child(s)
-		stamps[id] = s
 
 
 # ---------- 놓기 ----------
@@ -301,55 +293,63 @@ func layout(view: Vector2) -> void:
 	start_btn.size = r.size
 	start_btn.add_theme_font_size_override("font_size", P.fs(P.FS_XL * 1.2, k))
 	# 덮는 종이
-	for it in [[skill_card, P.LOBBY_SKILL], [help_card, P.LOBBY_CELLS.merge(P.LOBBY_SOON)]]:
+	for it in [[skill_card, P.LOBBY_SKILL], [help_card, P.LOBBY_CELLS]]:
 		r = P.at(it[1], k)
 		it[0].position = r.position
 		it[0].size = r.size
 	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k))
 
 
-# 캐릭터 칸: 고른 칸이 넓고 두 칸 사이가 사선
+# 캐릭터 칸: 고른 칸이 있는 줄이 높고 그 줄에서 고른 칸이 넓음. 저마다 제 귀퉁이에 있어 골라도 자리가 안 바뀜
 func _place_cells() -> void:
 	var r := P.at(P.LOBBY_CELLS, k)
 	var i := maxi(P.PLAYABLE.find(picked), 0)
-	var cut: float = r.size.x * (P.LOBBY_PICK[0] if i == 0 else 1.0 - P.LOBBY_PICK[0])
-	_pair(P.PLAYABLE, r, cut, r.size.x * P.LOBBY_PICK[1])
-	_pair(P.SOON, P.at(P.LOBBY_SOON, k), r.size.x * 0.46, -r.size.x * P.LOBBY_PICK[1] * 0.3)
-	for id in card_btns:
+	var gap := P.LOBBY_GUTTER * k
+	var tall: float = (r.size.y - gap) * P.LOBBY_ROWS[0]
+	var lean: float = r.size.x * P.LOBBY_PICK[1]
+	var y := r.position.y
+	for row in 2:
+		var on: bool = i / 2 == row
+		var h := tall if on else r.size.y - gap - tall
+		var cut: float = P.LOBBY_PICK[0] if i % 2 == 0 else 1.0 - P.LOBBY_PICK[0]
+		_pair(P.PLAYABLE.slice(row * 2, row * 2 + 2), Rect2(r.position.x, y, r.size.x, h), r.size.x * (cut if on else P.LOBBY_ROWS[1]), lean if row == 0 else -lean)
+		y += h + gap
+	for j in P.PLAYABLE.size():
+		var id: String = P.PLAYABLE[j]
 		var b: Cell = card_btns[id]
 		var cap: Label = caps[id]
-		var soon := P.SOON.has(id)
-		cap.add_theme_font_size_override("font_size", P.fs(P.FS_M if soon else P.FS_L, k))
+		var mine := j == i
+		var low := i / 2 != j / 2 # 낮은 줄: 이름표 왼쪽, 몸 오른쪽
+		cap.add_theme_font_size_override("font_size", P.fs(P.FS_M if low else P.FS_L, k))
 		cap.reset_size()
-		cap.visible = soon or id != picked
-		cap.position = Vector2(12 * k, b.size.y - cap.size.y - 14 * k) if not soon else Vector2(16 * k, (b.size.y - cap.size.y) * 0.5)
-		if soon:
-			var s: Control = stamps[id]
-			s.fs = P.fs(P.FS_S, k)
-			s.position = Vector2(b.size.x - s.size.x - 18 * k, (b.size.y - s.size.y) * 0.5)
+		cap.visible = not mine
+		cap.position = Vector2((12 if j % 2 == 0 else 40 if low else 14) * k, b.size.y - cap.size.y - (12 if low else 14) * k)
+		var a: TextureRect = arts[id]
+		if low:
+			a.position = Vector2(b.size.x * 0.36, 6 * k)
+			a.size = Vector2(b.size.x * 0.56, b.size.y - 12 * k)
 		else:
-			var mine: bool = id == picked
-			var a: TextureRect = arts[id]
 			a.position = Vector2(8, 10) * k if mine else Vector2(10, 14) * k
 			a.size = b.size - Vector2(16, 18 if mine else 44) * k
-			b.disabled = locked
-			b.box.fill = my_col if mine else P.GREY if locked else P.PAPER
-			b.box.ink = P.INK_SOFT if locked and not mine else P.INK
-			b.box.dots = {"color": P.INK if mine else P.GREY, "from": 0.45, "step": P.DOTS[0], "r1": P.DOTS[2]}
-			b.queue_redraw()
+		b.disabled = locked
+		b.box.fill = my_col if mine else P.GREY if locked else P.PAPER
+		b.box.ink = P.INK_SOFT if locked and not mine else P.INK
+		b.box.dots = {"color": P.INK if mine else P.GREY, "from": 0.45, "step": P.DOTS[0], "r1": P.DOTS[2]}
+		b.queue_redraw()
 	var sel: Cell = card_btns[P.PLAYABLE[i]]
 	stage_3d.position = sel.position + Vector2(8, 8) * k
 	stage_3d.size = sel.size - Vector2(16, 14) * k
 	cap_name.text = C.CHAR_NAMES[P.PLAYABLE[i]]
 	cap_name.add_theme_font_size_override("font_size", P.fs(P.FS_L, k))
-	cap_skill.text = "%s %s · %s %s" % [_key("skill"), C.SKILL_NAMES[P.PLAYABLE[i]], _key("ult"), C.ULT_NAMES[P.PLAYABLE[i]]]
+	var rows := skills_of(P.PLAYABLE[i])
+	cap_skill.text = "%s %s · %s %s" % [_key("skill"), rows[0][2], _key("ult"), rows[-1][2]]
 	cap_skill.add_theme_font_size_override("font_size", P.fs(P.FS_BODY, k))
 	cap_box.reset_size()
-	cap_box.position = Vector2(sel.position.x + 14 * k, sel.position.y + sel.size.y - cap_box.size.y - 12 * k)
+	cap_box.position = Vector2(sel.position.x + (14 if i != 3 else 40) * k, sel.position.y + sel.size.y - cap_box.size.y - 12 * k)
 	skill_btn.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
 	S.pad(skill_btn, 4, 2)
 	skill_btn.size = P.LOBBY_SKILL_BTN * k
-	skill_btn.position = sel.position + Vector2(sel.size.x - skill_btn.size.x - (30 if i == 0 else 14) * k, 12 * k)
+	skill_btn.position = sel.position + Vector2(sel.size.x - skill_btn.size.x - (30 if i == 0 else 60 if i == 2 else 14) * k, 12 * k)
 
 
 # 나란한 두 칸: cut = 가르는 자리 (가운데 높이), lean = 위가 오른쪽으로 기운 만큼 (− 면 왼쪽)
@@ -382,11 +382,17 @@ func _sheet(which) -> void:
 		_fill_help()
 
 
+# 기술 줄 [[키, 언제, 이름, 설명], …]
+static func skills_of(ch: String) -> Array:
+	return M.SKILLS.get(ch, [["skill", "", C.SKILL_NAMES[ch], C.SKILL_DESC.get(ch, "")], ["ult", "", C.ULT_NAMES[ch], C.ULT_DESC.get(ch, "")]])
+
+
 func skill_bb(ch: String, kk: float) -> String:
-	var row := func(key: String, nm: String, d: String) -> String:
-		return "\n[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]\n%s\n" % [S.FONT_PATH, P.fs(P.FS_L, kk), P.RED.to_html(false), key, nm, d]
-	return "[font=%s][font_size=%d]%s[/font_size][/font]\n%s%s" % [S.FONT_PATH, P.fs(P.FS_XL, kk), C.CHAR_NAMES[ch],
-		row.call(_key("skill"), C.SKILL_NAMES[ch], C.SKILL_DESC.get(ch, "")), row.call(_key("ult"), C.ULT_NAMES[ch], C.ULT_DESC.get(ch, ""))]
+	var out := "[font=%s][font_size=%d]%s[/font_size][/font]\n" % [S.FONT_PATH, P.fs(P.FS_XL, kk), C.CHAR_NAMES[ch]]
+	var gap := "[font_size=%d]\n[/font_size]" % P.fs(P.LOBBY_SKILL_GAP, kk)
+	for w in skills_of(ch):
+		out += gap + "[font=%s][font_size=%d][color=#%s]%s[/color]  %s[/font_size][/font]%s\n%s\n" % [S.FONT_PATH, P.fs(P.FS_L, kk), P.RED.to_html(false), _key(w[0]), w[2], "  " + w[1] if w[1] != "" else "", w[3]]
+	return out
 
 
 func _fill_help() -> void:
@@ -430,7 +436,7 @@ func _submit_name() -> void:
 		send_room.call({"type": "setName", "name": t})
 
 
-# 캐릭터 고르기 ('준비 중' 은 아무것도 안 보냄)
+# 캐릭터 고르기 (모르는 id 는 아무것도 안 보냄)
 func _choose(c: String) -> void:
 	if not P.PLAYABLE.has(c):
 		return
