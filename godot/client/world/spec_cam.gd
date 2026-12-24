@@ -35,7 +35,7 @@ const SWING := {
 	"lifts": [0.0, 0.3, 0.55, 0.8, 1.05], # 위로 드는 각
 	"turns": [0.0, 0.4, -0.4, 0.8, -0.8, 1.25, -1.25, 1.8, -1.8, 2.5, -2.5, PI], # 옆으로 도는 각
 	"top": 1.5, # 올려 본 각의 한도 (바로 위 바로 앞)
-	"lift_cost": 0.42, # 위로 든 각의 세제곱에 곱해 잃는 점수 (조금 드는 것은 거의 공짜, 바로 위에서 정수리만 보는 것은 비쌈). 점수 = 트인 거리 ÷ 원하는 거리
+	"lift_cost": 0.6, # 위로 든 각의 세제곱에 곱해 잃는 점수 (조금 드는 것은 거의 공짜, 바로 위에서 정수리만 보는 것은 비쌈). 점수 = 트인 거리 ÷ 원하는 거리
 	"turn_cost": 0.3, # 1 라디안 옆으로 돌면 잃는 점수 (내가 보던 쪽이 바뀌므로 되도록 위로)
 	"hide_cost": 0.4, # 가슴이 가리는 자리
 	"near_cost": 1.0, # near_k 보다 가까운 자리
@@ -45,11 +45,12 @@ const SWING := {
 	"tight_s": 0.1, # 가던 쪽이 좁아졌으면 (min 까지는) 이 간격으로만 다시 찾음 (초)
 	"again_s": 1.0, # 돌아가 있는 동안 더 나은 각을 다시 찾는 간격 (초)
 	"back_s": 0.9, # 제자리가 이만큼 (초) 이어서 트여야 돌아옴
-	"drop": 3, # 떨어지는 칸은 이만큼 (칸) 아래까지 내려온 것으로 봄 → 가리기 전에 미리 돎
+	"drop": 1, # 떨어지는 칸은 이만큼 (칸) 아래까지 내려온 것으로 봄 → 가리기 전에 미리 돎. 크면 머리 위에 떠 있기만 한 블록에도 돌아가 버림
 	"ease": 8.0, # 각이 바뀌는 빠르기 (1/초)
 	"rate": 3.5, # 각이 바뀌는 빠르기의 한도 (라디안/초)
 	"rate_back": 1.6, # 제자리로 돌아올 때
-	"rate_hid": 8.0, # 지금 가려져 있을 때
+	"ease_hid": 16.0, # 지금 가려져 있을 때 (어차피 안 보이는 동안이라 빨리 지나감)
+	"rate_hid": 9.0,
 	"there": 0.05, # 가려는 각에 다 온 것으로 치는 차이 (라디안)
 	"pull": 24.0, # 당기는 빠르기의 한도 (칸/초). 있을 자리가 칸 속이면 이것과 상관없이 바로
 	"cut": 6.0, # 대상이 한 프레임에 이보다 멀리 옮겨지면 처음부터
@@ -343,7 +344,7 @@ func _turn(dt: float) -> void:
 		off = goal
 		return
 	var most: float = float(SWING.rate_hid) if hid else float(SWING.rate_back) if goal == Vector2.ZERO else float(SWING.rate)
-	off += v / l * minf(l * (1.0 - exp(-float(SWING.ease) * dt)), most * dt)
+	off += v / l * minf(l * (1.0 - exp(-float(SWING.ease_hid if hid else SWING.ease) * dt)), most * dt)
 	off.x = wrapf(off.x, -PI, PI)
 
 
