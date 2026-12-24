@@ -45,7 +45,7 @@ const CAUSE_KO := {"crush": "압사", "fall": "낙사", "lava": "용암", "hp": 
 const WEAPON_KO := {"push": "밀치기", "projectile": "투사체", "shock": "충격파", "bomb": "폭탄", "control": "조종 블록", "thrown": "설치 블록", "charge": "돌진", "slam": "내려찍기", "slash": "순간 베기", "wall": "솟는 벽", "hook": "갈고리", "blockslam": "블록내려찍기", "blast": "블록 폭발", "bigbomb": "대폭발", "wallkick": "벽차기", "quake": "솟는 땅", "ghost": "유령블록", "glide": "낙하 음파", "shell": "포탄", "bigshell": "대형 포탄", "groundshot": "발밑 포격", "pounce": "추적 도약", "execute": "처형 사격", "leapwave": "광폭 도약", "spin": "분노 소용돌이", "note": "음파", "riff": "리프", "amp": "앰프 음파"}
 # c8: C# 서버만 보내는 종류 (godot/server GameUtil.cs WEAPON_LOG 의 마무리 타격) — 예전엔 킬 피드·관전 안내에 영문 키 ('낙사 (ampend)') 그대로 나옴.
 # 표를 따로 둠: WEAPON_KO 는 main.js 와 같은 28개 그대로 (tests/test_ui_js.gd 가 고정)
-const WEAPON_KO_CS := {"ampend": "앰프 마무리", "spinend": "소용돌이 마무리", "slab": "벽날리기", "facade": "집앞면", "swing": "빙글빙글", "swingBump": "빙글볼링", "zip": "매달려차기"}
+const WEAPON_KO_CS := {"ampend": "앰프 마무리", "spinend": "소용돌이 마무리", "slab": "벽날리기", "facade": "쓰러지는 집", "swing": "돌려 던지기", "swingBump": "빙글볼링", "zip": "매달려차기"}
 const CAUSE_KO_CS := {"train": "전철", "mud": "굳음"} # 만화 판 새 맵의 죽음 (CAUSE_KO 도 main.js 와 같은 것만)
 
 

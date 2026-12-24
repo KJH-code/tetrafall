@@ -490,7 +490,7 @@ func _pull(e: Dictionary) -> void:
 		fx.effects.puffs(Vector3(at.x, at.y, p.z + 0.2) + Vector3(cos(p.yaw), sin(p.yaw), 0), 3, 0.6, 400.0)
 
 
-# 벽이 차여 날아가기 시작 / 던져짐: 친 쪽에 별, 나는 쪽으로 줄, 따라가는 '휘잉~'
+# 벽이 차여 날아가기 시작 / 던져짐: 친 쪽에 별, 나는 쪽으로 줄, 따라가는 '부웅!'
 func _kicked(e: Dictionary) -> void:
 	var fx = _fx()
 	if fx == null:

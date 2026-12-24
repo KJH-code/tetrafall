@@ -1,7 +1,7 @@
 # 효과 (F1, docs/remake/design.md 6절 타격 시간표): 서버 이벤트 → 별·글자·집중선·먼지·KO. world.gd 가 fx_root 에 붙이고 setup(rig) 을 부름.
 # 타격 3단 (FXC.HIT): jab 잔타 = 흰 별 · smash 날리기·스킬 = 별판 글자 · crit 치명·카운터 = 큰 글자 + 집중선.
 #   내가 낀 타격은 도착 즉시, 남끼리는 FXC.OTHERS_MS 늦게 (화면 보간·소리와 같은 때). 카메라는 내가 때리거나 맞았을 때만 움직임
-#   맞은 몸 흰 번쩍·떨림·멈칫·날아가는 자세는 몸이 스스로 함 (chars/body.gd), 날아가는 꼬리 먼지·'철퍼덕!' 은 world/body_fx.gd
+#   맞은 몸 흰 번쩍·떨림·멈칫·날아가는 자세는 몸이 스스로 함 (chars/body.gd), 날아가는 꼬리 먼지·'꽈당!' 은 world/body_fx.gd
 # 화면 전체 시계 (View.time_scale) 는 마지막 킬에만 느려짐 (fx/ko.gd)
 extends Node3D
 const Opts := preload("res://core/opts.gd")
@@ -517,7 +517,7 @@ func _stage(e: Dictionary, t: String) -> bool:
 			var O: Array = FXC.MUD.out
 			_splash(_at(a, 0.4), FXC.count(O[0], fx.lv), O[1], O[2], float(FXC.MUD.ring) * 0.6)
 			word("mud_out", _at(a, 2.8), "small", _mine(e))
-		"lastStand": # 혼자 남음. 늘 마지막 킬과 같은 틱이라 그 글자 ('콰직!' 등) 가 지나간 뒤에
+		"lastStand": # 혼자 남음. 늘 마지막 킬과 같은 틱이라 그 글자 ('납작!' 등) 가 지나간 뒤에
 			if _pl(e.get("who")).is_empty():
 				return false
 			last = {"e": e, "left": float(FXC.LAST.after)}

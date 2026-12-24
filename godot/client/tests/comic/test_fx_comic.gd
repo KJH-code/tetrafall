@@ -119,7 +119,7 @@ func test_grades() -> void:
 	_open()
 	fx.on_event({"type": "counter", "target": 2, "who": 1})
 	fx.on_event(_hit(1, 2))
-	check(_words() == ["뻑!"] and fx.text.slots[0].kind == "ko", "카운터 = 큰 글자 %s" % [_words()])
+	check(_words() == ["퍼억!"] and fx.text.slots[0].kind == "ko", "카운터 = 큰 글자 %s" % [_words()])
 	_close()
 
 
@@ -142,8 +142,8 @@ func test_text_three_max() -> void:
 	check(_words() == ["퍽!"], "내 글자 자리에 남의 글자가 안 겹침 %s" % [_words()])
 	fx.text.pop("와장창!", Vector3(1.5, 1, 1), "ko", {"mine": true})
 	check(_words() == ["와장창!"], "같은 자리면 더 큰 새 글자가 갈아치움 %s" % [_words()])
-	fx.text.pop("콰직!", Vector3(9, 1, 1), "ko", {"mine": true})
-	check(_words() == ["콰직!"], "멀리 떠도 내 글자는 하나씩 %s" % [_words()])
+	fx.text.pop("납작!", Vector3(9, 1, 1), "ko", {"mine": true})
+	check(_words() == ["납작!"], "멀리 떠도 내 글자는 하나씩 %s" % [_words()])
 	_close()
 	check(Text.behind_spot(Vector3(-1, 0, 2), Vector2(1280, 720)).x == 0.0 and Text.behind_spot(Vector3(1, 0, 2), Vector2(1280, 720)).x == 1280.0, "등 뒤에서 맞으면 그쪽 화면 끝")
 
@@ -247,7 +247,7 @@ static func _find(d, key: String):
 # 옥상·카드 이벤트: 글자와 그림이 나옴
 func test_rail_and_cards() -> void:
 	_open()
-	var want := [[{"type": "railBreak", "x": 0, "y": 5, "who": 1, "dx": -1.0, "dy": 0.0}, "와장창!"], [{"type": "bowl", "who": 1, "target": 2, "by": 1}, "뻑!"],
+	var want := [[{"type": "railBreak", "x": 0, "y": 5, "who": 1, "dx": -1.0, "dy": 0.0}, "와장창!"], [{"type": "bowl", "who": 1, "target": 2, "by": 1}, "쿵!"],
 		[{"type": "fart", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "r": 1.4}, "뿌웅!"], [{"type": "stomp", "who": 1, "x": 1.0, "y": 5.0, "z": 0.0, "r": 2.0}, "쿵!"],
 		[{"type": "cardUse", "who": 1, "card": "duck", "x": 1.0, "y": 5.0, "z": 0.0}, "꽥!"], [{"type": "cardUse", "who": 1, "card": "pot", "x": 1.0, "y": 5.0, "z": 0.0}, "텅!"],
 		[{"type": "cardUse", "who": 1, "card": "swap", "with": 2, "x": 1.0, "y": 5.0, "z": 0.0}, "바꿔!"]]
@@ -308,7 +308,7 @@ func test_plant_wait_ends() -> void:
 	_close()
 
 
-# 날아가는 몸 (world/body_fx.gd): 멈칫이 끝나면 먼지 → 꼬리 → 벽 '쿵!' → '철퍼덕!'
+# 날아가는 몸 (world/body_fx.gd): 멈칫이 끝나면 먼지 → 꼬리 → 벽 '쿵!' → '꽈당!'
 class FlyBody:
 	var cfly = {"mode": "fly", "dir": Vector2(1, 0)}
 	var chold := 0.15
@@ -340,7 +340,7 @@ func test_fly_trail() -> void:
 	b.cfly.mode = "butt"
 	fx.text.clear()
 	bf._fly(d, 2, Vector3(6.4, 5, 0), true, 0.016)
-	check(_words() == ["철퍼덕!"], "떨어짐 %s" % [_words()])
+	check(_words() == ["꽈당!"], "떨어짐 %s" % [_words()])
 	b.cfly = null
 	bf._fly(d, 2, Vector3(6.4, 5, 0), true, 0.016)
 	check(not d.has("fly"), "일어나면 끝")

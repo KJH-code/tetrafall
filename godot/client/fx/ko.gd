@@ -1,4 +1,4 @@
-# KO (F1): 낙사 = 멀어지는 비명 글자 + 1.1초 뒤 하늘에 별 반짝 · 깔림 = '콰직!' + 먼지·조각 · 마지막 킬 = 느린 화면 + 그 자리로 줌 + 집중선. 수치 fx/fx_config.gd KO, 줌은 config KO_FINAL_*
+# KO (F1): 낙사 = 멀어지는 비명 글자 + 1.1초 뒤 하늘에 별 반짝 · 깔림 = '납작!' + 먼지·조각 · 마지막 킬 = 느린 화면 + 그 자리로 줌 + 집중선. 수치 fx/fx_config.gd KO, 줌은 config KO_FINAL_*
 # 화면 시계를 느리게 하는 곳은 여기 (마지막 킬) 하나. 소리는 audio/ 가 서버 이벤트로 스스로 냄 (별 반짝 = comic.json starMs)
 extends Node3D
 

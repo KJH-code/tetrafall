@@ -12,12 +12,12 @@ const HATS := {
 	"rail": {"name": "철망 왕관", "how": "난간 제일 많이 부수기 (2개 이상)", "award": "rail"},
 	"bowl": {"name": "볼링핀 모자", "how": "날아가다 제일 많이 들이받기 (2번 이상)", "award": "bowl"},
 	"fart": {"name": "뿡뿡 방석", "how": "방귀 제일 많이 뀌기 (3번 이상)", "award": "fart"},
-	"stomp": {"name": "용수철 모자", "how": "스프링 착지 제일 많이 하기 (3번 이상)", "award": "stomp"},
+	"stomp": {"name": "스프링 모자", "how": "스프링 착지 제일 많이 하기 (3번 이상)", "award": "stomp"},
 	"squash": {"name": "납작한 중절모", "how": "제일 많이 깔리기", "award": "squash"},
 	"selfie": {"name": "바나나 껍질", "how": "혼자 제일 많이 떨어지기", "award": "selfie"},
 	"flown": {"name": "종이비행기", "how": "제일 많이 날아가기", "award": "flown"},
 	"throw": {"name": "풍선 다발", "how": "상대를 제일 많이 떨어뜨리기 (3번 이상)", "award": "throw"},
-	"cone": {"name": "고깔 콘", "how": ""},
+	"cone": {"name": "안전 고깔", "how": ""},
 	"gimbap": {"name": "김밥 머리띠", "how": ""},
 }
 # 승리 자세: 표지와 판 끝에서만. "" = 캐릭터 고유 (늘 있음)
@@ -268,7 +268,7 @@ static func _fart(o: Array, S: Dictionary) -> void:
 	_put(o, n, "puff", Vector3(-R * 0.5, R * 0.78, 0.1))
 
 
-# 용수철 모자: 뛸 때마다 출렁이는 노란 용수철 끝에 줄무늬 팬티 입은 엉덩이
+# 스프링 모자: 뛸 때마다 출렁이는 노란 용수철 끝에 줄무늬 팬티 입은 엉덩이
 const COIL := 0.3 # 용수철 길이
 
 
@@ -392,7 +392,7 @@ static func _throw(o: Array, S: Dictionary) -> void:
 	_put(o, k, "sway", Vector3(0, 0, S.rise + 0.05))
 
 
-# 고깔 콘: 공사장에서 주워 쓴 주황 콘. 끝이 꺾이고 한 번 밟힌 자국
+# 안전 고깔: 공사장에서 주워 쓴 주황 콘. 끝이 꺾이고 한 번 밟힌 자국
 static func _cone(o: Array, S: Dictionary) -> void:
 	var k = _kit()
 	var w: float = S.r + 0.115

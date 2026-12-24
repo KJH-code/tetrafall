@@ -1,5 +1,5 @@
 # 몸 둘레 따로 그리는 것 (사람마다 효과 — 몸 재질 색·자세는 chars/body.gd):
-# 날아가는 몸의 먼지 꼬리·'철퍼덕!'·벽에 박힘 (F1, _fly) · F 준비 예고 별 · 순간 베기 잔상
+# 날아가는 몸의 먼지 꼬리·'꽈당!'·벽에 박힘 (F1, _fly) · F 준비 예고 별 · 순간 베기 잔상
 # · 숨긴 캐릭터 몫: 사냥꾼 표식 마름모 · 취약 음표·둔화 소용돌이 · 메탈 앰프 · 광전사 소용돌이 범위 · 조종 대기 표시 · 바드·광전사 이벤트 그림
 # 발밑 고리·몸 둘레 빛·낙사 잔상·불티는 F1 이 걷어냄 (평소 화면은 조용하게, 머리 위 위험은 착지 자리 '위!' 말풍선이 알림)
 extends Node3D
@@ -338,7 +338,7 @@ func update(st: Dictionary, my_id, dt: float) -> void:
 
 
 # 날아가는 몸 (자세·멈칫·벽 납작은 chars/body.gd cfly·chold·cflat 이 정함 — 여기선 그 때에 맞춰 먼지·글자만):
-# 멈칫이 끝나 튀어나가는 순간 자리에 먼지 → 나는 동안 뒤로 먼지 꼬리 → 벽에 박히면 '쿵!' → 떨어지면 '철퍼덕!'
+# 멈칫이 끝나 튀어나가는 순간 자리에 먼지 → 나는 동안 뒤로 먼지 꼬리 → 벽에 박히면 '쿵!' → 떨어지면 '꽈당!'
 func _fly(d: Dictionary, id: int, s: Vector3, mine: bool, dt: float) -> void:
 	var n: Dictionary = bodies.nodes.get(id, {}) if bodies != null and bodies.get("nodes") != null else {}
 	var b = n.get("body")

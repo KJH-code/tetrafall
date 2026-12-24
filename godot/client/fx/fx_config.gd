@@ -36,14 +36,14 @@ const STOP_MS := {"jab": 60.0, "smash": 150.0, "crit": 225.0} # 서버 멈칫 (C
 
 # 낱말. 때린 물건 (탱크 = 깡통, 닌자 = 슬리퍼, 건축가 = 왕망치, 갈고리 = 뚫어뻥) 마다 [날리기, 치명] · 그 밖은 까닭마다
 const WORDS := {
-	"ninja": ["퍽!", "뻑!"], "tank": ["쾅!", "콰직!"], "other": ["퍽!", "쾅!"],
+	"ninja": ["퍽!", "퍼억!"], "tank": ["쾅!", "콰직!"], "other": ["퍽!", "쾅!"],
 	"builder": ["꽝!", "콰앙!"], "hook": ["뻥!", "뻐엉!"],
-	"skill": {"charge": "쾅!", "slam": "쾅!", "quake": "쾅!", "blink": "뻑!", "slab": "퍽!", "facade": "벌떡!", "hook": "영차!", "zip": "뻥!", "swing": "날아가라!", "swingBump": "뻑!"},
-	"crush": "콰직!", "rail": "와장창!", "fall": "으아아~", "bowl": "뻑!", "land": "철퍼덕!", "wall": "쿵!",
+	"skill": {"charge": "쾅!", "slam": "쾅!", "quake": "쾅!", "blink": "뻑!", "slab": "퍽!", "facade": "벌떡!", "hook": "영차!", "zip": "뻥!", "swing": "슈우웅!", "swingBump": "쿵!"},
+	"crush": "납작!", "rail": "와장창!", "fall": "으아아~", "bowl": "쿵!", "land": "꽈당!", "wall": "쿵!",
 	"fart": "뿌웅!", "stomp": "쿵!", "duck": "꽥!", "pot": "텅!", "swap": "바꿔!", "plant": "쨍그랑!", "pop": "펑!",
-	"wall_up": "벌떡!", "slab": "휘잉~", "slab_catch": "텅!", "slab_break": "우지끈!", "fac_up": "짠!", "fac_turn": "끼이익~", "fac_fall": "콰당!", "window": "쏙!",
-	"stick": "뽁!", "swell": "부우욱!", "zip": "슈웅~", "spin": "빙글빙글~", "train_warn": "땡땡땡!", "train_go": "빠아앙!", "train": "철썩!", "saved": "휴~",
-	"mud_warn": "삐- 삐-", "mud_rise": "꿀렁~", "mud_in": "철푸덕!", "mud_out": "뽁!", "mud": "딱!", "last": "버텼다!", "crown": "왕관 내놔!",
+	"wall_up": "벌떡!", "slab": "부웅!", "slab_catch": "텅!", "slab_break": "우지끈!", "fac_up": "짠!", "fac_turn": "끼이익~", "fac_fall": "콰당!", "window": "쏙!",
+	"stick": "뽁!", "swell": "부우욱!", "zip": "슈웅~", "spin": "빙글빙글~", "train_warn": "땡땡땡!", "train_go": "빠아앙!", "train": "쾅!", "saved": "휴~",
+	"mud_warn": "삐- 삐-", "mud_rise": "꿀렁~", "mud_in": "철퍼덕!", "mud_out": "뽁!", "mud": "딱!", "last": "버텼다!", "crown": "왕관 내놔!",
 }
 # 글자 갈래 (px = 720 기준 글자 높이): plate = 별판 지름 ÷ 글자 높이 (0 = 별판 없음) · ms 떠 있는 시간 · rank 자리다툼 (큰 쪽이 남음) · up 맞은 자리에서 위로 (글자 높이 배)
 #   fill 글자 색 · ink 먹 테 px · tint 별판 띠 색 · in_ms 찍히는 시간 (over 배에서 1 로) · out_ms 사라지는 시간

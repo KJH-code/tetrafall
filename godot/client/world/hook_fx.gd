@@ -474,7 +474,7 @@ func _turn_drop(who: int) -> void:
 		turns.erase(who)
 
 
-# 놓음: 던졌으면 던진 쪽으로 줄, 놓쳤으면 먼지 ('날아가라!' 는 맞음 이벤트가 냄 — fx/fx.gd)
+# 놓음: 던졌으면 던진 쪽으로 줄, 놓쳤으면 먼지 ('슈우웅!' 는 맞음 이벤트가 냄 — fx/fx.gd)
 func _turn_end(e: Dictionary) -> void:
 	var who = e.get("who")
 	if who == null:
