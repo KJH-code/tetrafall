@@ -9,6 +9,7 @@ const VM := preload("res://chars/viewmodel.gd")
 const GRID := Vector2i(96, 54)
 const COVER_MAX := 0.35 # 화면의 이만큼까지
 const MOVE_MAX := 0.4 # 휘두르는 순간
+const AIM_MAX := 0.25 # 차는 다리가 조준점 둘레를 가리는 비율
 
 var errors: Array = []
 
@@ -20,6 +21,21 @@ func check(cond: bool, msg: String) -> void:
 
 # 화면에 보이는 팔·다리 조각이 덮는 눈금의 비율
 static func cover(vm) -> float:
+	var on := mask(vm)
+	return float(on.count(1)) / on.size()
+
+
+# 조준점 둘레 (화면 높이의 1/18) 가 덮인 비율
+static func aim(vm) -> float:
+	var on := mask(vm)
+	var n := 0
+	for y in range(GRID.y / 2 - 3, GRID.y / 2 + 3):
+		for x in range(GRID.x / 2 - 3, GRID.x / 2 + 3):
+			n += on[y * GRID.x + x]
+	return n / 36.0
+
+
+static func mask(vm) -> PackedByteArray:
 	var on := PackedByteArray()
 	on.resize(GRID.x * GRID.y)
 	var f := 1.0 / tan(deg_to_rad(vm.cam.fov) / 2.0)
@@ -49,7 +65,7 @@ static func cover(vm) -> float:
 					var k := y * GRID.x + x
 					if y < GRID.y and x < GRID.x and on[k] == 0 and Geometry2D.point_is_inside_triangle(Vector2(x + 0.5, y + 0.5), p[0], p[1], p[2]):
 						on[k] = 1
-	return float(on.count(1)) / on.size()
+	return on
 
 
 # 맞는 자세들 → [[이름, 자세 칸], …]
@@ -142,6 +158,9 @@ func test_moves_stay_small() -> void:
 				if k > worst[1]:
 					worst = [nm + " " + ph, k]
 				check(k <= MOVE_MAX, "%s %s %s: 화면의 %.0f%%" % [ch, nm, ph, k * 100.0])
+				if nm.ends_with("차기"): # 다리는 굵고 길어서 옆으로 비켜 참
+					var a := aim(vm)
+					check(a <= AIM_MAX, "%s %s %s: 다리가 조준점을 %.0f%% 가림" % [ch, nm, ph, a * 100.0])
 				check(ph != "S" or k > 0.03, "%s %s 때리는 손·무기가 보임 %.0f%%" % [ch, nm, k * 100.0])
 		print("   [1인칭] %s 동작 중 가장 큰 것 %.0f%% (%s)" % [ch, worst[1] * 100.0, worst[0]])
 		vm.free()

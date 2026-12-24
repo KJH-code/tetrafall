@@ -591,7 +591,8 @@ func _follow_cast(dt: float) -> void:
 			mi.layers = 1 if show else 0
 		if show:
 			q[o] += CK.VM_LEG[0]
-			q[o + 2] = maxf(q[o + 2], CK.VM_LEG[1])
+			q[o + 1] += float(CK.VM_LEG[3]) * (1.0 if i else -1.0)
+			q[o + 2] = clampf(q[o + 2], CK.VM_LEG[1], CK.VM_LEG[2])
 	if v.has("sh"): # 어깨에 걸친 무기는 카메라에 닿으니 쉴 땐 앞으로 비스듬히
 		for j in 3:
 			q[39 + j] = lerp_angle(q[39 + j], deg_to_rad(v.sh[j]), _rest)
