@@ -5,6 +5,9 @@ const Body := preload("res://chars/body.gd")
 const Cast := preload("res://chars/cast.gd")
 const CK := preload("res://chars/cast_config.gd")
 const Hats := preload("res://chars/hats.gd")
+const CM := preload("res://chars/cast_moves.gd")
+const Awards := preload("res://ui/awards_calc.gd")
+const Prefs := preload("res://ui/ui_prefs.gd")
 
 const HAT_TRIS := 1100 # 모자 하나의 삼각형 (8명이 다 써도 1만 아래)
 const NO_ID := 1000000
@@ -131,3 +134,139 @@ func test_hats_wobble() -> void:
 		step(b, 1 + i, {"z": 20.0 - i * 0.18})
 	check(flap.scale.z < -0.3, "떨어지면 뒤집힘 %.2f" % flap.scale.z)
 	b.free()
+
+
+# ---------- 받기 ----------
+func test_gift_order() -> void:
+	check(Hats.gift(["rail"], [], []) == ["hat", "rail"], "상에 묶인 모자가 먼저")
+	check(Hats.gift(["mud", "rail", "bowl"], ["rail"], []) == ["hat", "bowl"], "이미 있으면 다음 상")
+	check(Hats.gift(["rail"], ["rail"], []) == ["hat", "cone"], "상 모자가 다 있으면 차례로")
+	check(Hats.gift([], ["cone"], []) == ["pose", "shake"] and Hats.gift([], ["cone"], ["shake"]) == ["hat", "gimbap"], "차례")
+	var hats := []
+	var poses := []
+	for i in 13: # 상을 한 번도 못 받아도 13번이면 다 모음
+		var g: Array = Hats.gift([], hats, poses)
+		check(g.size() == 2 and not (hats if g[0] == "hat" else poses).has(g[1]), "%d번째 %s" % [i, str(g)])
+		(hats if g[0] == "hat" else poses).append(g[1])
+	check(hats.size() == 10 and poses.size() == 3 and Hats.gift(["rail"], hats, poses).is_empty(), "다 받으면 멈춤")
+	for id in Hats.HATS:
+		var a: String = Hats.HATS[id].get("award", "")
+		check(a == "" or Awards.MATCH_AWARDS.any(func(x): return x[0] == a), "%s 의 상이 진짜 있음" % id)
+		check(Hats.how_of("hat", id, [], []) != "", "%s 받는 법" % id)
+	check(Hats.how_of("hat", "cone", [], []) == Hats.NEXT_HOW and Hats.how_of("pose", "kiss", [], []) == Hats.LATER_HOW, "차례 글")
+
+
+func test_my_awards_and_when() -> void:
+	var t := Awards.match_new()
+	for e in [["railBreak", 1], ["railBreak", 1], ["railBreak", 2], ["fart", 2], ["fart", 2], ["fart", 2], ["fart", 1]]:
+		Awards.match_add(t, {"type": e[0], "who": e[1]})
+	var names := {1: "재혁", 2: "범준"}
+	check(Awards.match_mine(t, names, 1) == ["rail"] and Awards.match_mine(t, names, 2) == ["fart"], "1등한 상만 %s" % str(Awards.match_mine(t, names, 1)))
+	check(Awards.match_mine(t, {2: "범준"}, 1).is_empty(), "나간 사람")
+	var st := {"mode": "survival", "match": {"stage": "cover"}, "players": [{"id": 1}, {"id": 2, "spectator": true}]}
+	check(Awards.gift_due(st, 1) and not Awards.gift_due(st, 2) and not Awards.gift_due(st, 3), "그 매치 사람만")
+	st.match.stage = "play"
+	check(not Awards.gift_due(st, 1), "표지 전에 나가면 없음")
+	st.match.stage = "cover"
+	st.mode = "practice"
+	check(not Awards.gift_due(st, 1) and not Awards.gift_due({"mode": "practice", "players": [{"id": 1}]}, 1), "연습은 안 줌")
+
+
+# 표지: 한 매치에 하나, 새로고침해도 두 번 안 줌, 처음 것은 바로 씀, 파일에 남음
+func test_cover_gives_one_and_it_stays() -> void:
+	var keep := [Prefs._load().duplicate(true), Store.state, Store.my_id, Store.room]
+	for key in ["hats", "poses", "hat", "pose", "lookFrom", "lookNew"]:
+		Prefs._load().erase(key)
+	Store.my_id = 1
+	Store.room = {"code": "TEST"}
+	var st := {"mode": "survival", "phase": "over", "hostId": 1, "round": {"n": 7}, "match": {"stage": "cover", "winner": 2, "goal": 3}, "players": [{"id": 1, "nick": "재혁", "char": "tank"}, {"id": 2, "nick": "범준", "char": "hook", "hat": "cone", "pose": "kiss"}]}
+	Store.state = st
+	var sent := []
+	for again in 2: # 두 번째 = 표지에서 창을 새로 염
+		var c = preload("res://ui/cover_page.gd").new()
+		c._ready()
+		c.send_room = func(m): sent.append(m)
+		c.tally = {1: {"rail": 3}}
+		c._read(st, st.match)
+		check((c.gift == ["hat", "rail"]) == (again == 0), "표지 %d: %s" % [again, str(c.gift)])
+		c.free()
+	Prefs._data = null # 껐다 켬
+	check(Prefs.owned("hat") == ["rail"] and Prefs.worn("hat") == "rail", "껐다 켜도 남고 처음 것은 바로 씀")
+	check(sent == [{"type": "setLook", "hat": "rail", "pose": ""}], "서버에 한 번 %s" % str(sent))
+	Prefs.set_value("hat", "") # 벗어 둔 사람에게 억지로 안 씌움
+	Prefs.add_look("hat", "cone")
+	check(Prefs.worn("hat") == "" and Prefs.owned("hat") == ["rail", "cone"], "벗어 두면 그대로")
+	Prefs.set_value("hats", ["rail", "nope", 3, "crown"])
+	Prefs.set_value("hat", "cone")
+	check(Prefs.owned("hat") == ["rail"] and Prefs.worn("hat") == "", "모르는 것·안 받은 것은 없는 셈")
+	Prefs._data = keep[0]
+	Prefs.set_value("name", keep[0].get("name", ""))
+	Store.state = keep[1]
+	Store.my_id = keep[2]
+	Store.room = keep[3]
+
+
+# 꾸미기 종이: 받은 것만 눌리고, 모자는 다시 누르면 벗음, 고르면 setLook
+func test_page_sends_set_look() -> void:
+	var keep: Dictionary = Prefs._load().duplicate(true)
+	Prefs._load().merge({"hats": ["bowl"], "poses": ["dance"], "hat": "", "pose": ""}, true)
+	var page = preload("res://ui/look_page.gd").new()
+	page._ready()
+	var sent := []
+	page.changed.connect(func(m): sent.append(m))
+	page.layout(Vector2(700, 20), 1.0)
+	check(page.cells.size() == 14, "칸 %d" % page.cells.size())
+	var full := Rect2(Vector2.ZERO, page.size)
+	for i in page.cells.size():
+		check(full.encloses(page.cells[i].r), "칸이 종이 안")
+		check(page.cell_at((page.cells[i].r as Rect2).get_center()) == i, "누르는 자리 %d" % i)
+	for id in ["cone", "bowl", "dance", "bowl"]:
+		for i in page.cells.size():
+			if page.cells[i].id == id:
+				page.press(i)
+	check(sent == [{"type": "setLook", "hat": "bowl", "pose": ""}, {"type": "setLook", "hat": "bowl", "pose": "dance"}, {"type": "setLook", "hat": "", "pose": "dance"}], "보낸 것 %s" % str(sent))
+	page.free()
+	Prefs._data = keep
+	Prefs.set_value("name", keep.get("name", ""))
+
+
+# ---------- 승리 자세 ----------
+# 표지·판 끝에서 고른 자세가 나오고, 네 몸 모두 손이 몸통·머리에 안 박힘. 트로피는 그 자세에서만
+func test_win_poses() -> void:
+	check(CM.WINS.keys() == Hats.POSES.keys().filter(func(x): return x != ""), "자세 표 = 고르는 목록")
+	for ch in CK.CHARS:
+		var S: Dictionary = CK.SHAPE[ch]
+		for id in CM.WINS:
+			var b = make(ch)
+			b.show_win = true
+			var own := CM.base(ch).duplicate()
+			CM.win(ch, "", own, 0.6)
+			var mine := CM.base(ch).duplicate()
+			check(CM.win(ch, id, mine, 0.6) != "" and mine != own, "%s %s 는 고유 자세와 다름" % [ch, id])
+			var deep := 0.0
+			var low := 0.0
+			for i in 130:
+				step(b, i, {"pose": id})
+				if i > 20:
+					for h in b.hands:
+						var p: Vector3 = up(b, b.neck).affine_inverse() * (up(b, h) * Vector3.ZERO) - Vector3(0, 0, S.headZ)
+						deep = maxf(deep, 1.0 - (p / Vector3(S.headR[0], S.headR[1], S.headR[2])).length())
+					for f in b.feet:
+						low = minf(low, (up(b, f) * Vector3.ZERO).y)
+			check(deep < 0.25, "%s %s 손이 머리에 %.2f 박힘" % [ch, id, deep])
+			check(low > -0.05, "%s %s 발이 바닥 밑 %.2f" % [ch, id, low])
+			check((b.ccup != null and b.ccup.visible) == (id == "kiss"), "%s %s 트로피" % [ch, id])
+			b.show_win = false
+			step(b, 131, {"pose": id})
+			check(b.ccup == null or not b.ccup.visible, "%s 끝나면 트로피 없음" % ch)
+			b.free()
+
+
+# 몸 노드 안 자리 (고도 좌표)
+static func up(b, n: Node3D) -> Transform3D:
+	var t := n.transform
+	var k := n.get_parent() as Node3D
+	while k != b and k != null:
+		t = k.transform * t
+		k = k.get_parent() as Node3D
+	return t

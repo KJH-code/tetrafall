@@ -14,11 +14,15 @@ const CHARS_PATH := "res://chars/chars.gd"
 
 const PK := preload("res://ui/portrait_config.gd") # c8: 얼굴 칸 표 (카메라 쪽·크기·자리 — 예전 LEFT_SIDE 도 여기로)
 const MC := preload("res://ui/match_config.gd")
+const Hats := preload("res://chars/hats.gd")
 const P := preload("res://ui/paper_config.gd")
 const Coords := preload("res://core/coords.gd")
 const PROP_BODY := ["fist", "bean"] # 물건 없이 몸이 바뀌는 카드
 const NO_ID := 1000000 # 판의 누구도 아닌 id (봇 id 는 음수라 −1 이면 그 봇 자리·승리 자세를 따라감)
 const FOV := 26.0
+const HAT_CAM := [24.0, 10.0] # 꾸미기 모자·승리 자세 그림: [옆으로 돈 각, 내려다보는 각, (거리 배)]
+const POSE_CAM := [28.0, 5.0, 0.9]
+const POSE_STEPS := 58 # 승리 자세 그림을 찍는 때 (16 ms 걸음 — 자세마다 이때 가장 잘 읽힘)
 const PRIME_STEPS := 50 # prime_idle 이 부르는 pose 수 (16 ms 걸음 = 0.8 초)
 const PRIME_CHUNK := PRIME_STEPS # W45: 한 조각에 부르는 pose 수. 50번 전부 = 한 조각 (몸 만들기 프레임과 따로 한 프레임). 여러 프레임에 나누면 안 됨: 새 모델 (외부) 몸의 클립 층·천이 실제 시계 (Motion_.now_s) 로 도는데 50번을 몇 ms 안에 부르는 걸 전제로 한 모습이라 (클립 가중이 아직 안 오른 쉬는 자세), 프레임에 걸쳐 시간이 흐르면 탱크 방패가 얼굴을 가리는 등 자세가 달라짐 (2026-11-13 캡처 전후 비교에서 잡음)
 const MAX_INFLIGHT := 3 # W45: 동시에 만드는 초상 수 (조각으로 나눠서 한 프레임 일이 작으니 여럿을 겹쳐 돌림)
@@ -136,16 +140,49 @@ static func prop_tex(card: String, size := MC.PROP_PX) -> Texture2D:
 	return null
 
 
+# 꾸미기 모자 그림 (도장판·표지 딱지): 모자만
+static func hat_tex(id: String, size: int) -> Texture2D:
+	return _shelf_tex("hat:" + id, id, Color.WHITE, size) if Hats.has(id) else null
+
+
+# 승리 자세 그림 (도장판): 그 자세를 한 온몸
+static func pose_tex(id: String, ch: String, col: Color, size: int) -> Texture2D:
+	return _shelf_tex("pose:%s|%s|%s" % [id, ch, col.to_html(false)], [id, ch], col, size)
+
+
+static func _shelf_tex(name_: String, what, col: Color, size: int) -> Texture2D:
+	if inst == null:
+		return null
+	var px := render_px(size, float(View.ui_scale))
+	var k := "%s|%d" % [name_, px]
+	if inst.cache.has(k):
+		return inst.cache[k]
+	if DisplayServer.get_name() == "headless" or inst.Chars == null or inst.drawing.has(k):
+		return null
+	if not inst.queue.any(func(j): return j[0] == k):
+		inst.queue.append([k, what, col, px, false])
+	return null
+
+
 # 물건 하나를 화면 밖에 그림: 같은 뼈에 붙는 조각을 모아 가운데를 봄
 func _draw_prop(job: Array) -> void:
-	var card: String = job[1]
+	var hat: bool = str(job[0]).begins_with("hat:")
+	var pose: bool = str(job[0]).begins_with("pose:")
+	var card: String = "" if pose else job[1]
 	drawing[job[0]] = true
 	var vp := stage_view(int(job[3]))
 	add_child(vp)
-	var o: Array = MC.CARD[card].prop
+	var o: Array = HAT_CAM if hat else POSE_CAM if pose else MC.CARD[card].prop
 	var focus: Node3D = null
 	var body = null
-	if card in PROP_BODY:
+	if pose:
+		body = still_body(Chars, job[1][1], job[2])
+		vp.add_child(body)
+		body.show_win = true
+		for i in POSE_STEPS:
+			body.pose({"id": NO_ID, "alive": true, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "pose": job[1][0]}, i * 16.0)
+		focus = body
+	elif card in PROP_BODY:
 		body = still_body(Chars, "ninja", job[2])
 		vp.add_child(body)
 		for i in PRIME_STEPS:
@@ -155,10 +192,10 @@ func _draw_prop(job: Array) -> void:
 		var Props = load("res://chars/card_props.gd")
 		focus = Node3D.new()
 		vp.add_child(focus)
-		var list: Array = Props.parts("ninja", {card: [1, -1]})
+		var list: Array = Hats.parts_of(card, Hats.SEAT.ninja) if hat else Props.parts("ninja", {card: [1, -1]})
 		var mat = load("res://chars/body.gd").cast_material(job[2])
 		for e in list:
-			if e.at != list[0].at:
+			if not hat and e.at != list[0].at:
 				continue
 			var mi := MeshInstance3D.new()
 			mi.mesh = e.kit.mesh()
@@ -268,7 +305,7 @@ func _process(_d: float) -> void:
 		return # W42: 이번 프레임엔 다른 큰 일 (무대·지형·몸) 이 있음 — 다음 프레임에
 	inflight += 1
 	var job: Array = queue.pop_front()
-	if str(job[0]).begins_with("prop:"):
+	if job[0].get_slice(":", 0) in ["prop", "hat", "pose"]:
 		await _draw_prop(job)
 	else:
 		await _draw_one(job)

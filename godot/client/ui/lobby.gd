@@ -14,6 +14,7 @@ const Portrait := preload("res://ui/portrait.gd")
 const Coords := preload("res://core/coords.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
 const R := preload("res://core/report.gd")
+const Hats := preload("res://chars/hats.gd")
 
 signal open_settings
 
@@ -43,6 +44,10 @@ var cap_box: PanelContainer # 고른 캐릭터 이름 + 기술 이름
 var cap_name: Label
 var cap_skill: Label
 var skill_btn: Button
+var look_btn: Button # '꾸미기' (기술 설명 아래)
+var look_page: Control # 꾸미기 종이 (look_page.gd) — 대기실보다 넓어 따로 된 층
+var look_layer: CanvasLayer
+var look_phase := "" # 종이를 연 때의 단계
 var skill_card: PanelContainer
 var skill_text: RichTextLabel
 var help_card: PanelContainer
@@ -106,6 +111,8 @@ func _ready() -> void:
 	add_child(cap_box)
 	skill_btn = S.button("기술 설명", func(): _sheet(null if skill_card.visible else skill_card), "ghost", P.FS_S)
 	add_child(skill_btn)
+	look_btn = S.button("꾸미기", _open_look, "ghost", P.FS_S)
+	skill_btn.add_child(look_btn) # 도는 3D 몸 위에 그려지는 산 칸은 ui.gd 가 정해 둔 셋뿐이라 그 자식으로
 
 	# 이름·색
 	name_edit = S.line_edit("이름", P.FS_M, int(C.NAME_MAX_LEN))
@@ -191,6 +198,12 @@ func _ready() -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_sheet(null))
 		add_child(c)
+	look_layer = CanvasLayer.new()
+	look_page = load("res://ui/look_page.gd").new()
+	look_page.visible = false
+	look_page.changed.connect(func(m): send_room.call(m))
+	look_layer.add_child(look_page)
+	add_child(look_layer)
 	picked = P.CHAR_FALLBACK
 	layout(P.BASE)
 	Store.joined.connect(func(_r, _re): _on_joined())
@@ -298,6 +311,7 @@ func layout(view: Vector2) -> void:
 		it[0].position = r.position
 		it[0].size = r.size
 	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k))
+	look_page.layout(position, k)
 
 
 # 캐릭터 칸: 고른 칸이 있는 줄이 높고 그 줄에서 고른 칸이 넓음. 저마다 제 귀퉁이에 있어 골라도 자리가 안 바뀜
@@ -350,6 +364,10 @@ func _place_cells() -> void:
 	S.pad(skill_btn, 4, 2)
 	skill_btn.size = P.LOBBY_SKILL_BTN * k
 	skill_btn.position = sel.position + Vector2(sel.size.x - skill_btn.size.x - (30 if i == 0 else 60 if i == 2 else 14) * k, 12 * k)
+	look_btn.add_theme_font_size_override("font_size", P.fs(P.FS_S, k))
+	S.pad(look_btn, 4, 2)
+	look_btn.size = skill_btn.size
+	look_btn.position = Vector2(0, skill_btn.size.y + 7.0 * k)
 
 
 # 나란한 두 칸: cut = 가르는 자리 (가운데 높이), lean = 위가 오른쪽으로 기운 만큼 (− 면 왼쪽)
@@ -376,10 +394,25 @@ func _key(id: String) -> String:
 func _sheet(which) -> void:
 	for c in [skill_card, help_card]:
 		c.visible = c == which
+	if look_page != null and which != look_page:
+		look_page.close()
 	if which == skill_card:
 		skill_text.text = skill_bb(picked, k)
 	elif which == help_card:
 		_fill_help()
+
+
+# 꾸미기 종이 (표지가 아직 안 끝난 동안에도 바꿀 수 있음 — 서버가 받아 줌)
+func _open_look() -> void:
+	_sheet(look_page)
+	var a: Node = get_parent()
+	while a != null and not (a is CanvasLayer):
+		a = a.get_parent()
+	look_layer.layer = (a as CanvasLayer).layer if a != null else 1
+	Prefs.set_value("lookNew", false)
+	cells_key = []
+	look_phase = str(Store.state.get("phase", ""))
+	look_page.open(picked, my_col)
 
 
 # 기술 줄 [[키, 언제, 이름, 설명], …]
@@ -408,7 +441,7 @@ func _fill_help() -> void:
 func _input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton) or not e.pressed or not is_visible_in_tree():
 		return
-	for c in [skill_card, help_card]:
+	for c in [skill_card, help_card, look_page]:
 		if c != null and c.visible and not c.get_global_rect().has_point(get_global_mouse_position()):
 			_sheet.call_deferred(null)
 
@@ -422,6 +455,9 @@ func _on_joined() -> void:
 	if col != null:
 		send_room.call({"type": "setColor", "color": int(col)})
 	send_room.call({"type": "setChar", "char": char_pref()})
+	var look := Prefs.look_msg()
+	if look.hat != "" or look.pose != "":
+		send_room.call(look)
 
 
 static func char_pref() -> String:
@@ -525,14 +561,16 @@ func refresh(st: Dictionary) -> void:
 	if not P.PLAYABLE.has(ch):
 		ch = char_pref()
 	my_col = Coords.color(C.PLAYER_PALETTE[int(me.get("color", me.get("slot", 0))) % C.PLAYER_PALETTE.size()])
-	var ck := [ch, my_col, k, locked, PlayerInput.binds.get("skill"), PlayerInput.binds.get("ult")]
+	var ck := [ch, my_col, k, locked, PlayerInput.binds.get("skill"), PlayerInput.binds.get("ult"), Prefs.get_value("lookNew", false)]
 	if ck != cells_key:
 		cells_key = ck
 		picked = ch
 		_place_cells()
+		S.style_button(look_btn, "armed" if Prefs.get_value("lookNew", false) else "ghost", P.fs(P.FS_S, k)) # 새로 받은 것이 있으면 빨강
+		S.pad(look_btn, 4, 2)
 		if skill_card.visible:
 			skill_text.text = skill_bb(picked, k)
-	_arts(ch)
+	_arts(ch, Hats.look(ch, Prefs.worn("hat")))
 	var nk := str(me.get("nick", ""))
 	if nk == "": # 서버가 이름을 아직 모름 (매치 중에 들어옴): 기억해 둔 이름을 지우지 않음
 		nk = str(Prefs.get_value("name", ""))
@@ -542,16 +580,16 @@ func refresh(st: Dictionary) -> void:
 
 
 # 고른 칸 = 도는 3D 몸 (그래픽 낮춤이면 초상), 나머지 = 초상
-func _arts(ch: String) -> void:
+func _arts(ch: String, look: String) -> void:
 	var low := bool(View.settings.get("lowGfx", false))
 	stage_3d.visible = not low
 	var wait := false # W42: 큰 몸 만들기 (~10ms) 차례가 아님 → 다음 갱신에
 	if not low:
-		if not stage_3d.call("pending", ch, my_col):
-			stage_3d.call("show_char", ch, my_col)
+		if not stage_3d.call("pending", look, my_col):
+			stage_3d.call("show_char", look, my_col)
 		elif (Gate.entered or Gate.no_split("portrait")) and Gate.ok("ui.stage"): # W45: 방 입장 첫 바퀴가 끝난 뒤에
 			var tg := Gate.t()
-			stage_3d.call("show_char", ch, my_col)
+			stage_3d.call("show_char", look, my_col)
 			Gate.done("ui.stage", tg)
 		else:
 			wait = true
@@ -560,7 +598,7 @@ func _arts(ch: String) -> void:
 		var a: TextureRect = arts[id]
 		a.visible = not (live and id == ch)
 		if a.visible:
-			var t: Texture2D = Portrait.tex(id, my_col, P.CHAR_ART_PX, true)
+			var t: Texture2D = Portrait.tex(look if id == ch else id, my_col, P.CHAR_ART_PX, true)
 			if a.texture != t:
 				a.texture = t
 
@@ -598,5 +636,7 @@ func _render_colors(st: Dictionary, me: Dictionary) -> void:
 
 
 func _process(_d: float) -> void:
+	if look_page.visible and str(Store.state.get("phase", "")) != look_phase: # 방장이 시작함: 전환 띠보다 먼저 치움
+		_sheet(null)
 	if visible and is_inside_tree() and get_viewport_rect().size != view_was:
 		layout(get_viewport_rect().size)

@@ -7,26 +7,30 @@ extends RefCounted
 const Cast := preload("res://chars/cast.gd")
 const PR := preload("res://core/print_config.gd")
 
-# 받는 순서 = 이 순서. award = 그 상을 받으면 먼저 주는 모자 (ui/awards_calc.gd MATCH_AWARDS 열쇠), how = 도장판의 받는 법
+# award = 그 상에서 1등이면 먼저 주는 모자 (ui/awards_calc.gd MATCH_AWARDS 열쇠), how = 도장판의 받는 법 (없으면 차례대로 주는 것 — ORDER)
 const HATS := {
-	"rail": {"name": "철망 왕관", "how": "'난간 해먹음' 상 받기", "award": "rail"},
-	"bowl": {"name": "볼링핀 모자", "how": "'사람 볼링' 상 받기", "award": "bowl"},
-	"fart": {"name": "뿡뿡 방석", "how": "'방귀 뀜' 상 받기", "award": "fart"},
-	"stomp": {"name": "용수철 모자", "how": "'엉덩방아' 상 받기", "award": "stomp"},
-	"squash": {"name": "납작한 중절모", "how": "'납작해짐' 상 받기", "award": "squash"},
-	"selfie": {"name": "바나나 껍질", "how": "'혼자 떨어짐' 상 받기", "award": "selfie"},
-	"flown": {"name": "종이비행기", "how": "'날아감' 상 받기", "award": "flown"},
-	"throw": {"name": "풍선 다발 머리띠", "how": "'날려 보냄' 상 받기", "award": "throw"},
-	"cone": {"name": "고깔 콘", "how": "매치 끝까지 하기"},
-	"gimbap": {"name": "김밥 머리띠", "how": "매치 끝까지 하기"},
+	"rail": {"name": "철망 왕관", "how": "난간 제일 많이 부수기 (2개부터)", "award": "rail"},
+	"bowl": {"name": "볼링핀 모자", "how": "사람 볼링 1등 (2핀부터)", "award": "bowl"},
+	"fart": {"name": "뿡뿡 방석", "how": "방귀 제일 많이 뀌기 (3번부터)", "award": "fart"},
+	"stomp": {"name": "용수철 모자", "how": "엉덩방아 1등 (3번부터)", "award": "stomp"},
+	"squash": {"name": "납작한 중절모", "how": "블록에 제일 많이 깔리기", "award": "squash"},
+	"selfie": {"name": "바나나 껍질", "how": "혼자 제일 많이 떨어지기", "award": "selfie"},
+	"flown": {"name": "종이비행기", "how": "제일 많이 날아가기", "award": "flown"},
+	"throw": {"name": "풍선 다발", "how": "제일 많이 날려 보내기 (3명부터)", "award": "throw"},
+	"cone": {"name": "고깔 콘", "how": ""},
+	"gimbap": {"name": "김밥 머리띠", "how": ""},
 }
 # 승리 자세: 표지와 판 끝에서만. "" = 캐릭터 고유 (늘 있음)
 const POSES := {
 	"": {"name": "늘 하던 대로", "how": ""},
-	"shake": {"name": "절레절레", "how": "매치 끝까지 하기"},
-	"dance": {"name": "개다리춤", "how": "매치 끝까지 하기"},
-	"kiss": {"name": "트로피 뽀뽀", "how": "매치 끝까지 하기"},
+	"shake": {"name": "절레절레", "how": ""},
+	"dance": {"name": "개다리춤", "how": ""},
+	"kiss": {"name": "트로피 뽀뽀", "how": ""},
 }
+# 상에 묶인 것을 못 받는 매치에 차례로 주는 것 [종류, id] (끝까지 가면 상에 묶인 모자도 HATS 순서로 — 언젠가는 다 모임)
+const ORDER := [["hat", "cone"], ["pose", "shake"], ["hat", "gimbap"], ["pose", "dance"], ["pose", "kiss"]]
+const NEXT_HOW := "다음 매치를 끝까지 하기"
+const LATER_HOW := "그다음 차례"
 
 # 머리마다 얹히는 자리: z = refs.hat_at 에서 내려온 높이 · r 그 높이의 머리 반지름 · rise 얹힌 자리 위로 솟은 머리 (이만큼은 모자 속에 들어감)
 const SEAT := {
@@ -53,6 +57,38 @@ const WEED := "1f3b2c" # 김
 
 static func has(id: String) -> bool:
 	return HATS.has(id)
+
+
+# ---------- 받기 (순수 계산) ----------
+# 차례로 주는 것 가운데 아직 없는 첫 번째 [종류, id]. 다 모았으면 []
+static func next_of(hats: Array, poses: Array) -> Array:
+	var list: Array = ORDER.duplicate()
+	for id in HATS:
+		if HATS[id].has("award"):
+			list.append(["hat", id])
+	for e in list:
+		if not (hats if e[0] == "hat" else poses).has(e[1]):
+			return e
+	return []
+
+
+# 매치 하나를 끝낸 선물 [종류, id]: 이번에 1등한 상 (awards, 앞이 먼저) 에 묶인 모자를 아직 안 받았으면 그것, 아니면 다음 차례. 다 모았으면 []
+static func gift(awards: Array, hats: Array, poses: Array) -> Array:
+	for a in awards:
+		for id in HATS:
+			if HATS[id].get("award", "") == a and not hats.has(id):
+				return ["hat", id]
+	return next_of(hats, poses)
+
+
+# 도장판의 받는 법 한 줄
+static func how_of(kind: String, id: String, hats: Array, poses: Array) -> String:
+	var how := str((HATS if kind == "hat" else POSES)[id].how)
+	return how if how != "" else NEXT_HOW if next_of(hats, poses) == [kind, id] else LATER_HOW
+
+
+static func name_of(kind: String, id: String) -> String:
+	return str((HATS if kind == "hat" else POSES)[id].name)
 
 
 # "tank+cone" → ["tank", "cone"]
@@ -444,3 +480,18 @@ static func _hull(k) -> void:
 	var m: int = k.ix.size()
 	for i in range(0, m, 3):
 		k.ix.append_array([k.ix[i] + n, k.ix[i + 2] + n, k.ix[i + 1] + n])
+
+
+# 우승 트로피 (승리 자세 kiss): 손잡이를 쥔 손이 원점, 위 +z
+static var _cup: ArrayMesh = null
+
+
+static func cup_mesh() -> ArrayMesh:
+	if _cup == null:
+		var t := Cast.Kit.new()
+		t.lathe([[-0.09, 0.1], [-0.06, 0.045], [0.07, 0.036], [0.1, 0.075], [0.17, 0.15], [0.33, 0.175], [0.36, 0.185], [0.36, 0.15], [0.24, 0.1]], "yellow", 10, 1) # 잔 (속이 파임)
+		t.lathe([[-0.17, 0.125], [-0.09, 0.115]], "ink", 8)
+		for s in [-1.0, 1.0]: # 귀 손잡이
+			t.tube([Vector3(0, s * 0.165, 0.32), Vector3(0, s * 0.27, 0.3), Vector3(0, s * 0.255, 0.19), Vector3(0, s * 0.13, 0.15)], [0.022, 0.022, 0.022, 0.022], "yellow", 5, 1)
+		_cup = t.mesh()
+	return _cup

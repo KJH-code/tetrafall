@@ -164,6 +164,7 @@ var air_dash_t := 0.0
 var air_dashes_prev = null
 var idle_t := 0.0
 var vic_t := -1.0
+var show_win := false # 판 밖에서 승리 자세 (ui/look_page.gd Model)
 var emote_t := 0.0
 
 # 공격·맞음 (render.js acts·hits): 시각은 초 (Time 기준)
@@ -1149,6 +1150,8 @@ func _move_state(p: Dictionary, pos: Vector3, dt: float) -> void:
 
 
 func _is_winner(p: Dictionary) -> bool:
+	if show_win: # 우승 표지·꾸미기 종이
+		return true
 	var store = _store()
 	if store == null:
 		return false
@@ -1207,7 +1210,7 @@ func _anim_state(p: Dictionary, now_ms: float) -> Dictionary:
 	basic_step(p)
 	return {
 		"air": get_meta("air", false), "walking": get_meta("walking", false), "hs": hs, "walk": walk, "vz": vz, "t": t,
-		"stunned": p.get("stunned", false), "emote": int(p.get("emote", -1)), "emoteT": emote_t, "victory": vic_t,
+		"stunned": p.get("stunned", false), "emote": int(p.get("emote", -1)), "emoteT": emote_t, "victory": vic_t, "pose": str(p.get("pose", "")),
 		"hit": _hit_for(p, now_ms), "act": _act_for(now_ms), "accF": acc_f, "accS": acc_s,
 		"mvF": cos(float(p.get("yaw", 0.0))) * vxs + sin(float(p.get("yaw", 0.0))) * vys, "mvS": -sin(float(p.get("yaw", 0.0))) * vxs + cos(float(p.get("yaw", 0.0))) * vys, "vw": Vector2(vxs, vys), # W43 몸 기준 이동 (앞·왼쪽 m/s)·월드 이동
 		"tumble": tumble_amt, "recover": recover * recover_pow, "land": land * land_pow,
@@ -3117,14 +3120,14 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	if not stunned and st.act == null:
 		cemote = 99 if st.victory >= 0.0 else int(st.emote)
 		if st.victory >= 0.0:
-			CM.timeline(char_id, "victory", q, st.victory, INF)
-			expr = "win"
+			expr = CM.win(char_id, st.pose, q, st.victory) # 꾸미기에서 고른 자세
 		elif st.emote == C.EMOTE_CHAR:
 			CM.timeline(char_id, "taunt", q, st.emoteT, C.EMOTE_MS / 1000.0)
 			expr = "glare"
 		elif st.emote >= 0:
 			CM.emote(char_id, st.emote, q, st.emoteT)
 			expr = "win"
+	_cup(cemote == 99 and st.pose == "kiss")
 	# ---- 스프링으로 따라감 (걷는 발은 곧바로 — 늦게 따라오면 미끄러짐)
 	if dt > 0.0:
 		var body := q.slice(0, 12)
@@ -3529,6 +3532,9 @@ var ccrown: MeshInstance3D = null # 종이왕관 (처음 쓸 때 만듦)
 var crowned := false
 
 
+var ccup: MeshInstance3D = null # 트로피
+
+
 func _hat_ready() -> void:
 	if not refs.has("hat"):
 		return
@@ -3567,6 +3573,21 @@ func set_crown(on: bool) -> void:
 	_hat_show()
 	if _sil:
 		silhouette(true)
+
+
+# 트로피 뽀뽀: 그 자세를 하는 동안만 빈 손에 트로피 (처음 할 때 만듦)
+func _cup(on: bool) -> void:
+	if ccup == null:
+		if not on:
+			return
+		ccup = MeshInstance3D.new()
+		ccup.mesh = Hats.cup_mesh()
+		ccup.material_override = cast_material(Color.WHITE)
+		(hands[CM.CUP_HAND[char_id]] as Node3D).add_child(ccup)
+	ccup.visible = on
+	if on: # 손목이 어떻게 돌아도 트로피는 늘 바로 섬
+		var up := Quaternion((ccup.get_parent() as Node3D).global_basis.orthonormalized().inverse() * Vector3.UP if ccup.is_inside_tree() else Vector3.BACK, Vector3.BACK).inverse()
+		ccup.basis = Basis(up)
 
 
 # 모자·왕관이 이름표를 가리지 않게 이름표를 올릴 높이 (m)
