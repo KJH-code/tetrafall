@@ -789,3 +789,24 @@ func test_quake_lifts_the_map_floor() -> void:
 		m.free()
 	check(tops.size() == 3, "맵마다 다른 바닥")
 	Store.state = keep_state
+
+
+# 부서지는 블록 (Y3): 금은 부스러기만, 부서지면 조각이 튀고 글자는 부른 쪽이 말할 때만 (world/pile_view.gd 가 고름)
+func test_piece_break_pictures() -> void:
+	_open(1)
+	Store.state.comic = true
+	var tree := Engine.get_main_loop() as SceneTree
+	tree.root.add_child(fx)
+	var cells := [Vector3i(4, 4, 0), Vector3i(5, 4, 0)]
+	var cols := [Color.RED, Color.BLUE]
+	fx.cards.piece_crack(cells, cols)
+	_step(16.0)
+	check(_words().is_empty(), "금에는 글자 없음")
+	fx.cards.piece_break(cells, cols, false, false)
+	_step(16.0)
+	check(_words().is_empty() and int(fx.effects.stats().get("chunks", 0)) > 0, "조용히 부서짐: 조각만 %s" % fx.effects.stats())
+	fx.cards.piece_break(cells, cols, true, true)
+	_step(16.0)
+	check(_words().size() == 1, "내가 밟고 있던 것은 글자 하나 (%d)" % _words().size())
+	tree.root.remove_child(fx)
+	_close()

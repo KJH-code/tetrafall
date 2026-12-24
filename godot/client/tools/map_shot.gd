@@ -4,7 +4,7 @@
 #   godot --headless --path godot/client -s res://tools/map_shot.gd -- --check     → 뷰 파일이 없는 맵이 와도 판이 한 바퀴를 다 도는지 (옥상 → 뷰 없는 지하철·공사장 → 옥상). 틀리면 종료 코드 1
 # --at    calm 평소 · warn 예고 중 · run 전철이 지나가는·시멘트가 오르는 중·바깥 줄이 무너진 뒤 (기본) · all 셋 다 (<이름>-calm.png …)
 # --size  판 크기 12·14·16·17·18·19·20 (기본 14). 쉼표로 여럿이면 <이름>-<크기>.png. --fixture 를 주면 그 파일의 14칸 스냅샷을 그대로 씀
-# --from  top 위에서 · eye 눈높이 · third 3인칭 카메라 자리 (world/cam_math.gd TP) · over 전체 보기 높이에서 옆으로 · all 앞 셋 (<이름>-top.png …)
+# --from  top 위에서 · eye 눈높이 · third 3인칭 카메라 자리 (world/cam_math.gd TP) · over 구경하는 사람의 전체 보기 (world/cam_rig.gd 식) · all 앞 셋 (<이름>-top.png …)
 # --crack 쌓인 조각 둘에 금이 가서 부서질 때까지 <이름>-crack-0.png … (판 시계가 고르게 가게 엔진 인자 --fixed-fps 30 과 같이)
 # --men   사람 수 (기본 그 크기의 인원, 최대 8)
 # 다른 단위의 테스트는 이 파일을 preload 해서 snap(맵, 크기, 순간, …) 을 바로 부르면 됨. 끝 줄 '화풍 사진: …', 스크립트 오류가 있으면 종료 코드 1
@@ -16,6 +16,7 @@ const NAMES := {"roof": "옥상", "subway": "지하철", "site": "공사장"}
 const RV := preload("res://world/roof_view.gd")
 const LP := preload("res://world/lobby_preview.gd")
 const Cam := preload("res://world/cam_math.gd")
+const WC := preload("res://world/world_config.gd")
 # 옥상 소품 (서버 ConfigRoof.cs ROOF_PLANS 와 같음 — 테스트): [실외기 x, y, w, d] · 계단실 x, y (없으면 []) · 물탱크. 나머지 하나씩은 반 바퀴 돌린 자리
 const ROOF_PLANS := {12: [[3, 3, 1, 2], [], false], 14: [[4, 4, 1, 2], [], false], 16: [[4, 5, 2, 1], [11, 4], false], 17: [[4, 5, 2, 1], [12, 4], true], 18: [[5, 6, 2, 1], [13, 4], true], 19: [[5, 6, 2, 1], [14, 4], true], 20: [[6, 7, 2, 1], [15, 4], true]}
 const CRACK_AT := [-60.0, 120.0, 420.0, 760.0, 1120.0, 1260.0, 1430.0, 2100.0] # 부서짐 사진: 금이 간 뒤 ms (1200 에 부서짐)
@@ -341,7 +342,7 @@ func _do_map() -> void:
 					"third":
 						_third(me)
 					"over":
-						_aim(Vector3(-n * 0.25, -n * 0.25, 11.0), Vector3(n * 0.5, n * 0.5, 0), 65.0)
+						_over(map, n)
 					_:
 						_aim(Vector3(n * 0.5, -n * 0.42, n * 1.02), Vector3(n * 0.5, n * 0.46, 0), 55.0)
 				await _shot(name + ("-%d" % size if sizes.size() > 1 else "") + ("-" + m if at == "all" else "") + ("-" + f if views.size() > 1 else "") + ".png")
@@ -355,6 +356,13 @@ func _third(p: Dictionary) -> void:
 	var pivot := Vector3(p.x, p.y, p.z + float(T.up)) + Vector3(f.y, -f.x, 0) * float(T.side)
 	var from := pivot - f * float(T.dist) * cos(float(T.tilt)) + Vector3(0, 0, float(T.dist) * sin(float(T.tilt)))
 	_aim(from, from + f * cos(float(T.look)) - Vector3(0, 0, sin(float(T.look))), 75.0 * float(T.fov_k))
+
+
+# 전체 보기: 판 가운데를 판 크기만큼 멀리서 (큰 판이면 지하철 천장 위까지 올라감)
+func _over(map: String, n: float) -> void:
+	var at := Vector3(n / 2.0, n / 2.0, C.SPECTATE_LOOK_UP + (1.0 if map == "site" else 0.0))
+	var e := Cam.orbit_eye({"x": at.x, "y": at.y, "z": at.z}, WC.OVER_POSE[0], WC.OVER_POSE[1], C.SPECTATE_OVERVIEW_DIST * Cam.overview_scale(n, C.GRID_W))
+	_aim(Vector3(e.x, e.y, e.z), at, float(C.FOV_DEFAULT))
 
 
 # 쌓인 조각들 가운데 둘에 금이 가서 부서짐: 내가 하나 위에 서 있고, 옆에 멀쩡한 조각들과 떨어질 자리 그림자가 같이 보임

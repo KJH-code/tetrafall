@@ -175,7 +175,7 @@ func piece_break(cells: Array, cols: Array, say: bool, mine: bool) -> void:
 		var c := Vector3(cells[i]) + Vector3.ONE * 0.5
 		mid += c / cells.size()
 		fx.puffs(c, _n(K.puff[0]), K.puff[1], 420.0, 1.6, 0.4)
-		fx.chunks(c, null, _hex(cols[i]), _n(K.chunk[0]), K.chunk[1], K.chunk[2], 0.8)
+		fx.chunks(c, null, _hex((cols[i] as Color).lightened(K.light * 0.5)), _n(K.chunk[0]), K.chunk[1], K.chunk[2], 0.8)
 	fx.lines(mid, Vector3.ZERO, _n(K.line[0]), K.line[1], K.line[2], 1.0, 0.5)
 	if say:
 		_pop("piece", mid + Vector3(0, 0, 0.9), "small", mine)
