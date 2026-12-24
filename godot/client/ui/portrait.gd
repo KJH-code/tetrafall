@@ -310,6 +310,7 @@ func _draw_one(job: Array) -> void:
 	var fr := frame(body, full)
 	var half: float = fr.half
 	var dist := half / tan(deg_to_rad(FOV / 2.0))
+	char_id = str(body.char_id) # 모양 이름 ("tank+cone") 에서 캐릭터만 — 아래 표들이 씀
 	var pv := face_view(body, char_id) # c8: 얼굴 초상의 각·높이는 표 (기본 46도·0.18 = 예전 값)
 	var ang := deg_to_rad(38.0 if full else float(pv.ang)) # 앞 (+x) 에서 돌린 각
 	var side: float = PK.side_of(char_id, is_ext(body)) if not full else PK.side_of_full(char_id) # c8: 얼굴은 표 (몸 갈래마다), 온몸은 예전 그대로

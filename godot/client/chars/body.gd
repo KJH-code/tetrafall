@@ -24,6 +24,7 @@ const External := preload("res://chars/external.gd")
 const FXC := preload("res://fx/fx_config.gd")
 const SM := preload("res://audio/sound_math.gd")
 const Cast := preload("res://chars/cast.gd") # B1 닌자·탱크 새 몸
+const Hats := preload("res://chars/hats.gd") # K1 꾸미기 모자·종이왕관
 const CK := preload("res://chars/cast_config.gd")
 const CM := preload("res://chars/cast_moves.gd")
 const Face := preload("res://chars/face.gd")
@@ -39,6 +40,7 @@ const SKILL_STRIKE := {"leap": ["hunterLeap", false], "shot": ["hunterAim", fals
 const HEAVY_HITS := ["bomb", "shock", "projectile", "slam", "wall", "blast", "bigbomb", "quake", "blockslam", "execute", "pounce", "shell", "bigshell", "groundshot", "leapwave", "spinend"]
 
 var char_id := ""
+var hat_id := "" # 꾸미기 모자 (chars/hats.gd) — 몸 메시에 같이 구움
 var cd := {} # 몸 자료 (bodies.bin 의 캐릭터 한 줄, 구운 몸이면 manifest — 같은 모양: nodes·mats·refs)
 var baked := false # 구운 몸 (.glb) 으로 만듦
 const GhostDepth := preload("res://chars/ghost_depth.gd")
@@ -185,8 +187,9 @@ func build(char_id_: String, color: Color, merge: bool = K.MERGE) -> void:
 		Hitch.span("몸 만들기", char_id_, _ht)
 
 
-func _build(char_id_: String, color: Color, merge: bool) -> void:
-	char_id = char_id_
+func _build(look: String, color: Color, merge: bool) -> void:
+	char_id = Hats.split(look)[0] # 몸 모양 이름 = 캐릭터[+모자]
+	hat_id = Hats.split(look)[1]
 	dummy = char_id == "dummy"
 	var body_kind: String = C.FIGURE_BODY.get(char_id, "lean")
 	d = C.FIGURE_BODIES.get(body_kind, C.FIGURE_BODIES.lean)
@@ -248,7 +251,7 @@ func ext_step() -> int:
 # 예전 조립: bodies.bin 의 노드 표대로 노드·메시를 하나씩 만듦
 func _build_pieces(color: Color) -> void:
 	var data := {} if cast else _data()
-	cd = Cast.table(char_id) if cast else data.chars.get(char_id, data.chars[C.FIGURE_CHARS[0]])
+	cd = Cast.table(char_id, hat_id) if cast else data.chars.get(char_id, data.chars[C.FIGURE_CHARS[0]])
 	frame = Node3D.new()
 	frame.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)) # 게임 x→x, y→-z, z→y (coords.gd 와 같은 돌림)
 	add_child(frame)
@@ -544,7 +547,7 @@ func _batch(cdat: Dictionary, baked_batch = null) -> void:
 				nodes[i].set_meta("tf_skin", true) # 묶음이 피부 정점 표시 (UV2.x = 1) 로 씀 → 툰 skin_tint·skin_emissive
 		batch = G3.BATCH.new()
 		batch.name = "G3Batch"
-		batch.cache_key = "cast/" + char_id if cast else "" # 새 몸은 색이 메시에 안 들어가 캐릭터마다 한 번만 묶음
+		batch.cache_key = "cast/" + char_id + "+" + hat_id if cast else "" # 새 몸은 색이 메시에 안 들어가 캐릭터마다 한 번만 묶음
 		frame.add_child(batch)
 		batch.build(frame, cast_material(skin_color) if cast else G3.toon_material(Color.WHITE, {"vertex_color": true, "outline": true}))
 		batch.set_process(false) # 뼈 맞추기는 pose 안에서 (_sync_bones)
@@ -2633,6 +2636,7 @@ func _cast_ready() -> void:
 	cn.flaps = []
 	for f in refs.flaps:
 		cn.flaps.append(_n(f.obj))
+	_hat_ready()
 	cq = CM.base(char_id).duplicate()
 	cv.resize(CM.N)
 	cfrom = cq.duplicate()
@@ -2876,6 +2880,7 @@ func set_cards(cards: Array) -> void:
 	chand = [cshape.fist, 1.0]
 	cshield = cshape.shield
 	_card_build()
+	_hat_show()
 
 
 # 허리에 달린 풍선 수 (스냅샷 bal): 세 개를 미리 만들어 두고 (첫 pose) 보이는 것만 바꿈
@@ -3173,6 +3178,7 @@ func _cast_anim(p: Dictionary, st: Dictionary, dt: float) -> void:
 	set_cards(p.get("cards", []) if p.get("cards") is Array else [])
 	set_balloons(int(p.get("bal", 0)) if p.get("bal") != null else 0)
 	_card_motion(dt)
+	_hat_motion(dt)
 
 
 # 매달려 날아가는 동안: 붙은 쪽을 보고 두 다리를 앞으로. 닿으면 (물건) 뒤로 한 바퀴 돌며 튀어 오름
@@ -3515,3 +3521,89 @@ var cspring := [1.0, 1.0] # 용수철이 눌린 정도 [오른발, 왼발]
 var chand := [1.0, 1.0] # 카드가 바꾼 손 크기 [오른손, 왼손] (왕주먹)
 var cshield := 1.0
 var cleg := CK.LEG_STRETCH # 다리가 늘어나는 한계 (1인칭은 더)
+
+
+# ---------- 꾸미기 모자·종이왕관 (K1, chars/hats.gd) ----------
+var chat := {} # 모자: {root, rest, parts: [{n, tag, p}], x·v 출렁 (용수철 길이), s·sv 기욺, f 뒤집힌 정도, h·hv 떠오름}
+var ccrown: MeshInstance3D = null # 종이왕관 (처음 쓸 때 만듦)
+var crowned := false
+
+
+func _hat_ready() -> void:
+	if not refs.has("hat"):
+		return
+	var r := _n(refs.hat.root)
+	chat = {"root": r, "rest": r.transform, "parts": [], "x": 0.0, "v": 0.0, "s": 0.0, "sv": 0.0, "f": 0.0, "h": 0.0, "hv": 0.0}
+	for e in refs.hat.parts:
+		chat.parts.append({"n": nodes[int(e.node)], "tag": e.tag, "p": e.p})
+
+
+# 왕관은 모자 대신, 냄비 카드는 모자를 덮음 (왕관은 냄비 위로 올라앉아 누가 우승자였는지 늘 보임)
+func _hat_show() -> void:
+	if not chat.is_empty():
+		(chat.root as Node3D).visible = not crowned and not clv.has("pot")
+	if ccrown != null:
+		ccrown.visible = crowned
+		ccrown.position.z = Hats.crown_z(char_id) + (Hats.POT_LIFT if clv.has("pot") else 0.0)
+
+
+# 지난 매치 우승자의 종이왕관 (스냅샷 match.crown — world/bodies.gd 가 부름)
+func set_crown(on: bool) -> void:
+	if not cast or on == crowned:
+		return
+	crowned = on
+	if ccrown == null:
+		ccrown = MeshInstance3D.new()
+		ccrown.mesh = Hats.crown_mesh(char_id)
+		ccrown.material_override = Hats.crown_material()
+		ccrown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ccrown.set_meta("tf_cast", true)
+		ccrown.set_meta("tf_prop", true)
+		ccrown.position = Vector3((refs.hat_at as Vector3).x, 0, 0)
+		neck.add_child(ccrown)
+	drawn = drawn.filter(func(dr): return dr.mi != ccrown)
+	if on:
+		drawn.append({"mi": ccrown, "m": {"kind": "toon"}, "merged": true, "prop": true, "solid": ccrown.material_override})
+	_hat_show()
+	if _sil:
+		silhouette(true)
+
+
+# 모자·왕관이 이름표를 가리지 않게 이름표를 올릴 높이 (m)
+func hat_top() -> float:
+	return Hats.LABEL_UP if crowned or not chat.is_empty() and (chat.root as Node3D).visible else 0.0
+
+
+# 모자가 몸보다 늦게 따라옴: 뛰면 용수철이 늘었다 줄고, 달리면 뒤로 눕고, 떨어지면 바나나 껍질이 뒤집히고, 맞으면 통째로 뜀
+func _hat_motion(dt: float) -> void:
+	if chat.is_empty() or not (chat.root as Node3D).visible:
+		return
+	var M := Hats.MOVE
+	var air := not cground
+	var hurt := cface_now == "hit" or cface_now == "fly"
+	var goal_x: float = clampf(-vz * M.coil, -0.5, 0.9) if air else M.bob * cwob_s
+	var goal_h: float = M.hop if hurt and not cpart.has("cap") else 0.0
+	var n := maxi(1, ceili(dt / 0.01)) if dt > 0.0 else 0
+	for j in n:
+		var h := dt / n
+		chat.v += (M.spring[0] * (goal_x - chat.x) - M.spring[1] * chat.v) * h
+		chat.x = clampf(chat.x + chat.v * h, -0.7, 1.3)
+		chat.sv += (M.spring[0] * 0.6 * (cflap.x - chat.s) - M.spring[1] * chat.sv) * h
+		chat.s += chat.sv * h
+		chat.hv += (M.spring[0] * 2.0 * (goal_h - chat.h) - M.spring[1] * 2.0 * chat.hv) * h
+		chat.h += chat.hv * h
+		chat.f += (clampf(-vz / M.flap, 0.0, 1.0) * float(air) - chat.f) * minf(1.0, h * 9.0)
+	var walk_k := cwalk if cground else 0.0
+	var r: Transform3D = chat.rest
+	(chat.root as Node3D).transform = Transform3D(r.basis * CM.rot(0.0, -1.2 * chat.h, 0.0), r.origin + r.basis * Vector3(0, 0, chat.h))
+	for e in chat.parts:
+		var nd: Node3D = e.n
+		match e.tag:
+			"sway": nd.rotation = Vector3(M.roll * sin(cph * TAU) * walk_k + 0.04 * sin(ct * 1.9 + e.p.y * 9.0), clampf(-M.sway * chat.s - 0.05 * chat.v, -0.7, 0.7), 0)
+			"coil": nd.scale.z = 1.0 + chat.x
+			"top":
+				var base: float = chat.parts[1].p.z
+				nd.position = Vector3(0, 0, base + (e.p.z - base) * (1.0 + chat.x))
+				nd.rotation = Vector3(M.roll * 1.6 * sin(cph * TAU) * walk_k, clampf(-M.sway * 1.3 * chat.s, -0.7, 0.7), 0)
+			"flap": nd.scale.z = lerpf(1.0, -1.1, chat.f) * (1.0 + 0.25 * chat.x)
+			"puff": nd.scale = Vector3.ONE * (1.0 + M.puff[0] * sin(ct * M.puff[1]) + 0.4 * absf(chat.x))

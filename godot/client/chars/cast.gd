@@ -17,8 +17,13 @@ static func shape(ch: String) -> Dictionary:
 	return K.SHAPE[ch]
 
 
-# {nodes, mats, refs, meshes}
-static func table(ch: String) -> Dictionary:
+# {nodes, mats, refs, meshes}. hat = 꾸미기 모자 id (chars/hats.gd): 같은 몸 표에 모자 조각을 더한 것
+static func table(ch: String, hat := "") -> Dictionary:
+	if hat != "":
+		var k := ch + "+" + hat
+		if not _tables.has(k):
+			_tables[k] = load("res://chars/hats.gd").wear(table(ch), ch, hat)
+		return _tables[k]
 	if not _tables.has(ch):
 		var make := {"ninja": _ninja, "tank": _tank, "builder": _builder, "hook": _hook}
 		_tables[ch] = make[ch].call()
@@ -70,7 +75,7 @@ class Kit:
 			nn[b] += n
 			nn[c] += n
 		var pl := col == "player" or col == "dark"
-		var color: Color = Color.WHITE if col == "player" else (K.PLAYER_DARK if col == "dark" else K.COL[col])
+		var color: Color = Color.WHITE if col == "player" else (K.PLAYER_DARK if col == "dark" else K.COL[col] if K.COL.has(col) else Color(col)) # 표에 없으면 색 글자 그대로 (모자)
 		for i in q.size():
 			vs.append(q[i])
 			ns.append(nn[i].normalized() if nn[i].length() > 1e-6 else Vector3(0, 0, 1))

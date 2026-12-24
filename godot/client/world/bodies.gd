@@ -21,6 +21,7 @@ static var NO_OUTLINE_FAR: bool = Opts_.args().has("--no-outline-far") # 확인�
 static var NO_SHADOW_FAR: bool = Opts_.args().has("--no-shadow-far") or Opts_.args().has("--no-shadow-opt") # 확인용 (W32): 먼 몸·시야 밖 몸 그림자 끄기를 끔 (전후 비교)
 const Prof := preload("res://core/prof.gd")
 const Hitch := preload("res://core/hitch.gd")
+const Hats := preload("res://chars/hats.gd")
 
 var stencil_fn = null # Callable(ShaderMaterial): 몸 재질이 스텐실을 씀 (사냥꾼의 눈 x-ray 가 몸에 가린 곳엔 안 나오게, G3.toon_stencil_write)
 var nodes := {} # id -> {root, body, label, char, color}
@@ -180,7 +181,7 @@ static func look_of(p: Dictionary) -> String:
 	if p.get("dummy", false):
 		return "dummy"
 	var c = p.get("char")
-	return str(c) if c != null else ""
+	return Hats.look(str(c), p.get("hat")) if c != null else "" # 꾸미기 모자까지 ("tank+cone") — 바뀌면 몸을 새로
 
 
 func _make(p: Dictionary, color: int) -> Dictionary:
@@ -323,6 +324,7 @@ func update(st: Dictionary, my_id, hide_me: bool, sky: bool, now_ms: float) -> v
 	var ring_cols := {} # id → 플레이어 색 (발밑 고리 — 이름표와 같은 색)
 	shown.clear()
 	_links(st.get("players", []))
+	var crown = st.match.get("crown") if st.get("match") is Dictionary else null
 	var frame_ms: float = 0.0 if _last_now == null else maxf(0.0, now_ms - float(_last_now))
 	_last_now = now_ms
 	var ol_cfg := WC.outline_far_cfg(WC.body_press) # W45 몸 압박 (적응형 해상도가 바닥에서도 느릴 때): 먼 몸 외곽선·그림자·자세 LOD 거리를 당긴 표 (0 단계면 원래 표 그대로)
@@ -417,7 +419,12 @@ func update(st: Dictionary, my_id, hide_me: bool, sky: bool, now_ms: float) -> v
 					Prof.add_us("몸 LOD 자세 함 (번)", 1000)
 			elif Prof.on:
 				Prof.add_us("몸 LOD 자세 안 함 (번)", 1000)
+		if n.body.has_method("set_crown"): # 종이왕관 (match.crown)
+			n.body.set_crown(crown != null and int(crown) == id)
 		var lab: Label3D = n.label
+		if not n.has("lab_y"):
+			n["lab_y"] = lab.position.y
+		lab.position.y = n.lab_y + (n.body.hat_top() if n.body.has_method("hat_top") else 0.0)
 		var name := str(p.get("nick", "")) if str(p.get("nick", "")) != "" else str(p.get("name", ""))
 		var hv = ui_calc.hp_view(p, st) if ui_calc != null and not sky else null
 		var txt: String = name if sky or hv != null else "%s\n%d%%" % [name, int(p.get("damage", 0))]
