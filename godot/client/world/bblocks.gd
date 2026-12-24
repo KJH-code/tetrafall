@@ -37,8 +37,8 @@ var demo := false # 확인용 (명령줄 --bb-demo): 필드 가운데에 종류�
 var demo_next := 0.0
 
 
-static func now_ms() -> float:
-	return Time.get_ticks_usec() / 1000.0
+static func now_ms() -> float: # 재연·견본의 가상 시계도 따름
+	return Net.now_ms()
 
 
 func _init() -> void:

@@ -150,7 +150,7 @@ func _trail(q: Dictionary, s: Dictionary, at: Vector3) -> void:
 		q.line = _clock + float(S.line[0])
 		var side := Vector3(-d.y, d.x, 0) * randf_range(-0.5, 0.5) * float(s.w)
 		var p := at + side + Vector3(0, 0, randf_range(0.2, float(s.h))) - d * (0.6 + float(S.line[1]) * 0.5)
-		fx.effects.stamp("wedge", p, S.line[1], S.line[2], FXC.COL.paper, {"mode": fx.effects.ALONG, "vel": -d * 2.0, "wide": 0.13, "fade": 0.4})
+		fx.effects.stamp("wedge", p, S.line[1], S.line[2], FXC.COL.paper, {"mode": fx.effects.ALONG, "vel": -d * 2.0, "wide": 0.2, "fade": 0.4})
 	if _clock >= float(q.dust):
 		q.dust = _clock + float(S.dust_ms)
 		fx.effects.puffs(at - d * 0.4 + Vector3(0, 0, 0.1), 1, 0.5, 340.0, 0.8, 0.5)

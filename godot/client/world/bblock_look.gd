@@ -200,9 +200,9 @@ static func house_parts() -> City.Parts:
 	var z0 := float(K.win) - 1.0
 	var eave := float(K.h) - 1.15
 	# 벽: 창문 둘레 네 조각 (구멍은 진짜 뚫림)
-	p.box(Vector3(-(hw + 0.5) / 2.0, 0, eave / 2.0), Vector3(hw - 0.5, t, eave), card, Basis(), ["-z", "+x"])
-	p.box(Vector3((hw + 0.5) / 2.0, 0, eave / 2.0), Vector3(hw - 0.5, t, eave), card, Basis(), ["-z", "-x"])
-	p.box(Vector3(0, 0, z0 / 2.0), Vector3(1.0, t, z0), card, Basis(), ["-z", "-x", "+x"])
+	p.box(Vector3(-(hw + 0.5) / 2.0, 0, eave / 2.0), Vector3(hw - 0.5, t, eave), card, Basis(), ["+x"])
+	p.box(Vector3((hw + 0.5) / 2.0, 0, eave / 2.0), Vector3(hw - 0.5, t, eave), card, Basis(), ["-x"])
+	p.box(Vector3(0, 0, z0 / 2.0), Vector3(1.0, t, z0), card, Basis(), ["-x", "+x"])
 	p.box(Vector3(0, 0, (z0 + 1.0 + eave) / 2.0), Vector3(1.0, t, eave - z0 - 1.0), card, Basis(), ["-x", "+x"])
 	# 지붕: 세모 판 + 빨간 처마 둘
 	var tip := Vector3(0, 0, float(K.h))

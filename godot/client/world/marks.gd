@@ -43,8 +43,8 @@ func _ready() -> void:
 	Store.game_event.connect(on_event)
 
 
-static func now_ms() -> float:
-	return Time.get_ticks_msec() * 1.0
+static func now_ms() -> float: # 재연·견본의 가상 시계도 따름
+	return Net.now_ms()
 
 
 static func flat_mat(color: int, opacity: float) -> StandardMaterial3D:

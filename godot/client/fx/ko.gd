@@ -79,7 +79,7 @@ func mud(p: Vector3, big: bool) -> void:
 	var at := p + Vector3(0, 0, 0.9)
 	fx.star(at, 1.4, 150.0)
 	fx.stamp("crack", p + Vector3(0, 0, 0.75), M.set[0], 900.0, FXC.COL.ink, {"mode": fx.FLAT, "order": 0, "fade": 0.7})
-	fx.chunks(at, null, M.dark, FXC.count(M.set[1], fx.lv), 3.6, 0.14)
+	fx.bits("chip", at, null, FXC.count(M.set[1], fx.lv), 4.2, 0.26, M.col)
 	fx.puffs(at, FXC.count(4, fx.lv), 0.6, 480.0, 2.0, 0.3, 0.0, M.col)
 	if fx.text != null:
 		fx.text.pop(FXC.WORDS.mud, p + Vector3(0, 0, 2.4), "ko" if big else "big", {"mine": big, "fill": FXC.COL.paper, "tint": FXC.COL.shade})

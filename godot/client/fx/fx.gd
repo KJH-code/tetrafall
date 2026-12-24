@@ -484,7 +484,7 @@ func _stage(e: Dictionary, t: String) -> bool:
 			if a.is_empty():
 				return false
 			fx.puffs(_at(a, 0.1), FXC.count(3, fx.lv), 0.5, 380.0)
-			word("saved", _at(a, 2.2), "small", _mine(e), {"ms": 700.0})
+			word("saved", _at(a, 2.8), "small", _mine(e), {"ms": 700.0})
 		"mudWarn": # 다음 높이를 알리는 후진 소리 (벽의 눈금자는 world/site_view.gd)
 			word("mud_warn", _mud_spot(float(e.get("z", 0)) + 1.2), "small", false, {"ms": 800.0, "fill": FXC.COL.yellow})
 		"mudRise": # 벽을 따라 꿀렁꿀렁 튐
@@ -503,14 +503,14 @@ func _stage(e: Dictionary, t: String) -> bool:
 				return false
 			var I: Array = FXC.MUD["in"]
 			_splash(_at(a, 0.35), FXC.count(I[0], fx.lv), I[1], I[2], float(FXC.MUD.ring))
-			word("mud_in", _at(a, 1.9), "big" if _mine(e) else "small", _mine(e), {"tint": FXC.COL.shade})
+			word("mud_in", _at(a, 2.9), "big" if _mine(e) else "small", _mine(e), {"tint": FXC.COL.shade})
 		"mudOut": # 뽁 빠져나옴, 몸에서 뚝뚝
 			var a := _pl(e.get("who"))
 			if a.is_empty():
 				return false
 			var O: Array = FXC.MUD.out
 			_splash(_at(a, 0.4), FXC.count(O[0], fx.lv), O[1], O[2], float(FXC.MUD.ring) * 0.6)
-			word("mud_out", _at(a, 1.8), "small", _mine(e))
+			word("mud_out", _at(a, 2.8), "small", _mine(e))
 		"lastStand": # 혼자 남음
 			var a := _pl(e.get("who"))
 			if a.is_empty():
@@ -561,8 +561,8 @@ func _mud_spot(z: float) -> Vector3:
 # 시멘트가 튐: 회색 방울 + 납작한 자국 하나
 func _splash(at: Vector3, n: int, speed: float, size: float, ring: float) -> void:
 	var M: Dictionary = FXC.MUD
-	effects.chunks(at, null, M.col, n, speed, size)
-	effects.puffs(at, 1, 0.55, 360.0, 1.0, 0.5, 0.0, M.col)
+	effects.bits("chip", at, null, n, speed, size, M.col, 620.0) # 걸쭉한 방울이 튀어 떨어짐
+	effects.puffs(at, 2, 0.5, 380.0, 1.6, 0.6)
 	if ring > 0.0:
 		effects.shock(at, ring, 320.0, M.col)
 
