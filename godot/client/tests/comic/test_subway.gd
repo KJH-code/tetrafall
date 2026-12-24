@@ -13,7 +13,7 @@ const RV := preload("res://world/roof_view.gd")
 const Train := preload("res://world/train.gd")
 const MapShot := preload("res://tools/map_shot.gd")
 
-const SIZES := [10, 12, 14, 16, 17, 18, 19]
+const SIZES := [10, 12, 14, 16, 17, 18, 19, 20]
 
 var errors: Array = []
 
@@ -246,11 +246,11 @@ func test_budget() -> void:
 	for c in nodes:
 		var m: Mesh = c.multimesh.mesh if c is MultiMeshInstance3D else c.mesh
 		check(c.material_override != null or (m.get_surface_count() > 0 and range(m.get_surface_count()).all(func(i): return m.surface_get_material(i) != null)), "%s 재질" % c)
-	check(v.stale(_snap(19)), "처음엔 지어야 함")
-	v.update(_snap(19, "run"), 0.016)
-	check(not v.stale(_snap(19, "warn")) and v.stale(_snap(18)), "판 크기가 바뀔 때만")
+	check(v.stale(_snap(20)), "처음엔 지어야 함")
+	v.update(_snap(20, "run"), 0.016)
+	check(not v.stale(_snap(20, "warn")) and v.stale(_snap(18)), "판 크기가 바뀔 때만")
 	v.low = true
-	check(v.stale(_snap(19)), "화질이 바뀌면")
+	check(v.stale(_snap(20)), "화질이 바뀌면")
 	var tri := func(m: Mesh) -> int:
 		var k := 0
 		for i in m.get_surface_count():
@@ -260,9 +260,9 @@ func test_budget() -> void:
 	var s: int = tri.call(v.stage.mesh)
 	var g: int = tri.call(v.gates.multimesh.mesh) * v.gates.multimesh.instance_count
 	var t: int = tri.call(v.train.multimesh.mesh)
-	print("   [지하철] 19칸 삼각형: 역 %d · 판 %d · 스크린도어 %d · 전철 %d ×2" % [c, s, g, t])
+	print("   [지하철] 20칸 삼각형: 역 %d · 판 %d · 스크린도어 %d · 전철 %d ×2" % [c, s, g, t])
 	check(c < 9000 and s < 6000 and g < 12000 and t < 2500, "삼각형")
-	check(City.build(19, 19, SV.lanes_of(19), true).tris() < c, "그래픽 낮춤이면 역이 가벼움")
+	check(City.build(20, 20, SV.lanes_of(20), true).tris() < c, "그래픽 낮춤이면 역이 가벼움")
 	v.free()
 
 

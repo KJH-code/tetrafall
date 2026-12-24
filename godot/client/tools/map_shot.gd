@@ -1,16 +1,24 @@
-# 새 맵 견본 (M0): 서버 없이 지하철·공사장 스냅샷 (docs/remake/interfaces-2.md C) 을 식으로 만들어 판에 넣고 사진을 찍음. 장면 도구는 print_shot.gd 것을 씀
-#   xvfb-run -a godot --path godot/client --audio-driver Dummy --rendering-driver opengl3 --resolution 1280x720 -s res://tools/map_shot.gd -- --map subway|site --out <png> [--fixture tests/fixtures/map_<id>.json] [--at calm|warn|run|all] [--size 14] [--men 4] [--from top|eye] [--low]
+# 맵 견본 (M0, 옥상·크기 여럿·부서짐은 Y3): 서버 없이 세 맵 스냅샷 (docs/remake/interfaces-2.md C) 을 식으로 만들어 판에 넣고 사진을 찍음. 장면 도구는 print_shot.gd 것을 씀
+#   xvfb-run -a godot --path godot/client --audio-driver Dummy --rendering-driver opengl3 --resolution 1280x720 -s res://tools/map_shot.gd -- --map roof|subway|site --out <png> [--fixture tests/fixtures/map_<id>.json] [--at calm|warn|run|all] [--size 16] [--men 4] [--from top|eye|third|over|all] [--crack] [--low]
 #   godot --headless --path godot/client -s res://tools/map_shot.gd -- --write     → tests/fixtures/map_subway.json·map_site.json 을 다시 씀
 #   godot --headless --path godot/client -s res://tools/map_shot.gd -- --check     → 뷰 파일이 없는 맵이 와도 판이 한 바퀴를 다 도는지 (옥상 → 뷰 없는 지하철·공사장 → 옥상). 틀리면 종료 코드 1
-# --at    calm 평소 · warn 예고 중 · run 전철이 지나가는·시멘트가 오르는 중 (기본) · all 셋 다 (<이름>-calm.png …)
-# --size  판 크기 12·14·16·17·18·19·20 (기본 14). --fixture 를 주면 그 파일의 14칸 스냅샷을 그대로 씀
+# --at    calm 평소 · warn 예고 중 · run 전철이 지나가는·시멘트가 오르는 중·바깥 줄이 무너진 뒤 (기본) · all 셋 다 (<이름>-calm.png …)
+# --size  판 크기 12·14·16·17·18·19·20 (기본 14). 쉼표로 여럿이면 <이름>-<크기>.png. --fixture 를 주면 그 파일의 14칸 스냅샷을 그대로 씀
+# --from  top 위에서 · eye 눈높이 · third 3인칭 카메라 자리 (world/cam_math.gd TP) · over 전체 보기 높이에서 옆으로 · all 앞 셋 (<이름>-top.png …)
+# --crack 쌓인 조각 둘에 금이 가서 부서질 때까지 <이름>-crack-0.png … (판 시계가 고르게 가게 엔진 인자 --fixed-fps 30 과 같이)
 # --men   사람 수 (기본 그 크기의 인원, 최대 8)
 # 다른 단위의 테스트는 이 파일을 preload 해서 snap(맵, 크기, 순간, …) 을 바로 부르면 됨. 끝 줄 '화풍 사진: …', 스크립트 오류가 있으면 종료 코드 1
 extends "res://tools/print_shot.gd"
 
 const MOMENTS := ["calm", "warn", "run"]
-const MAPS := ["subway", "site"]
-const NAMES := {"subway": "지하철", "site": "공사장"}
+const MAPS := ["subway", "site"] # 예시 파일이 있는 맵
+const NAMES := {"roof": "옥상", "subway": "지하철", "site": "공사장"}
+const RV := preload("res://world/roof_view.gd")
+const LP := preload("res://world/lobby_preview.gd")
+const Cam := preload("res://world/cam_math.gd")
+# 옥상 소품 (서버 ConfigRoof.cs ROOF_PLANS 와 같음 — 테스트): [실외기 x, y, w, d] · 계단실 x, y (없으면 []) · 물탱크. 나머지 하나씩은 반 바퀴 돌린 자리
+const ROOF_PLANS := {12: [[3, 3, 1, 2], [], false], 14: [[4, 4, 1, 2], [], false], 16: [[4, 5, 2, 1], [11, 4], false], 17: [[4, 5, 2, 1], [12, 4], true], 18: [[5, 6, 2, 1], [13, 4], true], 19: [[5, 6, 2, 1], [14, 4], true], 20: [[6, 7, 2, 1], [15, 4], true]}
+const CRACK_AT := [-60.0, 120.0, 420.0, 760.0, 1120.0, 1260.0, 1430.0, 2100.0] # 부서짐 사진: 금이 간 뒤 ms (1200 에 부서짐)
 const FIRST := 200 # 첫 장면은 몸·배경을 나눠 짓는 입장 몫까지 기다림
 const MEN := [["ninja", "봇 두부"], ["tank", "봇 김치"], ["ninja", "봇 만두"], ["tank", "봇 단무지"], ["ninja", "봇 두부 2"], ["tank", "봇 김치 2"], ["ninja", "봇 만두 2"], ["tank", "봇 단무지 2"]]
 const LANE_V := 22.0 # 전철 빠르기 (칸/초) · 길이 (칸)
@@ -64,6 +72,8 @@ static func site_h(n: int, x: int, y: int, step := 0) -> int:
 
 # 소품 (14칸 이상). 옥상 소품과 같은 모양 {k, x, y, w, d, h}, 놓인 칸의 맵 지형 위에 섬
 static func props(map: String, n: int, edge := 0) -> Array:
+	if map == "roof":
+		return roof_props(n).filter(func(p): return rim(n, p.x, p.y) >= edge and rim(n, p.x + p.w - 1, p.y + p.d - 1) >= edge)
 	if n < 14:
 		return []
 	var out := [{"k": "bench", "x": 1, "y": n / 2 - 1, "w": 1, "d": 2, "h": 1}, {"k": "bench", "x": n - 2, "y": n / 2 - 1, "w": 1, "d": 2, "h": 1}, {"k": "vend", "x": n - 2, "y": 3, "w": 1, "d": 1, "h": 2}] if map == "subway" \
@@ -71,7 +81,31 @@ static func props(map: String, n: int, edge := 0) -> Array:
 	return out.filter(func(p): return rim(n, p.x, p.y) >= edge and rim(n, p.x + p.w - 1, p.y + p.d - 1) >= edge)
 
 
+# 옥상 소품: 실외기 둘, 16칸부터 계단실 + 디딤돌, 17칸부터 물탱크 + 디딤돌 (서버 Game.Roof.cs PropsFor)
+static func roof_props(n: int) -> Array:
+	var P: Array = ROOF_PLANS.get(n, ROOF_PLANS[12])
+	var a: Array = P[0]
+	var out := [{"k": "ac", "x": a[0], "y": a[1], "w": a[2], "d": a[3], "h": 1}, {"k": "ac", "x": n - a[0] - a[2], "y": n - a[1] - a[3], "w": a[2], "d": a[3], "h": 1}]
+	if not P[1].is_empty():
+		var s: Array = P[1]
+		out.append_array([{"k": "stair", "x": s[0], "y": s[1], "w": 2, "d": 2, "h": 2}, {"k": "step", "x": s[0] - 1, "y": s[1], "w": 1, "d": 1, "h": 1}])
+		if P[2]:
+			out.append_array([{"k": "tank", "x": n - s[0] - 2, "y": n - s[1] - 2, "w": 2, "d": 2, "h": 2}, {"k": "step", "x": n - s[0], "y": n - s[1] - 1, "w": 1, "d": 1, "h": 1}])
+	return out
+
+
+# 옥상 난간 글자열: 가운데 구멍 + 군데군데 금·부서진 칸
+static func roof_rails(n: int) -> String:
+	var s := ""
+	var gaps := RV.start_gaps(n, n)
+	for i in RV.rail_count(n, n):
+		s += "0" if gaps.has(RV.rail_xy(i, n, n)) or i % 23 == 9 else ("2" if i % 13 == 4 else "1")
+	return s
+
+
 static func ground(map: String, n: int, x: int, y: int, step := 0) -> int:
+	if map == "roof":
+		return 0
 	return subway_h(n, x, y) if map == "subway" else site_h(n, x, y, step)
 
 
@@ -88,8 +122,8 @@ static func spawns(map: String, n: int) -> Array:
 
 
 static func men_of(n: int) -> int: # 그 판 크기의 인원
-	for k in C.FIELD_SIZES:
-		if int(C.FIELD_SIZES[k]) == n:
+	for k in LP.COMIC_SIZES:
+		if int(LP.COMIC_SIZES[k]) == n:
 			return int(k)
 	return 4
 
@@ -98,6 +132,10 @@ static func men_of(n: int) -> int: # 그 판 크기의 인원
 static func snap(map: String, n: int, at := "calm", men := 0, edge := 0) -> Dictionary:
 	var h := int(C.GRID_H)
 	var step: int = {"calm": 0, "warn": 1, "run": 2}[at] if map == "site" else 0
+	var rails := ""
+	if map == "roof":
+		edge = maxi(edge, 1 if at == "run" else 0)
+		rails = roof_rails(n) if edge == 0 else "0".repeat(RV.rail_count(n, n))
 	var g := []
 	g.resize(n * n * h)
 	g.fill(0)
@@ -113,10 +151,16 @@ static func snap(map: String, n: int, at := "calm", men := 0, edge := 0) -> Dict
 			for x in range(p.x, p.x + p.w):
 				for z in p.h:
 					put.call(x, y, ground(map, n, x, y, step) + z, Cells.TERRAIN)
+	for i in rails.length():
+		if rails[i] != "0":
+			var c := RV.rail_xy(i, n, n)
+			for z in 2:
+				put.call(c.x, c.y, z, Cells.TERRAIN)
 	var q := n / 2
 	if edge <= 3:
 		for y in range(q - 2, q + 2): # 쌓인 I 블록
-			put.call(3, y, ground(map, n, 3, y, step), SHAPE_V.I)
+			var x := 2 if map == "roof" else 3 # 옥상은 실외기 옆
+			put.call(x, y, ground(map, n, x, y, step), SHAPE_V.I)
 	var cells := [[q, q, 7], [q + 1, q, 7], [q - 1, q, 7], [q, q - 1, 7]]
 	var land := 0
 	for c in cells:
@@ -125,8 +169,10 @@ static func snap(map: String, n: int, at := "calm", men := 0, edge := 0) -> Dict
 		"round": {"n": 1, "elapsed": 20000.0, "countdownLeft": 0, "winnerId": null, "winnerTeam": null, "winnerIds": [], "left": null, "deaths": [], "totals": {"rounds": 0, "crush": 0, "fall": 0, "lava": 0}},
 		"players": [], "pieces": [_fall(cells, land)], "nextSpawnIn": 900.0, "lava": {"active": false, "z": -1}, "itemTimers": {"control": null, "power": null}, "itemsEnabled": false, "botLevel": "normal",
 		"teamMode": false, "practice": null, "tutorial": null, "skyStairs": false, "comic": true, "match": {"n": 2, "stage": "play", "left": null, "goal": 5, "winner": null, "winnerTeam": null, "offers": []},
-		"roof": {"edge": edge, "warn": null, "rails": "", "props": ps}}
-	if map == "subway":
+		"roof": {"edge": edge, "warn": 1200.0 if map == "roof" and at == "warn" else null, "rails": rails, "props": ps}}
+	if map == "roof":
+		pass
+	elif map == "subway":
 		var ls := lanes(n)
 		st.sub = {"lanes": ls, "dir": [1, -1].slice(0, ls.size()), "in": {"calm": 8000.0, "warn": 1500.0, "run": null}[at], "on": 400.0 if at == "run" else null, "n": 1 if at == "calm" else 2, "v": LANE_V, "len": LANE_LEN}
 	else:
@@ -171,7 +217,7 @@ static func fixture_path(map: String) -> String:
 
 # 예시 파일 글: 순간마다 한 줄
 static func fixture_text(map: String) -> String:
-	return "{\n%s\n}\n" % ",\n".join(MOMENTS.map(func(m): return "\"%s\": %s" % [m, JSON.stringify(snap(map, 14, m), "", false)]))
+	return "{\n%s\n}\n" % ",\n".join(MOMENTS.map(func(m): return "\"%s\": %s" % [m, JSON.stringify(snap(map, 14, m, 4), "", false)]))
 
 
 # ---- 사진
@@ -197,8 +243,8 @@ func _initialize() -> void:
 	low = args.has("low")
 	what = ["map"]
 	out_dir = out.get_base_dir()
-	if DisplayServer.get_name() == "headless" or not str(args.get("map", "")) in MAPS or out.get_extension() != "png" or DirAccess.make_dir_recursive_absolute(out_dir) != OK:
-		print("맵 사진: 화면 (xvfb-run) 과 --map subway|site --out <png> 가 필요합니다")
+	if DisplayServer.get_name() == "headless" or not NAMES.has(str(args.get("map", ""))) or out.get_extension() != "png" or DirAccess.make_dir_recursive_absolute(out_dir) != OK:
+		print("맵 사진: 화면 (xvfb-run) 과 --map roof|subway|site --out <png> 가 필요합니다")
 		quit(2)
 		return
 	OS.add_logger(errors)
@@ -263,23 +309,106 @@ func _put(st: Dictionary) -> void:
 func _do_map() -> void:
 	var map := str(args.map)
 	var at := str(args.get("at", "run"))
-	var name := str(args.out).get_file()
+	var name := str(args.out).get_file().get_basename()
 	var file := {}
 	if str(args.get("fixture", "")) != "":
 		var path := str(args.fixture)
 		file = JSON.parse_string(FileAccess.get_file_as_string(path if path.is_absolute_path() else "res://" + path))
+	var sizes := Array(str(args.get("size", "14")).split(",", false)).map(func(s): return int(s)) if file.is_empty() else [14]
+	var from := str(args.get("from", "top"))
+	if args.has("crack"):
+		await _do_crack(map, sizes[0], name)
+		return
 	var wait := FIRST
-	for m: String in (MOMENTS if at == "all" else [at]):
-		var st: Dictionary = file[m] if not file.is_empty() else snap(map, int(args.get("size", "14")), m, int(args.get("men", "0")))
-		var n := float(st.field.w)
-		await _put(st)
-		for i in wait + WARM:
+	var views := ["top", "eye", "third"] if from == "all" else Array(from.split(",", false))
+	for size: int in sizes:
+		for m: String in (MOMENTS if at == "all" else [at]):
+			var st: Dictionary = file[m].duplicate(true) if not file.is_empty() else snap(map, size, m, int(args.get("men", "0")))
+			var n := float(st.field.w)
+			var me: Dictionary = st.players[0]
+			if "third" in views: # 앞사람 (나) 을 판 앞쪽 가운데로
+				me.merge({"x": n * 0.5 - 1.4 if map != "subway" else float(lanes(size)[0][0]) - 1.5, "y": 6.0, "yaw": PI / 2 - 0.12}, true)
+				me.z = float(ground(map, size, floori(me.x), 6, int(st.site.step) if st.has("site") else 0))
+			await _put(st)
+			for i in wait + WARM:
+				cam.make_current()
+				await process_frame
+			wait = 0
+			for f: String in views:
+				match f:
+					"eye":
+						_aim(Vector3(n * 0.5 - 1.2, 1.4, 3.4), Vector3(n * 0.5 + 0.2, n * 0.7, 1.0), 68.0)
+					"third":
+						_third(me)
+					"over":
+						_aim(Vector3(-n * 0.25, -n * 0.25, 11.0), Vector3(n * 0.5, n * 0.5, 0), 65.0)
+					_:
+						_aim(Vector3(n * 0.5, -n * 0.42, n * 1.02), Vector3(n * 0.5, n * 0.46, 0), 55.0)
+				await _shot(name + ("-%d" % size if sizes.size() > 1 else "") + ("-" + m if at == "all" else "") + ("-" + f if views.size() > 1 else "") + ".png")
+				print("맵 사진 %s %d칸 %s %s: 맵 화면 %s · %s" % [map, int(n), m, f, "있음" if world.map_view != null else "없음 (바닥·블록만)", _info()])
+
+
+# 3인칭 카메라 자리 (막힘·따라감 없이 TP 식 그대로)
+func _third(p: Dictionary) -> void:
+	var T: Dictionary = Cam.TP
+	var f := Vector3(cos(p.yaw), sin(p.yaw), 0)
+	var pivot := Vector3(p.x, p.y, p.z + float(T.up)) + Vector3(f.y, -f.x, 0) * float(T.side)
+	var from := pivot - f * float(T.dist) * cos(float(T.tilt)) + Vector3(0, 0, float(T.dist) * sin(float(T.tilt)))
+	_aim(from, from + f * cos(float(T.look)) - Vector3(0, 0, sin(float(T.look))), 75.0 * float(T.fov_k))
+
+
+# 쌓인 조각들 가운데 둘에 금이 가서 부서짐: 내가 하나 위에 서 있고, 옆에 멀쩡한 조각들과 떨어질 자리 그림자가 같이 보임
+func _do_crack(map: String, n: int, name: String) -> void:
+	var st := snap(map, n, "calm", 3)
+	var q := n / 2
+	var z := int(ground(map, n, q - 2, 6))
+	var pile := {"T": [[q - 3, 7], [q - 2, 7], [q - 1, 7], [q - 2, 8]], "J": [[q + 2, 9], [q + 2, 8], [q + 2, 7], [q + 1, 7]], "S": [[q + 4, 8], [q + 5, 8], [q + 5, 9], [q + 6, 9]], "O": [[q - 5, 9], [q - 4, 9], [q - 5, 10], [q - 4, 10]]}
+	for s in pile:
+		for c in pile[s]:
+			st.grid[(z * n + c[1]) * n + c[0]] = SHAPE_V[s]
+	for i in 4:
+		st.grid[(z * n + q - 2 + i) * n + 3] = 0
+	st.pieces = [_fall([[q, 11, z + 5], [q + 1, 11, z + 5], [q - 1, 11, z + 5], [q, 10, z + 5]], z)]
+	st.pieces[0].eta = 900.0
+	st.players[0].merge({"x": q - 1.5, "y": 7.5, "z": z + 1.0, "yaw": PI / 2 - 0.2}, true)
+	st.players[1].merge({"x": q + 1.6, "y": 10.6, "z": float(z), "yaw": -2.2}, true)
+	st.players[2].merge({"x": q - 4.0, "y": 8.0, "z": float(z), "yaw": 0.2}, true)
+	var at3 := func(s: String) -> Array: return pile[s].map(func(c): return [c[0], c[1], z])
+	await _put(st.duplicate(true))
+	for i in FIRST + WARM:
+		cam.make_current()
+		await process_frame
+	var clock := float(CRACK_AT[0])
+	var said := 0
+	for k in CRACK_AT.size():
+		while clock < float(CRACK_AT[k]) or (k == 0 and said == 0):
+			if said == 0 or (said == 1 and clock >= 1200.0 - 1000.0 / 30.0):
+				var s2: Dictionary = st.duplicate(true)
+				s2.events = [{"type": "pieceCrack", "id": 7, "cells": at3.call("T"), "ms": 1200.0}, {"type": "pieceCrack", "id": 8, "cells": at3.call("J"), "ms": 1200.0}] if said == 0 else [{"type": "pieceBreak", "id": 7, "cells": at3.call("T")}, {"type": "pieceBreak", "id": 8, "cells": at3.call("J")}]
+				if said == 0:
+					_third(st.players[0])
+					await _shot("%s-crack-0.png" % name)
+					clock = 0.0
+				else:
+					for c in at3.call("T") + at3.call("J"):
+						st.grid[(c[2] * n + c[1]) * n + c[0]] = 0
+					s2.grid = st.grid.duplicate()
+					st.players[0].z = float(z)
+				said += 1
+				ver += 1
+				time += 1.0
+				s2.gridVersion = ver
+				s2.time = time
+				s2.recvAt = float(Time.get_ticks_msec())
+				store._on_state(s2)
+				if k == 0:
+					break
 			cam.make_current()
 			await process_frame
-		wait = 0
-		if str(args.get("from", "top")) == "eye":
-			_aim(Vector3(n * 0.5 - 1.2, 1.4, 3.4), Vector3(n * 0.5 + 0.2, n * 0.7, 1.0), 68.0)
-		else:
-			_aim(Vector3(n * 0.5, -n * 0.42, n * 1.02), Vector3(n * 0.5, n * 0.46, 0), 55.0)
-		await _shot(name if at != "all" else "%s-%s.png" % [name.get_basename(), m])
-		print("맵 사진 %s %d칸 %s: 맵 화면 %s · %s" % [map, int(n), m, "있음" if world.map_view != null else "없음 (바닥·블록만)", _info()])
+			clock += 1000.0 / 30.0
+		if k == 0:
+			continue
+		_third(st.players[0])
+		await _shot("%s-crack-%d.png" % [name, k], 1)
+		clock += 1000.0 / 30.0
+		print("부서짐 사진 %d: %d ms · %s" % [k, int(clock), _info()])

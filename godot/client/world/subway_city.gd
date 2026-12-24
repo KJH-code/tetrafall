@@ -262,7 +262,8 @@ static func _ceiling(p: City.Parts, w: int, d: int, low: bool) -> void:
 	var sd := float(K.side)
 	var e := float(K.end)
 	var down := Vector3(0, 0, -1)
-	var g := 1.0 # 구멍은 판보다 이만큼 넓게
+	var g := float(K.hole[0]) # 구멍은 판보다 이만큼 넓게
+	var rh := float(K.hole[1]) / 2.0
 	var slab := func(x0: float, x1: float, y0: float, y1: float, zz: float, k: Color): p.plate(Vector3((x0 + x1) / 2.0, (y0 + y1) / 2.0, zz), Vector3((x1 - x0) / 2.0, 0, 0), Vector3(0, (y1 - y0) / 2.0, 0), down, k)
 	var k := _c("ceil_col")
 	slab.call(-sd, -g, -e, d + e, z, k)
@@ -271,9 +272,9 @@ static func _ceiling(p: City.Parts, w: int, d: int, low: bool) -> void:
 	slab.call(-g, w + g, d + g, d + e, z, k)
 	for s: float in [-1.0, 1.0]: # 부서진 구멍 테 (안쪽으로 두께가 보임)
 		var x := -g if s < 0 else w + g
-		p.plate(Vector3(x, d / 2.0, z + 0.7), Vector3(0, d / 2.0 + g, 0), UP * 0.7, Vector3(-s, 0, 0), _c("concrete"))
+		p.plate(Vector3(x, d / 2.0, z + rh), Vector3(0, d / 2.0 + g, 0), UP * rh, Vector3(-s, 0, 0), _c("concrete"))
 		var y := -g if s < 0 else d + g
-		p.plate(Vector3(w / 2.0, y, z + 0.7), Vector3(w / 2.0 + g, 0, 0), UP * 0.7, Vector3(0, -s, 0), _c("concrete"))
+		p.plate(Vector3(w / 2.0, y, z + rh), Vector3(w / 2.0 + g, 0, 0), UP * rh, Vector3(0, -s, 0), _c("concrete"))
 	var yy := -e + 1.0
 	while yy < d + e:
 		for q in [[-sd, -g], [w + g, w + sd]]:

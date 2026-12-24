@@ -10,6 +10,7 @@ const PiecesView := preload("res://world/pieces_view.gd")
 const CellLod := preload("res://world/cell_lod.gd")
 const CrateLook := preload("res://world/crate_look.gd")
 const PR := preload("res://core/print_config.gd")
+const PileView := preload("res://world/pile_view.gd")
 
 var mmi := MultiMeshInstance3D.new()
 var floor_mesh := MeshInstance3D.new()
@@ -35,9 +36,14 @@ var terrain_mmi := MultiMeshInstance3D.new() # 테마 지형 칸 (값 1) 만: G3
 var terrain_custom = null # Callable(grid, w, d, h, skip) -> PackedColorArray (G3.terrain_custom), null 이면 지형도 칸 색 블록
 var crate_mmi := MultiMeshInstance3D.new() # c11-u2: 착지한 설치 블록 칸 (값 THROWN) — 나무 상자 (world/crate_look.gd). 모양 칸이 테마 재질로 갈 때만, 아니면 예전처럼 mmi 의 단색 칸
 var crate_cells := PackedInt32Array() # 지난 rebuild 에서 상자로 그린 칸 번호 (확인용 — 헤드리스는 MultiMesh 자리를 못 읽음)
+var piece_cells := PackedInt32Array() # 지난 rebuild 에서 모양 칸으로 그린 칸 번호 (_pxf 와 같은 차례)
+var far_idx := PackedInt32Array() # 지난 나눔에서 먼 칸 번호 (_pxf 안)
+var pile := PileView.new() # 금이 가고 부서지는 조각
 
 
 func _ready() -> void:
+	pile.cells_view = self
+	add_child(pile)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -162,6 +168,8 @@ func regroup(force := false) -> void:
 				pm.set_instance_color(k, _pcol[k])
 			fm.instance_count = 0
 			lod_far = 0
+			far_idx.clear()
+			near_idx = PackedInt32Array(range(n))
 		return
 	var cp: Vector3 = cam.pos
 	var fov: float = float(cam.fov)
@@ -178,6 +186,7 @@ func regroup(force := false) -> void:
 		else:
 			near.append(k)
 	near_idx = near
+	far_idx = far
 	pm.instance_count = near.size()
 	fm.instance_count = far.size()
 	for j in near.size():
@@ -187,6 +196,17 @@ func regroup(force := false) -> void:
 		fm.set_instance_transform(j, _pxf[far[j]])
 		fm.set_instance_color(j, _pcol[far[j]])
 	lod_far = far.size()
+
+
+# 그 칸들이 지금 어디에 그려져 있나 (want = 격자 칸 번호 묶음): 칸 번호 → [MultiMesh, 번째, 원래 색]. pile_view 가 금 간 칸만 흔들려고 물음
+func slots(want: Dictionary) -> Dictionary:
+	var out := {}
+	for q in [[piece_mmi.multimesh, near_idx], [piece_far.multimesh, far_idx]]:
+		for j in q[1].size():
+			var i := piece_cells[q[1][j]]
+			if want.has(i):
+				out[i] = [q[0], j, _pcol[q[1][j]]]
+	return out
 
 
 # 쌓인 칸 색: 떨어질 때와 같은 원색 (체크 명암·어둡게 하기 없음 — 칸은 먹선이 가름). 유령 투하 칸은 그 사람 색
@@ -225,6 +245,7 @@ func rebuild(grid: PackedByteArray, w: int, d: int, h: int) -> void:
 			tm.set_instance_transform(k, Transform3D(Basis(), Co.gxyz(i % w + 0.5, (i / w) % d + 0.5, i / (w * d) + 0.5)))
 			if k < looks.size():
 				tm.set_instance_custom_data(k, looks[k])
+	piece_cells = pcs
 	var qm := piece_caster.multimesh
 	qm.instance_count = pcs.size() if proxy_on else 0
 	_pxf.clear()
@@ -265,3 +286,4 @@ func rebuild(grid: PackedByteArray, w: int, d: int, h: int) -> void:
 			mm.set_instance_color(k, Co.color(terrain_color if terrain_color != null else PR.CONCRETE))
 		else:
 			mm.set_instance_color(k, shape_color(v, piece_colors))
+	pile.regrid(grid, Vector3i(w, d, h))

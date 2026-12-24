@@ -157,3 +157,29 @@ func card(e: Dictionary, me: bool) -> void:
 			if pots.size() > 12:
 				pots.pop_front()
 			fx.puffs(p, 2, 0.5, 320.0, 1.0)
+
+
+# 쌓인 조각에 금이 감 (world/pile_view.gd 가 부름): 칸 위로 제 색 부스러기만 — 금·떨림은 거기서
+func piece_crack(cells: Array, cols: Array) -> void:
+	var K: Array = FXC.PILE.crumb
+	for i in _n(K[0]):
+		var j := i * maxi(1, cells.size() / 2) % cells.size()
+		fx.bits("chip", Vector3(cells[j]) + Vector3(0.5, 0.5, 1.0), null, 1, K[1], K[2], _hex(cols[j]), 460.0)
+
+
+# 부서져 사라짐: 칸마다 먼지, 가운데서 줄 (판자 조각은 bblocks). say = 글자를 띄울지, mine = 내가 그 위에 있었음
+func piece_break(cells: Array, cols: Array, say: bool, mine: bool) -> void:
+	var K: Dictionary = FXC.PILE
+	var mid := Vector3.ZERO
+	for i in cells.size():
+		var c := Vector3(cells[i]) + Vector3.ONE * 0.5
+		mid += c / cells.size()
+		fx.puffs(c, _n(K.puff[0]), K.puff[1], 420.0, 1.6, 0.4)
+		fx.chunks(c, null, _hex(cols[i]), _n(K.chunk[0]), K.chunk[1], K.chunk[2], 0.8)
+	fx.lines(mid, Vector3.ZERO, _n(K.line[0]), K.line[1], K.line[2], 1.0, 0.5)
+	if say:
+		_pop("piece", mid + Vector3(0, 0, 0.9), "small", mine)
+
+
+static func _hex(c: Color) -> int:
+	return c.to_html(false).hex_to_int()

@@ -169,7 +169,7 @@ const COMIC_EVENTS := [
 	{"type": "matchEnd", "winner": 1, "winnerTeam": null},
 ]
 # 둘째 조각 (건축가·갈고리·지하철·공사장, F1)
-const COMIC_EVENTS_2 := ["slab", "slabCatch", "slabEnd", "facade", "facadeTurn", "facadeFall", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "trainWarn", "trainGo", "trainEnd", "trainSave", "mudWarn", "mudRise", "mudIn", "mudOut", "mudSave", "lastStand", "crown", "nextMap"]
+const COMIC_EVENTS_2 := ["slab", "slabCatch", "slabEnd", "facade", "facadeTurn", "facadeFall", "hookOver", "hookZip", "hookSwing", "hookSwingEnd", "trainWarn", "trainGo", "trainEnd", "trainSave", "mudWarn", "mudRise", "mudIn", "mudOut", "mudSave", "lastStand", "crown", "nextMap", "pieceCrack", "pieceBreak"]
 const COMIC_KEYS_2 := ["wall.up", "pad.up", "wood.drop", "hook.throw", "hook.stick", "hook.drop", "train.hit", "mud.set"] # audio.gd 가 이름으로 바로 부름
 const COMIC_NEW_MAX := 600 * 1024 # 둘째 조각에서 더한 소리 합 (첫 조각 1,924,480바이트 뒤로)
 const COMIC_OLD_BYTES := 1924480

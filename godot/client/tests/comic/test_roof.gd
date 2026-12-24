@@ -33,7 +33,7 @@ func _rails(n: int, over := {}) -> String:
 
 # 칸 순서: (0,0) → (W−1,0) → (W−1,D−1) → (0,D−1) → (0,1), 길이 4×(W−1), 모퉁이는 한 번씩
 func test_rail_order() -> void:
-	for n: int in [10, 14, 19]:
+	for n: int in [10, 14, 19, 20]:
 		check(RV.rail_count(n, n) == 4 * (n - 1), "%d칸: 길이 4×(W−1)" % n)
 		var m := n - 1
 		check(RV.rail_xy(0, n, n) == Vector2i(0, 0) and RV.rail_xy(m, n, n) == Vector2i(m, 0) and RV.rail_xy(2 * m, n, n) == Vector2i(m, m) and RV.rail_xy(3 * m, n, n) == Vector2i(0, m) and RV.rail_xy(4 * m - 1, n, n) == Vector2i(0, 1), "%d칸: 네 모퉁이 차례와 끝 (0,1)" % n)
@@ -220,8 +220,8 @@ func test_stage_spots() -> void:
 func test_quiet_screen_and_labels() -> void:
 	check(not WC.FOOT_RING.on, "발밑 고리 끔")
 	check(not WC.LOBBY_DARK_ON, "대기실 어두운 무대 끔")
-	var far := sqrt(2.0) * 19.0 + 6.0 # 가장 큰 판 대각선 + 카메라
-	check(not preload("res://world/outline_far.gd").far_state(far, 90.0, false) and not preload("res://world/outline_far.gd").far_state(far, 90.0, true), "19칸 판 끝에서 끝까지 먹선이 붙어 있음")
+	var far := sqrt(2.0) * 20.0 + 6.0 # 가장 큰 판 대각선 + 카메라
+	check(not preload("res://world/outline_far.gd").far_state(far, 90.0, false) and not preload("res://world/outline_far.gd").far_state(far, 90.0, true), "20칸 판 끝에서 끝까지 먹선이 붙어 있음")
 	var m := Labels.paper_mesh(80.0, Color.RED, 3)
 	var bb := m.get_aabb()
 	check(bb.size.x > 80.0 + WC.LABEL_PAPER.tab and bb.size.y > 30.0 and bb.size.y < 50.0, "종이 크기 %s" % bb.size)

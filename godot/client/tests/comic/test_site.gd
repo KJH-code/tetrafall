@@ -10,7 +10,7 @@ const MapShot := preload("res://tools/map_shot.gd")
 const World := preload("res://world/world.gd")
 const PR := preload("res://core/print_config.gd")
 
-const SIZES := [10, 12, 14, 16, 17, 18, 19]
+const SIZES := [10, 12, 14, 16, 17, 18, 19, 20]
 
 var errors: Array = []
 
@@ -86,7 +86,7 @@ func test_heights_match_grid() -> void:
 
 # 벽 한 층은 높이 1칸, 안쪽 면은 바깥 줄 칸 안에 있음 (밟거나 부딪히는 자리와 그림이 같게)
 func test_wall_shape() -> void:
-	for n: int in [10, 19]:
+	for n: int in [10, 19, 20]:
 		var p = SV.wall_parts(n, n)
 		var hi := 0.0
 		var lo := 1.0
@@ -101,7 +101,7 @@ func test_wall_shape() -> void:
 func test_cement_height() -> void:
 	var v = _view()
 	var cm: ShaderMaterial = v.cement.material_override
-	for n: int in [14, 19]:
+	for n: int in [14, 19, 20]:
 		for at: String in MapShot.MOMENTS:
 			var st := MapShot.snap("site", n, at)
 			_put(v, st)
@@ -165,7 +165,7 @@ func test_wire_cells() -> void:
 # 잠긴 사람 둘레만 표면이 파여 머리·어깨가 나옴. 단 위에 선 사람은 그대로, 굳거나 나가면 메워짐
 func test_sunk_people() -> void:
 	var v = _view()
-	var st := MapShot.snap("site", 14, "run")
+	var st := MapShot.snap("site", 14, "run", 4)
 	st.site.z = 1.6
 	for i in 60:
 		_put(v, st, 0.05)
@@ -256,7 +256,7 @@ func test_warm_list() -> void:
 
 # 배경: 삼각형 예산, 판 안쪽 하늘을 안 가림 (크레인 팔이 판 위로 안 지나감)
 func test_town() -> void:
-	for n: int in [10, 19]:
+	for n: int in [10, 19, 20]:
 		var h := n / 2.0
 		var p = Town.build(h)
 		check(p.tris() < 26000, "%d칸: 삼각형 %d" % [n, p.tris()])

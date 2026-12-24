@@ -28,8 +28,8 @@ const GATE := {"frame": 0x2b8c94, "frame_dark": 0x20656f, "tile": 0xeadfc4, "til
 const PROP := {"bench": 0xc98a4b, "bench_dark": 0x8d5f3c, "leg": 0x2b8c94, "vend": 0x4a6fb5, "vend_dark": 0x33508a, "vend_glass": 0x1f2a4a, "cans": [0xe5644f, 0xf4c51c, 0x5fb57a, 0xf3ecda], "inset": 0.04}
 # 무너지는 줄은 옥상과 같은 느낌 (WC.ROOF 의 shake·fall_*). chunk 떨어지는 덩이의 두께·옆 색
 const RING := {"depth": 1.6, "side": 0x8a80a6}
-# 역 배경: 판 끝에서 end 앞뒤 벽까지 · side 옆벽까지 · walk 건너편 승강장 폭 · pit 구덩이 바닥 · ceil 천장 · light 형광등 높이 · tunnel 굴 깊이 · dark 바깥 어둠 상자
-const CITY := {"seed": 5, "end": 6.0, "side": 8.0, "walk": 2.7, "pit": -9.0, "ceil": 12.5, "light": 10.0, "tunnel": 15.0, "dark": 90.0,
+# 역 배경: 판 끝에서 end 앞뒤 벽까지 · side 옆벽까지 · walk 건너편 승강장 폭 · pit 구덩이 바닥 · ceil 천장 · hole 천장 구멍 [판보다 넓게, 테 높이 — 큰 판의 전체 보기는 천장 위에서 보니 테가 높으면 허공에 뜬 띠로 보임] · light 형광등 높이 · tunnel 굴 깊이 · dark 바깥 어둠 상자
+const CITY := {"seed": 5, "end": 6.0, "side": 8.0, "walk": 2.7, "pit": -9.0, "ceil": 12.5, "hole": [1.0, 0.45], "light": 10.0, "tunnel": 15.0, "dark": 90.0,
 	"band": 2.3, "stripe": 0.34, "tile_top": 9.2, # 벽: 청록 띠 높이 (승강장에서) · 노선 띠 폭 · 크림 타일 끝
 	"teal": 0x3b8089, "teal_dark": 0x2f6a76, "tile": 0xc4bb9d, "tile_dark": 0xb0a586, "tile_light": 0xd2caae, "line": 0xd9773a, "upper": 0x51467f, "concrete": 0x574b80, "pit_col": 0x2d2356, "sky": 0x33285f,
 	"walk_col": 0xa9b0ac, "ceil_col": 0x5b4f8a, "beam": 0x463b73, "lamp": 0xfff6d8, "ink": 0x2a2440, "paper": 0xf3ecda, "safe": 0xd9b02c,

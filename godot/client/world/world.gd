@@ -199,6 +199,7 @@ func _ready() -> void:
 		bblocks = load(BBLOCKS).new()
 		add_child(bblocks)
 		slab_view.bblocks = bblocks
+		grid_view.pile.bblocks = bblocks
 	if g3_has("xray_skip_body") and g3_has("toon_stencil_write"):
 		# 사냥꾼의 눈: x-ray 는 사람 몸 (스텐실) 에 가린 곳엔 안 그림 — 블록·땅에 가린 곳만 (B3 스텐실)
 		G3.xray_skip_body(body_fx.xray_mat)
@@ -249,6 +250,7 @@ func _ready() -> void:
 	Store.game_event.connect(_light_event)
 	Store.game_event.connect(_map_event)
 	Store.game_event.connect(slab_view.on_event)
+	Store.game_event.connect(grid_view.pile.on_event)
 	marks.solid = solid_at
 	marks.bodies = bodies
 	shots.solid = solid_at
@@ -1011,6 +1013,7 @@ func _process(dt: float) -> void:
 		Gate.entered = true
 	rig.pre(dt)
 	grid_view.regroup() # W39: 쌓인 칸 먼/가까움 (카메라가 움직였을 때만)
+	grid_view.pile.step(st, dt) # 금 간 조각
 	var sky_on: bool = rig.sky_blend > 0.5
 	bodies.update(st, Store.my_id, rig.hide_me(), sky_on, now)
 	Prof.lap("world bodies.update (몸 자세)")

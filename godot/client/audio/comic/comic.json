@@ -36,6 +36,8 @@
 		"slab": "slab.fly",
 		"slabCatch": "slab.catch",
 		"slabEnd": "slab.break",
+		"pieceCrack": "rail.crack",
+		"pieceBreak": "slab.break",
 		"facade": "fac.up",
 		"facadeTurn": "fac.creak",
 		"facadeFall": "fac.fall",
@@ -57,6 +59,17 @@
 		"nextMap": "map.next"
 	},
 	"drop": "hook.drop",
+	"pile": {
+		"near": 7,
+		"vol": {
+			"pieceCrack": 0.55,
+			"pieceBreak": 0.5
+		},
+		"rate": {
+			"pieceCrack": 1.15,
+			"pieceBreak": 1.2
+		}
+	},
 	"kindObject": {
 		"slab": "hammer",
 		"facade": "hammer",
