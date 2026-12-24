@@ -42,7 +42,7 @@ const SEAT := {
 # 움직임 (body.gd _hat_motion): spring [빠르기 제곱, 감쇠] · sway 달릴 때 뒤로 눕는 각 · roll 걸음마다 흔들 · coil 떨어질 때 늘고 뛸 때 줄어드는 몫 (m/s 마다) · bob 걸음 출렁 · flap 떨어지는 빠르기 (m/s) 가 이만큼이면 다 뒤집힘 · puff 부푸는 몫·빠르기 · hop 맞으면 떠오르는 높이 · peel [껍질이 뒤집히는 각, 출렁이면 벌어지는 각, 바람에 떠는 각, 떠는 빠르기]
 const MOVE := {"spring": [170.0, 5.5], "sway": 0.3, "roll": 0.1, "coil": 0.11, "bob": 0.35, "flap": 7.0, "puff": [0.16, 5.0], "hop": 0.12, "peel": [1.25, 0.35, 0.16, 21.0]}
 const POT_LIFT := 0.24 # 냄비 카드를 쓴 사람의 왕관은 냄비 위로 (모자는 냄비 속이라 안 보임)
-const LABEL_UP := 0.55 # 모자·왕관을 쓰면 이름표를 이만큼 올림 (m)
+const LABEL_GAP := 0.12 # 이름표는 모자·왕관 꼭대기에서 이만큼 위 (m)
 const STEEL := "c3cfd6" # 철망
 const PLASTIC := "f4b6c6" # 방석 옅은 면
 const CUSHION := "ea5f86"

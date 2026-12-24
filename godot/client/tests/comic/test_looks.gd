@@ -72,6 +72,21 @@ func test_hats_stick_out_and_sit_on_the_head() -> void:
 			check(box.end.z > S.rise + 0.09 and (box.end.z > S.rise + 0.28 or box.size.y > 0.8), "%s %s 멀리서 보임 (위 %.2f 폭 %.2f)" % [ch, id, box.end.z, box.size.y])
 
 
+# 이름표는 모자마다 그 꼭대기 바로 위 (풍선 다발은 높이, 중절모는 조금)
+func test_label_sits_on_top_of_the_hat() -> void:
+	for ch in CK.CHARS:
+		var up := {}
+		for id in ["", "throw", "stomp", "bowl", "squash"]:
+			var b = make(Hats.look(ch, id))
+			up[id] = b.hat_top()
+			step(b, 0)
+			b.set_crown(true)
+			check(b.hat_top() > 0.0 and b.hat_top() < 0.7, "%s 왕관 위 %.2f" % [ch, b.hat_top()])
+			b.free()
+		check(up[""] == 0.0 and up.throw > up.bowl and up.bowl > up.squash and up.squash >= 0.0, "%s %s" % [ch, up])
+		check(up.throw > 0.8 and up.throw < 1.5, "%s 풍선 위 %.2f" % [ch, up.throw])
+
+
 func test_unknown_hats_fall_back_to_bare() -> void:
 	check(Hats.look("ninja", "cone") == "ninja+cone", "모양 이름")
 	for bad in [null, "", "crown", "nope", 3, ["cone"]]:

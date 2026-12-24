@@ -3529,6 +3529,8 @@ var cleg := CK.LEG_STRETCH # 다리가 늘어나는 한계 (1인칭은 더)
 # ---------- 꾸미기 모자·종이왕관 (K1, chars/hats.gd) ----------
 var chat := {} # 모자: {root, rest, parts: [{n, tag, p}], x·v 출렁 (용수철 길이), s·sv 기욺, f 뒤집힌 정도, h·hv 떠오름}
 var ccrown: MeshInstance3D = null # 종이왕관 (처음 쓸 때 만듦)
+var ccrown_y := 0.0 # 왕관 꼭대기 (서 있을 때 높이)
+var cneck := Transform3D() # 몸 → 목 (서 있을 때)
 var crowned := false
 
 
@@ -3536,12 +3538,14 @@ var ccup: MeshInstance3D = null # 트로피
 
 
 func _hat_ready() -> void:
+	cneck = _under(neck, self)
 	if not refs.has("hat"):
 		return
 	var r := _n(refs.hat.root)
-	chat = {"root": r, "rest": r.transform, "parts": [], "x": 0.0, "v": 0.0, "s": 0.0, "sv": 0.0, "f": 0.0, "h": 0.0, "hv": 0.0}
+	chat = {"root": r, "rest": r.transform, "parts": [], "x": 0.0, "v": 0.0, "s": 0.0, "sv": 0.0, "f": 0.0, "h": 0.0, "hv": 0.0, "top": 0.0}
 	for e in refs.hat.parts:
 		chat.parts.append({"n": nodes[int(e.node)], "tag": e.tag, "p": e.p})
+		chat.top = maxf(chat.top, _top_y(nodes[int(e.node)], cd.meshes[cd.nodes[int(e.node)].geo]))
 
 
 # 왕관은 모자 대신, 냄비 카드는 모자를 덮음 (왕관은 냄비 위로 올라앉아 누가 우승자였는지 늘 보임)
@@ -3551,6 +3555,7 @@ func _hat_show() -> void:
 	if ccrown != null:
 		ccrown.visible = crowned
 		ccrown.position.z = Hats.crown_z(char_id) + (Hats.POT_LIFT if clv.has("pot") else 0.0)
+		ccrown_y = _top_y(ccrown, ccrown.mesh)
 
 
 # 지난 매치 우승자의 종이왕관 (스냅샷 match.crown — world/bodies.gd 가 부름)
@@ -3592,7 +3597,21 @@ func _cup(on: bool) -> void:
 
 # 모자·왕관이 이름표를 가리지 않게 이름표를 올릴 높이 (m)
 func hat_top() -> float:
-	return Hats.LABEL_UP if crowned or not chat.is_empty() and (chat.root as Node3D).visible else 0.0
+	var y: float = ccrown_y if crowned else chat.top if not chat.is_empty() and (chat.root as Node3D).visible else 0.0
+	return maxf(0.0, y + Hats.LABEL_GAP - C.PLAYER_HEIGHT - C.LABEL_ABOVE_HEAD - WC.LABEL_LIFT)
+
+
+# 가만히 서 있을 때 이 조각의 꼭대기 (몸 자리에서 잰 높이)
+func _top_y(n: Node3D, m: Mesh) -> float:
+	return (cneck * _under(n, neck) * m.get_aabb()).end.y
+
+
+static func _under(n: Node3D, top: Node) -> Transform3D:
+	var t := Transform3D()
+	while n != null and n != top:
+		t = n.transform * t
+		n = n.get_parent() as Node3D
+	return t
 
 
 # 모자가 몸보다 늦게 따라옴: 뛰면 용수철이 늘었다 줄고, 달리면 뒤로 눕고, 떨어지면 바나나 껍질이 뒤집히고, 맞으면 통째로 뜀
