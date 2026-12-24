@@ -272,15 +272,16 @@ public class ComicHashTests
         var rows = Fixtures.Load("comic-hash.json").EnumerateArray().ToDictionary(r => r[0].GetString()!, r => (hash: r[1].GetString()!, ticks: r[2].GetInt32()));
         Assert.Equal(Scenarios.COMIC.Select(s => s.name), rows.Keys);
         var seen = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
-        string[] want = { "launch", "cardPicked", "cardUse", "railCrack", "railBreak", "bowl", "crumbleWarn", "crumble", "matchStart", "matchEnd", "stomp", "fart", "echo", "balloon" };
+        string[] want = { "launch", "cardPicked", "cardUse", "railCrack", "railBreak", "bowl", "crumbleWarn", "crumble", "matchStart", "matchEnd", "stomp", "fart", "echo", "balloon", "pieceCrack", "pieceBreak" };
         var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.ForEach(Scenarios.COMIC, new ParallelOptions { MaxDegreeOfParallelism = 4 }, sc =>
+        var look = new Scenarios.ComicScenario("둘러보기", 4, 107); // 다섯 매치의 카드 운에 방귀 대시가 안 나와서, 해시는 안 재고 이벤트만 보는 매치
+        Parallel.ForEach(Scenarios.COMIC.Append(look), new ParallelOptions { MaxDegreeOfParallelism = 4 }, sc =>
         {
             string hx = Scenarios.HashComic(sc, out int ticks, out string phase, snap =>
             {
                 foreach (var k in want) if (!seen.ContainsKey(k) && snap.Contains($"\"type\":\"{k}\"")) seen[k] = true;
             });
-            if ((hx, ticks) != rows[sc.name]) bad.Add($"{sc.name}: 기준선과 다름 (해시 {hx[..16]} / 고정 {rows[sc.name].hash[..16]}, 틱 {ticks} / {rows[sc.name].ticks}) — {REFIX}");
+            if (sc != look && (hx, ticks) != rows[sc.name]) bad.Add($"{sc.name}: 기준선과 다름 (해시 {hx[..16]} / 고정 {rows[sc.name].hash[..16]}, 틱 {ticks} / {rows[sc.name].ticks}) — {REFIX}");
         });
         Assert.True(bad.IsEmpty, string.Join("\n", bad));
         Assert.Empty(want.Except(seen.Keys));

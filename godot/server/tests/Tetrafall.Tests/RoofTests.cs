@@ -204,8 +204,8 @@ public class RoofTests
     // 6×6 · 7×7 까지는 CRUMBLE_EVERY_MS 마다, 그 뒤로는 CRUMBLE_LATE_EVERY_MS 에 한 줄 (6×6 → 4×4, 7×7 → 5×5)
     [Theory]
     [InlineData(2, 25000, 6, 4)]
-    [InlineData(4, 22000, 6, 4)]
-    [InlineData(5, 22000, 7, 5)]
+    [InlineData(4, 24000, 6, 4)]
+    [InlineData(5, 24000, 7, 5)]
     [InlineData(8, 20000, 6, 4)]
     public void Crumble_timetable(int n, double start, int left, int last)
     {

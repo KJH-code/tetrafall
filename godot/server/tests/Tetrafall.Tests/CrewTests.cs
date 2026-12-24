@@ -53,7 +53,7 @@ public class CrewTests
     }
 
     // 넉백 speed 에 맞기 전 피해 % 와 닌자 배율까지 곱한 값
-    static double Kb(double speed, double damage) => speed * (C.DAMAGE_KB_BASE + damage * C.COMIC_KB_PER_PERCENT) * C.NINJA_KB_TAKEN * C.COMIC_KB_TAKEN_BY_COUNT["2"]["ninja"];
+    static double Kb(double speed, double damage) => speed * (C.DAMAGE_KB_BASE + damage * C.COMIC_KB_PER_PERCENT) * C.NINJA_KB_TAKEN * C.COMIC_KB_TAKEN_BY_COUNT["3"]["ninja"];
 
     static List<JsonElement> RunUntil(Game g, Func<bool> done, double maxMs = 6000)
     {
