@@ -95,3 +95,9 @@ ui.json: server(주소) · voiceOff(참거짓) · hats[] · poses[] · hat · po
 core/build_info.gd: const SERVER := ""   package.mjs --server <wss 주소> 가 내보내는 동안만 바꿈
 몸: refs.hat_at(Vector3, 머리 기준) — 네 캐릭터 모두. 모자 표 chars/hats.gd HATS{id:{name,how}}
 모자 id: rail bowl fart stomp squash selfie flown throw cone gimbap   자세 id: "" shake dance kiss   왕관은 id "crown"(고를 수 없음)
+
+## H. 넓은 판 (units-2.md Y1~Y3)
+
+- 판 크기: 만화 판만 `C.COMIC_FIELD_SIZES` = 2:12, 3:14, 4:16, 5:17, 6:18, 7:19, 8:20. 클라는 지금처럼 스냅샷 `field {w, d}` 를 그대로 믿는다.
+- 쌓인 블록이 상한을 넘으면: 이벤트 `pieceCrack {id, cells: [[x,y,z],…], ms}` (금이 감, ms 뒤 부서짐) → `pieceBreak {id, cells}` (격자에서 이미 빠짐). `id` 는 그 조각의 `gridPiece` 번호. 금 간 사이 다른 까닭으로 칸이 바뀌면 (뽑힘·무너짐) `pieceBreak` 의 cells 는 실제로 사라진 칸만, 하나도 없으면 `pieceBreak {id, cells: []}` 로 금을 지운다. 판이 끝나면 클라가 스스로 지운다.
+
