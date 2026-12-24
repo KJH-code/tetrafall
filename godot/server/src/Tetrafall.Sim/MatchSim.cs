@@ -28,6 +28,7 @@ public sealed class MatchResult
     public double lenMs;
     public int winSeat = -1;
     public HashSet<int> trailed = new(); // 선두에 TRAIL_WINS 승 넘게 뒤진 적이 있는 자리
+    public Dictionary<string, int> skills = new(); // 건축가·갈고리 기술을 쓴 수 (CrewCount)
     public bool timeout; // 한 판이 BotSim.SIM_ROUND_CAP_MS 안에 안 끝나서 매치를 그만둠
 }
 
@@ -38,6 +39,7 @@ public sealed class MatchSummary
         public int matches, timeouts, rounds, draws, railBreaks, trailers, comebacks;
         public double medianRounds, minRounds, maxRounds, medianMatchMs, medianRoundMs, p90RoundMs, maxRoundMs;
         public SortedDictionary<string, int> causes = new(StringComparer.Ordinal);
+        public Dictionary<string, int> skills = new();
         public SortedDictionary<string, Tally> chars = new(StringComparer.Ordinal); // 판 승률
         public SortedDictionary<string, Tally> charMatches = new(StringComparer.Ordinal); // 매치 우승률
         public SortedDictionary<string, MapRow> maps = new(StringComparer.Ordinal); // 맵마다
@@ -112,6 +114,7 @@ public static class MatchSim
         double t0 = g.time;
         SimRound? r = null;
         int no = 0;
+        var lastSlab = new Dictionary<int, string>();
         var before = seats.Select(_ => new Dictionary<string, double>()).ToList(); // 앞 판의 카드 단
         while (g.match is { } m && m.stage != "cover")
         {
@@ -123,7 +126,11 @@ public static class MatchSim
                 before = seats.Select(p => p.cards.ToDictionary(c => c.id, c => (double)c.lv)).ToList();
             }
             g.Tick(TICK);
-            foreach (var e in g.DrainEvents()) if (r != null && e.Contains("\"type\":\"railBreak\"")) r.railBreaks++;
+            foreach (var e in g.DrainEvents())
+            {
+                if (r != null && e.Contains("\"type\":\"railBreak\"")) r.railBreaks++;
+                CrewCount(e, res.skills, lastSlab);
+            }
             if (g.match == null) break;
             if (g.match.stage != "play" && r != null)
             {
@@ -145,6 +152,42 @@ public static class MatchSim
         res.lenMs = g.time - t0;
         if (g.match?.winner is { } win) res.winSeat = seats.FindIndex(p => p.id == win);
         return res;
+    }
+
+    // 건축가·갈고리 기술: 쓴 수와 맞힌 수를 이벤트로 셈. lastSlab = 사람마다 마지막에 날린 물건 (벽을 찬 것인지 뽑아 던진 것인지)
+    static void CrewCount(string e, Dictionary<string, int> n, Dictionary<int, string> lastSlab)
+    {
+        void Add(string k, int by = 1) => n[k] = n.GetValueOrDefault(k) + by;
+        if (!(e.StartsWith("{\"type\":\"slab") || e.StartsWith("{\"type\":\"facade") || e.StartsWith("{\"type\":\"hook") || e.StartsWith("{\"type\":\"wallRise\"") || e.StartsWith("{\"type\":\"padBoost\"") || e.StartsWith("{\"type\":\"skillWindup\"") || e.StartsWith("{\"type\":\"hit\""))) return;
+        var j = System.Text.Json.JsonDocument.Parse(e).RootElement;
+        string S(string k) => j.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString()! : "";
+        switch (S("type"))
+        {
+            case "wallRise": Add("wall"); break;
+            case "padBoost": Add("pad"); break;
+            case "slab":
+                lastSlab[j.GetProperty("by").GetInt32()] = S("k");
+                Add(S("k") == "wall" ? "slab" : "thing");
+                break;
+            case "slabCatch": Add("catch"); break;
+            case "facade": Add("facade"); break;
+            case "facadeTurn": Add("facadeTurn"); break;
+            case "facadeFall":
+                if (j.GetProperty("hit").GetArrayLength() > 0) Add("facadeHit");
+                Add("facadeKill", j.GetProperty("hit").GetArrayLength());
+                Add("window", j.GetProperty("window").GetArrayLength());
+                break;
+            case "skillWindup": if (S("kind") == "hook") Add("over"); break;
+            case "hookOver": Add("overHit"); break;
+            case "hookZip": Add(S("k") == "who" ? "zipWho" : "zipThing"); break;
+            case "hookSwing": Add(S("k") == "" ? "swingWho" : "swingThing"); break;
+            case "hit":
+                if (S("kind") == "slab") Add(lastSlab.GetValueOrDefault(j.GetProperty("by").GetInt32()) == "wall" ? "slabHit" : "thingHit");
+                else if (S("kind") == "zip") Add("zipHit");
+                else if (S("kind") == "swingBump") Add("bump");
+                else if (S("kind") == "swing") Add("swingThrow");
+                break;
+        }
     }
 
     // 매치마다 시드가 따로라 워커 수와 상관없이 같은 결과. 로그는 매치 번호 순서로 한 파일
@@ -174,6 +217,7 @@ public static class MatchSim
             var rounds = grp.SelectMany(r => r.rounds.Select(x => (r.job, x))).ToList(); // 그만둔 매치도 끝난 판은 셈
             var full = grp.Where(r => !r.timeout).ToList();
             row.rounds = rounds.Count;
+            foreach (var r in grp) foreach (var (k, v) in r.skills) row.skills[k] = row.skills.GetValueOrDefault(k) + v;
             row.draws = rounds.Count(x => x.x.winSeats.Count == 0);
             row.railBreaks = rounds.Sum(x => x.x.railBreaks);
             row.medianRounds = BotSim.Median(full.Select(r => (double)r.rounds.Count).ToList());
@@ -251,6 +295,16 @@ public static class MatchSim
             var row = new List<string> { (C.CHAR_NAMES.TryGetValue(c, out var nm) ? nm : c) };
             row.AddRange(s.byN.Values.Select(r => $"{(r.chars.TryGetValue(c, out var a) ? X(a) : "-")} ({(r.charMatches.TryGetValue(c, out var b) ? X(b) : "-")})"));
             return row;
+        }).ToList()));
+        o.Add("");
+        o.Add("== 건축가·갈고리 기술: 그 캐릭터 한 명이 한 판에 쓴 수 (맞힌 비율) ==");
+        o.Add(BotSim.Table(new List<string> { "인원", "벌떡 벽", "벽 날리기 (사람/벽)", "받아 줌", "기둥", "집", "되밀기", "창문", "머리 위로", "매달리기 사람", "물건·옆면", "빙글 사람", "부딪힘/회", "빙글 물건" }, s.byN.Select(kv =>
+        {
+            var k = kv.Value.skills;
+            double bu = kv.Value.chars.GetValueOrDefault("builder")?.rounds ?? 0, ho = kv.Value.chars.GetValueOrDefault("hook")?.rounds ?? 0;
+            string Per(string id, double by) => by > 0 ? JsNumber.ToFixed(k.GetValueOrDefault(id) / by, 2) : "-";
+            string Hit(string hit, string use) => $" ({BotSim.Pct(k.GetValueOrDefault(hit), k.GetValueOrDefault(use))})";
+            return new List<string> { $"{kv.Key}인", Per("wall", bu), Per("slab", bu) + Hit("slabHit", "slab"), Per("catch", bu), Per("pad", bu), Per("facade", bu) + Hit("facadeHit", "facade"), Per("facadeTurn", bu), Per("window", bu), Per("over", ho) + Hit("overHit", "over"), Per("zipWho", ho) + Hit("zipHit", "zipWho"), Per("zipThing", ho), Per("swingWho", ho) + Hit("swingThrow", "swingWho"), Hit("bump", "swingWho").Trim(' ', '(', ')'), Per("swingThing", ho) + Hit("thingHit", "thing") };
         }).ToList()));
         o.Add("");
         o.Add("== 카드 ×기대: 받은 바로 다음 판 · 들고 있던 모든 판 (진 사람이 고르니 1 보다 낮게 시작할 수 있음) ==");

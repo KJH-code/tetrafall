@@ -84,6 +84,9 @@ static func spawns(map: String, n: int) -> Array:
 	if map == "subway" and n % 2 == 0:
 		out[4][0] = lanes(n)[0][0] - 1.5
 		out[5][0] = lanes(n)[-1][1] + 2.5
+		if n < 12: # 10칸은 1·2번째 자리와 겹쳐서 가운데 쪽으로
+			out[4][1] += 1.25
+			out[5][1] -= 1.25
 	return out
 
 

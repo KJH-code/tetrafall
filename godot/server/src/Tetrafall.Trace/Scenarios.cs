@@ -301,10 +301,15 @@ public static class Scenarios
         var rnd = new Mulberry32(sc.seed);
         var hand = new Mulberry32(sc.seed ^ 0x51ed27); // 사람 손
         var logs = new List<string>();
-        var g = new Game(logs.Add, characters: true, countdownMs: C.ROUND_COUNTDOWN_MS, comic: true) { rng = rnd.AsFunc(), matchRng = new Mulberry32(sc.seed ^ 0x5bd1e995).AsFunc() };
+        double drawn = 0; // 마지막에 뽑은 난수
+        var g = new Game(logs.Add, characters: true, countdownMs: C.ROUND_COUNTDOWN_MS, comic: true) { rng = () => drawn = rnd.Next(), matchRng = new Mulberry32(sc.seed ^ 0x5bd1e995).AsFunc() };
         g.SetBotLevel(sc.level);
         if (sc.human) g.AddPlayer(1);
-        for (int i = sc.human ? 1 : 0; i < sc.n; i++) g.AddBot();
+        for (int i = sc.human ? 1 : 0; i < sc.n; i++)
+        {
+            var bot = g.AddBot();
+            if (chars is { Length: > 0 }) bot!.@char = chars[(int)Math.Floor(drawn * chars.Length)]; // 들어올 때 뽑는 캐릭터도 그 안에서 → 고를 수 있는 캐릭터가 늘어도 기록이 그대로
+        }
         if (map != null && !g.SetMap(map)) throw new ArgumentException($"맵 없음: {map}");
         chars ??= C.COMIC_CHARS;
         if (chars.Length == 0 || chars.Any(c => !C.COMIC_CHARS.Contains(c))) throw new ArgumentException($"캐릭터 없음: {string.Join(",", chars)}");
