@@ -53,8 +53,13 @@ func _initialize() -> void:
 	var passed := 0
 	var failed := 0
 	var only := OS.get_environment("TF_TESTS") # 확인용: 이 글자가 든 파일만 (예: TF_TESTS=perf)
+	var shard := OS.get_environment("TF_SHARD").split("/") # 나눠 돌리기: TF_SHARD=1/2 와 2/2 를 동시에 (파일을 번갈아 나눔)
+	var at := 0
 	for path in files():
 		if only != "" and not path.contains(only):
+			continue
+		at += 1
+		if shard.size() == 2 and at % maxi(1, int(shard[1])) != int(shard[0]) % maxi(1, int(shard[1])):
 			continue
 		Body.use_cast = not (path.get_file().get_basename() in OLD_BODY)
 		Body.use_glb = not Body.use_cast
