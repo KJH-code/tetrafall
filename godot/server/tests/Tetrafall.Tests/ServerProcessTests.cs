@@ -457,7 +457,7 @@ public class ServerProcessTests
         File.Copy(Path.Combine(RepoRoot(), "godot", "client", "audio", "comic", "voice_fall_0.ogg"), Path.Combine(voice, "재혁", "hit", "으악.ogg"));
         try
         {
-            using var srv = Comic(("TF_BIND", "127.0.0.1"), ("TF_PUBLIC_URL", "https://64-176-22-9.sslip.io"), ("TF_VOICE_DIR", voice));
+            using var srv = Comic(("TF_BIND", "127.0.0.1"), ("TF_PUBLIC_URL", "https://203-0-113-7.sslip.io"), ("TF_VOICE_DIR", voice));
             Assert.True(await srv.Sees("듣는 주소: 127.0.0.1"));
             Assert.False(srv.Saw("다른 PC에서"));
             using var http = new HttpClient();
@@ -469,7 +469,7 @@ public class ServerProcessTests
             foreach (var bad in new[] { "/voice/../CLAUDE.md", "/voice/..%2f..%2fCLAUDE.md", "/voice/%EC%9E%AC%ED%98%81/hit/../../../x", "/voice/hit/none.wav" }) Assert.Equal(404, await RawGet(srv.port, bad));
             var ws = await Open(srv.port);
             await SendText(ws, "{\"type\":\"create\",\"nick\":\"재혁\"}");
-            Assert.StartsWith("https://64-176-22-9.sslip.io/?room=", (await Wait(ws, "welcome"))!.Value.GetProperty("room").GetProperty("link").GetString());
+            Assert.StartsWith("https://203-0-113-7.sslip.io/?room=", (await Wait(ws, "welcome"))!.Value.GetProperty("room").GetProperty("link").GetString());
         }
         finally { Directory.Delete(voice, true); }
     }

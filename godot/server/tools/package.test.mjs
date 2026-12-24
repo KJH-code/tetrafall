@@ -375,7 +375,7 @@ test('--server: 내보내는 동안만 build_info.gd SERVER 에. 안 주면 빈 
   const src = fs.readFileSync(path.join(here, '../../client', BUILD_INFO_FILE), 'utf8');
   assert.match(src, /^const SERVER := ""/m, '레포에는 주소를 안 적음');
   assert.match(stampBuildInfo(src, 'v1', 'abc1234'), /^const SERVER := ""/m);
-  assert.match(stampBuildInfo(src, 'v1', 'abc1234', 'wss://64-176-22-9.sslip.io'), /^const SERVER := "wss:\/\/64-176-22-9\.sslip\.io"/m);
+  assert.match(stampBuildInfo(src, 'v1', 'abc1234', 'wss://203-0-113-7.sslip.io'), /^const SERVER := "wss:\/\/203-0-113-7\.sslip\.io"/m);
   for (const bad of ['https://a.b', 'wss://a b', 'wss://a/"+x', 'wss://']) {
     assert.ok(!SERVER_RE.test(bad), bad);
     assert.throws(() => stampBuildInfo(src, 'v1', '', bad), /서버 주소/);

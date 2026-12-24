@@ -15,9 +15,11 @@ const GC := preload("res://world/gfx_calc.gd")
 const UiScale := preload("res://core/ui_scale.gd")
 const Body := preload("res://chars/body.gd")
 const K := preload("res://chars/chars_config.gd")
+const Prefs := preload("res://ui/ui_prefs.gd")
+const Opts := preload("res://core/opts.gd")
 
 const CHROME_PAD := 12.0 # 창 위아래 남길 여유 (UI 좌표)
-const TAB_NAT := 356.0 # 탭 내용 높이 (UI 좌표)
+const TAB_NAT := 416.0 # 탭 내용 높이 (UI 좌표)
 const TAB_MIN := 140.0 # 아주 짧은 창에서도 이 밑으로 안 줄임 — 안은 스크롤
 const KEYS_OVER := 94.0 # 키 탭 안 키 목록 밖 (안내 줄 + 겹침 줄)
 const TABS := [["general", "일반"], ["motion", "모션"], ["keys", "조작 키"]]
@@ -54,6 +56,9 @@ var stack: VBoxContainer
 var key_labels := {} # 행동 id → 이름 글
 var key_heads := {} # 묶음 이름 → [소제목, 옆 빈칸]
 var hidden_keys := [] # 지금 숨긴 행동 (만화 판이면 Keys.CLASSIC_ONLY)
+var server_edit: LineEdit # 서버 주소 (ui.json server). 웹은 페이지를 준 서버에 붙으니 칸이 없음 (null)
+var server_note: Label
+var voice_btn: Button # 친구 목소리 켬/끔 (ui.json voiceOff, 트는 쪽은 audio/voice.gd)
 var kick_row: HBoxContainer # 방장이 판 중에: 사람마다 내보내기 (대기실은 왼쪽 위 표가 함)
 var kick_flow: HFlowContainer
 var kick_btns := {} # 사람 id → Button
@@ -120,7 +125,16 @@ func _ready() -> void:
 	_toggle_in(flags, "shadows", "")
 	_toggle_in(flags, "outline", "외곽선")
 	_toggle_in(flags, "adaptRes", "해상도 자동")
-	_toggle_in(_row(gen, "움직임 줄이기"), "reducedMotion", "")
+	var calm := _row(gen, "움직임 줄이기")
+	_toggle_in(calm, "reducedMotion", "")
+	var vgap := Control.new()
+	vgap.custom_minimum_size.x = 10
+	calm.add_child(vgap)
+	calm.add_child(S.title("친구 목소리", P.FS_S))
+	voice_btn = S.toggle(func(on): Prefs.set_value("voiceOff", not on))
+	calm.add_child(voice_btn)
+	if not Opts.web():
+		_server_row(gen)
 	gfx_help = S.note("", P.FS_MIN, P.INK_SOFT) # 노트북 GPU 도움말 (하이브리드를 알아내면 그 안내가 대신, 빨강)
 	gen.add_child(gfx_help)
 	_motion_tab(tab_boxes["motion"])
@@ -249,6 +263,58 @@ func _show_gpu_help() -> void:
 	gfx_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if warn else TextServer.AUTOWRAP_OFF
 	gfx_help.clip_text = not warn
 	gfx_help.add_theme_color_override("font_color", P.RED if warn else P.INK_SOFT)
+
+
+# 서버 주소: 늘 켜진 서버 (docs/remake/server.md) 의 주소를 붙여 넣음. 비우면 이 PC 서버. 그 아래 지금 붙은 곳
+func _server_row(parent: Node) -> void:
+	var row := _row(parent, "서버 주소")
+	server_edit = S.line_edit("비우면 이 PC 서버 · 예: wss://주소", P.FS_BODY, 200)
+	S.body(server_edit) # 주소는 본문 글꼴 (l·1·I 가 구별되게)
+	server_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	server_edit.text_submitted.connect(func(_t): _save_server())
+	row.add_child(server_edit)
+	row.add_child(S.button("접속", _save_server, "ghost", P.FS_S))
+	server_note = S.note("", P.FS_BODY, P.INK_SOFT)
+	server_note.clip_text = true
+	parent.add_child(server_note)
+
+
+func _save_server() -> void:
+	if Store.in_room():
+		return
+	var u := Net.clean_url(server_edit.text)
+	if u == "" and server_edit.text.strip_edges() != "":
+		_server_say("주소 모양이 이상해요 — 예: wss://주소", P.RED)
+		return
+	Prefs.set_value("server", u)
+	server_edit.text = u
+	server_edit.release_focus()
+	Net.switch_to(Net.pick_url({}, u, Net.BuildInfo.SERVER))
+	_show_server()
+
+
+func _server_say(t: String, c := P.INK_SOFT) -> void:
+	if server_note.text != t:
+		server_note.text = t
+		server_note.add_theme_color_override("font_color", c)
+
+
+# 지금 붙은 곳 한 줄 (창이 떠 있는 동안 계속). 고치는 중이면 '이상해요' 글을 덮지 않게 커서가 칸 안일 땐 그대로 둠
+func _show_server() -> void:
+	if server_edit == null:
+		return
+	server_edit.editable = not Store.in_room()
+	if server_edit.has_focus():
+		return
+	var where: String = Net.server_name(Net.url)
+	if Store.in_room():
+		_server_say("지금: %s · 방에서 나가면 바꿀 수 있어요" % where)
+	elif Net.stopped != "":
+		_server_say("지금: %s · %s" % [where, Net.stopped], P.RED)
+	elif Net.is_open():
+		_server_say("지금: %s · 연결됨" % where)
+	else:
+		_server_say("지금: %s · %s" % [where, "서버가 꺼져 있어요" if Net.down() else "연결 중…"], P.RED if Net.down() else P.INK_SOFT)
 
 
 # UI 크기 (core/ui_scale.gd): 자동 (창 크기에 맞춤) · 80~200% 고정
@@ -383,6 +449,9 @@ func _on_shown() -> void:
 		sliders[key][1].text = sliders[key][2].call(float(View.settings.get(key, 1.0)))
 	for key in checks:
 		S.set_toggle(checks[key], bool(View.settings.get(key, false)))
+	S.set_toggle(voice_btn, not bool(Prefs.get_value("voiceOff", false)))
+	if server_edit != null:
+		server_edit.text = str(Prefs.get_value("server", ""))
 	leave_btn.visible = Store.in_room()
 	_show_view()
 	_show_gfx()
@@ -420,6 +489,7 @@ func _process(_d: float) -> void:
 		if kick_id != null and Time.get_ticks_msec() - kick_at > C.LEAVE_CONFIRM_MS:
 			kick_id = null
 		_kick_list()
+		_show_server()
 	if leave_armed_at > 0.0 and Time.get_ticks_msec() - leave_armed_at > C.LEAVE_CONFIRM_MS:
 		_disarm()
 
@@ -556,6 +626,7 @@ func _reset_keys() -> void:
 func _reset_settings() -> void:
 	for kv in [["sens", 1.0], ["sfx", 1.0], ["music", 1.0], ["fov", C.FOV_DEFAULT], ["shadows", true], ["outline", true], ["gfx", "auto"], ["adaptRes", true], ["third", true], ["reducedMotion", false], ["uiScale", "auto"], ["motionFlags", K.preset_flags("new")]]:
 		View.set_setting(kv[0], kv[1])
+	Prefs.set_value("voiceOff", false) # (서버 주소는 설정이 아니라 어디로 붙을지라 안 지움)
 	_on_shown()
 
 
