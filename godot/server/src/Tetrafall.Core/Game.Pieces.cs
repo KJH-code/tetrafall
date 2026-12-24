@@ -526,8 +526,7 @@ public sealed partial class Game
         gridDirty = true;
         foreach (var p in Players())
             if (InPlay((int)Math.Floor(p.x), (int)Math.Floor(p.y))) p.z -= full.Count(z => p.z >= z + 1 - 1e-3);
-        foreach (var q in quakes)
-            q.cells = q.cells.Where(c => !InPlay(c[0], c[1]) || !full.Contains(c[2])).Select(c => InPlay(c[0], c[1]) ? new[] { c[0], c[1], c[2] - full.Count(f => f < c[2]) } : c).ToList();
+        DropRecords(full, InPlay);
         Emit(o => o.P("type", "clear").P("n", full.Count));
         Log($"  [층 클리어] z={string.Join(",", full)} 제거 → 위 블록·플레이어 {full.Count}칸 내려앉음");
     }
@@ -577,18 +576,28 @@ public sealed partial class Game
             p.z -= shift;
         }
         if (lava.active) lava.z -= full.Count(z => z < lava.z);
-        // 건축가 블록·구멍 기록도 같이 내림 (지워진 층에 있던 것은 버림)
+        DropRecords(full, (_, _) => true);
+    }
+
+    // 격자에서 층 (full) 을 지운 뒤 칸을 따로 적어 둔 표도 같이 내림 (지워진 층에 있던 것은 버림): 건축가 블록·솟은 땅·구멍.
+    // 안 내리면 격자와 어긋나 수명이 끝나도 안 사라지는 칸이 남음. inside = 내려앉은 기둥인지
+    void DropRecords(List<int> full, Func<int, int, bool> inside)
+    {
+        int Down(int z) => full.Count(f => f < z);
         var moved = new OrderedDictionary<long, BBlock>();
         foreach (var b in bblocks.Values)
         {
-            if (full.Contains(b.z)) continue;
-            b.z -= full.Count(z => z < b.z);
+            if (inside(b.x, b.y))
+            {
+                if (full.Contains(b.z)) continue;
+                b.z -= Down(b.z);
+            }
             moved[CellKey(b.x, b.y, b.z)] = b;
         }
         bblocks = moved;
-        foreach (var q in quakes) q.cells = q.cells.Where(c => !full.Contains(c[2])).Select(c => new[] { c[0], c[1], c[2] - full.Count(f => f < c[2]) }).ToList();
-        holes = holes.Where(h => !full.Contains(h.z)).ToList();
-        foreach (var h in holes) h.z -= full.Count(z => z < h.z);
+        foreach (var q in quakes) q.cells = q.cells.Where(c => !inside(c[0], c[1]) || !full.Contains(c[2])).Select(c => inside(c[0], c[1]) ? new[] { c[0], c[1], c[2] - Down(c[2]) } : c).ToList();
+        holes = holes.Where(h => !inside(h.x, h.y) || !full.Contains(h.z)).ToList();
+        foreach (var h in holes) if (inside(h.x, h.y)) h.z -= Down(h.z);
     }
 
     // ---------- 용암 ----------

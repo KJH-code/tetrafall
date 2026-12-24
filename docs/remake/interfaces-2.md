@@ -41,6 +41,7 @@ hookThrow·hook 그대로 · hookOver {who,target} · hookZip {who,k:"who"|"rail
 hookSwing {who,target|null,k,ms} · hookSwingEnd {who,target|null,ok}   빙글빙글 시작·놓음. swing 은 이미 평타 이벤트(몸·소리·예측이 받음)라 다른 이름 [M0]
 crown {from:id|null,to:id} · nextMap {id}
 이미 있는 ultFail {who,reason} 에 reason "none"(잡을 것 없음)
+이미 있는 castDrop {who,kind} 에 새 칸 why. 자리가 없어 F 가 안 나가면 {who,kind:"skill",why:"room"}(만화 판만, 쿨 안 잃음). why 가 없으면 예전 뜻(기억해 둔 F·R 이 버려짐) [X1]
 
 [E. 때림 종류 (Src.kind)] slab · facade · hook · swing · swingBump · zip
 COMIC_WEAPON_LOG 글: slab 벽날리기 · facade 집앞면 · swing 빙글빙글 · swingBump 빙글볼링 · zip 매달려차기
