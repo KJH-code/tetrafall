@@ -6,8 +6,11 @@
 # 당기기로는 안 됨: 바로 옆 (0.6 m) 사람 앞으로 당기면 렌즈가 대상 몸에 닿음
 # c11: 유령 투하 조준 상자의 면이 화면에서 대상 몸·이름표를 덮으면 면을 지움 (screen_rect·ghost_fill — world/ghost_aim.gd, 테두리는 남김),
 # 아래 안내 띠의 조작 줄은 관전 시작·조작 뒤 hint_ms 동안만 (hint_full — ui/hud.gd _spectate)
+# C2 (둘째 조각): 대상 뒤가 벽·쌓인 블록이면 머리 속까지 당기는 대신 위나 옆으로 돌아가 트인 쪽에서 봄 (SWING·step — 숫자는 바라볼 점에서 칸·라디안)
 # 쓰는 곳: world/cam_rig.gd (관전 갈래·몸 옅게), world/pieces_view.gd (가까운 칸 옅게), world/ghost_aim.gd (조준 상자 면), ui/hud.gd (안내 띠 접기)
 extends RefCounted
+
+const Cam := preload("res://world/cam_math.gd")
 
 const SPEC := {
 	"tilt": 0.45, # 마우스 pitch 에서 이만큼 더 내려다봄 (rad). 조작은 그대로 — pitch 0 이 이 각도
@@ -24,6 +27,35 @@ const SPEC := {
 	"ghost_label_up": 0.3, # 대상 사각형의 위 끝 = 이름표 높이 + 이만큼 (m, 이름·피해 % 두 줄 글자의 위쪽 절반)
 	"hint_ms": 8000.0, # 아래 안내 띠의 조작 줄을 보여 주는 시간 (ms, Net.now_ms — 관전 시작·대상 바뀜·전체 보기 토글·휠 거리 뒤부터). 지나면 한 줄로 접힘
 	"fade_order": 9, # c10-fix F2: 옅은 칸을 그리는 순서 (render_priority) — 착지 테·위험 표면 1, 판 빛 5, 발밑 고리 7, 표식 8 뒤 (칸 너머로 비침), 이름표 WC.LABEL_PRIORITY 11 앞
+}
+
+const SWING := {
+	"near_k": 0.58, # 원하는 거리의 이만큼까지는 그냥 당김 (기본 4.5칸이면 2.6칸). 더 가까워질 자리면 돌아감
+	"min": 1.8, # 바라볼 점 (머리) 에서 이보다 가까이는 어떤 때에도 안 감
+	"lifts": [0.0, 0.3, 0.55, 0.8, 1.05], # 위로 드는 각
+	"turns": [0.0, 0.4, -0.4, 0.8, -0.8, 1.25, -1.25, 1.8, -1.8, 2.5, -2.5, PI], # 옆으로 도는 각
+	"top": 1.5, # 올려 본 각의 한도 (바로 위 바로 앞)
+	"lift_cost": 0.9, # 위로 든 각의 세제곱에 곱해 잃는 점수 (조금 드는 것은 거의 공짜, 바로 위에서 정수리만 보는 것은 비쌈). 점수 = 트인 거리 ÷ 원하는 거리
+	"turn_cost": 0.3, # 1 라디안 옆으로 돌면 잃는 점수 (내가 보던 쪽이 바뀌므로 되도록 위로)
+	"hide_cost": 0.4, # 가슴이 가리는 자리
+	"near_cost": 1.0, # near_k 보다 가까운 자리
+	"move_cost": 0.25, # 지금 각에서 1 라디안 옮겨 갈 때마다 잃는 점수 (반대쪽으로 휙 넘어가지 않게)
+	"keep": 0.25, # 지금 가 있는 (가는) 각에 더하는 점수 — 왔다 갔다 안 하게
+	"chest": 0.5, # 가슴 = 바라볼 점에서 이만큼 아래
+	"tight_s": 0.1, # 가던 쪽이 좁아졌으면 (min 까지는) 이 간격으로만 다시 찾음 (초)
+	"again_s": 1.0, # 돌아가 있는 동안 더 나은 각을 다시 찾는 간격 (초)
+	"back_s": 0.9, # 제자리가 이만큼 (초) 이어서 트여야 돌아옴
+	"drop": 1, # 떨어지는 칸은 이만큼 (칸) 아래까지 내려온 것으로 봄 → 가리기 전에 미리 돎. 크면 머리 위에 떠 있기만 한 블록에도 돌아가 버림
+	"ease": 8.0, # 각이 바뀌는 빠르기 (1/초)
+	"rate": 2.6, # 각이 바뀌는 빠르기의 한도 (라디안/초)
+	"rate_back": 1.6, # 제자리로 돌아올 때
+	"ease_hid": 16.0, # 지금 가려져 있을 때 (어차피 안 보이는 동안이라 빨리 지나감)
+	"rate_hid": 9.0,
+	"there": 0.05, # 가려는 각에 다 온 것으로 치는 차이 (라디안)
+	"pull": 24.0, # 당기는 빠르기의 한도 (칸/초). 있을 자리가 칸 속이면 이것과 상관없이 바로
+	"cut": 6.0, # 대상이 한 프레임에 이보다 멀리 옮겨지면 처음부터
+	"out_max": 12.0, # 사방이 막혔을 때 (벽 밖에서 봄) 물러나는 한도
+	"scan": 0.1, # 칸 속이 아닌 거리를 찾는 걸음
 }
 
 
@@ -143,3 +175,185 @@ static func ghost_fill(box: Rect2, target: Rect2, following: bool, cfg: Dictiona
 # 안내 띠에 조작 줄까지 보여 줄 때인가: 마지막 조작 (t_last_ms — 관전 시작 포함) 뒤 hint_ms 가 안 지났으면 참
 static func hint_full(now_ms: float, t_last_ms: float, cfg: Dictionary = SPEC) -> bool:
 	return now_ms - t_last_ms < float(cfg.hint_ms)
+
+
+# ---- C2 벽을 비켜 가는 구경 카메라 ----
+
+# 떨어지는 칸 (cells_of) 을 n 칸 아래까지 내려온 것으로 늘린 것
+static func dropped(cells: Dictionary, n: int) -> Dictionary:
+	var out := {}
+	for c: Vector3i in cells:
+		for k in n + 1:
+			out[Vector3i(c.x, c.y, c.z - k)] = true
+	return out
+
+
+# 바라볼 점 → 카메라 방향: a = 제자리에서 (옆, 위) 로 더 돌아간 각
+static func swing_dir(yaw: float, orbit: float, a: Vector2) -> Vector3:
+	return Cam.orbit_dir(yaw + a.x, maxf(orbit - a.y, -float(SWING.top)))
+
+
+# 그냥 당겨도 되는 가장 짧은 거리
+static func near_dist(dist: float) -> float:
+	return maxf(float(SWING.min), dist * float(SWING.near_k))
+
+
+# 그 각에서 물러날 수 있는 거리. 가운데 선에서 벌써 near_dist 보다 짧으면 (못 쓸 각) 굵은 길은 안 잼
+static func open_dist(look: Vector3, dir: Vector3, dist: float, block: Callable) -> float:
+	var hit := Cam.ray(look, dir, dist, block)
+	if hit < dist and Cam.near_of(hit) < near_dist(dist):
+		return Cam.near_of(hit)
+	return Cam.reach(look, dir, dist, -INF, block)
+
+
+# 그 자리에서 가슴이 보이는가
+static func sees_chest(at: Vector3, eye: Vector3, block: Callable) -> bool:
+	var c := at - Vector3(0, 0, float(SWING.chest))
+	var v := eye - c
+	return Cam.ray(c, v.normalized(), v.length(), block) >= v.length()
+
+
+static func _swing_score(a: Vector2, d: float, dist: float) -> float:
+	return d / dist - absf(a.x) * float(SWING.turn_cost) - pow(a.y, 3.0) * float(SWING.lift_cost) - (float(SWING.near_cost) if d < near_dist(dist) else 0.0)
+
+
+# 돌아갈 각 후보, 덜 돌아가는 것부터
+static var _tried: Array[Vector2] = []
+
+
+static func _tries() -> Array[Vector2]:
+	if _tried.is_empty():
+		for l: float in SWING.lifts:
+			for t: float in SWING.turns:
+				_tried.append(Vector2(t, l))
+		_tried.sort_custom(func(a, b): return _swing_score(a, 1.0, 1.0) > _swing_score(b, 1.0, 1.0))
+	return _tried
+
+
+# 돌아갈 각 고르기 → (옆, 위, 트인 거리). was = 지금 가려는 각 (없으면 null), now = 지금 돌아가 있는 각 (처음이면 null)
+static func pick_swing(look: Vector3, yaw: float, orbit: float, dist: float, block: Callable, was = null, now = null) -> Vector3:
+	var out := Vector3(0, 0, 0)
+	var best := -INF
+	var tries := _tries()
+	for i in range(-1, tries.size()):
+		if i < 0 and was == null:
+			continue
+		var a: Vector2 = was if i < 0 else tries[i]
+		var plus: float = float(SWING.keep) if i < 0 else 0.0
+		if _swing_score(a, dist, dist) + plus <= best: # 다 트여도 못 이김 (뒤는 더 돌아가는 각뿐)
+			break
+		if now != null:
+			plus -= Vector2(angle_difference(now.x, a.x), a.y - now.y).length() * float(SWING.move_cost)
+			if _swing_score(a, dist, dist) + plus <= best:
+				continue
+		var dir := swing_dir(yaw, orbit, a)
+		var d := open_dist(look, dir, dist, block)
+		var k := _swing_score(a, d, dist) + plus
+		if k > best and not sees_chest(look, look + dir * d, block):
+			k -= float(SWING.hide_cost)
+		if k > best:
+			best = k
+			out = Vector3(a.x, a.y, d)
+	return out
+
+
+# 구경 카메라 한 대의 상태 = 이 스크립트를 new 한 것 (대상·판이 바뀌면 cam_rig.gd 가 새로 만듦)
+var off := Vector2.ZERO # 지금 제자리에서 (옆, 위) 로 돌아간 각
+var goal := Vector2.ZERO # 가려는 각
+var goal_d := 0.0 # 거기서 트인 거리
+var dist = null # 지금 거리 (null = 처음)
+var at := Vector3.ZERO # 지난 프레임 대상 자리
+var hid := false # 돌아가는 길이 지금 가려져 있는가 (그러면 더 빨리 돎)
+var clear_s := 0.0 # 제자리가 이어서 트인 시간
+var pick_s := 0.0 # 각을 고른 뒤 지난 시간
+
+
+# 한 프레임. s 대상 발, want 원하는 거리, solid 격자, pieces 떨어지는 칸 (cells_of), wires 비치는 칸 → 카메라 자리 (게임 좌표)
+func step(dt: float, s: Vector3, yaw: float, pitch: float, want: float, solid: Callable, pieces: Dictionary, wires: Dictionary) -> Vector3:
+	if dist != null and at.distance_to(s) > float(SWING.cut):
+		dist = null
+	var first: bool = dist == null
+	at = s
+	var look := s + Vector3(0, 0, float(SPEC.look_up))
+	var orbit := orbit_pitch(pitch)
+	var block := Cam.blocker(solid, pieces, wires)
+	var soon := Cam.blocker(solid, dropped(pieces, int(SWING.drop)), wires)
+	_aim(dt, first, look, yaw, orbit, want, solid, soon, wires)
+	var need := near_dist(want)
+	var free := goal_d
+	if first:
+		off = goal
+		dist = goal_d
+		hid = false
+	else:
+		_turn(dt)
+		free = Cam.reach(look, swing_dir(yaw, orbit, off), want, -INF, block)
+		hid = free < need
+		if hid: # 돌아가는 길이 가려짐: 멈추지 않고 그 너머로 지나감
+			free = maxf(goal_d, float(SWING.min))
+		elif off.distance_to(goal) < float(SWING.there): # 다 와 있음: 곧 막힐 것까지 보고 미리 당김
+			free = minf(free, goal_d)
+		dist = maxf(free, dist - float(SWING.pull) * dt) if free < dist else Cam.follow_dist(dist, free, dt, float(SPEC.ease))
+	var dir := swing_dir(yaw, orbit, off)
+	if not Cam.is_free(look + dir * dist, block):
+		dist = _free_dist(look, dir, want, block) if hid else free
+		if dist == null: # 그 길은 다 칸 속: 바로 가려던 자리로
+			off = goal
+			dir = swing_dir(yaw, orbit, off)
+			dist = goal_d
+	return look + dir * dist
+
+
+# 가려는 각 정하기: 제자리가 트였으면 제자리, 아니면 트인 쪽
+func _aim(dt: float, first: bool, look: Vector3, yaw: float, orbit: float, want: float, solid: Callable, soon: Callable, wires: Dictionary) -> void:
+	var need := near_dist(want)
+	pick_s += dt
+	var home := swing_dir(yaw, orbit, Vector2.ZERO)
+	var d := open_dist(look, home, want, soon)
+	var ok: bool = d >= need and sees_chest(look, look + home * d, soon)
+	clear_s = clear_s + dt if ok else 0.0
+	if ok and (first or goal == Vector2.ZERO or clear_s >= float(SWING.back_s)):
+		goal = Vector2.ZERO
+		goal_d = d
+		return
+	if goal != Vector2.ZERO and pick_s < float(SWING.again_s): # 가던 쪽이 아직 트였으면 그대로
+		var g := swing_dir(yaw, orbit, goal)
+		goal_d = open_dist(look, g, want, soon)
+		if goal_d >= need or (goal_d >= float(SWING.min) and pick_s < float(SWING.tight_s)):
+			return
+	pick_s = 0.0
+	var was = goal if goal != Vector2.ZERO and not first else null
+	var now = null if first else off
+	var p := pick_swing(look, yaw, orbit, want, soon, was, now)
+	if p.z < float(SWING.min): # 떨어지는 칸에 둘러싸임: 그 칸은 없는 셈 치고
+		p = pick_swing(look, yaw, orbit, want, Cam.blocker(solid, {}, wires), was, now)
+	goal = Vector2(p.x, p.y)
+	goal_d = p.z
+	if goal_d < float(SWING.min): # 격자에 갇힘: 벽 밖 바로 위에서
+		goal = Vector2(0.0, float(SWING.lifts[-1]))
+		goal_d = want
+		while goal_d < float(SWING.out_max) and not Cam.is_free(look + swing_dir(yaw, orbit, goal) * goal_d, soon):
+			goal_d += float(SWING.scan)
+
+
+# 지금 각을 가려는 각 쪽으로 (옆은 짧은 쪽으로)
+func _turn(dt: float) -> void:
+	var v := Vector2(angle_difference(off.x, goal.x), goal.y - off.y)
+	var l := v.length()
+	if l < 1e-4:
+		off = goal
+		return
+	var most: float = float(SWING.rate_hid) if hid else float(SWING.rate_back) if goal == Vector2.ZERO else float(SWING.rate)
+	off += v / l * minf(l * (1.0 - exp(-float(SWING.ease_hid if hid else SWING.ease) * dt)), most * dt)
+	off.x = wrapf(off.x, -PI, PI)
+
+
+# 그 방향에서 칸 속이 아닌 거리 가운데 지금 거리에 가장 가까운 것 (없으면 null)
+func _free_dist(look: Vector3, dir: Vector3, want: float, block: Callable):
+	var k := 0.0
+	while k < maxf(want, dist):
+		for d: float in [dist - k, dist + k]:
+			if d >= float(SWING.min) and d <= want and Cam.is_free(look + dir * d, block):
+				return d
+		k += float(SWING.scan)
+	return null
