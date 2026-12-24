@@ -2,7 +2,8 @@
 # 실행 방법 셋: ① 태그 v* 를 push ② Actions 탭 'Run workflow' (main 에 이 파일이 있을 때) ③ 아무 브랜치에
 # 커밋 메시지에 [release <태그>] 를 넣어 push (예: [release v0.1.0-godot-preview]) — 태그를 직접 못 올릴 때. 태그는 이 커밋에 만들어짐.
 # 묶음: godot/server/tools/package.mjs (서버 + 고도 웹 + 고도 PC 클라 + cloudflared, win·linux zip + 늘 켜진 서버용 linux-arm64 = 서버 + 웹만)
-# 순서: web-template → package (묶기) → arm64-check (ARM 컴퓨터에서 켜서 /health + 봇들과 한 판) → release (올리기). arm64-check 가 실패하면 arm64 묶음만 빼고 올림
+# 순서: web-template → package (묶기) → arm64-check (ARM 컴퓨터에서 켜서 /health + 봇들과 한 판) → release (올리기). arm64-check 가 실패하면 arm64 묶음만 빼고 올림.
+# arm64-install (ARM 우분투 상자에 설치 안내를 그대로 돌려 봄) 은 따로 돌고 결과가 릴리스를 막지 않음
 # 같이 올리는 것: SHA256SUMS·install.sh (docs/remake/server.md — 서버가 이 둘로 받고 확인)
 # 웹 템플릿 (W5 2026-11-02 재혁: 직접 빌드한 웹 템플릿을 배포에도 — wasm br 6.9 → 5.4MB): web-template job 이 godot/client/tools/build-web-template.sh 로
 # 빌드해 artifact 로 package 에 넘김. 캐시 키 = 고도·emsdk 버전 + 스크립트 해시 → 두 번째부터는 빌드 건너뜀 (첫 빌드 40~60분).
@@ -248,6 +249,38 @@ jobs:
           uname -m
           (cd dist && sha256sum -c SHA256SUMS)
           node godot/server/tools/package.mjs --smoke dist/tetrafall-linux-arm64.zip
+
+  # 늘 켜진 서버 설치 (docs/remake/server.md 의 명령 그대로) 를 ARM 우분투 상자에서 처음부터 끝까지. 알아보기용이라 실패해도 릴리스는 나감 — 기록은 artifact deploy-check
+  arm64-install:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: 설치 확인
+        run: bash godot/server/tools/deploy-check.sh --bundle dist/tetrafall-linux-arm64.zip --log "$RUNNER_TEMP/deploy-check"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deploy-check
+          path: ${{ runner.temp }}/deploy-check
+          retention-days: 14
+          if-no-files-found: ignore
 
   release:
     needs: [package, arm64-check]

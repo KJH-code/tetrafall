@@ -1,8 +1,8 @@
 # 둘째 조각 작업 단위
 
-묶음 순서: [M0, B1, D1, E1] → [S1, S2, W1, W2] → [B2, F1, U1] → [S3] → [K1] → [Z1]
+묶음 순서: [M0, B1, D1, E1] → [S1, S2, W1, W2, D2] → [B2, F1, U1, C2] → [S3, S4] (중간 시험판) · K1 은 같이 시작하고 시험판 뒤에 합침 → [Z1]
 
-중간 시험판: 묶음 4 (S3) 뒤. 그때 되는 것: 네 캐릭터로 옥상·지하철·공사장이 판마다 바뀌는 매치를 처음부터 표지까지, 봇도 새 기술을 씀, 줄어든 웹 첫 화면과 만화 로딩, 윈도·리눅스 묶음과 오라클용 arm64 묶음 + 설치 안내, 목소리 폴더. 아직 없는 것: 모자·승리 자세·왕관 그림(왕관이 누구 것인지는 서버가 이미 셈). 두 새 맵과 캐릭터의 재미를 재혁이 먼저 보고, 고칠 말이 나오면 묶음 5 앞에 수치 고침으로 넣는다.
+중간 시험판: 묶음 4 (S3, S4) 뒤. 그때 되는 것: 네 캐릭터로 옥상·지하철·공사장이 판마다 바뀌는 매치를 처음부터 표지까지, 봇도 새 기술을 씀, 줄어든 웹 첫 화면과 만화 로딩, 윈도·리눅스 묶음과 오라클용 arm64 묶음 + 설치 안내, 목소리 폴더. 아직 없는 것: 모자·승리 자세·왕관 그림(왕관이 누구 것인지는 서버가 이미 셈). 두 새 맵과 캐릭터의 재미를 재혁이 먼저 보고, 고칠 말이 나오면 묶음 5 앞에 수치 고침으로 넣는다.
 
 ## M0 · 이음새와 약속 (M)
 - 기댐: 없음
@@ -392,42 +392,63 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - [ ] 벽 앞·모퉁이·쌓인 블록 사이에 대상을 세운 테스트
 - [ ] 같은 순간의 앞뒤 사진, 내 3인칭 카메라 테스트 그대로, run_tests.gd 실패 0
 
-## S3 · 밸런스·기준선·중간 시험판 (L)
-- 기댐: M0, B1, D1, E1, S1, S2, W1, W2, B2, F1, U1
+## S3 · 밸런스와 기준선 (L)
+- 기댐: 앞 묶음 전부
 
-네 캐릭터 × 세 맵을 많이 돌려 수치를 맞추고, 합치며 생긴 틈을 고치고, comichash 를 한 번에 다시 고정하고, 중간 시험판을 올린다.
+네 캐릭터 × 세 맵을 많이 돌려 수치를 맞추고, 봇의 눈에 띄는 헛짓을 고치고, comichash 를 한 번에 다시 고정한다. (2026-12-24: 화면 쪽 마무리는 S4 로 나눔, 시험판 올리기는 메인이 함)
 
 파일:
-- godot/server/src/Tetrafall.Core/ConfigCrew.cs
-- godot/server/src/Tetrafall.Core/ConfigMaps.cs
+- godot/server/src/Tetrafall.Core/ConfigCrew.cs · ConfigMaps.cs · ConfigRoof.cs · ConfigComic.cs
+- godot/server/src/Tetrafall.Core/Bot*.cs (새 두 캐릭터·새 맵 갈래만)
+- godot/server/src/Tetrafall.Sim/ (재는 표가 모자라면)
 - godot/server/tests/Tetrafall.Tests/fixtures/comic-hash.json
 - godot/server/tests/Tetrafall.Tests/CrewBalanceTests.cs (새)
 - godot/server/README.md
-- godot/client/README.md
-- docs/remake/playtest.md
-- 합치기 고침에 필요한 파일(고친 줄과 까닭을 보고에 적음)
+- 수치를 옮겨 적은 클라 파일 (fx_config.gd · match_config.gd · core/predict 자료처럼 서버 값과 같은지 테스트가 보는 곳만)
 
 완료 기준:
 - [ ] Tetrafall.Sim --match on --map mix --rounds 150 --players 2,4,8 을 시드 1 과 777 로: 시간 초과 0, 무승부 0, 네 캐릭터 ×기대가 두 시드 평균으로 0.85~1.15 (2명 판은 0.8~1.2)
-- [ ] 맵마다 가장 많은 사망 원인이 다름: 옥상 낙사, 지하철 전철, 공사장 굳음
-- [ ] comichash 새 값 고정 + 바뀐 까닭 다섯 가지(캐릭터 넷, 맵 섞기, 마지막 한 명, 왕관, 새 스냅샷 필드)를 README 에. hash·cshash 는 그대로
-- [ ] dotnet test·run_tests.gd 실패 0, 봇 낀 새 테스트는 20번 되풀이해 모두 통과
-- [ ] e2e: 실제 서버 + 클라로 섞기 매치를 표지까지 끝내고 세 맵 사진을 look-fight.jpg 와 나란히
-- [ ] 8명 방 서버 CPU·접속당 전송량이 지금(코어 8~11%, 45~80KB/s)의 1.3배 안
-- [ ] [release <태그>-preview] push 뒤 win·linux·linux-arm64·웹이 릴리스에 있고 내려받은 묶음이 켜짐
+- [ ] 맵마다 가장 많은 사망 원인이 다름: 옥상 낙사, 지하철 전철, 공사장 굳음. 어느 맵도 한 원인이 75% 를 넘지 않음
+- [ ] 판 길이 가운데 값이 첫 조각의 옥상과 비슷함 (지하철·공사장 ±40%). 표를 README 에
+- [ ] comichash 새 값 고정 + 바뀐 까닭 (캐릭터 넷, 맵 섞기, 마지막 한 명, 왕관, 새 스냅샷 필드, 깔린 사람 순서, 이번 수치) 을 README 에. hash·cshash 는 그대로
+- [ ] dotnet test 실패 0, 봇 낀 새 테스트는 20번 되풀이해 모두 통과
+- [ ] 8명 방 서버 CPU·접속당 전송량이 첫 조각 (코어 8~11%, 45~80KB/s) 의 1.3배 안. 세 맵 모두
 
 앞 묶음에서 넘어온 것:
 - 지금 만화 해시: 인자 없이 1e39d14e…, --map roof --chars ninja,tank 는 87525591… (4706b271… 에서 바뀐 까닭은 '한 블록에 여럿이 깔리면 피해 큰 사람부터' 순서 하나. 매치 8인 3624틱, 죽은 사람·원인·시각은 같음)
 - 봇끼리 잰 값: 8인 건축가 ×기대 0.62 로 약함, 갈고리 1.18 (12매치라 표본 작음). 2인 공사장 굳음 약 41%. 봇이 전철 종을 놓치는 비율 25%
-- 봇의 '머리 위로' 는 절반쯤 빗나감. 매달려 차기·물건 던지기는 드물게 씀
-- 화분 배달 카드가 갈고리 기술에는 안 터짐 (ConfigRoof.cs CARD_PLANT_SKILLS 에 "hook" 이 없음) → 넣을지 정함
-- 맵에 처음 들어가는 프레임: 공사장 첫 update 가 헤드리스에서 50~65ms → 재 보고 크면 동네 메시를 미리 만듦
-- 화면 SITE 예고 시간 (site_config.gd MARK.warn_ms) 이 서버 SITE_WARN_MS 와 같은지 보는 테스트
-- 진짜 ARM 상자 확인: release.yml 의 ubuntu-24.04-arm 작업에서 deploy-check.sh 를 부르면 설치까지 볼 수 있음
+- 봇의 '머리 위로' 는 절반쯤 빗나감. 매달려 차기·물건 던지기는 드물게 씀. 봇이 못 쓰는 기술은 캐릭터가 약하게 재지니, 수치를 만지기 전에 봇이 기술을 얼마나 맞히는지 먼저 본다 (MatchSim 의 기술 횟수 표)
+- 화분 배달 카드가 갈고리 기술에는 안 터짐 (ConfigRoof.cs CARD_PLANT_SKILLS 에 "hook" 이 없음) → 넣는다. 카드 글이 '세게 맞은 사람 머리 위로 화분' 이라 안 터지면 고장으로 보임
 - godot/server/README.md 에 새 환경 변수 (TF_BIND·TF_PUBLIC_URL·TF_TRUST_PROXY·TF_MAX_CONN·TF_MAX_CONN_IP·TF_VOICE_DIR), 시뮬 --map, 테스트 수
 
+## S4 · 합친 화면 마무리 (M)
+- 기댐: 앞 묶음 전부
+
+셋째 묶음을 합친 뒤 실제 판에서 아직 아무도 못 본 순간을 보고 고치고, 처음 들어갈 때 멈추는 것을 줄이고, 재혁이 받아서 해 볼 문서를 맞춘다.
+
+파일:
+- godot/client/world/ (site_*.gd · subway_*.gd · roof_*.gd · slab_view.gd · hook_fx.gd · bodies.gd · bblocks.gd)
+- godot/client/chars/viewmodel.gd
+- godot/client/fx/ · godot/client/audio/
+- godot/client/ui/hud.gd · hud_extra.gd · ui_calc.gd · title/title.gd
+- godot/client/tests/comic/
+- godot/client/README.md
+- docs/remake/playtest.md
+
+완료 기준:
+- [ ] 실제 서버 + 클라로 섞기 매치를 우승 표지까지: 4명 한 번, 8명 한 번. 서버 예외 0, 스크립트 오류 0. 세 맵 판 사진 + 표지를 look-fight.jpg 와 나란히
+- [ ] 실제 판 (자동 조종·녹화·연습 방) 에서 다음 순간의 사진: 굳은 동상, 앞유리에 붙은 몸이 지나감, 마지막 한 명 알림, 왕관을 빼앗을 때의 글자·소리 (쓴 모습은 K1), 1인칭으로 붙들려 돎, 1인칭으로 날아온 벽에 맞음. 이상한 것은 고침
+- [ ] 갈고리 R '빙글빙글' 에서 분홍 줄이 보임: 붙들린 사람이 뚫어뻥 끝에 바로 붙어 돌아 줄이 안 보이는데, 줄이 늘어져 도는 것이 이 기술의 그림이다. 서버의 붙들린 자리 (반지름) 는 그대로 두고 뚫어뻥 컵과 손 자세·줄 그리기로 맞춤
+- [ ] 킬 알림의 조사가 이름에 붙음: 지금 '봇 호떡 이 · P1 날려 버림' → '봇 호떡이 P1 날려 버림'. 하얀 이름 칸도 종이 위에서 보이게
+- [ ] 새 두 맵에 처음 들어가는 프레임: 공사장 첫 update 가 헤드리스에서 50~65ms → 25ms 아래 (동네 메시를 미리 만들거나 나눠 만듦). 재는 방법을 테스트나 README 에
+- [ ] 화면 SITE 예고 시간 (site_config.gd MARK.warn_ms) 이 서버 SITE_WARN_MS 와 같은지 보는 테스트
+- [ ] 메뉴 딱지 '제 1 화 · 2~8명 · 옥상 대난투' 를 맵 셋에 맞게: '제 2 화 · 2~8명 · 옥상·지하철·공사장' (칸에 안 넘치게)
+- [ ] 8명 판 그리기 수가 두 새 맵에서 160 이하 그대로 (지금 합친 값: 지하철 99% 124, 공사장 99% 131. 옥상도 잼)
+- [ ] playtest.md 를 이번 판에 맞게: 새 두 캐릭터·두 맵, 해 볼 순서 10~15분, 물어볼 것 3개, 아직 안 된 것. 짧은 해요체 말고 지금 문서 말투 그대로
+- [ ] godot/client/README.md 에 이번 기준선 (테스트 수, 그리기 수, 재연 도구)
+
 ## K1 · 꾸미기 (L)
-- 기댐: S3
+- 기댐: 셋째 묶음까지 (S3·S4 와 같이 돌고, 합치기는 중간 시험판 뒤)
 
 모자 10·승리 자세 4·말풍선 6·종이왕관, 매치 끝에 하나 받기, 꾸미기 화면, 서버 setLook.
 
