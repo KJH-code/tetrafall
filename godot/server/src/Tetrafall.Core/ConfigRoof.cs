@@ -85,7 +85,7 @@ public static partial class C
     public const double CARD_SWAP_OUT = 1, CARD_SWAP_Z = 1, CARD_SWAP_DIZZY_MS = 1000, CARD_SWAP_DMG = 20;
 
     // 로그 '킬 …' 에 쓰는 이름 (GameUtil.WEAPON_LOG 에 더함)
-    public static readonly Dictionary<string, string> COMIC_WEAPON_LOG = new() { ["bowl"] = "볼링", ["stomp"] = "스프링착지", ["fart"] = "방귀", ["echo"] = "메아리", ["pot"] = "냄비", ["swap"] = "바꿔치기" };
+    public static readonly Dictionary<string, string> COMIC_WEAPON_LOG = new() { ["bowl"] = "볼링", ["stomp"] = "스프링착지", ["fart"] = "방귀", ["echo"] = "메아리", ["pot"] = "냄비", ["swap"] = "바꿔치기", ["slab"] = "벽날리기", ["facade"] = "집앞면", ["swing"] = "빙글빙글", ["swingBump"] = "빙글볼링", ["zip"] = "매달려차기" };
 
     // ---------- 봇 (만화 판만) ----------
     public const double BOT_ROOF_MARGIN = 1.45; // 난간이 서 있는 동안 설 자리는 판 끝에서 이만큼 안

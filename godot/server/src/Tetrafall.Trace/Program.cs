@@ -12,7 +12,7 @@ using Tetrafall.Trace;
 //   dotnet run --project src/Tetrafall.Trace -- comichash [--verbose] [--write <경로>] [--map roof] [--chars ninja,tank] → 만화 판 (매치 + 카드 + 맵) 해시 (C# 자체 기준선, fixtures/comic-hash.json).
 //                                                                                              --map·--chars 를 주면 그 맵·캐릭터로만 → 새 맵·캐릭터가 더해져도 옥상 + 닌자·탱크가 그대로인지 봄
 //   dotnet run --project src/Tetrafall.Trace -- cards [--gd <경로>] [--check]                → 카드 12장 이름·설명 (Cards.cs) 을 클라 표 godot/client/core/cards.gd 로. --check 는 다르면 종료 코드 1
-//   dotnet run --project src/Tetrafall.Trace -- predict [--write <경로>] [--check]           → 이동 예측 정답 자료 godot/client/tests/fixtures/predict.json (C# 이동 규칙 9장면, 틱마다)
+//   dotnet run --project src/Tetrafall.Trace -- predict [--write <경로>] [--check]           → 이동 예측 정답 자료 godot/client/tests/fixtures/predict.json (C# 이동 규칙 11장면, 틱마다)
 var a = args.ToList();
 if (a.Count == 0 || a[0] == "--list")
 {
@@ -227,7 +227,7 @@ namespace Tetrafall.Trace
     public static class PredictScenes
     {
         public sealed record In(double fwd = 0, double strafe = 0, bool jump = false, double yaw = 0, string? act = null);
-        public sealed record Scene(string id, string name, int ticks, (int x, int y, int h)[] cols, (double x, double y, double z) start, Func<int, In> input, Action<Game, Player>? setup = null);
+        public sealed record Scene(string id, string name, int ticks, (int x, int y, int h)[] cols, (double x, double y, double z) start, Func<int, In> input, Action<Game, Player>? setup = null, string ch = "ninja", bool outside = false); // outside: 판 밖에서 시작해 돌아오는 장면
 
         const double SIZE = 19; // 장면이 판 밖으로 안 나가게 가장 큰 판에서
         static readonly (int, int, int)[] FLAT = Array.Empty<(int, int, int)>();
@@ -253,7 +253,22 @@ namespace Tetrafall.Trace
                 (p.gravMult, p.airMult) = (0.42, 0.6);
                 (p.kbx, p.kby, p.vz, p.grounded, p.kbHit) = (3, -1, 3, false, true);
             }),
+            // 갈고리 공중 F: 뚫어뻥이 막 붙은 때부터 → 멈칫 → 날아감 → 튀어 오름 → 안쪽으로
+            new("ziprail", "난간에 매달리기", 70, new[] { (18, 8, 2), (18, 9, 2), (18, 10, 2) }, (13.7, 9.3, 0.6), i => new(1, 0, false, i < 14 ? 0.03 : 3.1, i is 18 ? "jump" : null), (g, p) =>
+            {
+                foreach (int y in new[] { 8, 9, 10 }) g.rails[g.RailIndex(18, y)] = Game.RAIL_OK;
+                Zip(g, p, 2, 0.03);
+            }, "hook"),
+            new("zipedge", "판 옆면에 매달리기", 70, FLAT, (-1.9, 9.5, -0.7), i => new(1, 0, false, i < 10 ? 3 : 0.2, i is 25 ? "jump" : null), (g, p) => Zip(g, p, -4, 3), "hook", true),
         };
+
+        static void Zip(Game g, Player p, double vz, double yaw)
+        {
+            (p.vz, p.grounded, p.yaw, p.hookAir) = (vz, false, yaw, true);
+            p.hookFly = new Windup { at = g.time, yaw = yaw };
+            g.HookLand(p);
+            if (p.zip == null) throw new InvalidOperationException("매달리지 못함 — 장면을 고칠 것");
+        }
 
         public static string Json()
         {
@@ -270,12 +285,16 @@ namespace Tetrafall.Trace
         {
             var g = new Game(null, characters: true, comic: true);
             g.AddPlayer(1);
-            g.SetChar(1, "ninja");
+            g.SetChar(1, s.ch);
             g.StartPractice();
             g.SetFieldSize(SIZE);
             var cells = new List<(int, int, int, byte)>();
             foreach (var (x, y, h) in s.cols) for (int z = 0; z < h; z++) cells.Add((x, y, z, Pieces.CELL.TERRAIN));
             g.ResetArena(C.COMIC_MAP, cells); // 난간·소품 없이 장면에 적은 칸만
+            g.rails = new byte[2 * (g.W - 1) + 2 * (g.D - 1)];
+            g.props.Clear();
+            Array.Clear(g.grid);
+            foreach (var (x, y, z, v) in cells) g.grid[g.Idx(x, y, z)] = v;
             var p = g.players[1];
             (p.x, p.y, p.z, p.vz, p.grounded) = (s.start.x, s.start.y, s.start.z, 0, true);
             s.setup?.Invoke(g, p);
@@ -291,13 +310,14 @@ namespace Tetrafall.Trace
                 if (n.act != null) m.acts.Add(n.act);
                 if (!g.QueueCmd(1, m)) throw new InvalidOperationException($"{s.id} {i}: 입력이 안 들어감");
                 g.Tick(1000 / C.TICK_RATE);
-                if (p.z < 0 || p.x < 0 || p.y < 0 || p.x > g.W || p.y > g.D) throw new InvalidOperationException($"{s.id} {i}: 판 밖으로 나감 ({p.x:F2}, {p.y:F2}, {p.z:F2}) — 장면을 고칠 것"); // 연습 판은 떨어지면 제자리로 옮겨서 예측 자료가 안 됨
+                if (!s.outside && (p.z < 0 || p.x < 0 || p.y < 0 || p.x > g.W || p.y > g.D)) throw new InvalidOperationException($"{s.id} {i}: 판 밖으로 나감 ({p.x:F2}, {p.y:F2}, {p.z:F2}) — 장면을 고칠 것"); // 연습 판은 떨어지면 제자리로 옮겨서 예측 자료가 안 됨
                 o.Obj().Key("in").Obj().P("fwd", n.fwd).P("strafe", n.strafe).P("jump", n.jump).P("yaw", n.yaw).Key("acts").Arr();
                 if (n.act != null) o.Str(n.act);
                 o.EndArr().EndObj();
                 State(o, g, p);
                 o.EndObj();
             }
+            if (p.z < 0) throw new InvalidOperationException($"{s.id}: 판으로 못 돌아옴 ({p.x:F2}, {p.y:F2}, {p.z:F2})");
             o.EndArr().EndObj();
         }
 

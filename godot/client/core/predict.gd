@@ -12,6 +12,8 @@ const PRED := {
 	"lunge": 1.2, # 칸. 내 평타가 나가며 한 걸음 내딛는 스냅샷이면 (탱크 어깨 박치기 0.8칸) 이만큼까지는 녹임 — 뚝 끊기지 않게
 	"hand_ms": 150.0, # 예측 ↔ 보간을 갈아탈 때 (판 시작·끝) 이만큼에 옮김
 	"hand_snap": 2.0, # 칸. 갈아탈 때 이보다 멀면 바로
+	"held_ms": 200.0, # 갈고리에게 붙들렸다 풀리면 (돌던 자리 → 던지는 자리) 이만큼에 옮김
+	"held_snap": 3.0, # 칸. 돌던 원의 지름까지는 옮겨 감
 	"frame_steps": 3, # 한 프레임에 만드는 입력 수 상한 (서버 CMD_QUEUE_MAX — 더 보내도 버려짐)
 	"acts_max": 6, # 입력 하나에 싣는 행동 수 상한 (서버 CMD_ACTS_MAX)
 	"keep": 60, # 서버가 아직 안 쓴 입력을 이만큼까지 기억
@@ -44,6 +46,9 @@ var _last_inp := {} # 서버가 마지막으로 쓴 입력 (줄이 비면 되풀
 var _errs: Array = [] # 녹이는 중인 어긋남 [[x, y, z, 시작 시각, 걸리는 시간]]
 var _n = null # 판 번호
 var _hand = null # 예측을 막 끔: {from: Vector3, at, off} — Store.view_pos 가 보간 자리로 옮겨 감
+var _join = null # 예측을 막 켬: {from: Vector3, snap, ms} — 다음 frame 이 그 자리에서 옮겨 감
+var _held := false # 갈고리에게 붙들린 중 (예측 끔). 그동안 view 는 화면에 그린 보간 자리
+var _zip_up: float = Sim.ZIP_UP # 매달리기 끝에 튀어 오르는 속도 (사람을 차면 HOOK_ZIP_UP)
 var _waits: Array = []
 var _drain := 0.0 # 더 늦출 시간 (ms)
 
@@ -60,6 +65,8 @@ func reset() -> void:
 	_errs.clear()
 	_n = null
 	_hand = null
+	_join = null
+	_held = false
 	_waits.clear()
 	_drain = 0.0
 	spare = null
@@ -84,6 +91,11 @@ func frame(inp: Dictionary, part_ms: float, now: float) -> void:
 	if part_ms > 0.01:
 		b = cur.copy()
 		Sim.step(b, inp, part_ms, field)
+	if _join != null: # 막 켬: 그리던 자리에서 옮겨 감. 이번에 그릴 자리와 견줘야 그 프레임에 안 튐
+		var d: Vector3 = _join.from - b.pos() - _melt(now)
+		if d.length() < float(_join.snap):
+			_errs.append([d, now, _join.ms])
+		_join = null
 	view = b.pos() + _melt(now)
 
 
@@ -115,11 +127,20 @@ func on_state(st: Dictionary, p: Dictionary, grid: PackedByteArray, recv: float,
 		_base = null
 		_leave(p, recv)
 		return
+	if p.pr.has("hd"):
+		_base = null
+		_leave(p, recv)
+		_held = true
+		return
 	_set_field(st, grid)
 	var t: float = st.time
 	var b := Sim.Body.new()
 	_carry_jump(b, used, t)
 	b.from_snapshot(p, t)
+	for e in st.get("events", []):
+		if str(e.get("type", "")) == "hookZip" and int(e.who) == int(p.id):
+			_zip_up = C.HOOK_ZIP_UP if str(e.get("k", "")) == "who" else Sim.ZIP_UP
+	b.zu = _zip_up
 	if ph == "countdown":
 		b.start = t + float(st.get("round", {}).get("countdownLeft", 0.0))
 	if not used.is_empty():
@@ -139,9 +160,9 @@ func on_state(st: Dictionary, p: Dictionary, grid: PackedByteArray, recv: float,
 		active = true
 		_hand = null
 		_errs.clear()
-		var d := view - next.pos()
-		if not fresh and d.length() < float(PRED.hand_snap):
-			_errs.append([d, recv, float(PRED.hand_ms)])
+		if not fresh:
+			_join = {"from": view, "snap": float(PRED.held_snap if _held else PRED.hand_snap), "ms": float(PRED.held_ms if _held else PRED.hand_ms)}
+		_held = false
 	cur = next
 
 
@@ -216,12 +237,21 @@ func _leave(p: Dictionary, now: float) -> void:
 	if active:
 		_hand = {"from": view, "at": now, "off": null} if p.get("alive", false) else null
 	active = false
+	_join = null
+	_held = false
 	cur = null
 	_errs.clear()
 
 
 # 예측이 꺼졌을 때 Store.view_pos: 보간 자리 v 에, 끄기 직전 자리에서 옮겨 오는 몫을 더함
 func hand_over(v: Vector3, now: float) -> Vector3:
+	var out := _hand_off(v, now)
+	if _held:
+		view = out # 풀리면 여기서부터 옮겨 감
+	return out
+
+
+func _hand_off(v: Vector3, now: float) -> Vector3:
 	if _hand == null:
 		return v
 	if _hand.off == null:

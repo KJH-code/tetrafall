@@ -32,7 +32,7 @@ public sealed partial class Game
             p.shieldUntil = 0; // 무적 동안 블록이 통과했으면 꼭대기로
             EjectFromBlocks(p);
         }
-        if (time < p.freezeUntil) return; // 히트스톱
+        if (time < p.freezeUntil || p.heldBy != 0) return; // 히트스톱 · 만화 판: 갈고리가 붙들고 돌리는 중 (자리는 SwingTick 이)
         bool stunned = time < p.stunUntil;
         double ix = 0, iy = 0;
         if (p.grounded)

@@ -114,7 +114,7 @@ public sealed partial class Game
         else if (!UseUlt(p))
         {
             // 못 씀 (게이지 그대로): 화면이 알 수 있게
-            string reason = Truthy(p.slamAt) || Truthy(p.wallAt) || p.grab != null || p.huntAim != null || p.rush != null || p.spin != null || p.amp != null || time < p.chargeUntil ? "busy" : p.@char == "hook" ? "noBlock" : p.@char == "hunter" ? "noTarget" : "noSpace";
+            string reason = Truthy(p.slamAt) || Truthy(p.wallAt) || p.grab != null || p.huntAim != null || p.rush != null || p.spin != null || p.amp != null || time < p.chargeUntil || p.zip != null || p.swing != null ? "busy" : p.@char == "hook" ? (comic ? "none" : "noBlock") : p.@char == "hunter" ? "noTarget" : "noSpace";
             Emit(o => o.P("type", "ultFail").P("who", p.id).P("reason", reason));
             Log($"  [필살] {p.name} 못 씀 ({reason})");
         }
@@ -137,6 +137,7 @@ public sealed partial class Game
     // 준비·후딜 중에 누르면 기다렸다 나감 (UpdateCombat)
     public void BasicPress(Player p)
     {
+        if (p.swing != null) return; // 두 손으로 돌리는 중
         if (p.atk != null || time < p.pushReadyAt)
         {
             p.atkQueued = true;
@@ -264,7 +265,12 @@ public sealed partial class Game
             Log($"  [평타] {p.name} → {t.name} {(hit ? $"넉백{(crit ? " 치명타" : "")} ({t.name} {JsNumber.ToJs(t.damage)}%)" : "무적이라 무시")} {label}");
         }
         BasicChain(p, n, air, landed != null, def);
-        if (p.@char == "builder" && HammerBlocks(p, range, cosHalf)) p.atkLanded = true; // 망치로 내 블록을 치면 폭발
+        if (comic)
+        {
+            // 세게 친 타: 마무리 타·지상 마지막 타·건축가 망치 → 벽·기둥·집 앞면이 날아감 (누가 세웠든)
+            if (bblocks.Count > 0 && (finish || p.@char == "builder" || (!air && n == set.chain.Length)) && KickWalls(p, range, cosHalf)) p.atkLanded = true;
+        }
+        else if (p.@char == "builder" && HammerBlocks(p, range, cosHalf)) p.atkLanded = true; // 망치로 내 블록을 치면 폭발
         if (def.raise) BasicRaise(p, landed);
         if (comic) CxBasic(p, atk, landed != null);
     }
@@ -356,17 +362,19 @@ public sealed partial class Game
     }
 
     // ---------- 캐릭터 스킬·필살기 ----------
-    public bool OtherMoveActive(Player p) => Truthy(p.slamAt) || Truthy(p.wallAt) || p.grab != null || p.leap != null || p.windup != null || p.hookFly != null || p.huntAim != null || p.rush != null || p.spin != null || p.amp != null || time < p.chargeUntil;
+    public bool OtherMoveActive(Player p) => Truthy(p.slamAt) || Truthy(p.wallAt) || p.grab != null || p.leap != null || p.windup != null || p.hookFly != null || p.huntAim != null || p.rush != null || p.spin != null || p.amp != null || time < p.chargeUntil || p.zip != null || p.swing != null;
 
     public bool UseSkill(Player p)
     {
         if (OtherMoveActive(p)) return false; // 다른 기술 발동 중
         p.skillReadyAt = time + (tune != null ? C.SKILL_CD_MS[p.@char!] * tune.SkillCd(p.@char) : C.SKILL_CD_MS[p.@char!]); // 먼저 걸어 둠
+        p.hookAir = !p.grounded; // 만화 판 갈고리: 누른 순간이 땅이면 머리 위로, 공중이면 매달리기
         if (p.grounded && C.SKILL_WINDUP_CHARS.Contains(p.@char))
         {
             // 이동 스킬 지상 예고: SKILL_WINDUP_MS 뒤 누른 순간 방향으로 나감 (UpdateCombat → FireWindup)
-            p.windup = new Windup { at = time + C.SKILL_WINDUP_MS, yaw = p.yaw };
-            Emit(o => o.P("type", "skillWindup").P("who", p.id).P("kind", p.@char).P("ms", C.SKILL_WINDUP_MS));
+            double ms = comic && p.@char == "hook" ? C.OVER_WIND_MS : C.SKILL_WINDUP_MS;
+            p.windup = new Windup { at = time + ms, yaw = p.yaw };
+            Emit(o => o.P("type", "skillWindup").P("who", p.id).P("kind", p.@char).P("ms", ms));
             Log($"  [스킬] {p.name} {C.CHAR_NAMES[p.@char!]} F 준비");
             return true;
         }
@@ -414,7 +422,7 @@ public sealed partial class Game
         else if (p.@char == "ninja") NinjaEmpower(p);
         else if (p.@char == "builder")
         {
-            if (!BuilderBigBomb(p)) return false; // 솟을 자리가 없으면 게이지 그대로
+            if (comic ? !FacadeStart(p) : !BuilderBigBomb(p)) return false; // 솟을 자리가 없으면 게이지 그대로
         }
         else if (p.@char == "cannon") CannonBig(p);
         else if (p.@char == "berserker") BerserkerSpin(p);
@@ -427,7 +435,7 @@ public sealed partial class Game
         {
             if (!HunterAim(p)) return false; // 사냥꾼: 쏠 표식 대상이 없으면 게이지 그대로
         }
-        else if (!HookGrab(p)) return false; // 갈고리: 닿는 블록이 없으면 게이지 그대로
+        else if (comic ? !SwingStart(p) : !HookGrab(p)) return false; // 갈고리: 닿는 블록 (만화 판은 잡을 것) 이 없으면 게이지 그대로
         p.ult = 0;
         Emit(o => o.P("type", "ult").P("who", p.id).P("char", p.@char).P("x", p.x).P("y", p.y).P("z", p.z));
         return true;
@@ -516,7 +524,7 @@ public sealed partial class Game
         {
             // src 없음 = 번개 (돌발 이벤트 — src 없이 부르는 곳은 Game.BoltStrike 하나): 때린 쪽 이름을 '?' 대신 '번개' 로 (로그 '[아머] … ← 번개 버팀')
             string name = src == null ? "번개" : GetPlayer(src.by)?.name is { Length: > 0 } nm ? nm : "?";
-            if (!opts.finish && !(src != null && ULT_KINDS.Contains(src.kind)))
+            if (!opts.finish && !(src != null && (ULT_KINDS.Contains(src.kind) || C.CREW_ULT_KINDS.Contains(src.kind))))
             {
                 if (src != null && src.by != t.id) t.lastHit = new LastHit { by = src.by, kind = src.kind, name = name };
                 t.damage += gain;
@@ -739,7 +747,7 @@ public sealed partial class Game
 
     // 카운터히트 대상: 빗나간 평타의 후딜, 돌진 중, 내려찍기·솟는 벽 준비·갈고리 블록 뽑는 중 등
     public bool Busy(Player t) =>
-        (time < t.pushReadyAt && t.atk == null && !t.atkLanded) || time < t.chargeUntil || Truthy(t.slamAt) || Truthy(t.wallAt) || t.grab != null || t.leap != null || t.windup != null || t.huntAim != null || t.rush != null || t.spin != null || t.amp != null;
+        (time < t.pushReadyAt && t.atk == null && !t.atkLanded) || time < t.chargeUntil || Truthy(t.slamAt) || Truthy(t.wallAt) || t.grab != null || t.leap != null || t.windup != null || t.huntAim != null || t.rush != null || t.spin != null || t.amp != null || t.swing != null;
 
     // 공격이 안 들어가는 상태: 콤보 뒤 무적·부활 무적. 경직이 이미 풀린 콤보는 여기서 먼저 끝냄
     public bool Invulnerable(Player t)

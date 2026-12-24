@@ -45,7 +45,7 @@ public static partial class C
 
     // ---------- 방 ----------
     public const string COMIC_MAP = "roof";
-    public static readonly string[] COMIC_CHARS = { "ninja", "tank" }; // 고를 수 있는 캐릭터 (봇도)
+    public static readonly string[] COMIC_CHARS = { "ninja", "tank", "builder", "hook" }; // 고를 수 있는 캐릭터 (봇도)
     public const double AUTO_BOTS = 3; // 새 방에 자동으로 넣는 봇. 사람이 한 명 늘 때마다 하나 빠짐
     public static readonly string[] BOT_NAMES = { "두부", "만두", "김치", "순대", "어묵", "단무지", "호떡" };
     public const string BOT_NAME_PREFIX = "봇 ";

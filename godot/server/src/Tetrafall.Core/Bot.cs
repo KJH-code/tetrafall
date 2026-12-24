@@ -616,6 +616,7 @@ public sealed partial class BotBrain
             }
             case "builder":
             {
+                if (g.comic) return BuilderSkills(g, p, t);
                 foreach (var b in g.bblocks.Values.ToList())
                 {
                     if (b.owner != p.id || b.kind == "pad" || g.time < p.pushReadyAt || p.atk != null) continue;
@@ -704,6 +705,7 @@ public sealed partial class BotBrain
             }
             case "hook":
             {
+                if (g.comic) return HookSkills(g, p, t);
                 double yawT = JsMath.Atan2(t.y - p.y, t.x - p.x);
                 if (ultReady && dist <= C.HOOK_SLAM_LEN && Math.Abs(t.z - p.z) < 1.5 && g.HookRayBlock(p, yawT, 0) != null)
                 {
@@ -1106,7 +1108,7 @@ public sealed partial class BotBrain
         else if (!ready) return false;
         else if (p.@char is "ninja" or "berserker" or "tank") act = "skill";
         else if (p.@char == "hunter") act = g.players.Count > 0 && g.Players().Any(o => o != p && g.MarkOf(p, o) > 0 && JsMath.Hypot(o.x - p.x, o.y - p.y) <= C.HUNTER_LEAP_RANGE) ? null : "skill";
-        else if (p.@char == "hook") act = g.HookRayBlock(p, yaw, 0) != null ? "skill" : null;
+        else if (p.@char == "hook") act = (g.comic ? HookSaves(g, p, yaw) : g.HookRayBlock(p, yaw, 0) != null) ? "skill" : null;
         else if (p.@char is "cannon" or "builder") act = p.z < 0.5 ? "skill" : null;
         if (act == null) return false;
         input.yaw = yaw;

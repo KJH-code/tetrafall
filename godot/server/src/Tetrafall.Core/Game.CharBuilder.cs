@@ -24,16 +24,18 @@ public sealed partial class Game
         {
             int x = cx + side[0] * i, y = cy + side[1] * i;
             if (!InXY(x, y) || grid[Idx(x, y, z0)] != 0) continue;
-            for (int h = 0; h < C.BUILDER_WALL_HEIGHT; h++) if (z0 + h < H) cells.Add(new[] { x, y, z0 + h });
+            for (int h = 0; h < (comic ? C.CREW_WALL_H : C.BUILDER_WALL_HEIGHT); h++) if (z0 + h < H) cells.Add(new[] { x, y, z0 + h });
         }
         if (cells.Count == 0) return false;
-        p.wallAt = time + C.BUILDER_WALL_WARN_MS;
+        double warnMs = comic ? C.CREW_WALL_WARN_MS : C.BUILDER_WALL_WARN_MS;
+        p.wallAt = time + warnMs;
         p.wallCells = cells;
+        if (comic) p.wallDir = new XY(along[0], along[1]);
         Emit(o =>
         {
             o.P("type", "wallWarn").P("who", p.id);
             WriteCells(o, "cells", cells);
-            o.P("ms", C.BUILDER_WALL_WARN_MS);
+            o.P("ms", warnMs);
         });
         Log($"  [스킬] {p.name} 솟는 벽 준비");
         return true;
@@ -45,6 +47,7 @@ public sealed partial class Game
         p.wallAt = 0;
         p.wallCells = null;
         int g = ++bgroup;
+        if (comic && cells.Any(c => OverlapsCell(p, c[0], c[1], c[2]))) StepBack(p, cells[0][0], cells[0][1], (int)p.wallDir!.x, (int)p.wallDir.y);
         // 예고 동안 건축가가 벽 칸으로 걸어 들어갔으면 그 칸은 안 솟음
         var placed = cells.Where(c => !OverlapsCell(p, c[0], c[1], c[2]) && PlaceBBlock(p, c[0], c[1], c[2], "wall", g)).ToList();
         if (placed.Count == 0) return;
@@ -380,4 +383,154 @@ public sealed partial class Game
         Log($"  [평타] {p.name} 블록 솟음 ({cx0},{cy0},{z})");
         ClearLayers();
     }
+
+    // ---------- 만화 판 R '집 앞면' (수치 ConfigCrew.cs FAC_*) ----------
+    public readonly List<Facade> facades = new();
+
+    // 몸 끝이 앞줄 (cx, cy) 에 조금 걸쳤으면 그 줄 바로 앞까지 물러섬 → 벽에 빈틈이 안 생김. 몸 가운데가 이미 넘어갔으면 그대로
+    static void StepBack(Player p, int cx, int cy, int ax, int ay)
+    {
+        if (ax > 0 && p.x < cx) p.x = Math.Min(p.x, cx - C.PLAYER_HALF);
+        else if (ax < 0 && p.x > cx + 1) p.x = Math.Max(p.x, cx + 1 + C.PLAYER_HALF);
+        else if (ay > 0 && p.y < cy) p.y = Math.Min(p.y, cy - C.PLAYER_HALF);
+        else if (ay < 0 && p.y > cy + 1) p.y = Math.Max(p.y, cy + 1 + C.PLAYER_HALF);
+    }
+
+    // 앞 1칸에 가로 3 × 높이 5 종이 집 (창문 한 칸 빔). 칸은 건축가 블록 (kind fac). 앞이 판 밖이거나 난간보다 높으면 false (게이지 그대로)
+    bool FacadeStart(Player p)
+    {
+        var (ax, ay) = FourWay(JsMath.Cos(p.yaw), JsMath.Sin(p.yaw));
+        int x = (int)Math.Floor(p.x) + ax, y = (int)Math.Floor(p.y) + ay;
+        if (!InXY(x, y)) return false;
+        int z = ColumnTop(x, y), g = ++bgroup, half = (int)(C.BUILDER_WALL_WIDTH / 2);
+        if (z > JsMath.Round(p.z) + C.RAIL_H) return false;
+        StepBack(p, x, y, ax, ay);
+        var placed = new List<int[]>();
+        for (int i = -half; i <= half; i++)
+            for (int h = 0; h < C.FAC_H; h++)
+            {
+                if (i == 0 && h == C.FAC_WINDOW - 1) continue;
+                var c = new[] { x - ay * i, y + ax * i, z + h };
+                if (!OverlapsCell(p, c[0], c[1], c[2]) && PlaceBBlock(p, c[0], c[1], c[2], "fac", g)) placed.Add(c);
+            }
+        if (placed.Count == 0) return false;
+        GridChanged();
+        foreach (var t in Players().ToList())
+        {
+            if (!OnField(t) || t.heldBy != 0 || !placed.Any(c => OverlapsCell(t, c[0], c[1], c[2]))) continue;
+            // 5칸 꼭대기로 올리지 않고 앞으로 밀어냄 (막혔으면 뒤, 그래도 안 되면 위)
+            var (fx, fy) = (t.x, t.y);
+            double front = C.PLAYER_HALF + C.ZIP_GAP;
+            (t.x, t.y) = ax != 0 ? (ax > 0 ? x + 1 + front : x - front, fy) : (fx, ay > 0 ? y + 1 + front : y - front);
+            if (OverlappingSolid(Aabb(t)).Count > 0) (t.x, t.y) = ax != 0 ? (ax > 0 ? x - front : x + 1 + front, fy) : (fx, ay > 0 ? y - front : y + 1 + front);
+            if (OverlappingSolid(Aabb(t)).Count > 0)
+            {
+                (t.x, t.y) = (fx, fy);
+                EjectFromBlocks(t);
+            }
+            if (!Foe(p, t)) continue;
+            bool hit = ApplyKnockback(t, ax, ay, 0, C.FAC_POP_UP, C.FAC_POP_STUN_MS, C.FAC_POP_DMG, new Src(p.id, "facade"));
+            Emit(o => o.P("type", "hit").P("kind", "facade").P("by", p.id).P("target", t.id).P("ok", hit));
+        }
+        facades.Add(new Facade { id = g, by = p.id, x = x, y = y, z = z, ax = ax, ay = ay, born = time, at = time + C.FAC_MS, of = C.FAC_MS });
+        Emit(o => o.P("type", "facade").P("id", g).P("who", p.id).P("ms", C.FAC_MS));
+        Log($"  [필살] {p.name} 집 앞면");
+        return true;
+    }
+
+    // 친 쪽으로 기욺: 처음 치거나 반대로 되밀면 그때부터 FAC_TURN_MS (세운 뒤 FAC_MAX_MS 까지). 옆에서 치거나 같은 사람이 너무 빨리 또 치면 false
+    bool FacadeTurn(Facade f, double dx, double dy, int by)
+    {
+        double len = JsMath.Hypot(dx, dy), s = len > 0 ? (dx * f.ax + dy * f.ay) / len : 0;
+        if (Math.Abs(s) < C.FAC_TURN_DOT || (f.kicks.TryGetValue(by, out var last) && time - last < C.FAC_KICK_MS)) return false;
+        f.kicks[by] = time;
+        if (s < 0) (f.ax, f.ay) = (-f.ax, -f.ay);
+        if (s < 0 || !f.lean)
+        {
+            f.at = Math.Min(f.born + C.FAC_MAX_MS, time + C.FAC_TURN_MS);
+            f.of = Math.Max(1, f.at - time);
+        }
+        f.lean = true;
+        f.by = by;
+        Emit(o => o.P("type", "facadeTurn").P("id", f.id).P("by", by).P("ax", f.ax).P("ay", f.ay).P("ms", Math.Max(0, f.at - time)));
+        Log($"  [필살] {GetPlayer(by)?.name ?? "?"} 집 앞면을 {(s < 0 ? "되밀음" : "밂")}");
+        return true;
+    }
+
+    void FacadeTick(Facade f)
+    {
+        int z = int.MaxValue;
+        foreach (var b in bblocks.Values) if (b.group == f.id) z = Math.Min(z, b.z);
+        if (z == int.MaxValue) facades.Remove(f); // 줄이 무너지거나 해서 칸이 다 없어짐
+        else
+        {
+            f.z = z; // 층이 내려앉았으면 같이
+            if (time >= f.at - EPS) FacadeFall(f);
+        }
+    }
+
+    void FacadeRemove(Facade f)
+    {
+        facades.Remove(f);
+        foreach (var b in bblocks.Values.Where(b => b.group == f.id).ToList()) RemoveBBlock(b, "blast");
+    }
+
+    // 쓰러질 자리에서 창문 칸인지 (안 덮이는 칸이면 null)
+    public static bool? FacadeCell(Facade f, int x, int y)
+    {
+        int along = (x - f.x) * f.ax + (y - f.y) * f.ay, side = (x - f.x) * f.ay - (y - f.y) * f.ax;
+        if (along < 1 || along > C.FAC_H || Math.Abs(side) > (int)(C.BUILDER_WALL_WIDTH / 2)) return null;
+        return side == 0 && along == C.FAC_WINDOW;
+    }
+
+    // 쓰러짐: 깔린 사람은 압사 (창문 칸·높은 곳·마지막에 기울인 편은 삶, 냄비 모자가 막음), 난간도 부숨. 잔해 없음
+    void FacadeFall(Facade f)
+    {
+        FacadeRemove(f);
+        var by = GetPlayer(f.by);
+        List<int> hit = new(), window = new();
+        foreach (var t in Players().OrderByDescending(t => t.damage).ToList()) // 여럿이면 피해 % 가 높은 사람부터
+        {
+            if (!OnField(t) || t.id == f.by || SameTeam(by, t) || IsGhost(t) || time < t.shieldUntil || t.z > f.z + C.FAC_SAFE_H || t.z < Math.Min(0, f.z) - C.FAC_SAFE_LOW) continue;
+            if (FacadeCell(f, (int)Math.Floor(t.x), (int)Math.Floor(t.y)) is not { } inWindow) continue;
+            if (inWindow)
+            {
+                window.Add(t.id);
+                continue;
+            }
+            if (Own(t, "pot") is { left: > 0 } pot)
+            {
+                UseCharge(pot, t);
+                t.ult = Math.Min(UltMax(t), t.ult + C.CARD_POT_ULT);
+                CardBurst(t, "pot", t.x, t.y, Lv(C.CARD_POT_R, pot.lv), C.CARD_POT_DMG, Lv(C.CARD_POT_KB, pot.lv), C.CARD_POT_UP, JsMath.Cos(t.yaw), JsMath.Sin(t.yaw));
+                continue;
+            }
+            if (!LastSide(t)) hit.Add(t.id);
+            Kill(t, "crush", new LastHit { by = f.by, kind = "facade" });
+        }
+        bool broke = false;
+        for (int a = 1; a <= C.FAC_H; a++)
+            for (int i = -(int)(C.BUILDER_WALL_WIDTH / 2); i <= (int)(C.BUILDER_WALL_WIDTH / 2); i++) broke |= BreakRail(f.x + f.ax * a - f.ay * i, f.y + f.ay * a + f.ax * i, f.by, f.ax, f.ay);
+        if (broke) GridChanged();
+        Emit(o =>
+        {
+            o.P("type", "facadeFall").P("id", f.id).P("by", f.by).P("ax", f.ax).P("ay", f.ay);
+            foreach (var (key, ids) in new[] { ("hit", hit), ("window", window) })
+            {
+                o.Key(key).Arr();
+                foreach (var id in ids) o.Num(id);
+                o.EndArr();
+            }
+        });
+        Log($"  [필살] {by?.name ?? "?"} 집 앞면 쓰러짐 (깔림 {hit.Count}명, 창문 {window.Count}명)");
+    }
+}
+
+// 세워 둔 집 앞면. id = 건축가 블록 묶음 번호, (x, y) = 가운데 줄 칸, z = 바닥 높이, (ax, ay) = 쓰러질 쪽
+public sealed class Facade
+{
+    public int id, by, x, y, z, ax, ay;
+    public double born, at, of; // 세운 때 · 쓰러질 때 · 지금 기다림의 전체 길이
+    public bool lean; // 누가 쳐서 기울었는지
+    public readonly Dictionary<int, double> kicks = new(); // 사람마다 마지막으로 친 때
 }
