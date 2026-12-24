@@ -49,6 +49,7 @@ func _ready() -> void:
 	scan(true)
 	http = HTTPRequest.new()
 	http.use_threads = false
+	http.download_chunk_size = FILE_MAX_BYTES # 한 프레임에 다 읽게
 	http.accept_gzip = false # 웹은 브라우저가 이미 풀어 줌 (고도가 또 풀면 깨짐)
 	http.timeout = GET_TIMEOUT_S
 	http.body_size_limit = FILE_MAX_BYTES

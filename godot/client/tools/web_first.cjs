@@ -55,7 +55,7 @@ async function shellShots(out) {
       await page.goto('http://shell.test/');
       await page.evaluate(code);
       if (name === 'stall') await page.clock.runFor(21000);
-      else await page.waitForTimeout(500);
+      await new Promise((r) => setTimeout(r, 500)); // 막대·말풍선이 다 움직인 뒤 (page.waitForTimeout 은 가짜 시계에 걸림)
       await page.screenshot({ path: path.join(out, `shell-${w}-${name}.png`) });
       await page.close();
     }

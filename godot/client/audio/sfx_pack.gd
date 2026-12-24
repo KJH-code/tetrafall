@@ -12,6 +12,7 @@ const C := preload("res://core/config.gd")
 const PROBE := "res://audio/baked/swing.none.0.wav" # 이게 첫 pck 안에 있으면 쪼개지 않은 빌드 (PC·옛 웹)
 const COMIC := "comic/" # 만화판 소리 이름 앞머리 (sfx.gd COMIC 과 같음)
 const KEEP := ["comic/paper_0.wav", "comic/card_flip_0.wav", "comic/stamp_0.wav"] # 첫 pck 에 남는 만화판 소리: 메뉴·표지에서 묶음이 오기 전에 날 수 있는 것
+const CHUNK_BYTES := 1 << 20 # 프레임마다 읽는 양 (고도 기본 64KB 면 3.9MB 묶음에 60프레임 — 느린 컴퓨터에서 10초 넘게 걸림)
 const RETRY_MS := 15000
 const TRIES := 4
 const START_FRAMES := 30 # 첫 화면 뒤 이만큼 프레임 지나서 받기 시작 (켜는 프레임에 겹치지 않게)
@@ -74,6 +75,7 @@ func _ready() -> void:
 	url_base = str(JavaScriptBridge.eval("new URL('./', location.href).href", true))
 	http = HTTPRequest.new()
 	http.use_threads = false
+	http.download_chunk_size = CHUNK_BYTES
 	http.accept_gzip = false # 웹은 브라우저가 이미 풀어 줌 (고도가 또 풀면 깨짐)
 	add_child(http)
 	http.request_completed.connect(_on_done)
