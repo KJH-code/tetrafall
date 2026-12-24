@@ -430,7 +430,7 @@ D1 이 못 돌려 본 것 (systemd 가 도는 깨끗한 Ubuntu 24.04 에서 설�
 - godot/client/world/ (site_*.gd · subway_*.gd · roof_*.gd · slab_view.gd · hook_fx.gd · bodies.gd · bblocks.gd)
 - godot/client/chars/viewmodel.gd
 - godot/client/fx/ · godot/client/audio/
-- godot/client/ui/hud.gd · hud_extra.gd · ui_calc.gd · title/title.gd
+- godot/client/ui/hud.gd · hud_extra.gd · ui_calc.gd · menu.gd
 - godot/client/tests/comic/
 - godot/client/README.md
 - docs/remake/playtest.md
