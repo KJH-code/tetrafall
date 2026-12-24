@@ -69,6 +69,16 @@ static func event_chip_on(status: String, toast_alive: bool) -> bool:
 	return status != "" and not toast_alive
 
 
+# 이름 뒤 조사 (순수 계산): 끝소리에 받침이 있으면 a, 없으면 b. 숫자·영문은 읽는 소리로 (P1 → '일' → 이, Kim → '엠' → 이)
+static func josa(word: String, a: String, b: String) -> String:
+	if word == "":
+		return b
+	var o := word.unicode_at(word.length() - 1)
+	if o >= 0xAC00 and o <= 0xD7A3:
+		return a if (o - 0xAC00) % 28 != 0 else b
+	return a if "013678LMNRlmnr".contains(word[-1]) else b
+
+
 # 킬 피드 원인 칸 (main.js killFeed how): '낙사 (망치)'
 static func cause_text(cause, weapon) -> String:
 	var c := str(CAUSE_KO.get(str(cause), CAUSE_KO_CS.get(str(cause), str(cause))))

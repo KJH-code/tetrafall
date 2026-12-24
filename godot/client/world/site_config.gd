@@ -42,6 +42,8 @@ const POUR := {"z": 6.5, "r": [0.17, 0.5], "mound": [0.4, 1.3]}
 const MARK := {"dash": [0.34, 0.22], "h": [0.045, 0.13], "calm": 0x5a3f3a, "warn": 0xe5402f, "paper": 0xfffdf5, "warn_ms": 2000.0, "blink_ms": 400.0,
 	"rod": 0.46, "tick": 0.2, "off": 0.025, "rod_col": [0xe5402f, 0xf6f0e4]}
 
+const BUILD_MS := 5.0 # 동네를 나눠 지을 때 한 프레임에 쓰는 시간 (world/site_view.gd)
+
 # 배경 (메시 하나, 표면 둘): seed · depth 우리 층에서 땅까지 · frame 짓다 만 건물 줄 [판 끝에서 거리, 폭, 채 수, 꼭대기 높이, 한 변, 색 단계]
 #   floor_h 층 높이 · slab 층판 두께 · col 기둥 굵기 · rebar 철근 높이 · net_p 안전망을 두른 층의 비율
 #   crane 타워크레인 [판 가운데에서 (판 끝 기준) x, y, 기둥 높이, 팔 방향 (도), 팔 길이, 색 번호, 크기]

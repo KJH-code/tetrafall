@@ -3,6 +3,7 @@
 extends RefCounted
 
 const ID := "subway" # 서버 맵 id
+const BUILD_MS := 5.0 # 역을 미리 지을 때 한 프레임에 쓰는 시간 (world/subway_view.gd)
 const WARN_MS := 2500.0 # 종이 울리고 전철이 들어올 때까지 (서버 ConfigMaps.cs SUB_WARN_MS)
 const SPEED := 22.0 # 스냅샷에 v·len 이 없을 때만
 const LEN := 12.0

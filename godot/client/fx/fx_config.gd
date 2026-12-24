@@ -102,8 +102,10 @@ const HOUSE := {"w": 3, "h": 5, "win": 3, "t": 0.24, "rise_ms": 260.0, "sway": [
 # 갈고리 줄 (만화 판): r 줄 반지름 · 색은 줄넘기 분홍, 컵·자루 (chars/cast_config.gd 와 같은 색) · over_ms 넘기는 동안 줄이 붙어 있는 시간 · trail = [간격 ms, 길이, ms] 도는 것·날아가는 몸 뒤 줄
 #   turns·swing_ms·radius·lift 는 서버 SWING_TURNS·SWING_MS·SWING_R·SWING_LIFT · arrow 던질 쪽 화살표 [시작, 끝, 폭] 칸
 const ROPE := {"r": 0.045, "color": 0xf08aa8, "cup": 0xd8483a, "cup2": 0x8f2430, "stick": 0xc89a5c, "over_ms": 520.0, "trail": [40.0, 0.9, 170.0], "turns": 1.5, "swing_ms": 900.0, "radius": 1.5, "lift": 0.6, "arrow": [0.95, 2.7, 0.42], "arrow_col": 0xffd400,
-	"arcs": [[1.75, 1.5, 0.46, 0.45, 2.9], [1.35, 0.75, 0.32, 0.5, 2.3], [2.05, 0.95, 0.22, 0.6, 2.0]],
+	"arcs": [[2.55, 1.6, 0.3, 0.55, 2.4], [2.9, 1.05, 0.2, 0.6, 1.9], [2.2, 0.6, 0.16, 0.6, 1.7]],
+	"whirl": {"out": 0.7, "in": 0.12, "back": 0.08, "r": 0.05, "gap": 0.05, "stick": 0.26, "cup": 1.25, "bow": 0.24, "sag": 0.16, "wave": 0.035, "tail": 0.36, "tail_n": 4},
 	"spin": [[1.4, 0.95, 0.4, 0.0, 2.6], [1.05, 0.6, 0.22, 0.2, 2.0]], "spin_turns": 1.0, "swell_wait": 160.0, "eye_hand": Vector3(0.3, -0.34, -0.7), "eye_near": 0.9, "eye_ahead": 1.8} # 공중 평타 초승달 (arcs 와 같은 칸) · 도는 바퀴 수 · 붙은 뒤 컵이 부풀 때까지 ms (소리 표 swell 과 같음)
+#   whirl = 빙글빙글 줄: out 붙들린 몸을 화면에서만 더 바깥에 (칸 — 줄이 보일 자리), in·back 나가고 돌아오는 시간 (초) · r 줄 굵기 · gap 얼굴에서 컵 입구까지 · stick 자루를 더 길게 · cup 컵 크기 · bow·sag 뒤로 휨·처짐 (길이 배) · wave 출렁 (칸) · tail 주먹 밑 남은 줄
 #   내 1인칭: eye_hand 줄이 나오는 손 (카메라 기준) · eye_near 이보다 짧은 줄은 안 그림 · eye_ahead 놓을 때 별·줄을 이만큼 더 앞에 (칸)
 # 전철·시멘트. scrap 전철이 지나간 뒤 날리는 종이 [수, 빠르기, 크기] · hit 앞유리에 붙음 [별, 줄 수] · word_v 치인 글자가 전철을 따라가는 몫, word_up 맞은 자리에서 위로 (칸, 얼굴을 안 가리게) · near 이만큼 가까우면 화면이 살짝 떨림 (칸), shake = [세기, ms]
 const TRAIN := {"scrap": [7, 5.0, 0.3], "hit": [1.6, 10], "word_ms": 700.0, "word_v": 0.8, "word_up": 1.7, "near": 2.6, "shake": [0.045, 260.0], "puff": [3, 0.7]}

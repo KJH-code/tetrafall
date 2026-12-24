@@ -233,6 +233,8 @@ func test_view_contract() -> void:
 	check(SV.is_map(st) and not SV.is_map(MapShot.snap("subway", 12, "calm")), "맵 고르기")
 	check(v.stale(st), "처음엔 배경을 지어야 함")
 	_put(v, st)
+	for k in 60: # 동네는 여러 프레임에 나눠 지음
+		_put(v, st)
 	check(not v.stale(st), "지은 뒤엔 그대로")
 	for e in [{"type": "mudWarn", "step": 1, "z": 0.6, "ms": 2000}, {"type": "mudRise", "step": 1, "z": 0.6, "ms": 1500}, {"type": "mudIn", "who": 1}, {"type": "mudOut", "who": 1}, {"type": "mudSave", "who": 1}]:
 		v.on_event(e)
@@ -264,3 +266,52 @@ func test_town() -> void:
 				over += 1
 		check(over == 0, "%d칸: 판 위에 걸린 배경 점 %d" % [n, over])
 	check(Town.build(7.0, true).tris() < Town.build(7.0).tris(), "그래픽 낮춤이면 가볍게")
+
+
+# 처음 들어가는 프레임: 첫 update 가 25ms 아래 (동네를 한 번에 지으면 헤드리스에서 35~65ms). 바쁜 기계에서 안 흔들리게 여러 번 가운데 가장 빠른 값
+func test_first_update_is_short() -> void:
+	var best := INF
+	for i in 5:
+		var v = _view()
+		var st := MapShot.snap("site", [14, 18][i % 2], "calm")
+		var g := PackedByteArray(st.grid)
+		v.grid_fn = func(): return g
+		var t := Time.get_ticks_usec()
+		v.update(st, 0.016)
+		best = minf(best, (Time.get_ticks_usec() - t) / 1000.0)
+		check(v.stale(st), "동네는 아직 짓는 중 (여러 프레임에)")
+		for k in 60:
+			v.update(st, 0.016)
+		check(not v.stale(st) and v.town.mesh.surface_get_array_len(0) == Town.build(int(st.field.w) / 2.0).mesh().surface_get_array_len(0), "다 지으면 한 번에 지은 것과 같음")
+		v.free()
+	check(best < 25.0, "첫 update %.1fms" % best)
+	print("    공사장 첫 update %.1fms" % best)
+
+
+# 다음 판이 공사장이면 (match.next) 판 사이에 미리 지어 둠 → 들어갈 때는 지을 것이 없음
+func test_built_between_rounds() -> void:
+	var was: Dictionary = Store.state
+	for map in ["site", "subway"]:
+		var v = load("res://world/%s_view.gd" % map).new()
+		Engine.get_main_loop().root.add_child(v)
+		v._build()
+		var st := MapShot.snap(map, 16, "calm")
+		Store.state = {"match": {"next": "roof"}, "field": st.field}
+		for k in 40:
+			v._process(0.016)
+		check(v.stale(st), "%s: 다음 판이 옥상이면 안 지음" % map)
+		Store.state = {"match": {"next": map}, "field": st.field}
+		for k in 60:
+			v._process(0.016)
+		check(not v.stale(st) if map == "site" else v._city_steps.jobs.is_empty() and v._city_steps.key == v.city_key(16, 16, v.low), "%s: 미리 다 지음" % map)
+		v.free()
+	Store.state = was
+
+
+# 예고 (점선이 빨갛게 깜빡임) 가 서버가 mudWarn 을 내는 때와 같음 (godot/server ConfigMaps.cs)
+func test_warn_time_matches_server() -> void:
+	var cs := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../server/src/Tetrafall.Core/ConfigMaps.cs"))
+	if cs == "":
+		return
+	var m := RegEx.create_from_string("\\bSITE_WARN_MS = ([0-9.]+)").search(cs)
+	check(m != null and is_equal_approx(float(m.get_string(1)), float(SC.MARK.warn_ms)), "서버 %s ≠ 화면 %s" % [m.get_string(1) if m != null else "없음", SC.MARK.warn_ms])

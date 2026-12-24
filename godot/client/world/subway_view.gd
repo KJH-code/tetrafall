@@ -530,9 +530,30 @@ func _sync_city() -> void:
 	var key := city_key(field.x, field.y, low)
 	if key == _city_key:
 		return
+	_start_city(field.x, field.y, lanes)
+	_city_steps.run(INF) # 미리 못 지었으면 남은 것을 한 번에 (승강장 메시가 역을 끼고 만들어져 반쪽으로는 못 그림)
 	_city_key = key
-	_city_parts = City.build(field.x, field.y, lanes, low)
 	_stage_key = ""
+
+
+var _city_steps := Roof.Steps.new()
+
+
+func _start_city(w: int, d: int, ls: Array) -> void:
+	var key := city_key(w, d, low)
+	if _city_steps.key != key:
+		_city_parts = Roof.Parts.new()
+		_city_steps.start(key, City.steps(_city_parts, w, d, ls, low))
+
+
+# 다음 판이 지하철이면 판 사이 (고르기·전환) 에 프레임마다 조금씩 미리 지음
+func _process(_dt: float) -> void:
+	var store := Roof.auto("Store")
+	var n := Vector2i.ZERO if _on or store == null else Roof.next_size(store.state, SC.ID)
+	low = Roof.low_now(low)
+	if n.x > 0 and city_key(n.x, n.y, low) != _city_key:
+		_start_city(n.x, n.y, lanes_of(n.x))
+		_city_steps.run(SC.BUILD_MS)
 
 
 func _sync_stage() -> void:

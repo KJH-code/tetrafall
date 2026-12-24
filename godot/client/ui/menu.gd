@@ -33,6 +33,7 @@ var count_label: Label
 var bigs := {} # 이름 → Button
 var panes := {} # "code"·"list" → 말풍선
 var logo: Control
+const TAG_WIDER := 44.0 # 맵 셋 이름이 들어가게 딱지를 왼쪽으로 넓힘 (기준 화면 px)
 var tag: PanelContainer
 var tag_a: Label
 var tag_b: Label
@@ -55,8 +56,8 @@ func _ready() -> void:
 	var tv := VBoxContainer.new()
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
 	tv.add_theme_constant_override("separation", 0)
-	tag_a = S.title("제 1 화", P.FS_L)
-	tag_b = S.title("2~8명 · 옥상 대난투", P.FS_S, P.RED)
+	tag_a = S.title("제 2 화", P.FS_L)
+	tag_b = S.title("2~8명 · 옥상·지하철·공사장", P.FS_S, P.RED)
 	for l in [tag_a, tag_b]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tv.add_child(l)
@@ -158,7 +159,7 @@ func layout(view: Vector2) -> void:
 		b.add_theme_font_size_override("font_size", P.fs(m[4], k))
 		b.position = Vector2(m[0] * k, m[1] * k + dy)
 		b.size = Vector2(m[2], m[3]) * k
-	for it in [[tag, P.MENU_TAG, Vector2(shift.x, 0)], [nick_box, P.MENU_NICK, shift]]:
+	for it in [[tag, P.MENU_TAG.grow_side(SIDE_LEFT, TAG_WIDER), Vector2(shift.x, 0)], [nick_box, P.MENU_NICK, shift]]:
 		var r := P.at(it[1], k)
 		it[0].position = r.position + it[2]
 		it[0].size = r.size

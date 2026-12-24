@@ -737,11 +737,38 @@ func stale(st: Dictionary) -> bool:
 
 
 func _sync_town() -> void:
-	var key := town_key(field.x, field.y, low)
-	if key != _town_key:
-		_town_key = key
-		town.mesh = _one(Town.build(maxf(field.x, field.y) / 2.0, low), "far")
+	_build_town(field.x, field.y)
 	town.position = Co.gxyz(field.x / 2.0, field.y / 2.0, 0)
+
+
+# 동네는 프레임마다 BUILD_MS 만큼 나눠 지음 (한 번에 지으면 첫 프레임이 20ms 넘게 걸림)
+var _town_steps := City.Steps.new()
+
+
+func _build_town(w: float, d: float) -> void:
+	var key := town_key(w, d, low)
+	if key == _town_key:
+		return
+	if _town_steps.key != key:
+		var p := City.Parts.new()
+		var list: Array = Town.steps(p, maxf(w, d) / 2.0, low)
+		list.append(func(): town.mesh = _one(p, "far"))
+		_town_steps.start(key, list)
+	if _town_steps.run(SC.BUILD_MS):
+		_town_key = key
+
+
+# 다음 판이 공사장이면 판 사이 (고르기·전환) 에 미리: 동네 → 벽·그물·시멘트
+func _process(_dt: float) -> void:
+	var store := City.auto("Store")
+	var n := Vector2i.ZERO if _on or store == null else City.next_size(store.state, SC.MAP)
+	if n.x <= 0:
+		return
+	low = City.low_now(low)
+	if town_key(n.x, n.y, low) != _town_key:
+		_build_town(n.x, n.y)
+	else:
+		_sized(Vector3i(n.x, n.y, int(store.state.field.get("h", C.GRID_H))))
 
 
 func _floor() -> void:

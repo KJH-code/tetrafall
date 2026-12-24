@@ -17,42 +17,54 @@ static func tone(t: float) -> Color: # 0 = 가까운 회보라 ~ 1 = 먼 하늘�
 
 # 가운데 = 판 가운데 (0, 0), z 0 = 판 바닥. half = 판 반쪽 (칸)
 static func build(half: float, low := false) -> City.Parts:
-	var K: Dictionary = SC.CITY
 	var p := City.Parts.new()
+	for f: Callable in steps(p, half, low):
+		f.call()
+	return p
+
+
+# 나눠 짓기 (City.Steps): 차례로 다 부르면 p 가 동네. 난수를 이어 쓰니 순서를 바꾸지 않음
+static func steps(p: City.Parts, half: float, low := false) -> Array:
+	var K: Dictionary = SC.CITY
 	var r := RandomNumberGenerator.new()
 	r.seed = int(K.seed)
 	var base := -float(K.depth)
-	_ground(p, r, half, base)
-	_own_frame(p, r, half, base)
+	var out := [func(): _ground(p, r, half, base), func(): _own_frame(p, r, half, base)]
 	for kind in ["far", "mid", "near"]:
-		var R: Array = K[kind]
-		for i in int(R[2]):
-			var a: float = TAU * (i + 0.5 + r.randf_range(-0.22, 0.22)) / int(R[2])
-			var dist: float = half + float(R[0]) + r.randf() * float(R[1])
-			var sx := r.randf_range(R[4][0], R[4][1])
-			var sy := r.randf_range(R[4][0], R[4][1])
-			var top := r.randf_range(R[3][0], R[3][1])
-			var d := Vector2(cos(a), sin(a))
-			var c := d * dist / maxf(absf(d.x), absf(d.y)) + Vector2(signf(d.x) * sx, signf(d.y) * sy) * 0.3
-			if kind != "far" and _near_crane(half, c, maxf(sx, sy) * 0.5):
-				continue
-			var k := tone(float(R[5]) + r.randf_range(-0.06, 0.1))
-			if kind == "far": # 먼 줄은 하늘빛 덩어리 (다 지은 건물)
-				p.box(Vector3(c.x, c.y, (top + base) / 2.0), Vector3(sx, sy, top - base), k, Basis(), ["-z"], k.lightened(0.2))
-				var on_x := absf(c.x) > absf(c.y)
-				var o := Vector3(-signf(c.x) * (sx / 2.0 + 0.03), 0, 0) if on_x else Vector3(0, -signf(c.y) * (sy / 2.0 + 0.03), 0)
-				var z := top - 2.2
-				while z > -4.0: # 층 줄
-					p.plate(Vector3(c.x, c.y, z) + o, (Vector3(0, sy, 0) if on_x else Vector3(sx, 0, 0)) * 0.42, UP * 0.32, o.normalized(), k.darkened(0.13))
-					z -= 2.6
-			else:
-				frame(p, r, Vector3(c.x, c.y, base), sx, sy, top, k, low or kind == "mid")
+		for i in int(K[kind][2]):
+			out.append(func(): _block(p, r, half, base, kind, i, low))
 	for q in K.cranes:
-		crane(p, crane_at(half, q), base, float(q[2]), deg_to_rad(q[3]), float(q[4]), Co.color(K.crane_col[int(q[5])]), float(q[6]))
+		out.append(func(): crane(p, crane_at(half, q), base, float(q[2]), deg_to_rad(q[3]), float(q[4]), Co.color(K.crane_col[int(q[5])]), float(q[6])))
 	for q in K.clouds:
-		_cloud(p, r, deg_to_rad(q[0]), float(q[1]), float(q[2]), float(q[3]))
-	_pump(p, half, base)
-	return p
+		out.append(func(): _cloud(p, r, deg_to_rad(q[0]), float(q[1]), float(q[2]), float(q[3])))
+	out.append(func(): _pump(p, half, base))
+	return out
+
+
+# 줄 (far·mid·near) 의 i 번째 건물
+static func _block(p: City.Parts, r: RandomNumberGenerator, half: float, base: float, kind: String, i: int, low: bool) -> void:
+	var R: Array = SC.CITY[kind]
+	var a: float = TAU * (i + 0.5 + r.randf_range(-0.22, 0.22)) / int(R[2])
+	var dist: float = half + float(R[0]) + r.randf() * float(R[1])
+	var sx := r.randf_range(R[4][0], R[4][1])
+	var sy := r.randf_range(R[4][0], R[4][1])
+	var top := r.randf_range(R[3][0], R[3][1])
+	var d := Vector2(cos(a), sin(a))
+	var c := d * dist / maxf(absf(d.x), absf(d.y)) + Vector2(signf(d.x) * sx, signf(d.y) * sy) * 0.3
+	if kind != "far" and _near_crane(half, c, maxf(sx, sy) * 0.5):
+		return
+	var k := tone(float(R[5]) + r.randf_range(-0.06, 0.1))
+	if kind != "far":
+		frame(p, r, Vector3(c.x, c.y, base), sx, sy, top, k, low or kind == "mid")
+		return
+	# 먼 줄은 하늘빛 덩어리 (다 지은 건물)
+	p.box(Vector3(c.x, c.y, (top + base) / 2.0), Vector3(sx, sy, top - base), k, Basis(), ["-z"], k.lightened(0.2))
+	var on_x := absf(c.x) > absf(c.y)
+	var o := Vector3(-signf(c.x) * (sx / 2.0 + 0.03), 0, 0) if on_x else Vector3(0, -signf(c.y) * (sy / 2.0 + 0.03), 0)
+	var z := top - 2.2
+	while z > -4.0: # 층 줄
+		p.plate(Vector3(c.x, c.y, z) + o, (Vector3(0, sy, 0) if on_x else Vector3(sx, 0, 0)) * 0.42, UP * 0.32, o.normalized(), k.darkened(0.13))
+		z -= 2.6
 
 
 static func crane_at(half: float, q: Array) -> Vector2: # 판 끝에서 잰 자리 → 판 가운데 기준

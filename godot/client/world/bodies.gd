@@ -102,8 +102,19 @@ func _links(players: Array) -> void:
 					n.body.clink = atan2(d.y, d.x)
 
 
+# 빙글빙글에 붙들린 몸은 화면에서만 조금 더 바깥으로 — 뚫어뻥과 줄이 보일 자리 (판정 자리는 서버 그대로, 줄은 world/hook_fx.gd)
+func _held_out(n: Dictionary, p: Dictionary, ms: float) -> Vector3:
+	var W: Dictionary = FXC.ROPE.whirl
+	var on: bool = p.get("heldBy") != null and int(p.heldBy) != 0 and n.body.get("clink") != null
+	if on:
+		n["out_dir"] = Vector3(-cos(float(n.body.clink)), -sin(float(n.body.clink)), 0)
+	n["out"] = move_toward(float(n.get("out", 0.0)), 1.0 if on else 0.0, ms / 1000.0 / float(W["in"] if on else W.back))
+	return n.get("out_dir", Vector3.ZERO) * float(W.out) * smoothstep(0.0, 1.0, n.out)
+
+
 # 굳은 사람은 그 자리에 동상으로 반쯤 묻혀 남고, 전철에 치인 사람은 앞유리에 납작 붙어 실려 감 (다시 살아나거나 맵이 바뀌면 끝)
 const CK := preload("res://chars/cast_config.gd")
+const FXC := preload("res://fx/fx_config.gd")
 var map_view = null # World 가 줌: 지금 맵 뷰 (전철 앞머리 train_front(선로))
 
 
@@ -389,7 +400,7 @@ func update(st: Dictionary, my_id, hide_me: bool, sky: bool, now_ms: float) -> v
 				_lift_label(n)
 			pend = n.body.ext_pending()
 		root.visible = p.alive and not p.get("master", false)
-		root.position = Co.gpos(pos)
+		root.position = Co.gpos(pos + _held_out(n, p, frame_ms))
 		root.rotation = Vector3(0, Co.rot_y(p.yaw), 0)
 		if n.has("still"):
 			_show_still(n, p, st, now_ms)
