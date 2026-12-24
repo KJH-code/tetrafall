@@ -152,6 +152,7 @@ func test_c8_near_cut_shader() -> void:
 	check(ol.contains("uniform vec2 near_cut = vec2(0.0);") and ol.contains("PROJECTION_MATRIX[3][3] < 0.5") and ol.contains("ALPHA = line_color.a * keep;"), "outline: near_cut 유니폼 + 빠진 화소는 알파 0")
 	check(not ol.contains("discard;"), "outline: 화소 버리기 (discard) 는 안 씀 — 소프트웨어 렌더에서 프레임이 느려졌음 (알파 0 으로 같은 결과)")
 	check(ol.contains("52.9829189") and ol.contains("0.06711056, 0.00583715"), "outline: 몸과 같은 화소 난수 (같은 화소에서 같이 빠짐)")
+	check(not ol.contains("g3_near_in.") and tc.contains("near_cut.x + g3_near_in.x"), "1인칭에서 당기는 것은 몸뿐, 껍질은 예전 거리 (겹친 몸 반대편이 까맣게 안 남게)")
 	check(ol.contains("uniform float near_shell = 0.0;") and ol.contains("length(VERTEX) - near_shell - near_cut.x"), "outline: 몸 반대편 껍질 (속에서 본 면) 은 몸 두께만큼 가깝게 쳐서 같이 버림")
 	# 값: 몸 외곽선 사본에만
 	var o: ShaderMaterial = G3.outline_material()
