@@ -3,7 +3,7 @@
 #   godot/server/tools/deploy-check.sh [--bundle <묶음 zip>] [--log <화면을 남길 폴더>] [--keep]
 #     --bundle : 이미 만든 tetrafall-linux-x64.zip (ARM 이면 linux-arm64). 없으면 package.mjs 로 만듦 (dotnet 필요)
 #     --keep   : 끝나도 상자를 안 지움 (들여다볼 때)
-# 필요한 것: 도커 (root 상자를 켤 수 있어야 함), node 22, unzip. 윈도우는 WSL 안에서.
+# 필요한 것: 리눅스 (도커 데스크톱은 상자 주소로 바로 못 들어감), 도커 (--privileged 상자), node 22, unzip, curl. 4분쯤 걸림.
 # 상자 둘을 바깥과 끊긴 도커 네트워크에 켬: ① 서버 (오라클 우분투처럼 22 말고 다 막힌 1GB 컴퓨터) ② 가짜 인터넷 (GitHub 릴리스·인증 기관·IP 알려 주는 곳 흉내).
 # 밖에서 받는 것은 상자 그림을 만들 때 한 번뿐. 회사·클라우드 프록시 뒤면 HTTPS_PROXY 와 CURL_CA_BUNDLE 을 그대로 씀 (상자 그림에는 안 남김).
 set -Eeuo pipefail
@@ -129,7 +129,6 @@ fi
 export APT_CONFIG=/tmp/apt.conf DEBIAN_FRONTEND=noninteractive
 EOF
   cat > "$ctx/Dockerfile" << 'EOF'
-# syntax=docker/dockerfile:1
 FROM ubuntu:24.04
 # 오라클 우분투에 처음부터 있는 것
 RUN --mount=type=bind,source=net.sh,target=/mnt/net.sh --mount=type=secret,id=ca,mode=0444 --mount=type=tmpfs,target=/tmp \
