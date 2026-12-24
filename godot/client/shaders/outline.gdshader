@@ -10,7 +10,7 @@ global uniform vec3 g3_outline_far; // 줄기 시작·끝 거리 (칸, 시야각
 uniform float ink_px = 2.0; // 굵기 (화면 높이 720 기준 px, core/print_config.gd INK_PX)
 uniform float ink_min = 1.0; // 멀어도 이보다 안 가늘어짐
 uniform vec4 line_color : source_color = vec4(0.055, 0.039, 0.102, 1.0);
-global uniform float g3_near_in; // 1인칭이면 깎는 거리를 이만큼 (칸) 눈 쪽으로 — 붙어 선 상대가 비치지 않고 또렷하게 (world/cam_math.gd FIRST.near_in)
+global uniform vec2 g3_near_in; // 1인칭이면 깎는 거리를 [이만큼 (칸) 눈 쪽으로, 폭은 이만큼 배 좁게] — 붙어 선 상대가 비치지 않고 또렷하게 (world/cam_math.gd FIRST.near_in). 보통은 (0, 1)
 uniform vec2 near_cut = vec2(0.0); // c8-u3 가까운 몸 깎기 (toon_common near_cut 과 같은 값·같은 식): 몸 화소가 빠진 자리에 껍질이 잉크색 실루엣으로 남지 않게. 몸 외곽선 사본 (G3.far_outline) 에만, 공용 외곽선은 0
 uniform float near_keep = 1.0; // c10-fix F1 몸 옅게 (toon_common near_keep 과 같은 값·같은 화소 난수): 몸 화소가 빠진 자리에서 껍질도 같이 빠짐. 이 몸만의 외곽선 사본에만 (chars/body.gd set_see_thru)
 uniform float near_shell = 0.0; // c8-u3: 몸 두께 어림 (m, g3_config NEAR_CUT_SHELL). 몸 앞면이 빠진 화소 뒤로 보이는 것은 몸 반대편 껍질 (속에서 본 면) — 앞면보다 몸 두께만큼 멀어 near_cut 거리 밖에 남음 → 껍질은 이만큼 가깝게 쳐서 같이 버림
@@ -56,7 +56,7 @@ void fragment() {
 	// 화소를 버리지 않고 알파 0 으로 (껍질은 원래 알파로 그림): 버리기를 넣으면 소프트웨어 렌더에서 구운 몸 8명 장면 프레임이 ~160 → ~180 ms (tools/shadow_meas.gd --no-ext 5번씩 중앙값) 로 느려졌음
 	float keep = 1.0;
 	if (near_cut.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
-		float nk = clamp((length(VERTEX) - near_shell - near_cut.x + g3_near_in) / (near_cut.y - near_cut.x), 0.0, 1.0);
+		float nk = clamp((length(VERTEX) - near_shell - near_cut.x + g3_near_in.x) / (near_cut.y - near_cut.x) * g3_near_in.y, 0.0, 1.0);
 		if (fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) >= nk) keep = 0.0;
 	}
 	// c10-fix F1 몸 옅게: 몸 재질 (toon_common near_keep) 과 같은 화소 난수·같은 값 → 몸이 빠진 화소에서 껍질도 빠짐

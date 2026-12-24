@@ -104,8 +104,8 @@ g3_hz_ld={
 "value": 1.4
 }
 g3_near_in={
-"type": "float",
-"value": 0.0
+"type": "vec2",
+"value": Vector2(0, 1)
 }
 g3_hole={
 "type": "vec4",

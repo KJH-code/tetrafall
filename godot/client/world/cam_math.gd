@@ -303,7 +303,7 @@ static func veil_step(prev: Dictionary, want: Dictionary, dt: float, cfg: Dictio
 
 
 # ---------- 1인칭 (Y2): 빙글빙글에 붙들려 도는 동안 눈 자리는 이만큼 (ms) 늦게 따라감 → 도는 원이 작아져 화면이 덜 돎. 바라보는 쪽은 늘 마우스. back_s 놓인 뒤 제자리로 (초) ----------
-const FIRST := {"held_ms": 150.0, "back_s": 0.25, "near_in": 0.32} # near_in 가까운 몸 깎기 (NEAR_CUT) 를 이만큼 눈 쪽으로 당김 (칸) — 붙어 선 상대가 비쳐서 안 보이던 것
+const FIRST := {"held_ms": 150.0, "back_s": 0.25, "near_in": Vector2(0.08, 2.25)} # near_in 가까운 몸 깎기 (NEAR_CUT 0.3~0.75칸) 를 [이만큼 눈 쪽으로, 폭을 이만큼 배 좁게] = 0.22~0.42칸 — 붙어 선 상대는 또렷하고, 렌즈를 덮는 겹친 몸은 빠짐
 
 
 # ---------- 둥근 구멍 (Y2): 카메라와 몸 사이의 칸·벽·소품을 몸 둘레만 망점으로 비치게 (shaders/hole.gdshaderinc, 자리는 cam_rig.gd hole_to) ----------

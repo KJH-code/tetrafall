@@ -1115,7 +1115,7 @@ func _process(dt: float) -> void:
 		var mine = bodies.nodes.get(Store.my_id, {}).get("body") if Store.my_id != null else null
 		if BodyK.first_flash != (View.mode == "first"):
 			BodyK.first_flash = View.mode == "first"
-			RenderingServer.global_shader_parameter_set("g3_near_in", float(CamK.FIRST.near_in) if BodyK.first_flash else 0.0)
+			RenderingServer.global_shader_parameter_set("g3_near_in", CamK.FIRST.near_in if BodyK.first_flash else Vector2(0, 1))
 		vm.update(mine, mine != null and rig.hide_me() and View.mode == "first" and not me.is_empty() and me.alive, dt)
 	var gcd = me.get("ghostCd") if not me.is_empty() else null
 	ghost_aim.update(rig.spectating() and gcd != null and rig.sky_blend == 0.0, rig.cam, Bodies.player_color(me, st) if not me.is_empty() else 0xffffff, gcd != null and float(gcd) == 0.0, field.x, field.y, solid_at, column_top, now)

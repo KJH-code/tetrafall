@@ -241,7 +241,7 @@ func test_c8_fix_baked_eyes_near_cut() -> void:
 	var tc := FileAccess.get_file_as_string("res://shaders/toon_common.gdshaderinc")
 	var bc := FileAccess.get_file_as_string("res://shaders/basic_common.gdshaderinc")
 	for line in ["return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));", "if (near_cut.y > 0.0 && !local_light && PROJECTION_MATRIX[3][3] < 0.5) {",
-			"float nk = clamp((length(VERTEX) - near_cut.x + g3_near_in) / (near_cut.y - near_cut.x), 0.0, 1.0);", "if (near_ign(FRAGCOORD.xy) >= nk) discard;"]:
+			"float nk = clamp((length(VERTEX) - near_cut.x + g3_near_in.x) / (near_cut.y - near_cut.x) * g3_near_in.y, 0.0, 1.0);", "if (near_ign(FRAGCOORD.xy) >= nk) discard;"]:
 		check(tc.contains(line) and bc.contains(line), "눈 셰이더가 툰 몸과 같은 줄을 씀: " + line)
 	check(bc.contains("uniform vec2 near_cut = vec2(0.0);") and bc.contains("uniform bool local_light = false;"), "눈 셰이더: 기본은 끔 · 제 빛 가진 몸 표시 (초상·대기실 큰 캐릭터·1인칭 팔은 안 깎음)")
 	for f in ["basic.gdshader", "basic_alpha.gdshader"]:
