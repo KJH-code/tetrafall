@@ -53,7 +53,7 @@ public sealed class TunnelKeeper
         {
             if (Fails > C.TUNNEL_MAX_RESTARTS)
             {
-                OnStatus("give-up", $"터널을 {C.TUNNEL_MAX_RESTARTS + 1}번 켰는데 안 열립니다. 서버는 켜져 있어 같은 Wi-Fi 에서는 됩니다. 잠시 뒤 다시 켜 보세요", child?.Output);
+                OnStatus("give-up", $"터널을 {C.TUNNEL_MAX_RESTARTS + 1}번 켰는데 안 열립니다. 서버는 켜져 있어 이 PC 와 PC 판을 받은 같은 와이파이 친구는 됩니다. 브라우저로 올 친구는 https 주소가 있어야 하니 잠시 뒤 다시 켜 보세요", child?.Output);
                 return false;
             }
             var c = SpawnTunnel();
@@ -248,7 +248,7 @@ public static class TunnelProbe
     }
 
     public const string INSTALL = """
-        cloudflared 가 없어 터널을 못 켰습니다. 서버는 켜져 있어 같은 Wi-Fi 에서는 됩니다.
+        cloudflared 가 없어 터널을 못 켰습니다. 서버는 켜져 있어 이 PC 와 PC 판을 받은 같은 와이파이 친구는 됩니다. 브라우저로 올 친구는 https 주소가 있어야 합니다.
         설치 (한 번만) — 아니면 cloudflared(.exe) 를 이 서버 파일 옆에 두기:
           Windows : winget install --id Cloudflare.cloudflared   (설치 뒤 창을 새로 열기)
           macOS   : brew install cloudflared

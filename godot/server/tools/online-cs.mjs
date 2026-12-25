@@ -18,7 +18,7 @@ const project = path.join(here, '../src/Tetrafall.Server');
 const SERVER_STOP_WAIT_MS = 3000 + 2000;
 
 const INSTALL = [
-  'cloudflared 가 없어 터널을 못 켰습니다. 서버는 켜져 있어 같은 Wi-Fi 에서는 됩니다.',
+  'cloudflared 가 없어 터널을 못 켰습니다. 서버는 켜져 있어 이 PC 와 PC 판을 받은 같은 와이파이 친구는 됩니다. 브라우저로 올 친구는 https 주소가 있어야 합니다.',
   '설치 (한 번만):',
   '  Windows : winget install --id Cloudflare.cloudflared   (설치 뒤 터미널을 새로 열기)',
   '  macOS   : brew install cloudflared',

@@ -333,6 +333,9 @@ func test_picked_body_is_clear() -> void:
 				check(not it[1].intersects(stand), "%s: %s %s 가 몸 자리 %s 를 덮음" % [at, it[0], it[1], stand])
 				check(cell.encloses(it[1]), "%s: %s 가 칸 %s 밖 %s" % [at, it[0], cell, it[1]])
 			check(not cap.intersects(b1) and not cap.intersects(b2) and not b1.intersects(b2), "%s: 이름표·버튼끼리" % at)
+			for line in l.cap_skill.text.split("\n"): # 트리 밖에서는 글자 칸 폭이 안 바뀌니 글꼴로 잼
+				var w: float = l.cap_skill.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, l.cap_skill.get_theme_font_size("font_size")).x
+				check(cap.position.x + w + 24.0 * l.k <= b1.position.x, "%s: 기술 이름 '%s' 끝이 버튼에 닿음" % [at, line])
 			for id in P.PLAYABLE:
 				if id == ch:
 					continue

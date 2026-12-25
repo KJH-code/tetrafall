@@ -350,6 +350,22 @@ func _place_cells() -> void:
 		var cut: float = P.LOBBY_PICK[0] if i % 2 == 0 else 1.0 - P.LOBBY_PICK[0]
 		_pair(P.PLAYABLE.slice(row * 2, row * 2 + 2), Rect2(r.position.x, y, r.size.x, h), r.size.x * (cut if on else P.LOBBY_ROWS[1]), lean if row == 0 else -lean)
 		y += h + gap
+	var T: Dictionary = P.LOBBY_STRIP
+	var sel: Cell = card_btns[P.PLAYABLE[i]]
+	var lean_in := absf(P.LOBBY_PICK[1]) * r.size.x
+	var foot := sel.position.y + sel.size.y - float(T.pad) * k
+	var right := sel.position.x + sel.size.x - (float(T.pad) * k + (lean_in if i == 0 else 0.0))
+	var cap_x := sel.position.x + float(T.pad) * k + (lean_in if i == 3 else 0.0)
+	cap_name.text = C.CHAR_NAMES[P.PLAYABLE[i]]
+	cap_name.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
+	var rows := skills_of(P.PLAYABLE[i])
+	cap_skill.add_theme_font_size_override("font_size", P.fs(P.FS_MIN, k))
+	(cap_box.get_theme_stylebox("panel") as Object).call("pad", 12 * k, 3 * k)
+	var words: Array = ["%s %s" % [_key("skill"), rows[0][2]], "%s %s" % [_key("ult"), rows[-1][2]]]
+	var one: float = S.BODY.get_string_size(" · ".join(words), HORIZONTAL_ALIGNMENT_LEFT, -1, P.fs(P.FS_MIN, k)).x + 24.0 * k
+	cap_skill.text = (" · " if cap_x + one <= right - btn.x - float(T.gap) * k else "\n").join(words) # 한 줄이 버튼에 닿으면 (작은 창) 두 줄로, 그만큼 띠도 높아짐
+	cap_box.reset_size()
+	strip_h = maxf(strip_h, cap_box.size.y)
 	for j in P.PLAYABLE.size():
 		var id: String = P.PLAYABLE[j]
 		var b: Cell = card_btns[id]
@@ -373,28 +389,16 @@ func _place_cells() -> void:
 		b.box.ink = P.INK_SOFT if locked and not mine else P.INK
 		b.box.dots = {"color": P.INK if mine else P.GREY, "from": 0.45, "step": P.DOTS[0], "r1": P.DOTS[2]}
 		b.queue_redraw()
-	var sel: Cell = card_btns[P.PLAYABLE[i]]
 	var body := _body_rect(sel)
 	stage_3d.position = sel.position + body.position
 	stage_3d.size = body.size
-	cap_name.text = C.CHAR_NAMES[P.PLAYABLE[i]]
-	cap_name.add_theme_font_size_override("font_size", P.fs(P.FS_M, k))
-	var rows := skills_of(P.PLAYABLE[i])
-	cap_skill.text = "%s %s · %s %s" % [_key("skill"), rows[0][2], _key("ult"), rows[-1][2]]
-	cap_skill.add_theme_font_size_override("font_size", P.fs(P.FS_MIN, k))
-	(cap_box.get_theme_stylebox("panel") as Object).call("pad", 12 * k, 3 * k)
-	cap_box.reset_size()
 	# 맨 아래 띠: 왼쪽 이름표, 오른쪽 버튼 두 줄 — 도는 몸은 이 위에만 서서 아무것도 안 가림. 아래 모서리가 기운 만큼 안으로
-	var T: Dictionary = P.LOBBY_STRIP
-	var lean_in := absf(P.LOBBY_PICK[1]) * r.size.x
-	var foot := sel.position.y + sel.size.y - float(T.pad) * k
-	var right := sel.position.x + sel.size.x - (float(T.pad) * k + (lean_in if i == 0 else 0.0))
 	skill_btn.size = btn
 	skill_btn.position = Vector2(right - skill_btn.size.x, foot - skill_btn.size.y * 2.0 - float(T.gap) * k)
 	look_btn.size = btn
 	look_btn.position = Vector2(0, skill_btn.size.y + float(T.gap) * k)
 	copy_note.position = P.at(COPY_NOTE, k).position - skill_btn.position # 캐릭터를 바꿔도 제자리
-	cap_box.position = Vector2(sel.position.x + float(T.pad) * k + (lean_in if i == 3 else 0.0), foot - cap_box.size.y)
+	cap_box.position = Vector2(cap_x, foot - cap_box.size.y)
 
 
 # 고른 칸에서 몸이 서는 자리 (칸 안 좌표): 맨 아래 띠 위 전부
