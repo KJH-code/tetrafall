@@ -63,15 +63,15 @@ xvfb-run -a godot --path godot/client --resolution 1280x720 --rendering-driver o
 캐릭터 사진은 마지막 자리에 세운 뒤 가상 시계로 `CHAR_SETTLE_STEPS` 걸음 (4.8초) 더 돌려 외부 모델 천을 가라앉힘 (c6 리뷰 F7: 자세 돌리기 직후 사냥꾼 망토가 옆으로 뻗은 순간이 찍히던 것).
 비교: `compare -metric RMSE 앞/char-tank.png 뒤/char-tank.png diff.png` (ImageMagick).
 
-### 만화 판 기준선 (2026-12-24, 둘째 조각 — 맵 셋·캐릭터 넷, 지금 값)
+### 만화 판 기준선 (2026-12-25, `v0.4.0-godot-preview`, 지금 값)
 
 | 명령 (레포 뿌리) | 결과 |
 | --- | --- |
-| `cd godot/server && dotnet test` | 701개, 실패 0 |
-| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `875 통과, 0 실패`. 셋으로 나눠 동시에 돌리려면 `TF_SHARD=1/3` · 일부만은 `TF_TESTS=<파일 이름 일부>` |
+| `cd godot/server && dotnet test` | 731개, 실패 0 |
+| `godot --headless --path godot/client --import` 뒤 `… -s res://tests/run_tests.gd` | `922 통과, 0 실패`. 셋으로 나눠 동시에 돌리려면 `TF_SHARD=1/3` · 일부만은 `TF_TESTS=<파일 이름 일부>` |
 | `… Tetrafall.Trace -- hash` · `-- cshash` | `bf2e2951…` · `817aede5…` (만화 판을 꺼 둔 규칙이라 첫 조각과 같음) |
 | `… Tetrafall.Trace -- comichash` | 값은 `comic-hash.json`, 다시 고정한 내력은 `../server/README.md` |
-| 실제 서버 + 화면 없는 클라 `--auto host --rec` (맵 섞기) | 4명 5승 9판 (6분 27초) · 8명 3승 10판 (9분 9초) · 6명 9판 뒤 '한 매치 더' 까지 표지 → 다음, 서버 예외 0, 스크립트 오류 0 |
+| 실제 서버 + 화면 없는 클라 `--auto host --rec` (맵 섞기) | (넓은 판 앞 `v0.3.0`) 4명 5승 9판 (6분 27초) · 8명 3승 10판 (9분 9초) · 6명 9판 뒤 '한 매치 더' 까지 표지 → 다음, 서버 예외 0, 스크립트 오류 0 |
 
 **8명 판 그리기** (녹화한 판을 되돌려 셈, 옥상·지하철·공사장, 46초, 기준 = 프레임 99% 값 160 이하)
 

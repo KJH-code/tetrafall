@@ -305,7 +305,8 @@ else
         foreach (var a in ni.GetIPProperties().UnicastAddresses)
             if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a.Address)) Console.WriteLine($"PC 판으로 붙을 주소 ({ni.Name}): ws://{a.Address}:{port}");
     }
-    if (!online) Console.WriteLine("브라우저로 들어올 친구가 있으면 (같은 와이파이여도) 이 창을 닫고 start-online 을 켜세요. https 주소가 나옵니다");
+    // 옆에 그 파일이 있을 때만 (묶음 win·linux-x64). 레포의 online-cs.mjs 는 터널을 바깥에서 켜고 arm64 묶음엔 start.sh 뿐이라 이 줄이 틀림
+    if (!online && new[] { "bat", "sh" }.Any(x => File.Exists(Path.Combine(AppContext.BaseDirectory, "start-online." + x)))) Console.WriteLine("브라우저로 들어올 친구가 있으면 (같은 와이파이여도) 이 창을 닫고 start-online 을 켜세요. https 주소가 나옵니다");
 }
 Console.WriteLine($"화면 파일: {root}{(jsClient ? "" : " (고도 웹 빌드만: / → /play/)")}");
 if (!Directory.Exists(StaticFiles.WebDir(root))) Console.WriteLine($"고도 웹 빌드가 없음 ({StaticFiles.WebDir(root)}) — /play/ 는 404, PC 클라는 그대로 붙음");

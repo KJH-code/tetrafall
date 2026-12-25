@@ -98,7 +98,8 @@ test('README: 친구는 start-online 의 https 주소 (같은 와이파이도), 
   for (const t of [TARGETS.win, TARGETS.linux]) for (const cloudflared of [true, false]) {
     const txt = readme(t, { cloudflared });
     const online = at(txt, '친구와 하기:');
-    assert.ok(online.includes('start-online.') && online.includes('https://') && online.includes('같은 와이파이'), online);
+    assert.ok(online.includes('start-online.') && online.includes('https://') && online.includes('같은 와이파이') && online.includes('[링크 복사]'), online);
+    assert.ok(at(txt, '친구는:').includes('방 코드'), '서버 창의 주소로 온 친구도 방에 들어올 수 있게');
     const lan = at(txt, '혼자 하기:');
     assert.ok(lan.includes('start-lan.') && lan.includes('친구 브라우저로는 안 열립니다') && lan.includes('PC 판'), lan);
     const pc = at(txt, '친구도 PC 판이면:');
