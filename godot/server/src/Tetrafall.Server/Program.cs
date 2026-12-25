@@ -17,7 +17,7 @@ using Tetrafall.Server;
 //   닫기에 답 없는 접속은 종료 대기 C.NET_SHUTDOWN_MS (Kestrel 기본 30초 대신 3초) 뒤 Abort → 약 3초 안에 꺼짐.
 // 늘 켜진 서버 (deploy/, docs/remake/server.md) 환경 변수: TF_BIND (듣는 주소, 기본 0.0.0.0 — 설치판은 127.0.0.1 이고 앞의 Caddy 가 https),
 //   TF_TRUST_PROXY=1 (이 PC 에서 온 X-Forwarded-For 만 믿음, --online 이면 저절로), TF_MAX_CONN=64·TF_MAX_CONN_IP=12 (넘으면 503 {"error":"full"}),
-//   TF_MAX_ROOMS_IP=3 (주소 하나가 연 방 수), TF_LOG_MAX_FILES=2000·TF_LOG_MAX_MB=200 (방 기록, 넘으면 오래된 것부터 지움 — RoomLog.cs),
+//   TF_MAX_ROOMS_IP=3 (주소 하나가 연 방 수, 연습까지 합치면 6 — Rooms.cs), TF_LOG_MAX_FILES=2000·TF_LOG_MAX_MB=200 (방 기록, 넘으면 오래된 것부터 지움 — RoomLog.cs),
 //   TF_PUBLIC_URL (방 링크 앞머리 https://…), TF_VOICE_DIR (친구 목소리 폴더, VoiceDir.cs). GET /health = 살아 있나 + 켜진 판 (exe 옆 version.json)
 //   --online 이면 터널 (cloudflared) 은 그 뒤 ApplicationStopped 에서 끔 — 터널로 붙은 사람도 left + 1001 을 받게 (StartTunnel). 끄기 시작 때는 다시 켜지 않음 표시만
 
@@ -296,11 +296,16 @@ port = new Uri(app.Urls.First()).Port;
 Console.WriteLine($"Tetrafall C# 서버 실행 중 (포트 {port}, 틱 {C.TICK_RATE}Hz, 방 최대 {C.ROOM_MAX}개)");
 Console.WriteLine($"이 PC에서:        http://localhost:{port}");
 if (System.Net.IPAddress.IsLoopback(bind)) Console.WriteLine($"듣는 주소: {bind} (이 PC 안에서만 — 밖에서는 앞의 https 를 거쳐서)");
-else foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+else
 {
-    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
-    foreach (var a in ni.GetIPProperties().UnicastAddresses)
-        if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a.Address)) Console.WriteLine($"다른 PC에서 ({ni.Name}): http://{a.Address}:{port}");
+    // 브라우저는 https 나 자기 PC (localhost) 에서만 고도 웹을 켬 → 이 주소를 http 로 알려 줘도 친구 브라우저에서는 안 열리니 PC 판이 붙을 ws 주소로
+    foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+    {
+        if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+        foreach (var a in ni.GetIPProperties().UnicastAddresses)
+            if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a.Address)) Console.WriteLine($"PC 판으로 붙을 주소 ({ni.Name}): ws://{a.Address}:{port}");
+    }
+    if (!online) Console.WriteLine("브라우저로 들어올 친구가 있으면 (같은 와이파이여도) 이 창을 닫고 start-online 을 켜세요. https 주소가 나옵니다");
 }
 Console.WriteLine($"화면 파일: {root}{(jsClient ? "" : " (고도 웹 빌드만: / → /play/)")}");
 if (!Directory.Exists(StaticFiles.WebDir(root))) Console.WriteLine($"고도 웹 빌드가 없음 ({StaticFiles.WebDir(root)}) — /play/ 는 404, PC 클라는 그대로 붙음");

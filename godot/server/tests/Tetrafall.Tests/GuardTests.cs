@@ -155,25 +155,58 @@ public class GuardTests
     }
 
     [Fact]
-    public void One_address_opens_at_most_three_rooms_but_joining_is_free()
+    public void One_address_opens_three_rooms_plus_practice_up_to_six_and_joining_is_free()
     {
         var rooms = new Rooms(comic: true);
-        Assert.Equal(3, Guard.MAX_ROOMS_IP);
-        var mine = new[] { "create", "practice", "tutorial" }.Select(t => Ask(rooms, "9.9.9.9", $"{{\"type\":\"{t}\"}}").c).ToList();
-        Assert.Equal(3, rooms.Count);
-        foreach (var t in new[] { "create", "practice", "tutorial" })
+        Assert.Equal((3, 6), (Guard.MAX_ROOMS_IP, Rooms.MAX_ROOMS_IP_ALL));
+        Assert.True(Rooms.MAX_ROOMS_IP_ALL < C.ROOM_MAX); // 한 집이 서버를 다 못 채움
+        (Conn c, Sock s) Open(string type, string ip = "9.9.9.9") => Ask(rooms, ip, $"{{\"type\":\"{type}\"}}");
+        var mine = new[] { "create", "create", "create" }.Select(t => Open(t).c).ToList();
+        Assert.All(mine, c => Assert.NotNull(c.room));
+        // 연습이 아닌 방은 셋까지. 연습·튜토리얼은 그 위에 셋 더
+        var over = Open("create");
+        Assert.Null(over.c.room);
+        Assert.Contains("이미 3개입니다", over.s.Error);
+        foreach (var t in new[] { "practice", "tutorial", "practice" }) Assert.NotNull(Open(t).c.room);
+        Assert.Equal(6, rooms.Count);
+        foreach (var (t, word) in new[] { ("practice", "6개라 연습을"), ("tutorial", "6개라 튜토리얼을") })
         {
-            var (c, s) = Ask(rooms, "9.9.9.9", $"{{\"type\":\"{t}\"}}");
+            var (c, s) = Open(t);
             Assert.Null(c.room);
-            Assert.Contains("3개", s.Error);
+            Assert.Contains(word, s.Error);
+            Assert.DoesNotContain("친구 방", s.Error); // 연습하려는 사람에게 안 맞는 말
         }
         // 같은 집 친구가 그 방에 들어가는 것, 다른 집이 여는 것은 그대로
         var code = mine[0].room!.code;
         for (int i = 0; i < 4; i++) Assert.NotNull(Ask(rooms, "9.9.9.9", $"{{\"type\":\"join\",\"code\":\"{code}\"}}").c.room);
-        Assert.NotNull(Ask(rooms, "8.8.8.8", "{\"type\":\"create\"}").c.room);
+        Assert.NotNull(Open("create", "8.8.8.8").c.room);
+        Assert.NotNull(Open("practice", "8.8.8.8").c.room);
         // 하나를 닫으면 다시 열 수 있음
         rooms.Message(mine[1], J("{\"type\":\"leave\"}"));
-        Assert.NotNull(Ask(rooms, "9.9.9.9", "{\"type\":\"create\"}").c.room);
+        Assert.NotNull(Open("create").c.room);
+    }
+
+    // 같은 와이파이의 여섯이 저마다 연습을 엶. 일곱째는 거절, 그때 새 방도 (여섯이 다 찼으니) 거절. 다른 주소는 그대로 열림
+    [Fact]
+    public void Six_people_behind_one_address_can_each_open_practice()
+    {
+        var rooms = new Rooms(comic: true);
+        (Conn c, Sock s) Open(string type, string ip = "9.9.9.9") => Ask(rooms, ip, $"{{\"type\":\"{type}\"}}");
+        for (int i = 0; i < Rooms.MAX_ROOMS_IP_ALL; i++) Assert.NotNull(Open("practice").c.room);
+        var (seventh, said) = Open("practice");
+        Assert.Null(seventh.room);
+        Assert.Contains("6개라 연습을 더 열 수 없습니다", said.Error);
+        Assert.Contains("이미 6개입니다", Open("create").s.Error);
+        Assert.NotNull(Open("practice", "8.8.8.8").c.room);
+        Assert.NotNull(Open("create", "8.8.8.8").c.room);
+    }
+
+    // 서버를 연 사람이 TF_MAX_ROOMS_IP 를 여섯보다 크게 켜면 다 합친 수도 그만큼 (숫자 하나만 고치면 되게)
+    [Fact]
+    public void Raising_the_room_limit_raises_the_total_too()
+    {
+        var rooms = new Rooms(comic: true, maxRoomsIp: 8);
+        for (int i = 0; i < C.ROOM_MAX; i++) Assert.NotNull(Ask(rooms, "9.9.9.9", "{\"type\":\"create\"}").c.room);
     }
 
     [Fact]

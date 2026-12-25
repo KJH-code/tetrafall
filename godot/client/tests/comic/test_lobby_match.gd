@@ -62,6 +62,44 @@ func test_name_box_keeps_my_name_while_server_has_none() -> void:
 	_clean()
 
 
+# 링크 복사: 친구가 못 여는 주소 (https 아님) 를 복사했으면 종이로 까닭과 할 일을 말하고, https 면 조용히. 종이는 쪽 안에서 줄이 안 넘치고 저절로·눌러서 닫힘
+func test_copy_link_says_when_friends_cannot_open_it() -> void:
+	check(Lobby.link_warning("https://a-b.trycloudflare.com/?room=ABCD") == "", "https 는 그대로")
+	var here := Lobby.link_warning("http://127.0.0.1:3000/?room=ABCD")
+	check(here.contains("이 PC에서만") and here.contains("start-online"), "이 PC 주소: '%s'" % here)
+	check(Lobby.link_warning("http://localhost:3000/?room=ABCD") == here, "localhost 도 이 PC")
+	var lan := Lobby.link_warning("http://192.168.0.5:3000/?room=ABCD")
+	check(lan.contains("브라우저에서 안 열리는") and lan.contains("start-online"), "집 안 주소: '%s'" % lan)
+	var url: String = Net.url
+	Net.url = "ws://127.0.0.1:3000"
+	var st := _st()
+	_put(st)
+	var l = Lobby.new()
+	l._ready()
+	l.refresh(st)
+	check(not l.copy_note.visible, "누르기 전에는 없음")
+	for view in [Vector2(1280, 720), Vector2(960, 540), Vector2(640, 360)]:
+		l.layout(view)
+		l._copy_link()
+		check(l.copy_btn.text == "복사됨!" and l.copy_note.visible and _flat(l.copy_label.text) == here, "%s: '%s'" % [view, l.copy_label.text])
+		var r := Rect2(l.skill_btn.position + l.copy_note.position, l.copy_note.size.max(l.copy_note.get_combined_minimum_size()))
+		check(r.position.y >= l.copy_btn.position.y + l.copy_btn.size.y and r.end.x <= l.size.x + 1.0 and r.size.y <= l.size.y * 0.2, "%s: 버튼 아래, 쪽 안 %s" % [view, r])
+	l.refresh(st)
+	check(l.copy_note.visible, "스냅샷이 와도 남음")
+	l.copied_at -= int(Lobby.COPY_NOTE_MS) + 1
+	l.refresh(st)
+	check(not l.copy_note.visible, "저절로 닫힘")
+	l._copy_link()
+	l._sheet(l.skill_card)
+	check(not l.copy_note.visible, "다른 종이를 펴면 닫힘")
+	Store.room.link = "https://a-b.trycloudflare.com/?room=ABCD"
+	l._copy_link()
+	check(l.copy_btn.text == "복사됨!" and not l.copy_note.visible, "https 링크면 종이 없음")
+	Net.url = url
+	l.free()
+	_clean()
+
+
 # 표지에서 먼저 대기실로 온 동안: 서버가 안 받는 것은 잠그고 남은 초, '한 번 더!' 는 그대로
 func test_lobby_is_locked_while_cover_runs() -> void:
 	var l = Lobby.new()

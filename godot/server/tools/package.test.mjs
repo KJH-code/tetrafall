@@ -85,10 +85,32 @@ test('start-lan-compat·forward·mobile .bat: 렌더러만 다름', () => {
 test('README: 지금 게임 (매치·카드·네 캐릭터·세 맵·꾸미기·조작) 을 알려 주고 옛 탱크 모델 시험 파일은 없음', () => {
   for (const t of [TARGETS.win, TARGETS.linux]) {
     const txt = readme(t);
-    for (const w of ['먼저 5승', '카드 12장', '닌자·탱크·건축가·갈고리', '옥상·지하철·공사장', '꾸미기 (모자·승리 자세)', 'Shift 대시']) assert.ok(txt.includes(w), w);
+    for (const w of ['5승 하면 우승', '6명부터는 3승', '카드 12장', '닌자·탱크·건축가·갈고리', '옥상·지하철·공사장', '꾸미기 (모자·승리 자세)', 'Shift 대시', '왼쪽 클릭 때리기', 'V 로 1인칭']) assert.ok(txt.includes(w), w);
+    for (const w of ['먼저 5승', '한 판', '판마다', '새 판', '평타', '스킬']) assert.ok(!txt.includes(w), `옛 말 '${w}' (docs/remake/text.md)`);
     assert.ok(!txt.includes('준비 중'), '다 된 캐릭터를 준비 중이라고 안 함');
     assert.ok(!txt.includes('start-lan-ext') && !Object.keys(t.scripts).some((f) => f.includes('-ext')));
   }
+});
+
+// V2 (review-3.md 5): 브라우저는 https 나 자기 PC 에서만 고도 웹을 켬 → 브라우저로 올 친구에게 start-lan 의 http 주소를 주라고 하면 못 들어옴
+test('README: 친구는 start-online 의 https 주소 (같은 와이파이도), start-lan 은 혼자 하거나 친구도 PC 판일 때 — 두 줄이 안 어긋남', () => {
+  const at = (txt, head) => txt.split(/\r?\n/).find((l) => l.startsWith(head)) ?? '';
+  for (const t of [TARGETS.win, TARGETS.linux]) for (const cloudflared of [true, false]) {
+    const txt = readme(t, { cloudflared });
+    const online = at(txt, '친구와 하기:');
+    assert.ok(online.includes('start-online.') && online.includes('https://') && online.includes('같은 와이파이'), online);
+    const lan = at(txt, '혼자 하기:');
+    assert.ok(lan.includes('start-lan.') && lan.includes('친구 브라우저로는 안 열립니다') && lan.includes('PC 판'), lan);
+    const pc = at(txt, '친구도 PC 판이면:');
+    assert.ok(pc.includes("'서버 주소'") && pc.includes('ws://') && pc.includes('PC 판으로 붙을 주소'), pc);
+    assert.ok(!/다른 PC에서|상관없이 됨/.test(txt), '옛 안내가 안 남음');
+    // http 주소는 이 PC (localhost) 것만
+    assert.deepEqual([...new Set(txt.match(/http:\/\/[^\s)]+/g))], ['http://localhost:3000']);
+  }
+  assert.deepEqual([...new Set(readme(TARGETS['linux-arm64']).match(/http:\/\/[^\s)]+/g))], ['http://localhost:3000']);
+  // README 가 말하는 서버 창 글이 진짜로 나오는 글
+  const cs = fs.readFileSync(path.join(here, '../src/Tetrafall.Server/Program.cs'), 'utf8');
+  assert.match(cs, /WriteLine\(\$"PC 판으로 붙을 주소 \([^"]*\): ws:\/\//);
 });
 
 // W32 하이브리드 GPU: .bat 이 고성능으로 등록하는 exe 이름 = 묶음에 실제로 들어가는 윈도우 클라 exe = 내보내기 프리셋 이름 (이름이 어긋나면 등록이 헛돎).

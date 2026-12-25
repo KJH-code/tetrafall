@@ -21,6 +21,8 @@ signal open_settings
 
 const BOT_LEVEL_KO := {"easy": "쉬움", "normal": "보통", "hard": "어려움"}
 const COPIED_MS := 1400.0
+const COPY_NOTE := Rect2(0, 72, 540, 58) # '링크 복사' 바로 아래 종이 (캐릭터 칸 위쪽을 잠깐 덮음): 복사한 주소를 친구가 못 여는 까닭
+const COPY_NOTE_MS := 7000.0
 const HELP := [["이동", ["fwd", "left", "back", "right"]], ["점프 (공중에서 한 번 더)", ["jump"]], ["대시", ["dash"]], ["때리기", ["attack"]], ["기술", ["skill"]], ["필살기", ["ult"]], ["시점 바꾸기", ["view"]], ["이모트", ["emote"]]]
 
 
@@ -35,6 +37,8 @@ class Cell extends Button:
 var send_room: Callable = func(m: Dictionary): Store.send_room(m) # 방 메시지 보내는 길 (테스트가 바꿔 끼워 무엇을 보내는지 봄)
 var code_stamp: Control
 var copy_btn: Button
+var copy_note: PanelContainer
+var copy_label: Label
 var public_btn: Button
 var tools: Array = [] # 도구 버튼 (줄마다 [버튼 …])
 var card_btns := {} # char id → Cell
@@ -200,6 +204,15 @@ func _ready() -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_sheet(null))
 		add_child(c)
+	copy_note = _panel("note", 23, P.SMALL, 14, 6)
+	copy_label = S.title("", P.FS_S)
+	copy_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	copy_note.add_child(copy_label)
+	copy_note.visible = false
+	copy_note.gui_input.connect(func(e): # 누르면 닫힘
+		if e is InputEventMouseButton and e.pressed:
+			copy_note.visible = false)
+	skill_btn.add_child(copy_note) # 도는 3D 몸 위로 (꾸미기 단추와 같은 까닭)
 	look_layer = CanvasLayer.new()
 	look_page = load("res://ui/look_page.gd").new()
 	look_page.visible = false
@@ -315,6 +328,7 @@ func layout(view: Vector2) -> void:
 	(skill_card.get_theme_stylebox("panel") as Object).call("pad", 20 * k, 10 * k) # 작은 창에서도 글 폭의 몫이 같게
 	skill_text.add_theme_font_size_override("normal_font_size", P.fs(P.FS_S + 2, k)) # skill_bb 와 같은 크기
 	look_page.layout(position, k)
+	_fit_copy_note()
 
 
 # 캐릭터 칸: 고른 칸이 있는 줄이 높고 그 줄에서 고른 칸이 넓음. 저마다 제 귀퉁이에 있어 골라도 자리가 안 바뀜
@@ -379,6 +393,7 @@ func _place_cells() -> void:
 	skill_btn.position = Vector2(right - skill_btn.size.x, foot - skill_btn.size.y * 2.0 - float(T.gap) * k)
 	look_btn.size = btn
 	look_btn.position = Vector2(0, skill_btn.size.y + float(T.gap) * k)
+	copy_note.position = P.at(COPY_NOTE, k).position - skill_btn.position # 캐릭터를 바꿔도 제자리
 	cap_box.position = Vector2(sel.position.x + float(T.pad) * k + (lean_in if i == 3 else 0.0), foot - cap_box.size.y)
 
 
@@ -416,6 +431,7 @@ func _key(id: String) -> String:
 
 # 덮는 종이 하나만 (null = 다 닫음)
 func _sheet(which) -> void:
+	copy_note.visible = false
 	for c in [skill_card, help_card]:
 		c.visible = c == which
 	if look_page != null and which != look_page:
@@ -516,6 +532,25 @@ func _copy_link() -> void:
 	DisplayServer.clipboard_set(_link())
 	copied_at = Time.get_ticks_msec()
 	copy_btn.text = "복사됨!"
+	copy_label.text = link_warning(_link())
+	copy_note.visible = copy_label.text != ""
+	_fit_copy_note()
+
+
+# 복사한 링크를 친구가 열 수 있나 (되면 빈 글). 브라우저는 https 나 자기 PC 주소에서만 게임을 켬 → 터널 (start-online) 이 없거나 아직 안 열렸으면 알려 줌
+static func link_warning(link: String) -> String:
+	if link.begins_with("https://"):
+		return ""
+	var host := link.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
+	return "%s 주소입니다. 친구를 부르려면 서버를 start-online으로 켜고, https 주소가 나온 뒤 다시 복사하세요." % ("이 PC에서만 열리는" if host in ["127.0.0.1", "localhost"] else "브라우저에서 안 열리는")
+
+
+func _fit_copy_note() -> void:
+	var r := P.at(COPY_NOTE, k)
+	var fs := P.fs(P.FS_S, k)
+	copy_label.add_theme_font_size_override("font_size", fs)
+	copy_label.text = "\n".join(Ink.wrap(S.FONT, copy_label.text.replace("\n", " "), fs, r.size.x - copy_note.get_theme_stylebox("panel").get_minimum_size().x))
+	copy_note.size = r.size
 
 
 # 대기실 밖 단계의 상태 한 줄 (판 중에 들어온 사람도 이 쪽을 봄): 끝났으면 '종료', 카운트다운·진행 중은 그대로 말함
@@ -575,6 +610,8 @@ func refresh(st: Dictionary) -> void:
 		code_stamp.text = code
 	if copy_btn.text != "링크 복사" and Time.get_ticks_msec() - copied_at > COPIED_MS:
 		copy_btn.text = "링크 복사"
+	if copy_note.visible and Time.get_ticks_msec() - copied_at > COPY_NOTE_MS:
+		copy_note.visible = false
 	locked = cover_left(st) >= 0
 	public_btn.disabled = not host or locked
 	public_btn.text = "비공개로" if Store.room.get("public", false) else "공개로"
