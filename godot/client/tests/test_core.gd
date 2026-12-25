@@ -88,6 +88,29 @@ func test_net_meter_matches_js() -> void:
 	check(bad == 0, "핑 표시가 JS 와 다른 프레임 %d개" % bad)
 
 
+# 방을 나가면 '끊김' 알림이 없음: 스냅샷이 안 오는 것이 당연하고, 나간 직후 늦게 온 것이 다시 세기 시작하지도 않음. 방에 들어가 있으면 예전처럼 셈
+func test_net_meter_leaves_room() -> void:
+	var keep := [Net.meter, Store.my_id]
+	Net.meter = NetMeter.new()
+	var m = Net.meter
+	var s = _store_in_room()
+	m.on_state(1000.0)
+	m.set_warn("끊김 900ms", 1500.0)
+	s._clear_room("")
+	check(m.view(1600.0).warn == null, "떠 있던 알림도 지움")
+	check(m.view(9000.0).warn == null and m.view(60000.0).warn == null, "나간 뒤 8초·1분: %s" % str(m.view(9000.0).warn))
+	s.free()
+	var n = NetScript.new()
+	Store.my_id = null
+	check(n._take('{"type": "state"}', 1000.0, []).size() == 1 and n.meter.view(9000.0).warn == null, "방 밖에서 온 스냅샷은 안 셈")
+	Store.my_id = 3
+	n._take('{"type": "state"}', 10000.0, [])
+	check(n.meter.view(10100.0).warn == null and str(n.meter.view(19000.0).warn).begins_with("끊김"), "방 안에서 멈추면 알림")
+	n.free()
+	Net.meter = keep[0]
+	Store.my_id = keep[1]
+
+
 # PC 판 스냅샷 묶음: 바이너리 패킷은 gzip 을 풀고, 글자 패킷 (JS 서버·작은 메시지) 은 그대로
 func test_net_unpack() -> void:
 	var text := "{\"type\":\"state\",\"name\":\"재혁\",\"grid\":\"%s\"}" % "0123456789".repeat(400)

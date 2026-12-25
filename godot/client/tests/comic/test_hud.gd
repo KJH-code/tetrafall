@@ -171,6 +171,33 @@ func test_rule_line_in_countdown() -> void:
 	Store.my_id = was[1]
 
 
+# 처음 보는 맵이면 한 줄 종이가 그림 아래, F 칸 높이로 내려옴: 오른쪽 끝이 그 칸에 안 닿고 글자는 읽을 만함
+func test_rule_line_clears_the_skill_slab() -> void:
+	var P := preload("res://ui/paper_config.gd")
+	for vp in [Vector2(1280, 720), Vector2(960, 540), Vector2(853.33, 480), Vector2(1920, 1080), Vector2(1024, 768)]: # 853×480 = 640×360 창 (화면 배율 0.75)
+		var k := P.fit(vp)
+		var slab := U.slab_pos(vp, Vector2(M.SLAB.w * 2.0 + M.SLAB.gap, M.SLAB.h) * k)
+		for id in M.MAPS:
+			var L := Hud.rule_line(id, vp, true)
+			check(vp.x * 0.5 + L.w * 0.5 + 10.0 * k <= slab.x, "%s %s: 종이 끝 %.0f · F 칸 %.0f" % [vp, id, vp.x * 0.5 + L.w * 0.5, slab.x])
+			check(L.fs >= 18 and L.fs <= P.fs(M.RULE.fs, k), "%s %s: 글자 %d" % [vp, id, L.fs])
+			check(Hud.rule_line(id, vp, false).fs == P.fs(M.RULE.fs, k), "%s %s: 가운데에 뜰 때는 그대로" % [vp, id])
+
+
+# 연습 창: 카드 표는 핑 칸 아래, 낮은 화면에서도 아래가 안 넘침 (왼쪽 창은 허수아비 셋을 다 세워도)
+func test_practice_papers_fit() -> void:
+	var P := preload("res://ui/paper_config.gd")
+	var Prac := preload("res://ui/practice.gd")
+	for vp in [Vector2(1280, 720), Vector2(960, 540), Vector2(853.33, 480), Vector2(1920, 1080)]:
+		var h: float = Prac.CARD_CELL.y * 4.0 + Prac.SHEET_HEAD + 18.0
+		var s := Prac.sheet_fit(vp, h)
+		check(Prac.SHEET_TOP > U.NET_TOP + U.NET_PING_H + 6.0, "핑 칸 아래 %s" % Prac.SHEET_TOP)
+		check(Prac.SHEET_TOP + h * s <= vp.y - 8.0 and s >= minf(1.0, P.fit(vp)) * 0.89, "%s: 카드 표 %.2f배, 아래 %.0f" % [vp, s, Prac.SHEET_TOP + h * s])
+		var w := Prac.win_fit(vp, 460.0)
+		check(Prac.WIN_AT.y + 460.0 * w <= vp.y - 8.0 and w > 0.8, "%s: 왼쪽 창 %.2f배" % [vp, w])
+	check(Prac.TOGGLES.all(func(t): return not t[1].contains("용암")), "지금 맵에 없는 용암은 안 적음")
+
+
 # 맵 그림 표: 맵마다 있고, 모양·색·자리가 다 읽히고, 칸 밖으로 넘친 것은 잘림
 func test_map_pictures_parse() -> void:
 	var n := Control.new()
@@ -247,6 +274,47 @@ func test_cover_awards() -> void:
 		A.match_add(t, {"type": "launch", "who": 1})
 	var two := A.match_lines(t, {1: "재혁", 2: "범준"})
 	check(two.size() == 3 and two.filter(func(x): return x.contains("범준")).size() == 2, "둘이면 한 사람이 두 줄 %s" % [two])
+
+
+# 난간은 날아간 사람이 아니라 날린 사람 몫. 혼자 부딪힌 것·늦은 것·제가 뽑거나 날린 벽으로 부순 것은 부순 사람 몫
+func test_rails_go_to_the_hitter() -> void:
+	var A := preload("res://ui/awards_calc.gd")
+	var rail := func(who, x := 3.0, dx := 0.6, dy := 0.8) -> Dictionary: return {"type": "railBreak", "x": x, "y": 0.0, "who": who, "dx": dx, "dy": dy}
+	var count := func(list: Array) -> Array: # [[이벤트, 시각], …] → [1번 몫, 2번 몫, 3번 몫]
+		var t := A.match_new()
+		for e in list:
+			A.match_add(t, e[0], e[1])
+		return [1, 2, 3].map(func(id): return int(t.get(id, {}).get("rail", 0)))
+	var hit := {"type": "launch", "who": 2, "by": 1, "power": 9.0, "dx": 0.6, "dy": 0.8}
+	var r: Array = count.call([[hit, 1000.0], [rail.call(2), 1400.0], [rail.call(2, 4.0), 1400.0]])
+	check(r == [2, 0, 0], "날린 사람 것 %s" % [r])
+	r = count.call([[{"type": "bowl", "who": 3, "target": 2, "by": 1}, 1000.0], [rail.call(2), 1200.0]])
+	check(r == [1, 0, 0], "들이받혀 날아가도 처음 때린 사람 것 %s" % [r])
+	r = count.call([[{"type": "hit", "kind": "zip", "target": 2, "by": 3, "ok": true}, 1000.0], [rail.call(2), 1200.0]])
+	check(r == [0, 0, 1], "발차기에 밀려 뚫음 %s" % [r])
+	r = count.call([[{"type": "hit", "kind": "push", "target": 2, "by": 3, "ok": false}, 1000.0], [rail.call(2), 1200.0]])
+	check(r == [0, 1, 0], "안 맞은 것은 안 셈 %s" % [r])
+	r = count.call([[rail.call(2), 500.0], [hit, 1000.0], [rail.call(2), 2600.0]])
+	check(r == [0, 2, 0], "맞기 전·1.5초 뒤 %s" % [r])
+	r = count.call([[hit, 1000.0], [{"type": "launch", "who": 2, "by": null}, 1100.0], [rail.call(2), 1200.0]])
+	check(r == [0, 1, 0], "민 사람 없이 날아감 %s" % [r])
+	# 방금 맞은 갈고리가 난간 셋을 뽑음 (까닭 hookSwing 은 바로 뒤에 옴), 방금 맞은 건축가의 집이 쓰러짐
+	r = count.call([[hit, 1000.0], [rail.call(2, 3.0, 0.0, -1.0), 1600.0], [rail.call(2, 4.0, 0.0, -1.0), 1600.0], [{"type": "hookSwing", "who": 2, "target": null, "k": "rail", "ms": 700.0}, 1600.0]])
+	check(r == [0, 2, 0], "갈고리로 뽑은 것 %s" % [r])
+	r = count.call([[hit, 1000.0], [rail.call(2, 3.0, 0.0, -1.0), 1600.0], [{"type": "facadeFall", "id": 5, "by": 2, "ax": 0.0, "ay": -1.0, "hit": [], "window": []}, 1600.0]])
+	check(r == [0, 1, 0], "쓰러진 집 %s" % [r])
+	# 제가 날린 벽이 지나가며 부숨. 그 벽이 사라진 뒤엔 다시 때린 사람 것
+	var slab := {"type": "slab", "id": 9, "by": 2, "k": "wall", "x": 3.0, "y": 5.0, "z": 0, "dx": 0.0, "dy": -1.0, "w": 3, "h": 2}
+	r = count.call([[slab, 900.0], [hit, 1000.0], [rail.call(2, 3.0, 0.0, -1.0), 1200.0], [{"type": "slabEnd", "id": 9, "x": 3.0, "y": 0.0, "why": "far"}, 1300.0], [rail.call(2), 1400.0]])
+	check(r == [1, 1, 0], "날린 벽 %s" % [r])
+	r = count.call([[hit, 1000.0], [{"type": "matchStart"}, 1100.0], [rail.call(2), 1200.0]])
+	check(r == [0, 1, 0], "새 매치면 처음부터 %s" % [r])
+	# 표지: 상과 모자 '철망 왕관' 도 때린 사람에게
+	var t := A.match_new()
+	for i in 3:
+		A.match_add(t, hit, 1000.0 * i)
+		A.match_add(t, rail.call(2, float(i)), 1000.0 * i + 300.0)
+	check(A.match_lines(t, {1: "재혁", 2: "봇 만두"})[0] == "난간 파괴왕 · 재혁 (3개)" and A.match_mine(t, {1: "재혁", 2: "봇 만두"}, 1).has("rail"), "표지 %s" % [A.match_lines(t, {1: "재혁", 2: "봇 만두"})])
 
 
 # 칭호는 진짜 1등에게만: 1등이 이미 다른 칭호를 받았어도 2등에게 넘기지 않음 (넘기면 '난간 파괴왕' 이 거짓말)
@@ -473,5 +541,14 @@ func test_cover_star_reads() -> void:
 		for pose in [""] + Hats.POSES.keys():
 			check(M.COVER_TURN[ch].has(pose), "%s '%s' 카메라 각" % [ch, pose])
 			check(Cover.body_cam([], ch, pose)[2] == M.COVER_TURN[ch][pose], "%s '%s' 각을 씀" % [ch, pose])
-	check(Cover.hat_fit("", []) == 1.0 and Cover.hat_fit("", [["pot", 1, 0]]) < 1.0 and Cover.hat_fit("cone", []) < Cover.hat_fit("rail", []), "머리에 얹은 만큼 작게")
+	check(Cover.tall_fit("tank", "", []) == 1.0 and Cover.tall_fit("tank", "", [["pot", 1, 0]]) < 1.0 and Cover.tall_fit("tank", "cone", []) < Cover.tall_fit("tank", "rail", []), "머리에 얹은 만큼 작게")
+	# 모자·카드마다 잰 키 × 배율이 화면 안. 스프링 카드는 다리를 늘리고, 콩알은 모자를 키움
+	for ch in P.PLAYABLE:
+		var T: Dictionary = M.COVER_TALL[ch]
+		for hat in Hats.HATS:
+			check(T.has(hat), "%s %s 키를 잼" % [ch, hat])
+			check(T[hat] * Cover.tall_fit(ch, hat, []) <= M.COVER_FIT.top + 0.01, "%s %s 화면 안" % [ch, hat])
+			check((T[hat] + M.COVER_FIT.spring[1]) * Cover.tall_fit(ch, hat, [["spring", 2, -1]]) <= M.COVER_FIT.top + 0.01, "%s %s + 스프링" % [ch, hat])
+			check(Cover.tall_fit(ch, hat, [["bean", 2, -1]]) <= Cover.tall_fit(ch, hat, []), "%s %s + 콩알" % [ch, hat])
+		check((T[""] + M.COVER_FIT.spring[1]) * Cover.tall_fit(ch, "", [["spring", 2, -1]]) <= M.COVER_FIT.top + 0.01, "%s 스프링만" % ch)
 	check(Cover.body_cam([], "ninja", "모르는 자세")[2] == M.COVER_TURN.ninja[""], "모르는 자세는 기본")

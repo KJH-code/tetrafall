@@ -259,6 +259,33 @@ func test_silhouette() -> void:
 		b.free()
 
 
+# 눈앞에 서면 화면을 덮던 둘: 메아리의 먹 그림자는 다른 몸보다 멀리서부터 깎고 (메뉴·카드의 실루엣은 그대로), 무적·유령 반투명 몸도 보통 몸과 같이 깎음
+func test_near_bodies_are_cut() -> void:
+	var cut := preload("res://shaders/g3_config.gd").NEAR_CUT
+	var Ghost := preload("res://chars/ghost_depth.gd")
+	for ch in CK.CHARS:
+		var b = make(ch)
+		var sh = b._echo_body()
+		for dr in sh.drawn:
+			var nc = (dr.mi.material_override as ShaderMaterial).get_shader_parameter("near_cut")
+			check(nc != null and nc.x > cut.x and nc.y >= cut.y * 2.0, "%s 그림자 깎기 %s" % [ch, nc])
+		sh.free()
+		var plain = make(ch)
+		plain.silhouette(true)
+		check(plain._sil_mat.get_shader_parameter("near_cut") == null, "%s 보통 실루엣은 안 깎음" % ch)
+		plain.free()
+		b.opacity = 0.5
+		b._apply_opacity()
+		for dr in b.drawn:
+			var am = Ghost.inner(dr.mi.material_override) as ShaderMaterial
+			check(am == dr.alpha and am.get_shader_parameter("near_cut") == cut, "%s 반투명 몸 깎기 %s" % [ch, am.get_shader_parameter("near_cut")])
+		b.set_near_cut_off(true)
+		check(Ghost.inner(b.drawn[0].mi.material_override).get_shader_parameter("near_cut") == Vector2.ZERO, "%s 클로즈업이면 끔" % ch)
+		b.set_near_cut_off(false)
+		check(Ghost.inner(b.drawn[0].mi.material_override).get_shader_parameter("near_cut") == cut, "%s 되돌림" % ch)
+		b.free()
+
+
 # 1인칭: 팔 (탱크는 방패도) 만 그리고, 차기 타격에선 그 다리도
 func test_viewmodel() -> void:
 	for ch in CK.CHARS:

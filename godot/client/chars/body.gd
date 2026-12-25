@@ -1717,6 +1717,9 @@ func _apply_opacity() -> void:
 					dr.alpha.set_shader_parameter("skin_tint", (dr.solid as ShaderMaterial).get_shader_parameter("skin_tint"))
 				if (batch is BakedBatch and batch.look) or look_mat != null: # c6-u1: 반투명 재질도 사본 메시와 같은 툰 단·림 (외곽선 없음)
 					BakedBatch.Look.style(dr.alpha, false, char_id, look_mat == null) # 이 몸의 캐릭터 (c7-fix F10) · 조각 몸 (1인칭 팔, look_mat) 은 림 틴트 없이 (F7)
+				var nc = _near_cut_of(dr.solid) if dr.solid is ShaderMaterial else null
+				if nc != null: # 안 넣으면 겹쳐 선 무적 상대가 화면을 막으로 덮음
+					dr.alpha.set_shader_parameter("near_cut", nc)
 				G3.toon_hazard_light(dr.alpha, hz_light)
 				dr.col = col
 		var am: Material = dr.alpha
@@ -2839,13 +2842,19 @@ func _cast_launch(dir: Vector2, damage: float) -> void:
 
 
 # 메아리 주먹: 그 자리에 먹 그림자가 한 박자 늦게 같은 주먹
+func _echo_body() -> Node3D:
+	var b = load("res://chars/body.gd").new()
+	b.build(char_id, skin_color)
+	b.silhouette(true)
+	b._sil_mat.set_shader_parameter("near_cut", CK.ECHO_CUT) # 이 그림자만 (메뉴·카드의 실루엣은 저마다 자기 재질이라 그대로)
+	return b
+
+
 func _cast_echo(e: Dictionary) -> void:
 	if not is_inside_tree() or get_parent() == null or get_parent().get_parent() == null:
 		return
 	if _echo == null or not is_instance_valid(_echo):
-		_echo = load("res://chars/body.gd").new()
-		_echo.build(char_id, skin_color)
-		_echo.silhouette(true)
+		_echo = _echo_body()
 		get_parent().get_parent().add_child(_echo)
 		tree_exiting.connect(func(): if is_instance_valid(_echo): _echo.queue_free(), CONNECT_ONE_SHOT)
 	var b = _echo

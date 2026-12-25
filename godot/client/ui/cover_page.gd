@@ -56,7 +56,7 @@ func _ready() -> void:
 	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
 	sheet.draw.connect(_draw_sheet)
 	add_child(sheet)
-	Store.game_event.connect(func(e): Awards.match_add(tally, e))
+	Store.game_event.connect(func(e): Awards.match_add(tally, e, float(Store.state.get("time", 0.0))))
 
 
 # 표지를 보일 때마다 (새 스냅샷·화면 크기)
@@ -141,7 +141,7 @@ func _build(vp: Vector2, host: bool) -> void:
 		body.win = INF
 		body.hot = true
 		body.spin = M.COVER.spin
-		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * hat_fit(str(who.get("hat", "")), who.get("cards", [])))
+		body.place(off + Vector2(r.get_center().x * k, r.end.y * k + 14.0 * k), r.size.y * k * tall_fit(str(who.get("char", "")), str(who.get("hat", "")), who.get("cards", [])))
 		sheet.add_child(body)
 	var front := Control.new()
 	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -183,11 +183,21 @@ static func body_cam(cards: Array, ch := "", pose := "") -> Array:
 	return [0.52 * s, s, float(turn.get(pose, turn.get("", 24.0)))]
 
 
-# 머리 위에 얹은 것 (모자·냄비) 이 화면 밖으로 안 나가게 몸을 줄이는 배율
-static func hat_fit(hat: String, cards: Array) -> float:
-	if Hats.has(hat):
-		return M.COVER_HAT.get(hat, M.COVER_HAT[""])
-	return M.COVER_HAT.pot if cards.any(func(c): return str(c[0]) == "pot") else 1.0
+# 키를 키우는 것 (모자·냄비·스프링 신발·치켜든 자석) 이 화면 위로 안 잘리게 몸을 줄이는 배율. 단 것이 없으면 1
+static func tall_fit(ch: String, hat: String, cards: Array) -> float:
+	var T: Dictionary = M.COVER_TALL.get(ch, M.COVER_TALL[P.CHAR_FALLBACK])
+	var on := cards_of(cards, hat)
+	var lv := {}
+	for c in on:
+		lv[str(c[0])] = clampi(int(c[1]), 1, 2) - 1
+	var tall := float(T.get(hat, 0)) if Hats.has(hat) else 0.0
+	if lv.has("bean"):
+		tall *= M.COVER_FIT.bean[lv.bean]
+	for id in lv:
+		tall = maxf(tall, T.get(id, 0))
+	if lv.has("spring"):
+		tall = maxf(tall, T[""]) + M.COVER_FIT.spring[lv.spring]
+	return minf(1.0, M.COVER_FIT.top / maxf(tall, 1.0))
 
 
 # 표지에서 몸에 다는 카드: 물건이 너무 많으면 한 덩어리로 뭉쳐서 얼굴·모자·팔이 안 읽힘 → COVER_ORDER 앞의 것 COVER.props 개만

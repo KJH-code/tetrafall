@@ -68,6 +68,13 @@ func on_state(now: float) -> void:
 		set_warn("끊김 %dms" % roundi(gap), now)
 
 
+# 방을 나감 (store.gd _clear_room): 스냅샷이 안 오는 것이 당연해짐 → 마지막 시각·끊김 기록·알림을 비움. 핑은 연결의 것이라 그대로
+func leave_room() -> void:
+	last_state_at = null
+	gaps.clear()
+	warn = null
+
+
 func set_warn(text: String, now: float) -> void:
 	warn = {"text": text, "until": now + C.NET_WARN_HOLD_MS}
 

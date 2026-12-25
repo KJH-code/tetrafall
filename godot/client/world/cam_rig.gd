@@ -312,8 +312,12 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	var watch := close_id() == null and View.victory_stage != "pick"
 	var mine3: bool = not following and not me.is_empty() and me.alive and third() and mine != null and sky_blend == 0.0
 	spec_thin(dt, shown, look, following and watch, fov if (following or mine3) and watch else 0.0) # victory_camera 가 eye 를 바꾸기 전 — 관전·3인칭 카메라 자리로 봄
-	hole_to(dt, who if (following or mine3) and watch and View.victory_stage != "slow" else null)
+	var own := eye
 	slow_camera(shown, look, Cam.blocker(solid, pieces, {}))
+	if _slow_at != null: # 느린 장면 카메라가 승자를 잡음: 자리를 옮긴 것이라 바로 엶
+		hole_to(dt, shown[int(View.victory_id)], true)
+	else:
+		hole_to(dt, who if (following or mine3) and watch and is_same(own, eye) and playing(st) else null)
 	victory_camera(dt, shown, look, solid)
 	_last_shot = [Vector3(eye.x, eye.y, eye.z), Vector3(look.x, look.y, look.z)]
 	var at := Co.gxyz(eye.x, eye.y, eye.z)
@@ -457,13 +461,26 @@ var hole_k := 0.0
 var _hole_was := Vector4.ZERO
 
 
-func hole_to(dt: float, foot) -> void:
+# 판 (카운트다운·싸움·판 끝) 인가. 대기실·메뉴에서는 구멍을 안 냄
+static func playing(st: Dictionary) -> bool:
+	return str(st.get("phase", "")) in ["countdown", "playing", "over"]
+
+
+# 바로 닫음 (방을 나감·대기실로 감 — world.gd)
+func hole_off() -> void:
+	if hole_k > 0.0 or _hole_was != Vector4.ZERO:
+		hole_k = 0.0
+		hole_to(0.0, null)
+
+
+# now: 서서히 열지 않고 바로 (카메라가 자리를 옮긴 때)
+func hole_to(dt: float, foot, now := false) -> void:
 	var H: Dictionary = Cam.HOLE
 	if foot != null:
 		if hole == null or (hole as Vector3).distance_to(foot) > float(Cam.TP.cut):
 			hole_k = 0.0
 		hole = foot
-	hole_k = move_toward(hole_k, 1.0 if foot != null else 0.0, dt / float(H.in_s))
+	hole_k = 1.0 if now and foot != null else move_toward(hole_k, 1.0 if foot != null else 0.0, dt / float(H.in_s))
 	if hole_k <= 0.0:
 		hole = null
 	var at := Co.gxyz(hole.x, hole.y, maxf(0.0, hole.z) + float(H.mid)) if hole != null else Vector3.ZERO # 떨어지는 동안에도 판 바닥은 안 뚫음

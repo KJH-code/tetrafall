@@ -164,6 +164,7 @@ func _clear_room(reason: String, keep_seat := false) -> void:
 	if not room.is_empty() and not keep_seat:
 		Seat.drop(str(room.code))
 	my_id = null
+	Net.meter.leave_room()
 	predict.reset()
 	room = {}
 	state = {}

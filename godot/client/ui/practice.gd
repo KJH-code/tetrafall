@@ -9,8 +9,9 @@ const P := preload("res://ui/paper_config.gd")
 const M := preload("res://ui/match_config.gd")
 const Keys := preload("res://core/keys.gd")
 const Prefs := preload("res://ui/ui_prefs.gd")
+const U := preload("res://ui/ui_calc.gd")
 
-const TOGGLES := [["noCooldown", "기술 대기시간 없음"], ["fullUlt", "필살기 게이지 항상 가득"], ["noBlocks", "블록·용암 없음"], ["noDeath", "죽지 않음"]]
+const TOGGLES := [["noCooldown", "기술 대기시간 없음"], ["fullUlt", "필살기 게이지 항상 가득"], ["noBlocks", "떨어지는 블록 없음"], ["noDeath", "죽지 않음"]]
 
 const WIN_W := 300.0
 const Cards := preload("res://ui/comic_ink.gd")
@@ -19,6 +20,10 @@ const CARD_COLS := 3
 const CARD_CELL := Vector2(104, 92) # 카드 표 한 칸
 const SHEET_HEAD := 34.0 # 표 제목 줄
 const LV_MAX := 2 # 서버 CARD_LV_MAX
+const SHEET_TOP := U.RESULTS_TOP + 10.0 # 오른쪽 위 핑 칸 아래 (종이가 조금 기울어 있어 띄움)
+const SHEET_TIGHT := 0.9 # F·R 칸 위에 다 들게 여기까지는 더 줄임 (배)
+const WIN_AT := Vector2(14, 70)
+const EDGE := 12.0 # 화면 아래 끝에서
 
 var win := PanelContainer.new()
 var checks := {}
@@ -46,7 +51,7 @@ func _ready() -> void:
 	add_to_group("ui_blocker") # ui.gd 가 blocking() 을 보고 게임 키·마우스 잡기를 막음
 	add_to_group("status_avoid") # ui.gd 가 avoid_rects() 를 보고 판 중 상태 글 받침을 비킴
 	win.add_theme_stylebox_override("panel", S.paper("pane", 71, P.MID).pad(16, 12))
-	win.position = Vector2(14, 70)
+	win.position = WIN_AT
 	win.custom_minimum_size = Vector2(WIN_W, 0)
 	add_child(win)
 	var v := VBoxContainer.new()
@@ -101,7 +106,7 @@ func _ready() -> void:
 	_make_sheet()
 	hint = S.title("", P.FS_S)
 	hint.add_theme_stylebox_override("normal", S.paper("note", 73, P.SMALL).pad(10, 3))
-	hint.position = Vector2(14, 70)
+	hint.position = WIN_AT
 	add_child(hint)
 	combo.custom_minimum_size.x = 284 # JS #pcombo: right 16, top 32%, 줄 사이 4
 	combo.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -284,8 +289,9 @@ func _process(_dt: float) -> void:
 		return # 트리 밖 (테스트 러너가 _process 를 직접 부름) 엔 화면 크기가 없음
 	var vp := get_viewport().get_visible_rect().size
 	var box := sheet.get_parent() as Control
-	box.scale = Vector2.ONE * minf(1.0, P.fit(vp))
-	box.position = Vector2(vp.x - 20.0 - box.size.x * box.scale.x, 60.0 * box.scale.y)
+	win.scale = Vector2.ONE * win_fit(vp, win.size.y)
+	box.scale = Vector2.ONE * sheet_fit(vp, box.size.y)
+	box.position = Vector2(vp.x - 20.0 - box.size.x * box.scale.x, SHEET_TOP)
 	combo.position = Vector2((box.position.x if box.visible else vp.x) - 16.0 - combo.custom_minimum_size.x, vp.y * 0.32)
 	var now := Time.get_ticks_msec()
 	var lines := []
@@ -319,6 +325,18 @@ func _process(_dt: float) -> void:
 		var live: bool = lines[i][1] # 진행 중 = 빨간 타 수
 		l.text = "[right]%s[/right]" % (lines[i][0] as String).replace("{b}", "[font=%s][font_size=19][color=#%s]" % [S.FONT_PATH, (P.RED if live else P.INK).to_html(false)]).replace("{/b}", "[/color][/font_size][/font]")
 		l.modulate.a = lines[i][2]
+
+
+# 카드 표 배율: 핑 칸 아래부터 F·R 칸 위까지 들게, 너무 작아지면 화면 아래 끝까지만. h = 표 높이
+static func sheet_fit(vp: Vector2, h: float) -> float:
+	var s := minf(1.0, P.fit(vp))
+	var slab := U.slab_pos(vp, Vector2(M.SLAB.w * 2.0 + M.SLAB.gap, M.SLAB.h) * P.fit(vp)).y
+	return minf(clampf((slab - EDGE - SHEET_TOP) / maxf(h, 1.0), s * SHEET_TIGHT, s), (vp.y - EDGE - SHEET_TOP) / maxf(h, 1.0))
+
+
+# 왼쪽 창 배율: 허수아비를 다 세우면 낮은 화면에서 아래가 넘침 → 넘칠 때만 줄임
+static func win_fit(vp: Vector2, h: float) -> float:
+	return minf(1.0, (vp.y - EDGE - WIN_AT.y) / maxf(h, 1.0))
 
 
 static func _combo_text(x: Dictionary) -> String:

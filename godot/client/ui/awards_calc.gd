@@ -221,12 +221,17 @@ const MATCH_AWARDS := [
 ]
 
 
+# 난간은 날려 보낸 사람 몫: 남에게 맞은 지 이만큼 (서버 ms) 안에 그 몸이 뚫은 난간은 때린 사람 것으로 셈
+const RAIL_BY_MS := 1500.0
+
+
+# 사람 id → {열쇠: 수}. 글자 열쇠는 난간 몫을 가리는 데 쓰는 것: "hit" 맞은 사람 → [때린 사람, 언제] · "slab" 날아가는 벽 id → [누구 것, dx, dy, 언제] · "gave" 방금 남의 몫으로 센 난간 [부순 사람, 때린 사람, 언제]
 static func match_new() -> Dictionary:
 	return {}
 
 
-# 이벤트 하나를 셈. matchStart 면 처음부터
-static func match_add(t: Dictionary, e: Dictionary) -> void:
+# 이벤트 하나를 셈. matchStart 면 처음부터. now = 그 스냅샷의 서버 시각 (ms)
+static func match_add(t: Dictionary, e: Dictionary, now := 0.0) -> void:
 	var bump := func(id, k: String) -> void:
 		if id == null:
 			return
@@ -250,14 +255,59 @@ static func match_add(t: Dictionary, e: Dictionary) -> void:
 					bump.call(e.get("by"), "throw")
 		"launch":
 			bump.call(e.get("who"), "flown")
+			_hit_by(t, e.get("who"), e.get("by"), now)
+		"hit":
+			if e.get("ok", false):
+				_hit_by(t, e.get("target"), e.get("by"), now)
+		"slab":
+			t.get_or_add("slab", {})[e.get("id")] = [e.get("by"), e.get("dx"), e.get("dy"), now]
+		"slabEnd":
+			t.get("slab", {}).erase(e.get("id"))
 		"railBreak":
-			bump.call(e.get("who"), "rail")
+			var by = _railer(t, e, now)
+			bump.call(by, "rail")
+			if by != e.get("who"):
+				t.get_or_add("gave", []).append([e.get("who"), by, now])
+		"hookSwing": # 갈고리로 뽑은 난간·집에 깔린 난간: 까닭이 railBreak 바로 뒤에 옴 → 제 몫으로 되돌림
+			if str(e.get("k", "")) == "rail":
+				_take_back(t, e.get("who"), now)
+		"facadeFall":
+			_take_back(t, e.get("by"), now)
 		"bowl":
 			bump.call(e.get("who"), "bowl")
+			_hit_by(t, e.get("target"), e.get("by"), now)
 		"fart":
 			bump.call(e.get("who"), "fart")
 		"stomp":
 			bump.call(e.get("who"), "stomp")
+
+
+static func _hit_by(t: Dictionary, who, by, now: float) -> void:
+	if by == null or by == who:
+		t.get("hit", {}).erase(who)
+	else:
+		t.get_or_add("hit", {})[who] = [by, now]
+
+
+# 난간 한 칸은 누구 몫인가: 방금 남에게 맞은 사람이 제 몸으로 뚫었으면 때린 사람, 그 밖 (혼자 부딪힘·제가 날린 벽) 은 부순 사람
+static func _railer(t: Dictionary, e: Dictionary, now: float):
+	var who = e.get("who")
+	var h = t.get("hit", {}).get(who)
+	if h == null or now - float(h[1]) > RAIL_BY_MS:
+		return who
+	for s in t.get("slab", {}).values():
+		if s[0] == who and s[1] == e.get("dx") and s[2] == e.get("dy") and now - float(s[3]) <= RAIL_BY_MS:
+			return who
+	return h[0]
+
+
+# 같은 스냅샷에서 남의 몫으로 센 난간을 부순 사람에게 되돌림
+static func _take_back(t: Dictionary, who, now: float) -> void:
+	for g in t.get("gave", []):
+		if g[0] == who and g[2] == now:
+			t[g[1]].rail -= 1
+			t.get_or_add(who, {})["rail"] = int(t[who].get("rail", 0)) + 1
+	t.erase("gave")
 
 
 # 표지 문구 최대 3줄. 칭호는 모든 사람 가운데 진짜 1등에게만 ('난간 파괴왕' 이 2등에게 가면 거짓말). names = id → 이름 (나간 사람은 빠짐)
