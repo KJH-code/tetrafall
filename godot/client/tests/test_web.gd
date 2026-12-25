@@ -118,8 +118,9 @@ func test_shell_parts() -> void:
 	var h := _shell()
 	for k in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_HEAD_INCLUDE", "$GODOT_THREADS_ENABLED", 'id="status"', 'id="canvas"', "prefers-reduced-motion"]:
 		check(h.contains(k), "로딩 화면에 없음: " + k)
-	for t in ["난간을 부수고 상대를 밖으로 날리세요!", "종소리가 나면 상대를 선로로 밀어내세요!", "꼭대기에서 상대를 아래로 밀어내세요!", "먹 마르는 중", "다시 받기", "불러오지 못했습니다", "게임을 열 수 없습니다"]:
+	for t in ["난간을 부수고 상대를 밖으로 날리세요!", "종소리가 나면 상대를 선로로 밀어내세요!", "꼭대기에서 상대를 아래로 밀어내세요!", "먹 마르는 중", "다시 받기", "불러오지 못했습니다", "게임을 열 수 없습니다", "최신 크롬이나 엣지로 여세요", "https 주소로 열어야 합니다.\\n방을 연 사람에게 start-online 주소를\\u00a0받으세요."]:
 		check(h.contains(t), "글이 없음: " + t)
+	check(h.contains("window.isSecureContext === false ?"), "http 주소로 열었으면 브라우저가 아니라 주소 탓이라고 말함")
 	var art := 0
 	for m in RegEx.create_from_string("(?s)<svg.*?</svg>").search_all(h):
 		art += m.get_string().to_utf8_buffer().size()
@@ -140,5 +141,6 @@ func test_shell_font_has_glyphs() -> void:
 		var c := ch.unicode_at(0)
 		if c > 0x7F and not font.has_char(c):
 			miss[ch] = true
-	check(font.has_char("T".unicode_at(0)) and font.has_char("%".unicode_at(0)) and font.has_char("0".unicode_at(0)), "글자·숫자")
+	for ch in "T%0" + "https start-online":
+		check(font.has_char(ch.unicode_at(0)), "글자·숫자·주소 글: '%s'" % ch)
 	check(miss.is_empty(), "글꼴에 없는 글자: %s" % str(miss.keys()))

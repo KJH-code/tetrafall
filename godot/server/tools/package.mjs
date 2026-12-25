@@ -248,17 +248,18 @@ export const TARGETS = {
   },
 };
 
+// 받은 사람이 처음 보는 글. 말끝·용어는 docs/remake/text.md. 브라우저는 https 나 자기 PC (localhost) 에서만 고도 웹을 켬 → 브라우저로 올 친구는 같은 와이파이여도 start-online, start-lan 은 혼자 하거나 친구도 PC 판일 때
 export function readme(t, { cloudflared = true } = {}) {
   if (t.serverOnly) {
     return [
       'Tetrafall 서버 묶음 (늘 켜진 서버용, 리눅스 ARM 64비트)',
       '',
-      '이 묶음은 게임 서버 + 웹 화면만 들어 있음 (PC 판 게임은 tetrafall-win-x64 · tetrafall-linux-x64).',
-      '직접 풀 필요 없이 서버에서 install.sh 하나면 됨 — 화면을 따라 하는 안내: docs/remake/server.md',
+      '이 묶음에는 게임 서버와 웹 화면만 있습니다 (PC 판 게임은 tetrafall-win-x64 · tetrafall-linux-x64).',
+      '직접 풀 필요 없이 서버에서 install.sh 하나면 됩니다 — 화면을 따라 하는 안내: docs/remake/server.md',
       '',
-      '새 판 올리기:  sudo tetrafall-update      잘 도는지 보기:  sudo tetrafall-doctor',
+      '새 버전 올리기: sudo tetrafall-update      잘 도는지 보기:  sudo tetrafall-doctor',
       '친구 목소리:   sudo tetrafall-voice <폴더>  임시 주소:      sudo tetrafall-tunnel on',
-      '그냥 켜 보기:  ./start.sh  → http://<이 컴퓨터 주소>:3000  (포트: 환경 변수 PORT)',
+      '그냥 켜 보기:  ./start.sh  → 이 컴퓨터의 브라우저로 http://localhost:3000 (다른 컴퓨터의 브라우저는 https 주소만 열림 — install.sh 가 만들어 줌. 포트: 환경 변수 PORT)',
       '',
     ].join('\n');
   }
@@ -266,49 +267,50 @@ export function readme(t, { cloudflared = true } = {}) {
   const ext = win ? 'bat' : 'sh';
   const pc = path.basename(t.client[0]);
   const report = win ? '보고서-복사.bat' : 'report.sh';
+  const releases = 'https://github.com/cloudflare/cloudflared/releases 에서 받아 이 폴더에 cloudflared 로';
   return [
-    `버그·렉·모션 어색함 보고:  F4 (판 중·카드 고르기·표지 어디서나) 또는 대기실 [조작법] 종이 안 [성능 보고 복사] → 채팅에 붙여넣기. 게임을 껐으면 ${report} (더블클릭·실행)`,
-    `                    ${report} 는 게임을 껐어도 마지막 판 보고서 (last_report.txt) + 끊김 기록 (hitches.txt 앞 30줄) + 모션 기록 (motion_qa.txt) 을 합쳐 복사해 줌. 보고서에는 사용자 이름·경로 (C:\\Users\\이름) 가 안 들어감`,
+    `버그·렉·어색한 동작 알리기:  F4 (라운드 중·카드 고르기·표지 어디서나) 또는 대기실 [조작법] 종이 안 [성능 보고 복사] → 채팅에 붙여넣기. 게임을 껐으면 ${report} (${win ? '더블클릭' : '실행'})`,
+    `                    ${report}: 게임을 끈 뒤에도 마지막 보고서 (last_report.txt) + 끊김 기록 (hitches.txt 앞 30줄) + 모션 기록 (motion_qa.txt) 을 합쳐 복사합니다. 사용자 이름·경로 (C:\\Users\\이름) 는 안 들어갑니다`,
     `                    저장 폴더: ${win ? '%APPDATA%\\Godot\\app_userdata\\Tetrafall\\' : '~/.local/share/godot/app_userdata/Tetrafall/'}`,
     '',
-    'Tetrafall (고도 클라 + C# 서버)',
+    'Tetrafall (2~8명이 서로 밀어 떨어뜨리는 3D 대전. 모자란 자리는 봇)',
     '',
-    '무슨 게임인가:      분장한 동네 영웅 넷 (닌자·탱크·건축가·갈고리) 이 맵 셋 (옥상·지하철·공사장) 을 판마다 옮겨 다니며 붙음',
-    '                    옥상은 난간을 부수고 밖으로, 지하철은 종이 울리면 선로로, 공사장은 차오르는 시멘트로 밀면 KO. 크레인 블록에 깔려도 KO',
-    '                    한 판 이기면 1승, 먼저 5승 (6명부터 3승) 이면 우승. 판이 끝날 때마다 진 사람이 카드 3장 중 1장을 골라 이상하게 세짐 (카드 12장)',
-    '                    매치를 끝까지 하면 꾸미기 (모자·승리 자세) 를 하나 받음. 대기실 [꾸미기] 에서 바꿈',
-    '                    방을 만들면 봇 3명이 같이 있고, 친구가 들어오면 봇이 하나씩 빠짐',
+    '무슨 게임인가:      분장한 동네 영웅 넷 (닌자·탱크·건축가·갈고리) 이 라운드마다 맵 셋 (옥상·지하철·공사장) 을 옮겨 다니며 싸웁니다. 끝까지 남은 사람이 그 라운드에서 이깁니다',
+    '                    옥상은 난간을 부수고 밖으로, 지하철은 종소리가 나면 선로로, 공사장은 차오르는 시멘트로 상대를 밀어내세요. 떨어지는 블록에 깔려도 KO 입니다',
+    '                    5승 하면 우승입니다 (6명부터는 3승). 라운드가 끝날 때마다 진 사람이 카드 3장 중 1장을 골라 강해집니다 (카드 12장)',
+    '                    매치를 끝까지 하면 꾸미기 (모자·승리 자세) 를 하나 받습니다. 대기실 [꾸미기] 에서 바꿉니다',
+    '                    방을 만들면 봇 3명이 같이 있고, 친구가 들어오면 봇이 하나씩 빠집니다',
     '조작:               WASD 이동 · 마우스 시점 · Space 점프 (공중에서 한 번 더) · Shift 대시 · 왼쪽 클릭 때리기 (이어서 콤보) · F 기술 · R 필살기 (게이지가 차면)',
-    '                    카드는 1·2·3 이나 마우스. 1인칭으로 바꾸기·키 바꾸기는 설정 (메뉴의 설정, 판 중엔 Esc)',
+    '                    카드는 1·2·3 이나 마우스. V 로 1인칭 ↔ 3인칭. 키 바꾸기는 설정 (메뉴의 설정, 라운드 중엔 Esc)',
     '',
-    `같은 Wi-Fi 친구와:  start-lan.${ext} 를 켜고, 창에 뜬 "다른 PC에서: http://…" 주소를 친구에게`,
-    `인터넷 친구와:      start-online.${ext} 를 켜고, 창에 뜬 https://….trycloudflare.com 주소를 친구에게 (클립보드에 복사돼 있음)`,
+    `친구와 하기:        start-online.${ext} 를 켜고, 창에 뜬 https://….trycloudflare.com 주소를 친구에게 보내세요 (클립보드에 복사돼 있음). 같은 와이파이에 있는 친구도 이 주소입니다`,
     ...(cloudflared
-      ? ['                    cloudflared 가 이 폴더에 없으면: ' + (win ? 'winget install --id Cloudflare.cloudflared' : 'https://github.com/cloudflare/cloudflared/releases 에서 받아 이 폴더에 cloudflared 로')]
+      ? ['                    cloudflared 가 이 폴더에 없으면: ' + (win ? 'winget install --id Cloudflare.cloudflared' : releases)]
       : [
-          '                    ※ 이 묶음에는 cloudflared 가 안 들어 있음 (만들 때 GitHub 에서 못 받음). 먼저 직접 설치:',
-          '                      ' + (win ? 'winget install --id Cloudflare.cloudflared' : 'https://github.com/cloudflare/cloudflared/releases 에서 받아 이 폴더에 cloudflared 로 (chmod +x)'),
-          '                      같은 Wi-Fi (start-lan) 는 상관없이 됨',
+          '                    ※ 이 묶음에는 cloudflared 가 안 들어 있음 (만들 때 GitHub 에서 못 받음). start-online 을 켜기 전에 직접 설치하세요:',
+          '                      ' + (win ? 'winget install --id Cloudflare.cloudflared' : `${releases} (chmod +x)`),
+          '                      설치하기 전에는 start-lan 만 됩니다 (혼자 하거나, 친구도 PC 판일 때)',
         ]),
+    `혼자 하기:          start-lan.${ext} 를 켜세요. 친구 브라우저로는 안 열립니다 (다른 PC 의 브라우저는 https 주소만 됨). 같은 와이파이의 친구가 PC 판을 받았으면 같이 할 수 있습니다`,
     '',
-    `나(서버 PC)는:      ${pc} 를 켜면 이 PC 서버에 바로 붙음 (아니면 브라우저로 http://localhost:3000)`,
-    '친구는:             받은 주소를 크롬·엣지로 열기 (설치 없음). 방 코드는 대기실 "링크 복사"',
-    `친구가 PC 클라로:   ${pc} -- --server wss://….trycloudflare.com   (같은 Wi-Fi 면 ws://서버IP:3000)`,
+    `나는:               위의 하나를 켜 둔 채 ${pc} 를 켜세요. 이 PC 의 서버에 바로 연결됩니다 (브라우저로 하려면 http://localhost:3000)`,
+    '친구는:             받은 주소를 크롬이나 엣지로 여세요 (설치 없음). 대기실 [링크 복사] 로 보낸 주소를 열면 바로 그 방입니다',
+    `친구도 PC 판이면:   ${pc} 를 켜고 설정의 '서버 주소' 에 받은 https 주소를 넣은 뒤 방 코드로 들어오세요. start-lan 이면 서버 창의 "PC 판으로 붙을 주소" (ws://…:3000) 를 넣습니다`,
     '',
-    '끄기: 서버 창을 닫거나 Ctrl+C. 판 기록은 logs/ 폴더 (아주 많이 쌓이면 오래된 것부터 저절로 지움)',
+    '끄기: 서버 창을 닫거나 Ctrl+C. 방 기록은 logs/ 폴더 (아주 많이 쌓이면 오래된 것부터 저절로 지웁니다)',
     '포트 바꾸기: 환경 변수 PORT (기본 3000)',
     'cloudflared: Cloudflare (Apache-2.0) https://github.com/cloudflare/cloudflared',
     ...(win
       ? [
           '',
-          `게임이 느리면:      노트북 (내장+외장 그래픽) 은 start-lan·start-online 이 처음 켜질 때 ${pc} 를 Windows 고성능 GPU 로 등록함 (관리자 권한 없이, 이미 정했으면 그대로).`,
-          `                    ${pc} 만 따로 쓰면 Windows 설정 > 시스템 > 디스플레이 > 그래픽 에서 ${pc} 를 '고성능'. 게임 설정 '화질' 자동·높음·보통·낮음, F3 = 성능 표시 (Ctrl+C 복사)`,
-          `                    내장 그래픽으로 도는 것 같으면 메뉴 왼쪽 아래·설정 창에 노란 경고와 해결법이 뜸. 판 중 GPU 가 병목이면 3D 해상도가 알아서 0.6~1.0 사이로 조절됨 (설정 '3D 해상도 자동', 끄기 가능).`,
-          '                    랙 순간 기록: 판 보고서에 원인 상위가 들어감 (F3 를 켜 두면 더 자세한 %APPDATA%\\Godot\\app_userdata\\Tetrafall\\hitches.txt 도 쌓임 — 보고서-복사.bat 이 앞 30줄을 같이 복사)',
+          `게임이 느리면:      노트북 (내장+외장 그래픽) 은 start-lan·start-online 이 처음 켜질 때 ${pc} 를 Windows 고성능 GPU 로 등록합니다 (관리자 권한 없이, 이미 정했으면 그대로).`,
+          `                    ${pc} 만 따로 쓰면 Windows 설정 > 시스템 > 디스플레이 > 그래픽 에서 ${pc} 를 '고성능' 으로. 게임 설정의 '화질' 은 자동·높음·보통·낮음, F3 은 성능 표시 (Ctrl+C 로 복사)`,
+          `                    내장 그래픽으로 도는 것 같으면 메뉴 왼쪽 아래와 설정 창에 노란 경고와 해결법이 뜹니다. GPU 가 느리면 3D 해상도가 알아서 0.6~1.0 사이로 바뀝니다 (설정 '3D 해상도 자동', 끌 수 있음).`,
+          '                    끊긴 순간 기록: 보고서에 원인 상위가 들어갑니다 (F3 을 켜 두면 더 자세한 %APPDATA%\\Godot\\app_userdata\\Tetrafall\\hitches.txt 도 쌓임 — 보고서-복사.bat 이 앞 30줄을 같이 복사)',
           '',
           '렌더러 시험 (성능 비교용):  start-lan-compat.bat (지금 기본) · start-lan-forward.bat (Forward+) · start-lan-mobile.bat (Mobile)',
-          `                    서버와 ${pc} 를 그 렌더러로 같이 켬 (색이 조금 다를 수 있음 — 시험용). 세 개를 각각: 같은 맵의 8명 판 (방 설정에서 봇 7) 을 한 판 하고,`,
-          '                    판 중에 F3 → Ctrl+C 로 복사한 한 줄 (첫 줄에 렌더러·GPU 이름이 들어 있음) 을 하나씩 보내 주세요. 메뉴에서 F3 를 켜면 왼쪽 아래 글자에도 지금 렌더러가 나옴',
+          `                    서버와 ${pc} 를 그 렌더러로 같이 켭니다 (색이 조금 다를 수 있음 — 시험용). 세 개를 하나씩 켜서 8명 매치 (대기실에서 봇 7명) 의 첫 라운드를 하고,`,
+          '                    라운드 중에 F3 → Ctrl+C 로 복사한 한 줄 (첫 줄에 렌더러·GPU 이름이 들어 있음) 을 하나씩 보내 주세요. 메뉴에서 F3 을 켜면 왼쪽 아래 글자에도 지금 렌더러가 나옵니다',
         ]
       : []),
     '',
@@ -552,7 +554,7 @@ export function releaseNotes(missingCloudflared) {
   return [
     '### cloudflared 안내',
     `이번 묶음의 ${missingCloudflared.join(', ')} 에는 cloudflared 가 들어 있지 않습니다 (빌드 때 GitHub 에서 받지 못함).`,
-    '인터넷 친구와 하려면 직접 설치: Windows `winget install --id Cloudflare.cloudflared`, Linux 는 https://github.com/cloudflare/cloudflared/releases 에서 받아 서버 옆에 `cloudflared` 로 두기. 같은 Wi-Fi (start-lan) 는 영향 없음.',
+    '친구와 하려면 (start-online) 직접 설치: Windows `winget install --id Cloudflare.cloudflared`, Linux 는 https://github.com/cloudflare/cloudflared/releases 에서 받아 서버 옆에 `cloudflared` 로 두기. 혼자 하거나 친구도 PC 판이면 (start-lan) 없어도 됨.',
     '',
   ].join('\n');
 }

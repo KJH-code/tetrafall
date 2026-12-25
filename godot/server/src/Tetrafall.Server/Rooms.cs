@@ -46,7 +46,7 @@ public sealed class Room
     public string code = "";
     public string name = "";
     public bool isPublic, practice, tutorial;
-    public string? maker; // 연 사람의 주소 (주소마다 연 방 수, Guard.MAX_ROOMS_IP)
+    public string? maker; // 연 사람의 주소 (주소마다 연 방 수, Rooms.Full)
     public bool played; // 판이 한 번이라도 돌았나
     public Game game = null!;
     public readonly OrderedMap<int, Conn> conns = new(); // 플레이어 id → 접속 (JS Map: 넣은 순서 = 보내기 순서)
@@ -99,7 +99,10 @@ public sealed class Rooms
     readonly Func<double> now;
     readonly Func<string> newToken;
     readonly Tune? tune; // 방 밸런스 표 (ConfigBalance.cs). null 이면 표 없음 — 판마다 Clone 해서 넘김
-    readonly int maxRoomsIp; // 주소 하나가 연 방 수 상한
+    // 주소 하나가 연 방 수 상한: 연습·튜토리얼이 아닌 방은 maxRoomsIp, 다 합쳐서는 MAX_ROOMS_IP_ALL (앞의 것을 이보다 크게 켰으면 그만큼).
+    // 한 집 친구들이 저마다 연습을 열 수 있게 넉넉히 두되, C.ROOM_MAX 보다 작아 한 집이 서버를 다 못 채움
+    public const int MAX_ROOMS_IP_ALL = 6;
+    readonly int maxRoomsIp, maxRoomsIpAll;
     readonly bool comic; // 만화 판 방 (매치 + 카드 + 날아가기). 튜토리얼 방은 늘 예전 판
     readonly OrderedMap<string, Room> rooms = new(); // code → room
     public readonly List<Conn> conns = new(); // JS Set (넣은 순서)
@@ -133,6 +136,7 @@ public sealed class Rooms
         this.tune = tune;
         this.comic = comic;
         this.maxRoomsIp = maxRoomsIp;
+        maxRoomsIpAll = Math.Max(MAX_ROOMS_IP_ALL, maxRoomsIp);
     }
 
     sealed class NullLog : IRoomLog
@@ -404,11 +408,15 @@ public sealed class Rooms
         }
     }
 
-    bool Full(Conn conn)
+    // practice: 여는 것이 연습·튜토리얼이면 그 이름 (다 합친 수만 봄, 친구 방으로 가라는 말 대신 다시 누르라고)
+    bool Full(Conn conn, string? practice = null)
     {
+        var mine = rooms.Values().Where(r => conn.ip != null && r.maker == conn.ip).ToList();
+        int? cap = practice == null && mine.Count(r => !r.practice) >= maxRoomsIp ? maxRoomsIp : mine.Count >= maxRoomsIpAll ? maxRoomsIpAll : null;
         string? why = rooms.Count >= C.ROOM_MAX ? $"방이 이미 {JsNumber.ToJs(C.ROOM_MAX)}개라 더 만들 수 없습니다"
-            : conn.ip != null && rooms.Values().Count(r => r.maker == conn.ip) >= maxRoomsIp ? $"같은 와이파이에서 연 방이 이미 {maxRoomsIp}개입니다. 안 쓰는 방에서 나가거나 친구 방에 코드로 들어가세요."
-            : null;
+            : cap == null ? null
+            : practice != null ? $"같은 와이파이에서 연 방이 {cap}개라 {practice}을 더 열 수 없습니다. 안 쓰는 방에서 나간 뒤 다시 누르세요."
+            : $"같은 와이파이에서 연 방이 이미 {cap}개입니다. 안 쓰는 방에서 나가거나 친구 방에 코드로 들어가세요.";
         if (why == null) return false;
         Send(conn.ws, o => o.P("type", "joinError").P("reason", why));
         return true;
@@ -436,10 +444,10 @@ public sealed class Rooms
     // tutorial: 튜토리얼 방 (연습 위에 단계, 허수아비·지형은 단계가 놓음, 이것도 로그 파일 없음)
     public Room? CreatePractice(Conn conn, JsonElement? rawNick, JsonElement? @char, bool tutorial = false)
     {
-        if (Full(conn)) return null;
+        var kind = tutorial ? "튜토리얼" : "연습";
+        if (Full(conn, kind)) return null;
         var code = NewCode();
         var nick = CleanText(rawNick, C.NAME_MAX_LEN);
-        var kind = tutorial ? "튜토리얼" : "연습";
         var game = new Game(_ => { }, characters: true, skyStairs: false, countdownMs: 0, tune: comic && !tutorial ? null : tune?.Clone(), comic: comic && !tutorial); // 연습 판은 로그·stats 에서 뺌
         var room = new Room { code = code, name = nick != "" ? $"{nick}의 {kind}" : $"{kind} {code}", practice = true, tutorial = tutorial, maker = conn.ip, game = game, @out = new NullLog() };
         rooms.Set(code, room);

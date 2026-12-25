@@ -66,7 +66,7 @@ mkdir $HOME\.ssh -Force
 dir $HOME\Downloads\ssh-key-*.key | sort LastWriteTime | select -Last 1 | move -Destination $HOME\.ssh\tetrafall.key -Force
 ```
 
-둘째 줄은 다운로드 폴더에서 **가장 나중에 받은 열쇠 하나**를 옮긴다. 전에 옮긴 것이 있으면 바꿔 놓는다.
+둘째 줄은 다운로드 폴더에서 **가장 나중에 받은 열쇠 하나**를 옮긴다. 전에 옮긴 것이 있으면 바꿔 놓는다. 둘째 줄에서 빨간 글로 '액세스가 거부되었습니다' (`Access to the path … is denied`) 가 나오면 `icacls $HOME\.ssh\tetrafall.key /reset` 을 치고 둘째 줄을 다시 친다.
 
 **이렇게 나오면 됨**: `dir $HOME\.ssh` 를 치면 목록에 `tetrafall.key` 가 있고, 그 줄의 날짜와 시각이 서버를 만든 때(열쇠를 받은 때)다.
 
@@ -193,7 +193,7 @@ sudo tetrafall-update
 - 누가 놀고 있으면 멈추고 알려 준다. 그래도 하려면 `sudo tetrafall-update --now`.
 - 새 판이 20초 안에 제대로 안 켜지면 **저절로 앞 판으로 돌아간다.**
 - 앞 판으로 직접 되돌리기: `ls /opt/tetrafall/releases` 로 서버에 남아 있는 판 이름을 보고 `sudo tetrafall-update 판이름`. 앞 판은 3개까지 남아 있다.
-- PC 판에 '새 판이 나왔어요' 가 뜨면 서버와 게임의 판이 다른 것이다. '게임을 새로 받아 주세요' 면 PC 판을, '서버를 새로 올려야 해요' 면 서버를 올린다.
+- 메뉴에 버전 글이 뜨면 서버와 게임의 버전이 다른 것이다. '새 버전이 나왔습니다. 게임을 새로 받으세요.' 면 PC 판을 새로 받고, '서버가 아직 옛 버전입니다…' 면 서버를 올린다. 브라우저에서 '새로 고침(Ctrl+F5)하세요.' 가 나오면 그대로 누른다.
 
 ## 친구 목소리 넣기
 
@@ -241,11 +241,11 @@ sudo tetrafall-voice voice
 | 주소를 열어도 아무것도 안 뜸 | 4단계(80·443)를 다시 본 뒤 `sudo bash install.sh`. 휴대폰 데이터로도 열어 본다. 학교·회사 와이파이가 막는 일도 있다 |
 | 임시 주소(`trycloudflare.com`)가 나옴 | 4단계를 한 뒤 `sudo bash install.sh` 를 한 번 더 |
 | `Connection timed out` (ssh 가 안 됨) | 서버IP 숫자를 다시 본다. 오라클 화면에서 서버가 `Running` 인지, 보안 목록에 `22` 줄이 있는지 본다 |
-| `Permission denied (publickey)` | `ubuntu@` 를 빠뜨리지 않았는지 먼저 본다. 맞게 쳤으면 다른 열쇠다. 다운로드 폴더에 남은 `ssh-key-….key` 가운데 **서버가 만들어진 때 받은 것** 하나만 두고 나머지를 지운 뒤 3단계를 다시 한다. 그 열쇠가 없으면 서버를 지우고 2단계부터 |
+| `Permission denied (publickey)` | `ubuntu@` 를 빠뜨리지 않았는지 먼저 본다. 맞게 쳤으면 다른 열쇠다. 다운로드 폴더에 남은 `ssh-key-….key` 가운데 **서버가 만들어진 때 받은 것** 하나만 두고 나머지를 지운 뒤 3단계를 다시 한다. 전에 `icacls` 를 친 적이 있으면 3단계 앞에 `icacls $HOME\.ssh\tetrafall.key /reset` 을 먼저 친다 (옛 열쇠 파일이 잠겨 있으면 새 열쇠로 안 바뀐다). 그 열쇠가 없으면 서버를 지우고 2단계부터 |
 | 설치가 `(Caddy) 을 못 받았어요` 로 멈춤 | https 를 맡는 프로그램을 주는 곳이 잠깐 안 되는 것이다. 내 잘못이 아니고 4단계와도 상관없다. 몇 분 뒤 `sudo bash install.sh` 를 다시 |
-| 방을 만들 때 '같은 와이파이에서 연 방이 이미 3개예요' | 한 사람이 방 8개를 다 차지하지 못하게 막아 둔 것이다. 안 쓰는 방은 메뉴로 나가면 닫힌다. 창을 그냥 껐으면 늦어도 1분쯤 뒤 저절로 닫힌다. 더 필요하면 서버에서 `sudo nano /etc/tetrafall.env` 로 `TF_MAX_ROOMS_IP=3` 의 숫자를 바꾸고 `sudo systemctl restart tetrafall` |
-| `UNPROTECTED PRIVATE KEY FILE` | PowerShell 에서 `icacls $HOME\.ssh\tetrafall.key /inheritance:r /grant:r "${env:USERNAME}:R"` 을 치고 다시 |
-| 게임 메뉴에 '서버가 꺼져 있어요' | `설정` 의 서버 주소를 다시 본다. 급하면 `내 PC에서 열기` 를 누른다. 그때는 내 PC 서버라 친구에게는 안 보인다 |
+| 방을 만들 때 '같은 와이파이에서 연 방이 이미 3개입니다' (연습은 '6개라 연습을 더 열 수 없습니다') | 한 집이 방 8개를 다 차지하지 못하게 막아 둔 것이다. 같은 와이파이에서는 방 3개까지, 연습까지 합쳐 6개까지 열린다. 안 쓰는 방은 메뉴로 나가면 닫힌다. 창을 그냥 껐으면 늦어도 1분쯤 뒤 저절로 닫힌다. 더 필요하면 서버에서 `sudo nano /etc/tetrafall.env` 로 `TF_MAX_ROOMS_IP=3` 의 숫자를 바꾸고 `sudo systemctl restart tetrafall` (6보다 크게 적으면 연습까지 합친 수도 그만큼 된다) |
+| `UNPROTECTED PRIVATE KEY FILE` | PowerShell 에서 `icacls $HOME\.ssh\tetrafall.key /inheritance:r /grant:r "${env:USERNAME}:F"` 을 치고 다시 |
+| 게임 메뉴에 '서버에 연결할 수 없습니다' | `설정` 의 서버 주소를 다시 본다. 급하면 `내 PC에서 열기` 를 누른다. 그때는 내 PC 서버라 친구에게는 안 보인다 |
 | 어제까지 되다가 서버가 멈춤 | 오라클은 7일 동안 CPU·네트워크·메모리를 모두 20%보다 적게 쓴 무료 서버를 멈출 수 있다. `Compute` → `Instances` 에서 `Start` 를 누르면 게임은 저절로 켜진다. 메모리를 1GB 로 잡은 까닭이 이것이다 |
 | 서버 IP 가 바뀜 | `sudo bash install.sh` 를 다시. 새 주소를 친구에게 알려 준다 |
 | 그래도 안 됨 | `sudo journalctl -u tetrafall -n 50` 에 나온 글을 보여 준다. 열쇠 파일은 보내지 않는다 |
@@ -261,7 +261,7 @@ sudo tetrafall-voice voice
 
 - **오라클 화면** (1·2·4·5단계): 가입, 서버 만들기, 80·443 열기, 예약 IP. 공식 안내 글만 보고 적었다.
 - **진짜 오라클의 방화벽** (4단계에서 말한 문 두 겹): 상자에 비슷한 규칙을 흉내 내 넣고 봤다. 안쪽 문은 설치 명령이 열었고, 바깥쪽 문이 닫혀 있으면 `sudo tetrafall-doctor` 가 알려 줬다. 진짜 오라클 서버의 규칙도 똑같은지는 못 봤다.
-- **내 PC 에서 서버로** (3·6단계와 목소리 보내기): PowerShell 의 `ssh`·`scp`·`icacls`. 3단계의 열쇠 옮기기는 리눅스용 PowerShell 7 에서만 돌려 봤다 (열쇠 셋 가운데 가장 나중 것이 옮겨지고, 있던 것은 바뀜). 윈도에 든 PowerShell 5.1 에서는 못 돌려 봤다.
+- **내 PC 에서 서버로** (3·6단계와 목소리 보내기): PowerShell 의 `ssh`·`scp`·`icacls`. 3단계의 열쇠 옮기기는 리눅스용 PowerShell 7 에서만 돌려 봤다 (열쇠 셋 가운데 가장 나중 것이 옮겨지고, 있던 것은 바뀜). 윈도에 든 PowerShell 5.1 에서는 못 돌려 봤다. `icacls` 두 줄 (`:F` 로 나만 열게 하기, `/reset` 으로 풀기) 도 윈도에서 못 쳐 봤다. 옛 열쇠가 잠겨 있으면 안 바뀐다는 것도 PowerShell 소스와 권한 규칙을 읽고 짐작한 것이다.
 - **ARM 컴퓨터**: 오라클 무료 서버는 ARM 인데 위 확인은 보통 PC 와 같은 x64 로 했다. ARM 용 묶음은 시험판을 올릴 때 GitHub 의 ARM 컴퓨터가 켜 보고 봇 한 판을 돌리게 해 뒀지만, 그 묶음이 든 시험판은 아직 없다.
 - **진짜 인증서**: 상자 안의 가짜 인증 기관에서 받았다. 진짜 Let's Encrypt 와 `sslip.io`·`nip.io` 는 안 불러 봤고, IP 숫자로 받는 인증서는 설정 모양만 봤다.
 - **임시 주소** (`trycloudflare.com`): 상자에 바깥 인터넷이 없어 못 켜 봤다. 못 켰을 때 게임 서버가 그대로 도는 것까지만 봤다.

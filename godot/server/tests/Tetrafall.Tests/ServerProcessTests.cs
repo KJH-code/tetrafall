@@ -474,7 +474,7 @@ public class ServerProcessTests
         {
             using var srv = Comic(("TF_BIND", "127.0.0.1"), ("TF_PUBLIC_URL", "https://203-0-113-7.sslip.io"), ("TF_VOICE_DIR", voice));
             Assert.True(await srv.Sees("듣는 주소: 127.0.0.1"));
-            Assert.False(srv.Saw("다른 PC에서"));
+            Assert.False(srv.Saw("PC 판으로 붙을 주소"));
             using var http = new HttpClient();
             var list = JsonDocument.Parse(await http.GetStringAsync($"http://127.0.0.1:{srv.port}/voice/list.json")).RootElement.GetProperty("voices");
             Assert.Equal("재혁", list[0].GetProperty("who").GetString());
