@@ -87,6 +87,7 @@ const STONE := {"gray": Color("a7a3ad"), "flat": 0.12, "glass": 0.1, "at": 0.85,
 const RAG_GROUND_SNAP := 0.72 # 땅에 떨어진 몸: 열쇠 자세 몫 (나머지는 래그돌)
 const RAG_GROUND_MOTOR := 0.5
 const ECHO_S := 0.34 # 메아리 그림자가 보이는 시간
+const ECHO_CUT := Vector2(0.9, 1.6) # 메아리 그림자의 가까운 몸 깎기 (칸): [다 버림, 다 그림]. 무늬 없는 먹색이라 다른 몸 (G3K.NEAR_CUT) 보다 멀리서부터 — 1인칭에서 코앞에 서면 화면이 새까매지던 것
 # 1인칭 (viewmodel.gd): 카메라를 가슴 가운데 앞 cam [앞으로, 위로] 에 둠 (몸 단위) — 어깨는 화면 밖, 손은 fwd 만큼 더 앞으로 뻗고 팔은 그만큼 늘어남.
 # rest = 쉬는 손을 옮기는 양 [오른손, 왼손] · hide = 이보다 뒤 (카메라 앞 거리) 로 뺀 팔은 안 그림 · shield 뚜껑 크기 · kick = 이만큼 앞·위로 나간 발만 보임 · bob = 걸을 때 출렁
 const VM := {

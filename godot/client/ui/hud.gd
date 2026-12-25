@@ -546,6 +546,25 @@ func _rule(st: Dictionary, vp: Vector2) -> void:
 	rule.visible = true
 
 
+# 한 줄 종이의 글자 크기·이름 칸 폭·전체 폭. beside (그림과 같이 나옴) = 종이가 F 칸 높이까지 내려옴 → 오른쪽 끝이 그 칸에 안 닿게 글자를 줄임
+static func rule_line(id: String, vp: Vector2, beside: bool) -> Dictionary:
+	var R: Dictionary = M.RULE
+	var m: Dictionary = M.MAPS[id]
+	var k := P.fit(vp)
+	var pads: float = R.pad * k * 2.0
+	var room := INF
+	if beside:
+		room = (U.slab_pos(vp, Vector2(M.SLAB.w * 2.0 + M.SLAB.gap, M.SLAB.h) * k).x - R.gap * k) * 2.0 - vp.x # 종이는 화면 가운데
+	var fs := P.fs(R.fs, k)
+	while true:
+		var tag: float = Cards.FONT.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + pads
+		var w: float = tag + Cards.FONT.get_string_size(m.rule, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + pads
+		if w <= room or fs <= P.FS_MIN:
+			return {"fs": fs, "tag": tag, "w": w}
+		fs -= 1
+	return {}
+
+
 func _draw_rule() -> void:
 	if rule_key.is_empty():
 		return
@@ -562,10 +581,11 @@ func _draw_rule() -> void:
 		Cards.map_pic(pen, rule_key[0], inner)
 		pen.clip = Rect2()
 		pen.frame(inner, P.INK, P.MID[0] * k + P.FEATHER)
-	var fs := P.fs(R.fs, k)
 	var pad: float = R.pad * k
-	var tag := Cards.FONT.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + pad * 2.0
-	var w := tag + Cards.FONT.get_string_size(m.rule, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + pad * 2.0
+	var L := rule_line(rule_key[0], _vp(), rule_key[2])
+	var fs: int = L.fs
+	var tag: float = L.tag
+	var w: float = L.w
 	var h: float = R.h * k
 	pen.at = Transform2D(float(R.tilt), Vector2(0, (float(R.hang) + 4.0) * k if rule_key[2] else 0.0))
 	Cards.tag_strip(pen, Rect2(-w * 0.5, -h * 0.5, w, h), tag, m.col, 39)

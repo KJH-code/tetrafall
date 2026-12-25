@@ -11,7 +11,7 @@ const MAPS := {
 	"site": {"name": "공사장", "col": Color("5f529f"), "rule": "시멘트가 차오릅니다! 높은 곳에서 상대를 밀어 빠뜨리세요!"},
 }
 const RULE := {"y": 0.47, "fs": 31.0, "h": 58.0, "pad": 18.0, "tilt": -0.012, "in_s": 0.14, "from": 1.5, # 한 줄 종이: 가운데 높이 (화면 배), 글자, 높이, 글 옆 여백, 기울기, '탁' 붙는 시간·처음 크기
-	"pic": Vector2(462, 220), "pic_y": 0.39, "margin": 8.0, "hang": 30.0} # 처음 보는 맵 그림 칸: 크기, 위 끝 (화면 배), 종이 여백, 한 줄 종이가 그림 아래로 나온 만큼
+	"pic": Vector2(462, 220), "pic_y": 0.39, "margin": 8.0, "hang": 30.0, "gap": 18.0} # 처음 보는 맵 그림 칸: 크기, 위 끝 (화면 배), 종이 여백, 한 줄 종이가 그림 아래로 나온 만큼, 그때 옆에 서는 F 칸과 띄우는 만큼
 const NEXT := {"x": 62.0, "y": 24.0, "h": 52.0, "fs": 27.0, "pad": 16.0} # '다음 맵' 말칸: 제목 오른쪽으로 띄운 만큼, 위, 높이, 글자
 const PIC_SIZE := Vector2(420, 200) # MAP_PIC 이 그려진 판
 const PIC_DOTS := {"h": [8.5, 2.1, Color(P.INK, 0.62)], "d": [17.0, 4.2, P.ORANGE]} # 그림 속 그늘·하늘 망점 [간격, 반지름, 색]
@@ -120,7 +120,13 @@ const WIN := {"x": 58.0, "y": 420.0, "fs": 76.0, "slot": 58.0, "slot_gap": 12.0,
 const COVER_TURN := {"ninja": {"": -10.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}, "tank": {"": 8.0, "shake": 24.0, "dance": 10.0, "kiss": 8.0},
 	"builder": {"": -45.0, "shake": -20.0, "dance": -45.0, "kiss": 35.0}, "hook": {"": -20.0, "shake": 24.0, "dance": -20.0, "kiss": 35.0}}
 const COVER_ORDER := ["pot", "duck", "spring", "plant", "weight", "balloon", "magnet", "fart", "echo"]
-const COVER_HAT := {"": 0.8, "bowl": 0.74, "cone": 0.74, "stomp": 0.72, "throw": 0.72, "pot": 0.84} # 모자 쓴 우승자는 이만큼 작게 (모자가 화면 밖으로 안 나가게, 긴 모자는 더)
+# 표지에서 발끝 → 맨 위 (치켜든 팔·모자, px, 자세 넷 가운데 가장 높을 때 잰 것). 모자·카드 열쇠마다. top 보다 높으면 몸을 그만큼 작게 — 화면 위로 안 잘리게. spring = 스프링 카드가 단마다 더하는 키, bean = 콩알 카드 (그만큼 당겨 봄) 면 모자가 커지는 배
+const COVER_TALL := {
+	"ninja": {"": 646, "bowl": 860, "cone": 816, "fart": 740, "flown": 864, "gimbap": 762, "rail": 757, "selfie": 735, "squash": 700, "stomp": 941, "throw": 949, "pot": 673, "fist": 668, "magnet": 762},
+	"tank": {"": 749, "bowl": 967, "cone": 914, "fart": 820, "flown": 953, "gimbap": 865, "rail": 887, "selfie": 830, "squash": 824, "stomp": 1003, "throw": 1056, "pot": 803, "magnet": 789},
+	"builder": {"": 646, "bowl": 891, "cone": 842, "fart": 757, "flown": 905, "gimbap": 793, "rail": 789, "selfie": 771, "squash": 731, "stomp": 949, "throw": 985, "pot": 673},
+	"hook": {"": 789, "bowl": 989, "cone": 878, "fart": 789, "flown": 999, "gimbap": 869, "rail": 830, "selfie": 855, "squash": 811, "stomp": 1074, "throw": 1091, "pot": 789, "fist": 803, "magnet": 793}}
+const COVER_FIT := {"top": 726.0, "spring": [87.0, 125.0], "bean": [1.07, 1.12]}
 const COVER_HIDE := ["swap"] # 얼굴을 통째로 가리는 종이 탈은 표지에서 벗음
 const COVER := {"spin": 0.08, "hand": 1.5, "shield": 0.95, "props": 4, "in_ms": 320.0, "body": Rect2(470, 60, 640, 660), "title": 92.0, "head": 0.4, "award": [26.0, 22.0, 20.0], "lock_ms": 900.0} # head: 키에서 머리가 차지하는 몫, lock_ms: 뜬 직후 잘못 누르기 막기
 

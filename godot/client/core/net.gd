@@ -444,7 +444,8 @@ func _take(text: String, now: float, pending: Array) -> Array:
 		meter.on_pong(m, now)
 		_emit(m)
 	elif m.get("type") == "state":
-		meter.on_state(now)
+		if Store.in_room(): # 나간 직후 늦게 온 스냅샷은 안 셈 (세면 메뉴에서 '끊김' 이 계속 늘어남)
+			meter.on_state(now)
 		recv_states += 1
 		pending.append(m)
 	else:

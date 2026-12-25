@@ -79,6 +79,75 @@ func test_hole_opens_and_closes() -> void:
 	rig.free()
 
 
+class Quiet extends "res://world/world.gd": # 메뉴·대기실에서 숨어 있는 판 노드
+	func _asleep(_hide: bool, _dt: float) -> bool:
+		return true
+
+	func _no_sched() -> bool:
+		return true
+
+
+# 구멍은 셰이더 전역 값이라 안 닫으면 메뉴 무대의 상자·난간이 뚫려 보임: 방을 나가거나 판이 끝나 대기실로 가면 0
+func test_hole_closes_outside_a_round() -> void:
+	var keep := Store.state
+	var w = Quiet.new()
+	w.rig = CamRig.new()
+	for st in [{}, {"phase": "lobby", "field": {"w": 14, "d": 14}}]:
+		w.rig.hole_to(1.0, Vector3(3, 4, 1))
+		Store.state = {"phase": "playing", "field": {"w": 14, "d": 14}}
+		w._process(DT)
+		check(w.rig._hole_was.w == 1.0, "판 중에는 그대로")
+		Store.state = st
+		w._process(DT)
+		check(w.rig._hole_was == Vector4.ZERO and w.rig.hole_k == 0.0, "%s: 구멍 값 0 (%s)" % ["대기실" if st.has("phase") else "방 밖", w.rig._hole_was])
+	Store.state = keep
+	w.rig.cam.free()
+	for p in w.get_property_list():
+		var n = w.get(p.name) if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE else null
+		if n is Node and is_instance_valid(n) and n.get_parent() == null and n != w:
+			n.free()
+	w.free()
+
+
+# 마지막 KO 느린 장면: 카메라가 승자를 잡으면 구멍도 승자 자리에 바로 열리고, 클로즈업으로 넘어가면 닫힘
+func test_hole_follows_the_winner_in_slow_motion() -> void:
+	var keep := [Store.state, Store._players_by_id, Store.my_id, View.victory_stage, View.victory_id, View.time_scale, View.settings.duplicate(), View.spectate_target]
+	View.settings.third = true
+	View.settings.reducedMotion = false
+	View.settings.lowGfx = false
+	var ps := [{"id": 1, "alive": false, "team": null, "yaw": 0.0, "damage": 0.0}, {"id": 2, "alive": true, "team": null, "yaw": 1.2, "damage": 0.0}]
+	var shown := {1: Vector3(3.5, 3.5, 0), 2: Vector3(9.5, 8.5, 0)}
+	Store.my_id = 1
+	Store._players_by_id = {1: ps[0], 2: ps[1]}
+	View.spectate_target = null
+	var rig = CamRig.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(rig)
+	var none := func(_x: float, _y: float, z: float) -> bool: return z < 0.0
+	Store.state = {"phase": "over", "players": ps, "pieces": [], "field": {"w": 14, "d": 14}, "round": {"winnerIds": [2]}, "match": {"stage": "show", "winner": null, "winnerTeam": null}}
+	View.victory_id = 2
+	View.victory_stage = "slow"
+	View.time_scale = 0.25
+	rig.place(DT * 0.25, shown, none)
+	var s: Vector3 = shown[2]
+	check(rig._slow_at != null and rig._hole_was.is_equal_approx(Vector4(s.x, s.z + float(Cam.HOLE.mid), -s.y, 1.0)), "승자 자리에 바로 %s" % rig._hole_was)
+	View.time_scale = 1.0
+	View.victory_stage = "closeup"
+	for i in 20:
+		rig.place(DT, shown, none)
+	check(rig._hole_was == Vector4.ZERO, "클로즈업에서는 닫힘 %s" % rig._hole_was)
+	if rig.cam.get_parent() == null:
+		rig.cam.free()
+	rig.free()
+	Store.state = keep[0]
+	Store._players_by_id = keep[1]
+	Store.my_id = keep[2]
+	View.victory_stage = keep[3]
+	View.victory_id = keep[4]
+	View.time_scale = keep[5]
+	View.settings = keep[6]
+	View.spectate_target = keep[7]
+
+
 # 남은 땅이 8칸 아래로 줄면 천천히 다가가고, 새 판이면 바로 처음 거리. 전체 보기는 남은 땅 크기로
 func test_shrink() -> void:
 	var none := func(_x: float, _y: float, _z: float) -> bool: return false

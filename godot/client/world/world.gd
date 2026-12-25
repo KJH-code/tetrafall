@@ -871,6 +871,8 @@ func _process(dt: float) -> void:
 	var st := Store.state
 	# 방 밖 (메뉴): 판 노드를 숨김 (크기 안 정한 바닥·절벽 상자가 원점 카메라 앞을 가르던 것). 하늘·빛 (G3Env)·효과는 그대로
 	var live: bool = not st.is_empty() and st.has("field")
+	if not CamRig.playing(st): # 판이 끝나 대기실·메뉴로 가면 이 노드가 숨어 (아래) 카메라가 더 안 돎 → 여기서 닫음 (전역 값이라 메뉴 무대의 상자·난간이 뚫려 보이던 것)
+		rig.hole_off()
 	if _asleep(is_inside_tree() and not is_visible_in_tree() and not View.opening, dt): # opening = 숨은 채 지어지는 중 (title.gd 가 무대를 붙들고 있음)
 		if not _no_sched():
 			_sched_tick(live, st) # 몸 자료·스크립트 미리 읽기는 숨어서도
