@@ -88,6 +88,7 @@ var hz_light := true # 위험 빛 받음 — 자기 SubViewport 몸 (1인칭 팔
 # 몸 색 효과 (render.js 매 프레임 bodyMat·mats 색): 시각 ms
 var glow_until := -1e9
 var glow_color := Color.WHITE
+static var first_flash := false # 보는 사람이 1인칭 (world/world.gd 가 프레임마다): 코앞에서 맞은 몸은 테두리만 하얗게
 var hit_flash_at := -1e9 # W18 맞은 몸 하얗게 번쩍 (ms, fx_config HIT_TIERS.body)
 var hit_flash_ms := 0.0
 var hit_flash_color := Color.WHITE
@@ -1962,6 +1963,9 @@ func _fx_colors(p: Dictionary) -> void:
 			continue # 빛 안 받는 조각 (눈) 은 번쩍 없이 그대로 (c8-fix F2: 셰이더 재질이 됐어도 예전처럼 건너뜀)
 		if int(dr.m.get("emissive", 0)) != 0:
 			continue # 제 발광이 있는 조각은 그대로
+		if cast and dr.get("fx_first", false) != first_flash:
+			dr.fx_first = first_flash
+			(m as ShaderMaterial).set_shader_parameter("flash_edge", CK.HIT_WHITE_FIRST if first_flash else Vector2.ZERO)
 		# 값·재질이 지난번과 같으면 건너뜀 (W15: set_shader_parameter 는 같은 값이어도 재질을 다시 올림 — 몸마다 프레임마다 2~3번)
 		if dr.get("fx_m") == m and dr.get("fx_v") == f:
 			continue

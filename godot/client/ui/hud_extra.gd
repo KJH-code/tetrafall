@@ -70,6 +70,9 @@ func _ready() -> void:
 	center.text = "클릭하면 계속"
 	center.visible = false
 	add_child(center)
+	view_tip = _note("note", 89)
+	view_tip.visible = false
+	add_child(view_tip)
 	# 이모트 바퀴: 작은 말칸들이 둥글게, 고른 칸은 먹
 	wheel = Control.new()
 	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,6 +237,28 @@ func _help_text() -> String:
 		Keys.group_label(b, ["fwd", "left", "back", "right"]), k.call("jump"), k.call("dash"), k.call("attack"), k.call("skill"), k.call("ult"), k.call("emote"), k.call("view")]
 
 
+# 첫 판에 한 번: 시점 바꾸는 키. 잠깐 떠 있다가 사라지고, 그 키를 누르면 바로. 연습·튜토리얼은 제 안내가 있음
+const VIEW_TIP_MS := 7000.0
+var view_tip: Label
+var _tip_until := 0.0
+var _tip_third = null
+
+
+func _view_tip(st: Dictionary, on: bool, vp: Vector2) -> void:
+	if bool(View.settings.get("viewTip", false)) and _tip_until <= 0.0:
+		return
+	var third := bool(View.settings.get("third", true))
+	if _tip_until <= 0.0 and on and str(st.get("mode", "")) != "practice" and PlayerInput.binds.get("view", "") != "":
+		_tip_until = _now() + VIEW_TIP_MS
+		_tip_third = third
+		view_tip.text = "%s: 1인칭 ↔ 3인칭" % Keys.key_label(str(PlayerInput.binds.view))
+		View.set_setting("viewTip", true)
+	if _tip_until > 0.0 and (_now() > _tip_until or third != _tip_third or not on):
+		_tip_until = 0.0
+	view_tip.visible = _tip_until > 0.0 and not center.visible
+	view_tip.position = Vector2((vp.x - view_tip.size.x) / 2.0, (hud.above_cards(vp) if hud != null else vp.y - 60.0) - view_tip.size.y)
+
+
 # ---------- 매 프레임 (ui.gd 가 판 화면일 때 부름) ----------
 func refresh(st: Dictionary) -> void:
 	var vp := get_viewport_rect().size
@@ -268,6 +293,7 @@ func refresh(st: Dictionary) -> void:
 	# 마우스가 풀려 있으면 (관전 빼고): 사람 칸 위 작은 말칸. 웹은 브라우저가 클릭 없이 다시 못 잡게 해서 카운트다운에도 — 키보드는 그대로 됨
 	center.visible = U.click_note(str(st.get("phase", "")), not p.is_empty() and (alive or not playing), mouse_held(), PlayerInput.ui_blocking)
 	center.position = Vector2((vp.x - center.size.x) / 2.0, (hud.above_cards(vp) if hud != null else vp.y - 60.0) - center.size.y)
+	_view_tip(st, alive and playing, vp)
 	# 이모트 바퀴·도움말 자리
 	wheel.position = vp / 2.0 - wheel.size / 2.0
 	var n := wheel_items.size()

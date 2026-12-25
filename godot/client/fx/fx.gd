@@ -138,6 +138,7 @@ func read_settings() -> void:
 	effects.lv = FXC.level_of(str(WC.level), bool(View.settings.get("lowGfx", false)))
 	effects.reduced = bool(View.settings.get("reducedMotion", false))
 	text.reduced = effects.reduced
+	text.first = View.mode == "first"
 
 
 func _cam_hook(cam: Camera3D) -> void:

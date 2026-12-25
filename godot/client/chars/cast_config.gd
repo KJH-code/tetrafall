@@ -76,6 +76,7 @@ const RING := {"rate": 1.5 * TAU / 0.9, "r": 1.5, "lift": 0.6, "in": 0.07, "out"
 # 멈칫 (ConfigComic.cs COMIC_STOP_MS 와 같은 값)
 const STOP_MS := {"light": 60.0, "single": 100.0, "launch": 150.0}
 const HIT_WHITE_MS := 50.0 # 맞은 몸이 하얀 시간
+const HIT_WHITE_FIRST := Vector2(3.0, 5.0) # 1인칭에선 이 거리 (칸) [이보다 가까우면 테두리만, 이보다 멀면 온몸]
 const FLY_MIN_SPEED := 4.0 # launch 이벤트 없이도 경직 중 이 속도 (m/s) 로 떠 있으면 날아가는 자세
 const MAX_DROP := 0.17 # 디딘 발에 맞춰 골반을 내리는 한도 — 그보다 멀면 다리를 늘임 (무릎 꿇는 모양 막기)
 const FLAT_SPEED := 4.5 # 이보다 빨리 날다 옆 속도가 죽으면 벽에 납작
@@ -98,7 +99,7 @@ const VM := {
 const VM_STRETCH := 2.4 # 1인칭 팔·차는 다리가 늘어나는 한계
 const VM_LOW := -0.24 # 1인칭 손은 가슴에서 이보다 아래로 안 내려감 (내려치기도 화면 안)
 const VM_DIP := 0.42 # 1인칭 무기는 이보다 (rad) 아래로 안 숙임 (내려친 망치가 화면 안)
-const VM_LEG := [0.34, 0.58] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이
+const VM_LEG := [0.34, 0.58, 0.84, 0.2] # 차는 발을 앞으로 내미는 양 · 바닥에서 가장 낮은 높이 · 가장 높은 높이 (올려 차기의 다리가 화면을 위아래로 가르지 않게) · 제 쪽으로 비키는 양 (조준점을 덜 가리게)
 const VM_REST_BLEND := 12.0 # 쉬는 손 ↔ 동작 섞이는 빠르기 (/초)
 # 카드 소품이 몸마다 붙는 치수 (card_props.gd). spring 코일 반지름 · weight 추 자리 · butt 빵빵한 엉덩이 [반지름, 앞뒤, 색] · can 가스통 앞뒤 · duck 튜브 [반지름, 굵기 배율] ·
 # pot 냄비 [반지름, 높이 자리] · echo 확성기 둘 사이 · pump 펌프 자리 · plant 화분 자리 · swap 가면 [앞으로, 반너비, 반높이]

@@ -10,13 +10,16 @@ uniform vec4 panel = vec4(0.16, 0.2, 0.12, 0.96); // 안쪽 판 자리 (0.5 = �
 uniform vec4 panel_line = vec4(1.3, 0.75, 16.0, 40.0); // 판 테 px · 진하기 · 칸 화면 크기 (px) 이 사이에서 나타남
 
 varying float v_kind;
+varying flat vec2 v_hole; // 이 칸을 뚫을 정도 · 렌즈 앞이라 남길 비율
 
 void vertex() {
 	v_kind = UV2.x;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_hole = g3_hole.w > 0.0 ? vec2(hole_front(MODEL_MATRIX[3].xyz, MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD), hole_near(distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD), MODEL_MATRIX[3].y + 0.5, CAMERA_POSITION_WORLD)) : vec2(0.0, 1.0);
 }
 
 void fragment() {
+	if (hole_cut(v_hole.x, v_hole.y, FRAGCOORD.xy, VIEWPORT_SIZE, VIEW_MATRIX, PROJECTION_MATRIX)) discard;
 	vec3 n = pr_facet(dFdx(VERTEX), dFdy(VERTEX), VIEW);
 	NORMAL = n;
 	vec3 c = albedo.rgb * COLOR.rgb;

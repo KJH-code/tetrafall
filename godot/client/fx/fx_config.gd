@@ -62,6 +62,8 @@ const TEXT_DIST := {"ref": 5.0, "min": 0.5, "max": 1.05} # 거리 배율 = ref �
 const TEXT_FAR := 26.0 # 이보다 먼 것은 안 띄움 (칸)
 const TEXT_BOIL_MS := 83.0 # 별판 두 장을 번갈아 (손그림이 살아 움직임)
 const TEXT_TILT := [-11.0, -5.0] # 글자 기울기 (도) 사이
+# 1인칭 (Y2): 글자는 작게, 조준점 둘레 (화면 높이 비, 반지름) 는 비우고 위나 옆으로 비킴. inner = 집중선 안쪽 빈 원 (FOCUS.inner 대신)
+const TEXT_FIRST := {"k": 0.6, "clear": 0.17, "inner": [0.5, 0.74]}
 const TEXT_EDGE := 0.03 # 화면 끝에서 이만큼은 안으로 (화면 높이 비)
 
 # 집중선: ms · inner = 안쪽 빈 원 반지름 (화면 높이 비, 줄마다 이 사이) · len 줄 길이 · n 줄 수 · w 바깥 끝 폭 (화면 높이 비)

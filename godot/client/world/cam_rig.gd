@@ -20,11 +20,9 @@ var sky_yaw := 0.0 # 하늘 화면 위쪽 방향 (게임 yaw)
 var sky_yaw_shown = null
 var tp_dist = null # 3인칭 실제 거리 (막히면 줄어듦)
 var tp_at = null # 카메라가 따라가는 내 몸 자리 (Cam.follow_pos — 짧게 부드럽게)
-var tp_side = null # 피벗을 옆으로 민 거리 (옆 벽에 막히면 줄어듦)
+var tp_side = null # 피벗을 옆으로 민 거리 (설 자리가 막히면 줄어듦)
 var tp_eye = null # 지난 프레임 카메라 자리
-var tp_up := 0.0 # 피벗을 머리 위로 올린 높이 (등 뒤가 막히면)
-var tp_vel := Vector3.ZERO # 몸 빠르기 (칸/초)
-var tp_turn := 0.0 # 시점 도는 빠르기 (라디안/초)
+var tp_up := 0.0 # 피벗을 머리 위로 올린 높이 (높은 벽이 화면을 덮으면)
 var tp_yaw := 0.0
 var tp_pitch := 0.0
 var spec_dist = null # c10 관전 따라가기 실제 거리 (따라가기가 아니면 null)
@@ -254,15 +252,16 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		room = AABB(Vector3(-sx, -R.end, R.pit - R.dark), Vector3(w + 2.0 * sx, d + 2.0 * R.end, R.ceil - R.pit + R.dark))
 		walls = Cam.roomed(solid, room.position, room.end, who)
 	var block := Cam.blocker(walls, pieces, see) # 카메라를 막는 칸 (비치는 칸은 뺌)
+	near_to(dt, st, w, d, solid)
 	var following := false # c10: 이번 프레임이 관전 따라가기 갈래인가 (아니면 spec_dist 를 잊음)
 	if force == "over":
 		me = {}
 		yaw = WC.OVER_POSE[0]
 		pitch = WC.OVER_POSE[1]
 	if not me.is_empty() and me.alive and third() and mine != null:
-		third_person(dt, mine, yaw, pitch, block, look)
+		third_person(dt, mine, yaw, pitch, block, look, Cam.blocker(walls, {}, see), Cam.roomed(_nothing, room.position, room.end, who) if room.size.x > 0.0 else null)
 	elif not me.is_empty() and me.alive and mine != null:
-		var s: Vector3 = mine
+		var s := first_eye(dt, mine, int(me.heldBy) != 0 if me.get("heldBy") != null else false)
 		eye = {"x": s.x, "y": s.y, "z": s.z + C.EYE_HEIGHT}
 		var cp := cos(pitch)
 		look = {"x": eye.x + cp * cos(yaw), "y": eye.y + cp * sin(yaw), "z": eye.z + sin(pitch)}
@@ -275,7 +274,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 			_spec_key = key
 			spec_cam = SpecCam.new()
 		look = {"x": s.x, "y": s.y, "z": s.z + float(SpecCam.SPEC.look_up)}
-		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist, walls, pieces, see)
+		var e: Vector3 = spec_cam.step(dt, s, yaw, pitch, spec.dist * lerpf(1.0, float(Cam.SHRINK.watch), near_k), walls, pieces, see)
 		spec_dist = spec_cam.dist
 		eye = {"x": e.x, "y": e.y, "z": e.z}
 	else:
@@ -291,7 +290,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 			overview_z = want
 		overview_z += (want - overview_z) * (1.0 - exp(-C.SPECTATE_OVERVIEW_FOLLOW * dt))
 		look = {"x": w / 2.0, "y": d / 2.0, "z": overview_z}
-		var e := Cam.orbit_eye(look, yaw, pitch, spec.overview_dist * Cam.overview_scale(maxf(w, d), C.GRID_W))
+		var e := Cam.orbit_eye(look, yaw, pitch, spec.overview_dist * over_k)
 		eye = {"x": e.x, "y": e.y, "z": maxf(0.5, e.z)}
 	if room.size.x > 0.0 and not room.has_point(who): # 벽 너머까지 날아감: 카메라는 벽 안에 남음
 		var e := Vector3(eye.x, eye.y, eye.z)
@@ -313,6 +312,7 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 	var watch := close_id() == null and View.victory_stage != "pick"
 	var mine3: bool = not following and not me.is_empty() and me.alive and third() and mine != null and sky_blend == 0.0
 	spec_thin(dt, shown, look, following and watch, fov if (following or mine3) and watch else 0.0) # victory_camera 가 eye 를 바꾸기 전 — 관전·3인칭 카메라 자리로 봄
+	hole_to(dt, who if (following or mine3) and watch and View.victory_stage != "slow" else null)
 	slow_camera(shown, look, Cam.blocker(solid, pieces, {}))
 	victory_camera(dt, shown, look, solid)
 	_last_shot = [Vector3(eye.x, eye.y, eye.z), Vector3(look.x, look.y, look.z)]
@@ -341,64 +341,86 @@ func place(dt: float, shown: Dictionary, solid: Callable) -> void:
 		Cam.keep_in(cam, Co.gxyz(_slow_at.x, _slow_at.y, _slow_at.z), float(Vic.MATCH.slow.keep))
 
 
+# 1인칭 발 자리: 평소엔 몸 그대로, 붙들려 도는 동안만 늦게 따라감 (Cam.FIRST)
+var _held_at = null
+var _held_k := 0.0
+
+
+func first_eye(dt: float, mine: Vector3, held: bool) -> Vector3:
+	_held_k = 1.0 if held else move_toward(_held_k, 0.0, dt / float(Cam.FIRST.back_s))
+	if _held_k <= 0.0 or (_held_at != null and (_held_at as Vector3).distance_to(mine) > float(Cam.TP.cut)):
+		_held_at = null
+		return mine
+	_held_at = mine if _held_at == null else (_held_at as Vector3).lerp(mine, 1.0 - exp(-dt * 1000.0 / float(Cam.FIRST.held_ms)))
+	return mine.lerp(_held_at, _held_k)
+
+
 # 3인칭 자리: 바라보는 쪽은 마우스 그대로, 자리만 짧게 따라감. look 에 바라볼 점을 채움
-func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Callable, look: Dictionary) -> void:
+# block 카메라가 설 수 없는 칸 (떨어지는 칸까지), still 그중 가만히 있는 것 (null 이면 block), hard 카메라가 못 넘는 벽 (역의 벽, 없으면 null)
+# 가리는 칸은 셰이더가 몸 둘레를 뚫으므로 (Cam.HOLE) 당기지 않음. 설 자리가 칸 속이거나 벽이 화면 가운데까지 덮을 때만 위·옆으로 옮김 (Cam.TP.spots)
+var tp_pick := 0 # 지금 쓰는 자리 (TP.spots 번호)
+var _pick_s := 0.0 # 그보다 앞 자리가 쓸 만해진 뒤 흐른 시간
+var near_k := 0.0 # 후반에 다가간 정도 0~1 (Cam.SHRINK)
+
+
+func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Callable, look: Dictionary, still = null, hard = null) -> void:
 	var T := Cam.TP
 	var was = tp_at
 	tp_at = Cam.follow_pos(tp_at, mine, dt)
-	if block.call(tp_at.x, tp_at.y, tp_at.z + float(T.up)): # 순간 베기로 벽을 넘는 중 등: 몸 자리에서 바로
-		tp_at = mine
 	var s: Vector3 = tp_at
-	var head_up := Cam.pivot_up(s, block)
-	# 지금 빠르기 (미리 다가가기용)
 	var smooth: bool = was != null and (was as Vector3).distance_to(s) <= 1.0 and dt > 0.0
-	if not smooth:
-		tp_vel = Vector3.ZERO
-		tp_turn = 0.0
-	else:
-		var k := 1.0 - exp(-dt * 1000.0 / float(T.rate_ms))
-		tp_vel = tp_vel.lerp((s - was) / dt, k)
-		tp_turn += (angle_difference(tp_yaw, yaw) / dt - tp_turn) * k
 	var swing := absf(angle_difference(tp_yaw, yaw)) + absf(pitch - tp_pitch)
 	tp_yaw = yaw
 	tp_pitch = pitch
 	var right := Vector3(sin(yaw), -cos(yaw), 0.0)
-	var orbit := Cam.orbit_pitch(pitch)
+	var dir := Cam.orbit_dir(yaw, Cam.orbit_pitch(pitch))
+	var head := s + Vector3(0, 0, float(T.up))
+	var most := float(T.dist) * lerpf(1.0, float(Cam.SHRINK.mine), near_k)
 	var floor_z := s.z + float(T.min_z)
-	var drop := 0.0 if tp_vel.z > -0.5 else Cam.ray(s + Vector3(0, 0, 0.05), Vector3(0, 0, -1), 8.0, block)
-	var head := s + Vector3(0, 0, head_up)
-	var wall := Cam.ray(head, right, float(T.side) + float(T.side_margin[0]), block)
-	var side := clampf(wall - float(T.side_margin[0]), 0.0, float(T.side))
-	for a in T.side_diag: # 오른쪽 뒤 모퉁이: 피벗이 그 바로 앞으로 비키면 카메라가 한꺼번에 당겨지므로 덜 비킴
-		var hit := Cam.ray(head, right * cos(a) + Cam.orbit_dir(yaw, 0.0) * sin(a), float(T.side_far), block)
-		if hit < float(T.side_far):
-			side = minf(side, maxf(0.0, hit * cos(a) - float(T.side_margin[0])))
-	if tp_side == null:
-		tp_side = side
-	elif side < tp_side:
-		tp_side = maxf(side, tp_side - float(T.side_in) * dt)
+	var walls: Callable = still if still != null else block
+	# 쓸 만한 첫 자리. 앞 자리로 돌아가는 것은 잠깐 (back_s) 이어서 쓸 만할 때만
+	var best := 0
+	var best_k := -INF
+	for i in T.spots.size():
+		var pivot := head + right * float(T.side) * float(T.spots[i][0]) + Vector3(0, 0, float(T.spots[i][1]))
+		var far := _far(pivot, dir, most, floor_z, hard)
+		var d := Cam.open_spot(pivot, dir, minf(float(T.near_ok), far), far, block)
+		var k := 0.0 if d < 0.0 else 1.0
+		if d >= 0.0 and _ahead_open(pivot, dir * d, yaw, pitch, float(T.spots[i][1]), walls):
+			k = 2.0
+		if k > best_k:
+			best = i
+			best_k = k
+		if k >= 2.0:
+			break
+	if best < tp_pick and smooth:
+		_pick_s += dt
+		if _pick_s >= float(T.back_s):
+			tp_pick = best
 	else:
-		tp_side = Cam.follow_dist(tp_side, side, dt, float(T.out))
-	tp_side = clampf(tp_side, 0.0, maxf(0.0, wall - float(T.side_margin[1])))
-	var pivot := head + right * float(tp_side)
-	var want := Cam.want_dist(pivot, yaw, orbit, floor_z, block, tp_vel, tp_turn, drop)
-	# 등 뒤가 막히면 머리 위로 올려 넘겨다봄 (위도 막혔으면 그만큼만). 낮은 단으로 트이면 거기까지, 아니면 더 높이. 벽 너머로 물러나 내 몸이 벽에 가리는 자리까지는 안 감 (Cam.see_dist)
-	var up := 0.0
-	var chest := s + Vector3(0, 0, float(T.chest))
-	if want.x < float(T.dist) * float(T.raise_at):
-		var room := maxf(0.0, Cam.ray(pivot, Vector3(0, 0, 1), float(T.raise[-1]) + float(T.margin), block) - float(T.margin))
-		for r: float in T.raise:
-			var top := minf(r, room)
-			if top > 0.1 and _raised(pivot, top, chest, yaw, orbit, floor_z, block, drop).x > want.x + float(T.raise_gain) - (float(T.raise_keep) if tp_up > 0.0 else 0.0):
-				up = top
-				break
-	tp_up = move_toward(tp_up, up, dt * float(T.raise_in if up > tp_up else T.raise_out))
-	if tp_up > 0.0:
-		tp_up = minf(tp_up, maxf(0.0, Cam.ray(pivot, Vector3(0, 0, 1), tp_up + float(T.margin), block) - float(T.margin)))
-		want = _raised(pivot, tp_up, chest, yaw, orbit, floor_z, block, drop)
-		pivot.z += tp_up
-	tp_dist = Cam.step_dist(tp_dist, want, dt)
-	var e := pivot + Cam.orbit_dir(yaw, orbit) * float(tp_dist)
+		tp_pick = best
+		_pick_s = 0.0
+	var at: Array = T.spots[tp_pick]
+	var side := float(T.side) * float(at[0])
+	if tp_side == null or not smooth:
+		tp_side = side
+		tp_up = float(at[1])
+	else:
+		tp_side = move_toward(tp_side, side, dt * float(T.side_in))
+		tp_up = move_toward(tp_up, float(at[1]), dt * float(T.raise_in if float(at[1]) > tp_up else T.raise_out))
+	var pivot := head + right * float(tp_side) + Vector3(0, 0, tp_up)
+	var far := _far(pivot, dir, most, floor_z, hard)
+	var want := Cam.open_spot(pivot, dir, float(T.min), far, block)
+	if want < 0.0:
+		want = float(T.min)
+	if tp_dist == null:
+		tp_dist = want
+	else:
+		tp_dist = maxf(want, tp_dist - float(T.in_max) * dt) if want < tp_dist else Cam.follow_dist(tp_dist, want, dt, float(T.out))
+		tp_dist = minf(tp_dist, far)
+		if not Cam.is_free(pivot + dir * float(tp_dist), block):
+			tp_dist = Cam.near_spot(pivot, dir, tp_dist, float(T.min), far, block) if want - tp_dist < 1.0 or tp_dist >= float(T.near_ok) else want
+	var e := pivot + dir * float(tp_dist)
 	if smooth and tp_eye != null:
 		e = Cam.slip(tp_eye, e, dt, swing * float(T.dist), block)
 	e = Cam.off_walls(e, block)
@@ -408,11 +430,65 @@ func third_person(dt: float, mine: Vector3, yaw: float, pitch: float, block: Cal
 	look.merge({"x": e.x + cos(vp) * cos(yaw), "y": e.y + cos(vp) * sin(yaw), "z": e.z + sin(vp)}, true)
 
 
-# 피벗을 up 만큼 올렸을 때의 거리 [원하는, 막힌]: 내 가슴이 보이는 데까지
-func _raised(pivot: Vector3, up: float, chest: Vector3, yaw: float, orbit: float, floor_z: float, block: Callable, drop: float) -> Vector2:
-	var at := pivot + Vector3(0, 0, up)
-	var w := Cam.want_dist(at, yaw, orbit, floor_z, block, tp_vel, tp_turn, drop)
-	return Vector2(Cam.see_dist(at, Cam.orbit_dir(yaw, orbit), w.x, chest, block), w.y)
+# 후반에 다가가기 (Cam.SHRINK): 남은 땅이 작아지면 내 카메라·구경 카메라는 천천히 가까이, 전체 보기는 남은 땅 크기로. 판이 새로 시작하면 (땅이 다 돌아오면) 바로 처음 거리
+var over_k := 1.0 # 전체 보기 거리 배율
+var land := 0.0 # 남은 땅의 폭 (칸)
+var _land_key = null
+
+
+func near_to(dt: float, st: Dictionary, w: float, d: float, solid: Callable) -> void:
+	var key := [Store.grid_version, w, d, (st.roof as Dictionary).get("edge") if st.get("roof") is Dictionary else 0, floorf(float((st.site as Dictionary).get("z", -1.0))) if st.get("site") is Dictionary else -1.0]
+	var fresh: bool = _land_key == null
+	if key != _land_key: # 칸을 다 세는 것은 땅이 바뀐 때만
+		_land_key = key
+		land = Cam.land_side(st, w, d, solid)
+	var S: Dictionary = Cam.SHRINK
+	var k := Cam.shrink_of(land)
+	var full := Cam.overview_scale(maxf(w, d), C.GRID_W)
+	var o := maxf(float(S.over_min), full * (land + float(S.over_pad)) / (minf(w, d) + float(S.over_pad)))
+	var t := 1.0 - exp(-float(S.rate) * dt)
+	near_k = k if fresh or k <= 0.0 else lerpf(near_k, k, t)
+	over_k = o if fresh or o > over_k else lerpf(over_k, o, t)
+
+
+# 둥근 구멍을 보는 몸 (게임 좌표 발 자리, null 이면 닫음) 에 놓음. 셰이더 전역 값이라 재질·그리기 수는 그대로
+var hole = null # 지금 구멍이 있는 몸 자리 (확인용)
+var hole_k := 0.0
+var _hole_was := Vector4.ZERO
+
+
+func hole_to(dt: float, foot) -> void:
+	var H: Dictionary = Cam.HOLE
+	if foot != null:
+		if hole == null or (hole as Vector3).distance_to(foot) > float(Cam.TP.cut):
+			hole_k = 0.0
+		hole = foot
+	hole_k = move_toward(hole_k, 1.0 if foot != null else 0.0, dt / float(H.in_s))
+	if hole_k <= 0.0:
+		hole = null
+	var at := Co.gxyz(hole.x, hole.y, maxf(0.0, hole.z) + float(H.mid)) if hole != null else Vector3.ZERO # 떨어지는 동안에도 판 바닥은 안 뚫음
+	var g := Vector4(at.x, at.y, at.z, hole_k)
+	if g != _hole_was:
+		_hole_was = g
+		RenderingServer.global_shader_parameter_set("g3_hole", g)
+
+
+static func _nothing(_x: float, _y: float, _z: float) -> bool:
+	return false
+
+
+# 그 피벗에서 물러날 수 있는 한도: 발 높이 아래로는 안 내려가고 못 넘는 벽 앞까지
+func _far(pivot: Vector3, dir: Vector3, most: float, floor_z: float, hard) -> float:
+	if hard != null:
+		return Cam.reach(pivot, dir, most, floor_z, hard)
+	return minf(most, maxf(float(Cam.TP.min), (pivot.z - floor_z) / -dir.z)) if dir.z < -1e-6 else most
+
+
+# 그 자리에서 화면 한가운데가 내 몸 있는 데까지 트였는가
+func _ahead_open(pivot: Vector3, back: Vector3, yaw: float, pitch: float, up: float, walls: Callable) -> bool:
+	var vp := Cam.view_pitch(pitch, up)
+	var l := back.length() * float(Cam.TP.ahead_eye)
+	return Cam.ray(pivot + back, Vector3(cos(vp) * cos(yaw), cos(vp) * sin(yaw), sin(vp)), l, walls) >= l
 
 
 # 3인칭을 벗어남 (죽음·1인칭·하늘 시점): 다음에 켜질 때 처음부터
@@ -422,8 +498,8 @@ func third_reset() -> void:
 	tp_side = null
 	tp_eye = null
 	tp_up = 0.0
-	tp_vel = Vector3.ZERO
-	tp_turn = 0.0
+	tp_pick = 0
+	_pick_s = 0.0
 
 
 # 뒤가 비쳐 보여 카메라를 안 막는 칸: 지금 맵 뷰가 주는 것 (난간 철망·스크린도어·거푸집 윗부분) + 건축가 벽 윗칸

@@ -154,7 +154,7 @@ func test_see_through_cells() -> void:
 	rig.free()
 
 
-# 등 뒤가 난간·벽이어도 (그 옆 200자리, 여러 각도) 그려지는 내 몸의 허리는 아래 사람 칸과 카드 딱지 위. 올라간 카메라에선 내 가슴이 벽에 안 가림
+# 등 뒤가 난간·벽이어도 (그 옆 200자리, 여러 각도) 카메라는 물러난 채이고, 벽에 가린 내 몸은 둥근 구멍으로 보이고, 허리는 아래 사람 칸과 카드 딱지 위
 func test_cam_waist_above_plates() -> void:
 	var U := load("res://ui/ui_calc.gd")
 	var M := load("res://ui/match_config.gd")
@@ -177,6 +177,8 @@ func test_cam_waist_above_plates() -> void:
 	var raised := 0
 	var low := 0.0
 	var hid := 0
+	var walled := 0
+	var near := 99.0
 	while spots < 200:
 		var c: Vector2i = m.props[rng.randi() % m.props.size()]
 		var side: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][rng.randi() % 4]
@@ -201,14 +203,18 @@ func test_cam_waist_above_plates() -> void:
 		var e := Vector3(rig.eye.x, rig.eye.y, rig.eye.z)
 		var y := _screen_y(e, look, me + Vector3(0, 0, float(Cam.TP.waist[0])))
 		low = maxf(low, y)
+		near = minf(near, rig.tp_dist)
 		if rig.tp_up > 0.05:
 			raised += 1
-			var v := e - (me + Vector3(0, 0, float(Cam.TP.chest)))
-			hid += 1 if Cam.ray(me + Vector3(0, 0, float(Cam.TP.chest)), v.normalized(), v.length(), block) < v.length() - 0.05 else 0
-	print("   [카메라] 벽을 등진 200자리: 몸이 보임 %d · 올라감 %d · 가장 낮은 허리 %.3f (칸 딱지 %.3f)" % [drawn, raised, low, line])
-	check(drawn > 120 and raised > 10, "본 자리 %d · 올라간 자리 %d" % [drawn, raised])
+		var v := Vector3.ZERO
+		for h in [0.4, 0.9, 1.4]: # 벽 뒤로 물러나도 몸은 구멍으로 보임
+			v = me + Vector3(0, 0, h) - e
+			hid += 1 if Cam.ray(e, v.normalized(), v.length(), Cam.unholed(block, me, e)) < v.length() - 0.05 else 0
+			walled += 1 if Cam.ray(e, v.normalized(), v.length(), block) < v.length() - 0.05 else 0
+	print("   [카메라] 벽을 등진 200자리: 몸이 보임 %d · 올라감 %d · 가장 낮은 허리 %.3f (칸 딱지 %.3f) · 가장 가까운 거리 %.2f · 벽에 가린 몸 %d 가운데 구멍으로도 안 보임 %d" % [drawn, raised, low, line, near, walled, hid])
+	check(drawn == 200 and near >= 3.5, "본 자리 %d · 가장 가까운 거리 %.2f" % [drawn, near])
 	check(low <= float(Cam.TP.waist[1]) + 0.01, "가장 낮은 허리 %.3f" % low)
-	check(hid == 0, "올라간 카메라에서 벽에 가린 내 몸 %d" % hid)
+	check(walled > 60 and hid == 0, "구멍으로도 안 보이는 몸 %d/%d" % [hid, walled])
 	rig.map_view.free()
 	rig.cam.free()
 	rig.free()

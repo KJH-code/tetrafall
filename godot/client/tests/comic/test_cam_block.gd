@@ -292,17 +292,6 @@ func test_buried_player() -> void:
 	_restore(keep, null)
 
 
-# 천장이 없으면 피벗은 예전 그대로 (평소 카메라 자리가 안 바뀜), 낮으면 그 아래
-func test_pivot_height() -> void:
-	var T: Dictionary = Cam.TP
-	check(Cam.pivot_up(Vector3(5, 5, 0), _air) == float(T.up), "트인 데 = 예전 높이")
-	var roof := func(_x: float, _y: float, z: float) -> bool: return z < 0.0 or (z >= 2.0 and z < 3.0)
-	var h := Cam.pivot_up(Vector3(5, 5, 0.45), roof)
-	check(absf(h + 0.45 - (2.0 - float(T.head_gap))) < 1e-4 and h > float(T.chest), "낮은 천장 아래 %.2f" % h)
-	var bury := func(_x: float, _y: float, z: float) -> bool: return z < 3.0
-	check(Cam.pivot_up(Vector3(5, 5, 0), bury) >= 3.0, "묻혔으면 그 위 %.2f" % Cam.pivot_up(Vector3(5, 5, 0), bury))
-
-
 # 렌즈는 어느 칸 면에서나 lens 만큼 떨어짐 (가까운 자름 면 모서리가 칸 속에 들면 화면 한쪽이 까맘). 이미 떨어져 있으면 그대로
 func test_lens_off_walls() -> void:
 	var r: float = Cam.TP.lens

@@ -389,6 +389,46 @@ func test_cast_drop_says_why() -> void:
 	Store._players_by_id = was[2]
 
 
+# 시점 키 안내는 처음 한 판에만, 잠깐. 그 키를 누르면 (시점이 바뀌면) 바로 사라지고, 다음 판·다시 켠 뒤에는 안 뜸. 연습에서는 안 뜨고 본 것으로도 안 침
+func test_view_tip_once() -> void:
+	var was := [View.settings.get("viewTip", false), View.settings.get("third", true), PlayerInput.binds]
+	PlayerInput.binds = preload("res://core/keys.gd").default_binds()
+	var vp := Vector2(1280, 720)
+	var st := {"phase": "playing", "mode": "match"}
+	for how in ["키", "시간", "죽음"]:
+		var x = Extra.new()
+		x._ready()
+		View.settings.viewTip = false
+		View.settings.third = true
+		x._view_tip({"phase": "playing", "mode": "practice"}, true, vp)
+		check(not x.view_tip.visible and not View.settings.viewTip, "%s: 연습에서는 안 뜸" % how)
+		x._view_tip(st, false, vp)
+		check(not x.view_tip.visible and not View.settings.viewTip, "%s: 판 시작 전에는 안 뜸" % how)
+		x._view_tip(st, true, vp)
+		check(x.view_tip.visible and x.view_tip.text.begins_with("V") and View.settings.viewTip == true, "%s: 첫 판에 뜸 '%s'" % [how, x.view_tip.text])
+		x._view_tip(st, true, vp)
+		check(x.view_tip.visible, "%s: 떠 있음" % how)
+		if how == "키":
+			View.settings.third = false
+		elif how == "시간":
+			x._tip_until = 1.0
+		x._view_tip(st, how != "죽음", vp)
+		check(not x.view_tip.visible, "%s: 사라짐" % how)
+		for i in 3: # 다음 판
+			x._view_tip(st, false, vp)
+			x._view_tip(st, true, vp)
+			check(not x.view_tip.visible, "%s: 두 번째 판에는 안 뜸" % how)
+		x.free()
+	var y = Extra.new() # 다시 켬
+	y._ready()
+	y._view_tip(st, true, vp)
+	check(not y.view_tip.visible, "본 것을 기억")
+	y.free()
+	View.settings.third = was[1]
+	View.set_setting("viewTip", was[0])
+	PlayerInput.binds = was[2]
+
+
 # 렉·끊김 알림: 표지·카드·구경 쪽에서 다른 종이를 안 덮음 (세 화면 크기, 가장 긴 글)
 func test_net_notice_is_off_the_papers() -> void:
 	var Match := preload("res://ui/match_config.gd")

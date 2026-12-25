@@ -1,12 +1,14 @@
 # 카메라가 막힌 것 속에 있거나 남의 몸에 덮이는 프레임 세기 (X3): 녹화한 판 (core/replay.gd --rec) 을 가상 시계로 다시 돌리며 프레임마다 재고 표로 남김.
 #   xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 20 --path godot/client -s res://tools/cam_probe.gd -- --replay <파일.rec> --replay-fps 20 --replay-warm 0 --replay-secs 85 --set third=true --probe <표.tsv> [--look rec] [--as 3] [--base <앞 표.tsv>]
 # 그리기는 끔 (삼각형에 선을 쏘아 잼). 그래도 진짜 렌더러가 있어야 함: --headless 의 가짜 렌더러는 MultiMesh 조각의 자리를 안 돌려줘 벽·난간이 빠짐
-# --look rec: 화면 방향을 녹화한 사람이 보던 쪽으로 (기본은 판 시작 방향 그대로 — replay.sh 의 영상과 같음) · --as: 다른 사람 (id) 눈으로 — 녹화 하나로 여러 시점
+# --look rec: 화면 방향을 녹화한 사람이 보던 쪽으로 (기본은 판 시작 방향 그대로 — replay.sh 의 영상과 같음) · --overview 1: 구경 중이면 우클릭 전체 보기로 · --as: 다른 사람 (id) 눈으로 — 녹화 하나로 여러 시점
 # --snap 12.25,30.4 --snap-to <폴더>: 그 시각 (표의 t) 의 화면을 사진으로 (그 앞 SNAP_WARM 프레임부터만 그려서 빠름)
+# --yaw 90: 화면 방향을 이 각 (도) 으로 못박음 (정한 벽을 등지게) · --black 2: 이만큼의 프레임마다 그려서 까만 화소의 비율도 잼 (느림, 1분에 2~4분)
 # 재는 것 (칸 이름):
 #   in    막힌 것 속: "cell" 격자 칸·떨어지는 칸 (난간 윗칸처럼 비치는 칸은 뺌 — 그 안의 기둥은 back 이 봄) · "back" 가까운 뒷면이 화면의 BACK_MIN 넘게 (닫힌 덩어리 안 → 먹선 껍질의 까만 뒷면만 보임) · "mud" 시멘트 면 아래
 #   cover 남의 몸이 화면을 덮은 비율 (0~1). 화면 RAYS 칸에 선을 쏘아 몸 조각에 맞은 칸 × 그 화소에 남는 비율 (가까운 몸 깎기 near_cut · 옅게 near_keep). raw = 옅게 하지 않았을 때
-#   see   내 몸 (머리·가슴·골반) 가운데 단단한 칸에 안 가린 수 (0~3, 비치는 칸은 안 막음)
+#   wall  렌즈 WALL_NEAR 칸 안에서 눈높이까지 솟은 칸이 화면을 덮은 비율 (내려다보이는 단은 뺌, 구멍이 반 넘게 지우는 칸도 뺌)
+#   see   내 몸 (머리·가슴·골반) 가운데 단단한 칸에 안 가린 수 (0~3, 비치는 칸과 둥근 구멍 (Cam.HOLE) 이 뚫는 칸은 안 막음)
 # 끝에 한 줄 요약. --base 면 앞 표와 같은 프레임끼리 카메라 자리 차이 (둘 다 raw < CALM 이고 막힌 것 속이 아닌 프레임 = 평소)
 extends SceneTree
 
@@ -23,12 +25,16 @@ const RAYS := Vector2i(32, 18) # 몸을 재는 선 수
 const BODY_NEAR := 6.0 # 이보다 먼 몸은 안 잼 (35% 를 못 덮음)
 const WIDE := 0.35 # 덮인 프레임으로 치는 비율
 const CALM := 0.02 # 평소 프레임: 남의 몸이 이만큼도 안 덮음
+const WALL_NEAR := 3.5 # 칸. 렌즈에서 이 안의 칸이 화면을 덮은 만큼을 잼
+const WALL_LOW := 0.4 # 윗면이 렌즈보다 이만큼 넘게 아래인 칸은 앞을 안 가림
+const WALL_WIDE := 0.2 # 이만큼 넘게 덮으면 셈
+const BLACK := 32 # 이 값 (0~255) 아래면 까만 화소 (먹색 0e0a1a 도 셈: 칸·몸 속에 들면 화면이 껍질의 먹색으로 덮임)
 const LIST_EVERY := 10 # 프레임. 메시 목록을 다시 모으는 간격
 const PARTS := [1.45, 1.0, 0.6] # 내 몸에서 보는 높이 (칸)
 const EPS := 1e-4
 const SNAP_WARM := 4 # 프레임. 사진 앞에 미리 그리는 수 (구운 UI·그림자가 자리 잡게)
 
-var opt := {"probe": "", "look": "still", "as": "", "base": "", "snap": "", "snap-to": ""}
+var opt := {"overview": "", "probe": "", "look": "still", "as": "", "base": "", "snap": "", "snap-to": "", "yaw": "", "black": ""}
 var store: Node
 var view: Node
 var input: Node
@@ -99,13 +105,17 @@ func _initialize() -> void:
 	root.add_child.call_deferred(l)
 	if str(opt.probe) != "":
 		out = FileAccess.open(str(opt.probe), FileAccess.WRITE)
-		out.store_line("t\tmode\tstage\tmap\tx\ty\tz\tdist\tin\tback\tcover\traw\twho\tsee\tthin\test")
+		out.store_line("t\tmode\tstage\tmap\tx\ty\tz\tdist\tin\tback\tcover\traw\twho\tsee\tthin\test\twall")
 
 
 func _aim() -> void:
 	if str(opt["as"]) != "" and store.my_id != null and not store.player(int(opt["as"])).is_empty():
 		store.my_id = int(opt["as"])
-	if str(opt.look) != "rec":
+	if str(opt.overview) == "1" and world != null and world.rig != null:
+		world.rig.spec.overview = true
+	if str(opt.yaw) != "":
+		input.set_yaw_pitch(deg_to_rad(float(opt.yaw)), 0.0)
+	if str(opt.yaw) != "" or str(opt.look) != "rec":
 		return
 	var me: Dictionary = store.me()
 	if me.is_empty():
@@ -147,9 +157,34 @@ func _snap(t: float) -> void:
 		_snaps.pop_front()
 
 
+# 앞 프레임에 그린 그림의 까만 화소. 그릴 프레임만 켬 (_black_t = 그 그림의 시각)
+var _blacks: Array = [] # [비율, 시각]
+var _black_t := -1.0
+var _black_n := 0
+
+
+func _black(t: float) -> void:
+	if str(opt.black) == "" or not replay.measuring:
+		return
+	if _black_t >= 0.0:
+		var im := root.get_texture().get_image()
+		im.convert(Image.FORMAT_RGB8)
+		im.resize(160, 90, Image.INTERPOLATE_NEAREST)
+		var b := im.get_data()
+		var n := 0
+		for i in range(0, b.size(), 3):
+			n += int(b[i] <= BLACK and b[i + 1] <= BLACK and b[i + 2] <= BLACK)
+		_blacks.append([n * 3.0 / b.size(), _black_t])
+	_black_n += 1
+	var on := _black_n % int(opt.black) == 0
+	_black_t = t if on else -1.0
+	RenderingServer.render_loop_enabled = on
+
+
 func _measure() -> void:
 	if not _find():
 		return
+	_black((load("res://core/net.gd").virt - replay.t_start) / 1000.0)
 	_snap((load("res://core/net.gd").virt - replay.t_start) / 1000.0)
 	if replay.done:
 		_finish()
@@ -178,16 +213,42 @@ func _measure() -> void:
 	if mine != null and view.mode != "spectate":
 		for h: float in PARTS:
 			var v: Vector3 = mine + Vector3(0, 0, h) - g
-			if Cam.ray(g, v.normalized(), v.length(), block) >= v.length():
+			if Cam.ray(g, v.normalized(), v.length(), Cam.unholed(block, rig.hole, g) if rig.get("hole") != null and rig.hole != null else block) >= v.length():
 				see += 1
 	var thin := []
 	for id in rig.thin:
 		thin.append("%s:%.2f" % [id, rig.thin[id].k])
 	var spot := Vector3(rig.eye.x, rig.eye.y, rig.eye.z) # 흔들림을 뺀 카메라 자리 (앞 표와 견주는 것)
-	var row := {"t": (load("res://core/net.gd").virt - replay.t_start) / 1000.0, "mode": str(view.mode), "stage": str(view.victory_stage), "map": world.map_id_of(st), "at": spot, "in": inside, "cover": c[0], "raw": c[1], "see": see}
+	var row := {"t": (load("res://core/net.gd").virt - replay.t_start) / 1000.0, "mode": str(view.mode), "stage": str(view.victory_stage), "map": world.map_id_of(st), "at": spot, "in": inside, "cover": c[0], "raw": c[1], "see": see, "wall": _wall(cam, g, block, rig)}
 	rows.append(row)
 	if out != null:
-		out.store_line("%.3f\t%s\t%s\t%s\t%.4f\t%.4f\t%.4f\t%.2f\t%s\t%.2f\t%.3f\t%.3f\t%s\t%d\t%s\t%.3f" % [row.t, row.mode, row.stage, row.map, spot.x, spot.y, spot.z, float(rig.tp_dist) if rig.tp_dist != null else -1.0, inside if inside != "" else "-", back[0], c[0], c[1], c[2], see, ",".join(thin), rig.get("veil_sum") if rig.get("veil_sum") != null else 0.0])
+		out.store_line("%.3f\t%s\t%s\t%s\t%.4f\t%.4f\t%.4f\t%.2f\t%s\t%.2f\t%.3f\t%.3f\t%s\t%d\t%s\t%.3f\t%.3f" % [row.t, row.mode, row.stage, row.map, spot.x, spot.y, spot.z, float(rig.tp_dist) if rig.tp_dist != null else -1.0, inside if inside != "" else "-", back[0], c[0], c[1], c[2], see, ",".join(thin), rig.get("veil_sum") if rig.get("veil_sum") != null else 0.0, row.wall])
+
+
+# 렌즈 가까이의 칸이 덮은 비율. 몸 둘레 원 안은 앞을 막는 칸이, 원 밖은 렌즈 코앞의 칸이 지워짐 (shaders/hole.gdshaderinc hole_cut 과 같은 뜻)
+func _wall(cam: Camera3D, g: Vector3, block: Callable, rig: Node3D) -> float:
+	var tall := func(x: float, y: float, z: float) -> bool: return floorf(z) + 1.0 > g.z - WALL_LOW and block.call(x, y, z)
+	var solid := tall
+	var open := tall
+	var at := Vector2.ZERO
+	var r := Vector2.ZERO
+	if rig.hole != null:
+		var H := Cam.HOLE
+		var foot: Vector3 = rig.hole
+		var mid := cam.global_transform.affine_inverse() * Co.gxyz(foot.x, foot.y, maxf(0.0, foot.z) + float(H.mid))
+		if mid.z < -0.1:
+			at = Vector2(mid.x, mid.y) / -mid.z
+			r = Vector2(H.r[0], H.r[1]) / -mid.z * (float(H.edge) + 1.0) / 2.0
+		solid = func(x: float, y: float, z: float) -> bool:
+			var c := Vector3(floorf(x), floorf(y), floorf(z)) + Vector3.ONE * 0.5
+			return tall.call(x, y, z) and (c.z + 0.5 <= maxf(0.0, foot.z) + float(H.over[0]) or g.distance_to(c) > (float(H.near[0]) + float(H.near[1])) / 2.0)
+		open = Cam.unholed(solid, foot, g)
+	var n := 0
+	for d in _dirs(cam, RAYS):
+		var l := cam.global_basis.inverse() * d
+		var in_ := r.x > 0.0 and ((Vector2(l.x, l.y) / -l.z - at) / r).length() < 1.0
+		n += int(Cam.ray(g, Vector3(d.x, -d.z, d.y), WALL_NEAR, open if in_ else solid) < WALL_NEAR)
+	return float(n) / (RAYS.x * RAYS.y)
 
 
 # 판 사이 쪽·표지 (ui/round_page.gd) 가 화면을 다 덮음: 뒤의 판은 안 보임
@@ -438,6 +499,13 @@ func _finish() -> void:
 	if not soft.is_empty():
 		print("  눈앞에서 지우는 기둥 노드: %s" % ", ".join(soft))
 	print("  합: 프레임 %d · 막힌 것 속 %d · 덮임 %d (그대로 두면 %d) · 내 몸 가림 %d" % sum)
+	var walls := rows.filter(func(r): return r.mode == "third").map(func(r): return r.wall)
+	walls.sort()
+	if not walls.is_empty():
+		print("  3인칭에서 가까운 칸이 덮은 화면: 99%% 값 %.0f%% · 가장 큼 %.0f%% · %.0f%% 넘는 프레임 %d / %d" % [walls[walls.size() * 99 / 100] * 100.0, walls[-1] * 100.0, WALL_WIDE * 100.0, walls.filter(func(v): return v > WALL_WIDE).size(), walls.size()])
+	if not _blacks.is_empty():
+		_blacks.sort_custom(func(a, b): return a[0] > b[0])
+		print("  까만 화소: 그린 프레임 %d · 절반 넘음 %d · 가장 큰 셋 %s" % [_blacks.size(), _blacks.filter(func(b): return b[0] > 0.5).size(), ", ".join(_blacks.slice(0, 3).map(func(b): return "%.1f%% (%.2f초)" % [b[0] * 100.0, b[1]]))])
 	if out != null:
 		out.close()
 		out = null
